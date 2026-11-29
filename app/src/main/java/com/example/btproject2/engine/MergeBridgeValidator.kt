@@ -72,14 +72,20 @@ class MergeBridgeValidator(
         if (aHasSpouse || bHasSpouse) {
             val spouseAName = resolveSpouseName(personA, combinedMap)
             val spouseBName = resolveSpouseName(personB, combinedMap)
+            val aSeparated = personA.maritalStatus.equals("Separated", ignoreCase = true)
+            val bSeparated = personB.maritalStatus.equals("Separated", ignoreCase = true)
 
             val msg = when {
                 aHasSpouse && bHasSpouse ->
-                    "Both ${personA.firstName} ${personA.lastName} (married to $spouseAName) and ${personB.firstName} ${personB.lastName} (married to $spouseBName) already have active spouses. Under Article 35(4) of the Family Code of the Philippines, entering into a new marriage is bigamous and void ab initio."
+                    "Both ${personA.firstName} ${personA.lastName} (${if (aSeparated) "legally separated from" else "married to"} $spouseAName) and ${personB.firstName} ${personB.lastName} (${if (bSeparated) "legally separated from" else "married to"} $spouseBName) still have active marriage bonds. Under Articles 35(4) and 63(1) of the Family Code of the Philippines, a new marriage cannot be contracted while an existing bond has not ended."
+                aHasSpouse && aSeparated ->
+                    "${personA.firstName} ${personA.lastName} is legally separated ($spouseAName). Under Article 63(1) of the Family Code of the Philippines, Legal Separation separates spouses without ending the marriage bond, so neither spouse can marry someone else while the bond remains active."
                 aHasSpouse ->
-                    "${personA.firstName} ${personA.lastName} is already married to $spouseAName. Under Article 35(4) of the Family Code of the Philippines, entering into a new marriage is bigamous and void ab initio."
+                    "${personA.firstName} ${personA.lastName} is already married to $spouseAName. Under Article 35(4) of the Family Code of the Philippines, entering into a new marriage while a prior bond remains active is bigamous and void from the beginning."
+                bSeparated ->
+                    "${personB.firstName} ${personB.lastName} is legally separated ($spouseBName). Under Article 63(1) of the Family Code of the Philippines, Legal Separation separates spouses without ending the marriage bond, so neither spouse can marry someone else while the bond remains active."
                 else ->
-                    "${personB.firstName} ${personB.lastName} is already married to $spouseBName. Under Article 35(4) of the Family Code of the Philippines, entering into a new marriage is bigamous and void ab initio."
+                    "${personB.firstName} ${personB.lastName} is already married to $spouseBName. Under Article 35(4) of the Family Code of the Philippines, entering into a new marriage while a prior bond remains active is bigamous and void from the beginning."
             }
             return ValidationResult.prohibited(msg)
         }
@@ -90,12 +96,12 @@ class MergeBridgeValidator(
 
         if (ageA != null && ageA < 18) {
             return ValidationResult.prohibited(
-                "${personA.firstName} ${personA.lastName} is $ageA years old. Under Article 5 of the Family Code and RA 11596, marriage of any person under the age of 18 is void ab initio."
+                "${personA.firstName} ${personA.lastName} is $ageA years old. Under Article 5 of the Family Code and RA 11596, marriage of any person under the age of 18 is void from the beginning."
             )
         }
         if (ageB != null && ageB < 18) {
             return ValidationResult.prohibited(
-                "${personB.firstName} ${personB.lastName} is $ageB years old. Under Article 5 of the Family Code and RA 11596, marriage of any person under the age of 18 is void ab initio."
+                "${personB.firstName} ${personB.lastName} is $ageB years old. Under Article 5 of the Family Code and RA 11596, marriage of any person under the age of 18 is void from the beginning."
             )
         }
 
@@ -128,7 +134,13 @@ class MergeBridgeValidator(
             return ValidationResult.prohibited("A person cannot be their own parent.")
         }
 
-        val isFemale = proposedParent.gender.equals("Female", ignoreCase = true)
+        val cleanGender = proposedParent.gender.trim()
+        if (!cleanGender.equals("Male", ignoreCase = true) && !cleanGender.equals("Female", ignoreCase = true)) {
+            return ValidationResult.prohibited(
+                "Parent gender required: ${proposedParent.firstName} ${proposedParent.lastName} does not have a biological gender recorded (Male or Female). Please update their profile first before linking them as a parent."
+            )
+        }
+        val isFemale = cleanGender.equals("Female", ignoreCase = true)
         val roleStr = if (isFemale) "mother" else "father"
 
         // Slot Availability Check: Prevent silent parent overwrite
@@ -150,7 +162,7 @@ class MergeBridgeValidator(
         if (parentBirthYear != null && childBirthYear != null) {
             if (parentBirthYear >= childBirthYear) {
                 return ValidationResult.prohibited(
-                    "Chronological Inversion: Proposed parent ${proposedParent.firstName} (born $parentBirthYear) cannot be born after or in the same year as child ${proposedChild.firstName} (born $childBirthYear)."
+                    "Birth Order Conflict: Proposed parent ${proposedParent.firstName} (born $parentBirthYear) cannot be born after or in the same year as child ${proposedChild.firstName} (born $childBirthYear)."
                 )
             }
             val gap = childBirthYear - parentBirthYear
@@ -161,26 +173,20 @@ class MergeBridgeValidator(
             }
         }
 
-        // Mortality & Conception Limit: Parent deceased before child's birth
-        if (!proposedParent.isLiving && proposedParent.deathDate.isNotBlank() && childBirthYear != null) {
-            val parentDeathYear = FamilyLinkValidator.extractYear(proposedParent.deathDate)
-            if (parentDeathYear != null) {
-                if (isFemale && parentDeathYear < childBirthYear) {
-                    return ValidationResult.prohibited(
-                        "Biological impossibility: Mother ${proposedParent.firstName} passed away in $parentDeathYear, before child ${proposedChild.firstName} was born in $childBirthYear."
-                    )
-                } else if (!isFemale && parentDeathYear < childBirthYear - 1) {
-                    return ValidationResult.prohibited(
-                        "Biological impossibility: Father ${proposedParent.firstName} passed away in $parentDeathYear, more than 1 year prior to child ${proposedChild.firstName}'s birth in $childBirthYear."
-                    )
-                }
+        // Mortality & Conception Limit: Parent deceased before child's birth (exact calendar-date comparison when available)
+        if (!proposedParent.isLiving && proposedParent.deathDate.isNotBlank() && proposedChild.birthDate.isNotBlank()) {
+            val deathChrono = FamilyLinkValidator.validateParentDeathChronology(proposedParent, proposedChild, roleStr)
+            if (!deathChrono.isAllowed) {
+                return ValidationResult.prohibited(
+                    "Biological impossibility: ${deathChrono.message}"
+                )
             }
         }
 
         // Cycle Prevention: Proposed child cannot already be an ancestor of proposed parent
         if (FamilyLinkValidator.isAncestorOf(proposedChild.id, proposedParent.id, combinedMap)) {
             return ValidationResult.prohibited(
-                "Circular Ancestry Paradox: ${proposedChild.firstName} ${proposedChild.lastName} is already an ancestor of ${proposedParent.firstName} ${proposedParent.lastName}. Establishing this link would create an infinite genealogical loop."
+                "Circular Family Loop: ${proposedChild.firstName} ${proposedChild.lastName} is already an ancestor of ${proposedParent.firstName} ${proposedParent.lastName}. Linking them this way would create an impossible family loop."
             )
         }
 
@@ -189,7 +195,7 @@ class MergeBridgeValidator(
                 proposedChild.hasSpouseId(proposedParent.id)
         if (isSpouse) {
             return ValidationResult.prohibited(
-                "A person cannot be both a biological parent and a spouse of the same individual. Under Article 37(1) of the Family Code, direct lineal parent-child marriages are incestuous and void ab initio."
+                "A person cannot be both a biological parent and a spouse of the same individual. Under Article 37(1) of the Family Code, direct parent-child marriages are void from the beginning."
             )
         }
 
@@ -247,8 +253,13 @@ class MergeBridgeValidator(
                                     spouseA.lastName.equals(spouseB.lastName, ignoreCase = true))
                     )
 
-            val isOneSpouseDeceasedOrDissolved = (spouseA != null && (!spouseA.isLiving || spouseA.deathDate.isNotBlank())) ||
-                    (spouseB != null && (!spouseB.isLiving || spouseB.deathDate.isNotBlank()))
+            val dissolved = setOf("widowed", "annulled", "divorced")
+            val recA = spouseA?.let { personA.marriageRecordFor(it.id) ?: it.marriageRecordFor(personA.id) }
+            val recB = spouseB?.let { personB.marriageRecordFor(it.id) ?: it.marriageRecordFor(personB.id) }
+            val isOneSpouseDeceasedOrDissolved = (spouseA != null && (!spouseA.isLiving || spouseA.deathDate.isNotBlank() || spouseA.maritalStatus.trim().lowercase() in dissolved || recA?.status?.trim()?.lowercase() in dissolved)) ||
+                    (spouseB != null && (!spouseB.isLiving || spouseB.deathDate.isNotBlank() || spouseB.maritalStatus.trim().lowercase() in dissolved || recB?.status?.trim()?.lowercase() in dissolved)) ||
+                    personA.maritalStatus.trim().lowercase() in dissolved ||
+                    personB.maritalStatus.trim().lowercase() in dissolved
 
             if (!areSpousesSame && !isOneSpouseDeceasedOrDissolved) {
                 val spouseAName = spouseA?.let { "${it.firstName} ${it.lastName}".trim() } ?: "an existing spouse"
@@ -311,7 +322,7 @@ class MergeBridgeValidator(
                 personB.hasSpouseId(personA.id)
         if (isSpouse) {
             return ValidationResult.prohibited(
-                "Under Article 37(2) of the Family Code of the Philippines, marriages between brothers and sisters (whether full or half blood) are incestuous and void ab initio. These individuals are currently recorded as spouses."
+                "Under Article 37(2) of the Family Code of the Philippines, marriages between brothers and sisters (whether full or half blood) are void from the beginning. These individuals are currently recorded as spouses."
             )
         }
 
@@ -327,15 +338,24 @@ class MergeBridgeValidator(
             )
         }
 
-        // Chronological Gap Check (Warning/Prohibition on extreme age gap)
+        // Chronological Gap Check (Warning for different-mother / paternal half-siblings, prohibited for same-mother)
         val birthA = FamilyLinkValidator.extractYear(personA.birthDate)
         val birthB = FamilyLinkValidator.extractYear(personB.birthDate)
         if (birthA != null && birthB != null) {
             val gap = abs(birthA - birthB)
             if (gap > 35) {
-                return ValidationResult.prohibited(
-                    "Generational age gap: ${personA.firstName} (born $birthA) and ${personB.firstName} (born $birthB) have a $gap-year age difference, exceeding biologically viable maternal sibling spans."
-                )
+                val shareRecordedMother = !personA.motherId.isNullOrBlank() &&
+                    !personB.motherId.isNullOrBlank() &&
+                    FamilyLinkValidator.isSameId(personA.motherId, personB.motherId)
+                return if (shareRecordedMother) {
+                    ValidationResult.prohibited(
+                        "Generational age gap: ${personA.firstName} (born $birthA) and ${personB.firstName} (born $birthB) share the same mother with a $gap-year age difference, exceeding biologically viable maternal sibling spans."
+                    )
+                } else {
+                    ValidationResult.warning(
+                        "Generational age gap ($gap years): ${personA.firstName} (born $birthA) and ${personB.firstName} (born $birthB) are more than 35 years apart. Confirm only if they are paternal half-siblings with different mothers."
+                    )
+                }
             }
         }
 
@@ -346,33 +366,8 @@ class MergeBridgeValidator(
     // HELPER UTILITIES
     // =========================================================================
 
-    private fun isCurrentlyMarried(person: Person, personMap: Map<String, Person>): Boolean {
-        if (person.maritalStatus.equals("Single", ignoreCase = true) ||
-            person.maritalStatus.equals("Divorced", ignoreCase = true) ||
-            person.maritalStatus.equals("Annulled", ignoreCase = true) ||
-            person.maritalStatus.equals("Widowed", ignoreCase = true)
-        ) {
-            return false
-        }
-
-        val sId = person.spouseId?.trim()
-        if (!sId.isNullOrEmpty()) {
-            val spouse = personMap[sId.lowercase()]
-                ?: personMap.values.find { FamilyLinkValidator.isSameId(it.id, sId) }
-            // If spouse passed away or dissolved, the person is legally free to remarry
-            if (spouse != null) {
-                if (!spouse.isLiving || spouse.deathDate.isNotBlank()) return false
-                if (spouse.maritalStatus.equals("Divorced", ignoreCase = true) ||
-                    spouse.maritalStatus.equals("Annulled", ignoreCase = true) ||
-                    spouse.maritalStatus.equals("Separated", ignoreCase = true)
-                ) {
-                    return false
-                }
-                return true
-            }
-        }
-
-        return person.maritalStatus.equals("Married", ignoreCase = true) && !sId.isNullOrEmpty()
+    fun isCurrentlyMarried(person: Person, personMap: Map<String, Person>): Boolean {
+        return companionIsCurrentlyMarried(person, personMap)
     }
 
     private fun resolveSpouse(person: Person, personMap: Map<String, Person>): Person? {
@@ -384,5 +379,62 @@ class MergeBridgeValidator(
     private fun resolveSpouseName(person: Person, personMap: Map<String, Person>): String {
         val spouse = resolveSpouse(person, personMap)
         return spouse?.let { "${it.firstName} ${it.lastName}".trim() } ?: "an existing spouse"
+    }
+
+    companion object {
+        fun isCurrentlyMarried(person: Person, personMap: Map<String, Person>): Boolean =
+            companionIsCurrentlyMarried(person, personMap)
+
+        private fun companionIsCurrentlyMarried(person: Person, personMap: Map<String, Person>): Boolean {
+            val dissolved = setOf("divorced", "annulled", "widowed")
+            if (person.maritalStatus.equals("Single", ignoreCase = true) ||
+                person.maritalStatus.trim().lowercase() in dissolved
+            ) {
+                return false
+            }
+
+            // Respect per-union marriageRecords for active/separated unions
+            for (rec in person.marriageRecords) {
+                val rStat = rec.status.trim().lowercase()
+                if (rStat in dissolved || rec.endDate.isNotBlank()) continue
+                if (rStat in setOf("active", "married", "separated") || rStat.isBlank()) {
+                    val recSpouse = personMap[rec.spouseId.trim().lowercase()]
+                        ?: personMap.values.find { FamilyLinkValidator.isSameId(it.id, rec.spouseId) }
+                    if (recSpouse == null || (recSpouse.isLiving && recSpouse.deathDate.isBlank() && recSpouse.maritalStatus.trim().lowercase() !in dissolved)) {
+                        return true
+                    }
+                }
+            }
+
+            val sId = person.spouseId?.trim()
+            // Legal Separation (Family Code Art. 63(1)) does NOT dissolve the marriage bond
+            if (person.maritalStatus.equals("Separated", ignoreCase = true)) {
+                if (!sId.isNullOrEmpty()) {
+                    val pairRec = person.marriageRecordFor(sId)
+                    if (pairRec != null && pairRec.status.trim().lowercase() in dissolved) return false
+                    val sepSpouse = personMap[sId.lowercase()]
+                        ?: personMap.values.find { FamilyLinkValidator.isSameId(it.id, sId) }
+                    if (sepSpouse == null || (sepSpouse.isLiving && sepSpouse.deathDate.isBlank())) return true
+                } else {
+                    return true
+                }
+            }
+            if (!sId.isNullOrEmpty()) {
+                val pairRec = person.marriageRecordFor(sId)
+                if (pairRec != null && pairRec.status.trim().lowercase() in dissolved) return false
+                val spouse = personMap[sId.lowercase()]
+                    ?: personMap.values.find { FamilyLinkValidator.isSameId(it.id, sId) }
+                // Only death, Annulment, or Divorced releases a person to remarry
+                if (spouse != null) {
+                    if (!spouse.isLiving || spouse.deathDate.isNotBlank()) return false
+                    if (spouse.maritalStatus.trim().lowercase() in dissolved) {
+                        return false
+                    }
+                    return true
+                }
+            }
+
+            return person.maritalStatus.equals("Married", ignoreCase = true) && !sId.isNullOrEmpty()
+        }
     }
 }

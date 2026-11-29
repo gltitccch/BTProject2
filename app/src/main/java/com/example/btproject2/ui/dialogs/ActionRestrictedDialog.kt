@@ -43,6 +43,8 @@ class ActionRestrictedDialog : DialogFragment() {
     var treeId: String = ""
     var treeName: String = ""
     var actionAttempted: String = "Edit Member Records"
+    var currentRole: String = "Viewer"
+    var requiredRole: String = ""
 
     private val authHelper by lazy { AuthHelper() }
     private val firestoreHelper by lazy { FirestoreHelper() }
@@ -60,6 +62,10 @@ class ActionRestrictedDialog : DialogFragment() {
             if (argTreeName.isNotBlank()) treeName = argTreeName
             val argAction = it.getString(ARG_ACTION_ATTEMPTED, "Edit Member Records")
             if (argAction.isNotBlank()) actionAttempted = argAction
+            val argCurrentRole = it.getString(ARG_CURRENT_ROLE, "")
+            if (argCurrentRole.isNotBlank()) currentRole = argCurrentRole
+            val argRequiredRole = it.getString(ARG_REQUIRED_ROLE, "")
+            if (argRequiredRole.isNotBlank()) requiredRole = argRequiredRole
         }
     }
 
@@ -99,6 +105,10 @@ class ActionRestrictedDialog : DialogFragment() {
             val tvCapIcon2 = view.findViewById<TextView?>(R.id.tvCapIcon2)
             val tvCapIcon3 = view.findViewById<TextView?>(R.id.tvCapIcon3)
             val tvCapIcon4 = view.findViewById<TextView?>(R.id.tvCapIcon4)
+            val tvCapLabel1 = view.findViewById<TextView?>(R.id.tvCapLabel1)
+            val tvCapLabel2 = view.findViewById<TextView?>(R.id.tvCapLabel2)
+            val tvCapLabel3 = view.findViewById<TextView?>(R.id.tvCapLabel3)
+            val tvCapLabel4 = view.findViewById<TextView?>(R.id.tvCapLabel4)
             val rowCap1 = view.findViewById<View?>(R.id.rowCap1)
             val rowCap2 = view.findViewById<View?>(R.id.rowCap2)
             val rowCap3 = view.findViewById<View?>(R.id.rowCap3)
@@ -120,17 +130,18 @@ class ActionRestrictedDialog : DialogFragment() {
 
             tvTitle?.typeface = Typeface.create("serif", Typeface.BOLD)
 
-            val userTier = BotanicalRolePolicy.BotanicalTier.SPROUT_VIEWER
-            val requiredTier = if (actionAttempted.contains("Privacy", ignoreCase = true) ||
-                actionAttempted.contains("Owner", ignoreCase = true)
-            ) {
-                BotanicalRolePolicy.BotanicalTier.CANOPY_OWNER
-            } else {
-                BotanicalRolePolicy.BotanicalTier.BRANCH_EDITOR
+            val userTier = BotanicalRolePolicy.resolveTier(currentRole, isTreeOwner = false)
+            val requiredTier = when {
+                requiredRole.isNotBlank() -> BotanicalRolePolicy.resolveTier(requiredRole, isTreeOwner = false)
+                actionAttempted.contains("Privacy", ignoreCase = true) ||
+                    actionAttempted.contains("Owner", ignoreCase = true) ||
+                    actionAttempted.contains("PIN", ignoreCase = true) -> BotanicalRolePolicy.BotanicalTier.CANOPY_OWNER
+                else -> BotanicalRolePolicy.BotanicalTier.BRANCH_EDITOR
             }
 
             stageView?.setBotanicalTier(userTier)
             val capIcons = listOf(tvCapIcon1, tvCapIcon2, tvCapIcon3, tvCapIcon4)
+            val capLabels = listOf(tvCapLabel1, tvCapLabel2, tvCapLabel3, tvCapLabel4)
             stageView?.onFrameTickListener = { elapsedSec ->
                 capIcons.forEachIndexed { i, iconView ->
                     iconView?.rotation = sin(elapsedSec * 2.6f + i * 0.9f) * 7f
@@ -140,6 +151,8 @@ class ActionRestrictedDialog : DialogFragment() {
             val checklist = BotanicalRolePolicy.buildCapabilitiesChecklist(userTier)
             val statusViews = listOf(tvCapStatus1, tvCapStatus2, tvCapStatus3, tvCapStatus4)
             checklist.forEachIndexed { idx, item ->
+                capIcons.getOrNull(idx)?.text = item.icon
+                capLabels.getOrNull(idx)?.text = item.label
                 val tv = statusViews.getOrNull(idx) ?: return@forEachIndexed
                 tv.text = item.statusText
                 tv.setTextColor(
@@ -148,18 +161,18 @@ class ActionRestrictedDialog : DialogFragment() {
             }
 
             val treeDisplay = treeName.ifBlank { "this family tree" }
-            tvBadgePill?.text = "${userTier.symbol} YOU'RE CURRENTLY A VIEWER (SPROUT)"
+            tvBadgePill?.text = "CURRENT ROLE: ${userTier.displayRoleName.uppercase()}"
             tvBadgePill?.setTextColor(userTier.primaryColorHex)
-            tvCapHeader?.text = "🌿 WHAT YOUR 🌱 VIEWER BADGE CAN DO"
-            tvTitle?.text = actionAttempted.ifBlank { "Graft / Edit Family Members" }
+            tvCapHeader?.text = "WHAT YOUR ${userTier.displayRoleName.uppercase()} ROLE CAN DO"
+            tvTitle?.text = actionAttempted.ifBlank { "Edit Family Records" }
 
-            val subtitleHtml = "This part of the grove requires the <b><font color=\"$mainTextHex\">${requiredTier.symbol} ${requiredTier.botanicalTitle}</font></b> badge."
+            val subtitleHtml = "This action in $treeDisplay requires the <b><font color=\"$mainTextHex\">${requiredTier.botanicalTitle}</font></b> role."
             tvSubtitle?.text = HtmlCompat.fromHtml(subtitleHtml, HtmlCompat.FROM_HTML_MODE_LEGACY)
 
-            val hintHtml = "🌱 <b><font color=\"$mainTextHex\">Want your role to grow?</font></b> Ask the owner of this family tree to nurture &amp; upgrade your role so you can access this feature!"
+            val hintHtml = "<b><font color=\"$mainTextHex\">Need permission?</font></b> Ask the owner of this family tree to update your role to ${requiredTier.displayRoleName}."
             tvHint?.text = HtmlCompat.fromHtml(hintHtml, HtmlCompat.FROM_HTML_MODE_LEGACY)
 
-            btnPrimary?.text = "🍃 Send Golden Leaf Request to Tree Owner"
+            btnPrimary?.text = "Request ${requiredTier.displayRoleName} Access from Owner"
             btnSecondary?.text = "Return to Family Tree"
 
             btnSecondary?.setOnClickListener {
@@ -174,7 +187,7 @@ class ActionRestrictedDialog : DialogFragment() {
 
             btnPrimary?.setOnClickListener { btnView ->
                 btnPrimary.isEnabled = false
-                btnPrimary.text = "🍃 Floating Golden Leaf to Tree Owner..."
+                btnPrimary.text = "Sending request to Tree Owner..."
 
                 val currentUser = authHelper.getCurrentUser()
                 val currentUserId = currentUser?.uid.orEmpty()
@@ -191,7 +204,7 @@ class ActionRestrictedDialog : DialogFragment() {
                         treeId = effectiveTreeId,
                         userId = currentUserId,
                         actionAttempted = actionAttempted,
-                        currentRole = "Viewer"
+                        currentRole = userTier.displayRoleName
                     )
                     firestoreHelper.addNotification(notif)
                     firestoreHelper.sendRoleUpgradeRequestToOwner(
@@ -213,7 +226,7 @@ class ActionRestrictedDialog : DialogFragment() {
 
                 fxView?.launchGoldenMessengerLeaf(startX, startY, endX, endY) {
                     if (isAdded) {
-                        btnPrimary.text = "🌳 Request Reached the Tree Owner!"
+                        btnPrimary.text = "Request Sent to Tree Owner"
                         onRequestAccess?.invoke()
                         btnView.postDelayed({
                             dismissSafely()
@@ -290,21 +303,29 @@ class ActionRestrictedDialog : DialogFragment() {
         const val ARG_TREE_ID = "arg_tree_id"
         const val ARG_TREE_NAME = "arg_tree_name"
         const val ARG_ACTION_ATTEMPTED = "arg_action_attempted"
+        const val ARG_CURRENT_ROLE = "arg_current_role"
+        const val ARG_REQUIRED_ROLE = "arg_required_role"
 
         fun newInstance(
             treeId: String = "",
             treeName: String = "",
-            actionAttempted: String = "Edit Member Records"
+            actionAttempted: String = "Edit Member Records",
+            currentRole: String = "Viewer",
+            requiredRole: String = ""
         ): ActionRestrictedDialog {
             return ActionRestrictedDialog().apply {
                 this.treeId = treeId
                 this.treeName = treeName
                 this.actionAttempted = actionAttempted
+                this.currentRole = currentRole
+                this.requiredRole = requiredRole
                 try {
                     arguments = Bundle().apply {
                         putString(ARG_TREE_ID, treeId)
                         putString(ARG_TREE_NAME, treeName)
                         putString(ARG_ACTION_ATTEMPTED, actionAttempted)
+                        putString(ARG_CURRENT_ROLE, currentRole)
+                        putString(ARG_REQUIRED_ROLE, requiredRole)
                     }
                 } catch (_: Throwable) {
                     // Safe fallback in pure JVM unit test environments where Bundle is unmocked

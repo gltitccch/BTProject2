@@ -313,6 +313,16 @@ class NotificationsActivity : AppCompatActivity() {
                 )
             }
             builder.setNegativeButton("Close", null)
+        } else if (item.type.equals(NotificationHelper.CATEGORY_SECURITY, ignoreCase = true) &&
+            item.title.contains("30-Day Recovery", ignoreCase = true)
+        ) {
+            builder.setPositiveButton("Open Recovery Vault") { d, _ ->
+                d.dismiss()
+                startActivity(android.content.Intent(this, DeletedTreesRecoveryActivity::class.java).apply {
+                    if (item.treeId.isNotBlank()) putExtra("TREE_ID", item.treeId)
+                })
+            }
+            builder.setNegativeButton("Close", null)
         } else if (item.type.equals("CLAN_MERGE_COMPLETED", ignoreCase = true)) {
             builder.setPositiveButton("Got It") { d, _ -> d.dismiss() }
             builder.setNegativeButton("← Back", null)

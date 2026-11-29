@@ -77,7 +77,39 @@
                 android:fontFamily="@font/font_display_sora"
                 android:textColor="#FFFFFF"
                 android:background="@drawable/bg_arcade_hud_streak"
-                android:layout_marginEnd="8dp" />
+                android:layout_marginEnd="6dp" />
+
+            <LinearLayout
+                android:id="@+id/btnGuidedTourPlayer"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:background="@drawable/bg_pillar_guide_pill"
+                android:paddingStart="8dp"
+                android:paddingEnd="9dp"
+                android:layout_marginEnd="6dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="KinClash Player Guide">
+
+                <ImageView
+                    android:layout_width="11dp"
+                    android:layout_height="11dp"
+                    android:src="@drawable/ic_pillar_compass"
+                    app:tint="@color/pillar_accent"
+                    android:layout_marginEnd="3dp"
+                    android:contentDescription="@null" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Guide"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_accent"
+                    android:singleLine="true" />
+            </LinearLayout>
 
             <!-- Live Score Badge (Gold Border Pill) -->
             <TextView

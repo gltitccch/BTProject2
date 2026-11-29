@@ -346,7 +346,7 @@ class PrivacyControlsActivity : AppCompatActivity() {
                     activity = this,
                     rawRole = "Viewer",
                     isTreeOwner = false,
-                    featureTitle = "Deep Roots Privacy & Access",
+                    featureTitle = "Privacy & Access Controls",
                     requiredTier = com.example.btproject2.utils.BotanicalRolePolicy.BotanicalTier.CANOPY_OWNER,
                     treeId = effectiveTreeId,
                     onDismiss = {
@@ -362,8 +362,8 @@ class PrivacyControlsActivity : AppCompatActivity() {
     private fun loadTreeData(activeTree: FamilyTree, currentUserId: String) {
         currentTree = activeTree
 
-        // Check if current user is owner
-        val isOwner = activeTree.ownerId.isEmpty() || activeTree.ownerId == currentUserId
+        // Check if current user is owner or co-owner
+        val isOwner = activeTree.isOwnedBy(currentUserId)
 
         if (isOwner) {
             layoutOwnerView.visibility = View.VISIBLE
@@ -389,7 +389,7 @@ class PrivacyControlsActivity : AppCompatActivity() {
                     activity = this,
                     rawRole = tier.roleKey,
                     isTreeOwner = false,
-                    featureTitle = "Deep Roots Privacy & Access",
+                    featureTitle = "Privacy & Access Controls",
                     requiredTier = com.example.btproject2.utils.BotanicalRolePolicy.BotanicalTier.CANOPY_OWNER,
                     treeId = activeTree.id,
                     treeName = activeTree.name,

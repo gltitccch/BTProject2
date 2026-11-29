@@ -236,7 +236,7 @@ class MarriageValidationEngineTest {
         assertFalse("Son-in-law must NOT be allowed to be added as a biological child", result.isAllowed)
         assertEquals("Son-in-law is 1st degree affinity", 1, result.degree)
         assertTrue("Relationship type must identify Son-in-Law", result.relationshipType.contains("Son-in-Law"))
-        assertTrue("Legal basis must cite Article 38 (4)", result.legalBasis.contains("Article 38 (4)"))
+        assertTrue("Legal basis must cite Article 38 (3)", result.legalBasis.contains("Article 38 (3)"))
         assertTrue("Reason must explain son-in-law must be connected as spouse of existing child",
             result.reason.contains("A son-in-law or daughter-in-law must be connected as the spouse of an existing child"))
         assertTrue("Reason must mention never connected as a biological child",

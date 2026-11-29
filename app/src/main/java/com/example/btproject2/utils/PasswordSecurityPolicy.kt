@@ -51,7 +51,7 @@ object PasswordSecurityPolicy {
         val hasMinLength = password.length >= MIN_LENGTH
         val hasUppercase = password.any { it.isUpperCase() }
         val hasDigit = password.any { it.isDigit() }
-        val hasSpecialChar = password.any { !it.isLetterOrDigit() }
+        val hasSpecialChar = password.any { !it.isLetterOrDigit() && !it.isWhitespace() }
 
         var score = 0
         if (hasMinLength) score++
@@ -95,6 +95,9 @@ object PasswordSecurityPolicy {
     fun validate(password: String): RegistrationValidator.FieldResult {
         if (password.isEmpty()) {
             return RegistrationValidator.FieldResult.Invalid("Password is required.")
+        }
+        if (password != password.trim()) {
+            return RegistrationValidator.FieldResult.Invalid("Password cannot start or end with spaces.")
         }
         val evaluation = evaluate(password)
         return if (evaluation.isSecured) {

@@ -64,7 +64,14 @@
         android:textColorHint="@color/text_hint"
         android:hint="e.g. Santos"
         android:inputType="textPersonName"
-        android:layout_marginBottom="12dp" />
+        android:layout_marginBottom="8dp" />
+
+    <com.example.btproject2.ui.views.LiveFieldGuardView
+        android:id="@+id/guardQuickAddNames"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:visibility="gone" />
 
     <TextView
         android:layout_width="wrap_content"
@@ -103,6 +110,13 @@
         android:focusable="false"
         android:clickable="true"
         android:layout_marginBottom="8dp" />
+
+    <com.example.btproject2.ui.views.LiveFieldGuardView
+        android:id="@+id/guardQuickAddBirthDate"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:visibility="gone" />
 
 </LinearLayout>
 

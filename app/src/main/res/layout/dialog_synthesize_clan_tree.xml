@@ -1,420 +1,848 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:background="@drawable/bg_forest_card"
-    android:padding="20dp">
+    android:layout_height="match_parent"
+    android:background="@color/folio_bg"
+    android:orientation="vertical">
 
+    <!-- Clean App Bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
+
+        <ImageButton
+            android:id="@+id/btnWizardClose"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_folio_nav_circle"
+            android:contentDescription="Back"
+            android:foreground="?attr/selectableItemBackgroundBorderless"
+            android:padding="10dp"
+            android:src="@drawable/ic_clan_back"
+            app:tint="@color/folio_ink" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvWizardTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="-0.02"
+                android:text="Combine Family Trees"
+                android:textColor="@color/folio_ink"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvWizardSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Originals stay 100% untouched"
+                android:textColor="@color/folio_ink_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="40dp"
+            android:layout_height="40dp" />
+    </LinearLayout>
+
+    <!-- 3-Step Indicator Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="10dp"
+        android:weightSum="3">
 
-        <!-- Top Header & Guarantee -->
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="ZERO-RISK CLAN FUSION"
+            android:id="@+id/tvWizStep1Pill"
+            android:layout_width="0dp"
+            android:layout_height="30dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_folio_button_primary"
+            android:gravity="center"
+            android:text="1. Pick Family"
+            android:textColor="@color/folio_accent_ink"
             android:textSize="11sp"
-            android:textStyle="bold"
-            android:textColor="@color/gold_accent"
-            android:letterSpacing="0.08"
-            android:layout_marginBottom="2dp" />
+            android:textStyle="bold" />
 
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Synthesize Master Clan Tree"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_primary"
-            android:layout_marginBottom="6dp" />
+            android:id="@+id/tvWizStep2Pill"
+            android:layout_width="0dp"
+            android:layout_height="30dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_folio_tonal_chip"
+            android:gravity="center"
+            android:text="2. Set Bridge"
+            android:textColor="@color/folio_ink_secondary"
+            android:textSize="11sp"
+            android:textStyle="bold" />
 
-        <!-- Guarantee Pill -->
+        <TextView
+            android:id="@+id/tvWizStep3Pill"
+            android:layout_width="0dp"
+            android:layout_height="30dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_folio_tonal_chip"
+            android:gravity="center"
+            android:text="3. Confirm"
+            android:textColor="@color/folio_ink_secondary"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/scrollWizardBody"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:background="@drawable/bg_sandbox_pill"
-            android:padding="10dp"
-            android:gravity="center_vertical"
-            android:layout_marginBottom="16dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="🛡️ 100% Safe Sandbox: "
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:textColor="@color/sandbox_banner_title" />
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Source trees are strictly read-only. Your primary family tree in View Tree is completely preserved."
-                android:textSize="11sp"
-                android:textColor="@color/sandbox_banner_text" />
-        </LinearLayout>
-
-        <!-- STEP 1: TREE SELECTION -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="STEP 1: SELECT TREES TO COMBINE"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:textColor="@color/gold_accent"
-            android:letterSpacing="0.06"
-            android:layout_marginBottom="6dp" />
-
-        <!-- Tree 1 Selection -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Primary Tree (Source A)"
-            android:textSize="12sp"
-            android:textColor="@color/text_primary"
-            android:layout_marginBottom="4dp" />
-
-        <Spinner
-            android:id="@+id/spinnerTree1"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:background="@drawable/input_bg_filled"
-            android:layout_marginBottom="12dp" />
-
-        <!-- Tree 2 Selection -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Secondary Tree (Source B)"
-            android:textSize="12sp"
-            android:textColor="@color/text_primary"
-            android:layout_marginBottom="4dp" />
-
-        <RadioGroup
-            android:id="@+id/rgTree2Source"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="8dp">
-
-            <RadioButton
-                android:id="@+id/rbTree2MyTrees"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="From My Trees"
-                android:textSize="12sp"
-                android:textColor="@color/text_primary"
-                android:checked="true" />
-
-            <RadioButton
-                android:id="@+id/rbTree2InviteCode"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Clan Merge Code"
-                android:textSize="12sp"
-                android:textColor="@color/text_primary" />
-        </RadioGroup>
-
-        <Spinner
-            android:id="@+id/spinnerTree2"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:background="@drawable/input_bg_filled"
-            android:layout_marginBottom="12dp" />
-
-        <!-- Invite Code Container -->
-        <LinearLayout
-            android:id="@+id/layoutTree2InviteCode"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="vertical"
-            android:visibility="gone"
-            android:layout_marginBottom="12dp">
+            android:paddingStart="18dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="18dp">
 
+            <!-- ===========================================================
+                 STEP 1: PICK SOURCE TREES (MY TREES OR SHARE CODE)
+                 =========================================================== -->
             <LinearLayout
+                android:id="@+id/layoutStep1PickFamily"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
+                android:orientation="vertical">
 
-                <EditText
-                    android:id="@+id/etTree2InviteCode"
-                    android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/input_bg_filled"
-                    android:hint="6-Char Merge Code (e.g. M8PQ3X)"
-                    android:textColorHint="@color/text_secondary"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:maxLines="1"
-                    android:textAllCaps="true" />
+                <!-- Primary Tree selector when user owns 2+ personal trees (hidden in + Add Family mode) -->
+                <LinearLayout
+                    android:id="@+id/cardSourceAPicker"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_folio_surface"
+                    android:elevation="2dp"
+                    android:orientation="vertical"
+                    android:padding="14dp"
+                    android:visibility="gone">
 
-                <Button
-                    android:id="@+id/btnLookupInviteCode"
-                    android:layout_width="wrap_content"
-                    android:layout_height="46dp"
-                    android:layout_marginStart="8dp"
-                    android:text="Verify"
-                    android:textSize="12sp"
-                    android:textColor="@color/btn_gold_text"
-                    android:background="@drawable/btn_gold_primary"
-                    app:backgroundTint="@null"
-                    android:textAllCaps="false" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Starting Family Tree"
+                        android:textColor="@color/folio_ink_muted"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+
+                    <Spinner
+                        android:id="@+id/spinnerSourceTreeA"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="4dp" />
+                </LinearLayout>
+
+                <!-- Underline Tabs: My Personal Trees | Relative's Code -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:orientation="horizontal"
+                        android:weightSum="2">
+
+                        <FrameLayout
+                            android:id="@+id/tabSourceMine"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <TextView
+                                android:id="@+id/tvTabSourceMine"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:text="My Personal Trees"
+                                android:textColor="@color/folio_accent"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <View
+                                android:id="@+id/indicatorSourceMine"
+                                android:layout_width="96dp"
+                                android:layout_height="2.5dp"
+                                android:layout_gravity="bottom|center_horizontal"
+                                android:background="@color/folio_accent" />
+                        </FrameLayout>
+
+                        <FrameLayout
+                            android:id="@+id/tabSourceCode"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <TextView
+                                android:id="@+id/tvTabSourceCode"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:text="Relative's Code"
+                                android:textColor="@color/folio_ink_secondary"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <View
+                                android:id="@+id/indicatorSourceCode"
+                                android:layout_width="96dp"
+                                android:layout_height="2.5dp"
+                                android:layout_gravity="bottom|center_horizontal"
+                                android:background="@color/folio_accent"
+                                android:visibility="invisible" />
+                        </FrameLayout>
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/folio_divider" />
+                </LinearLayout>
+
+                <!-- Duplicate-Pair Guard Card -->
+                <LinearLayout
+                    android:id="@+id/layoutDuplicateGuardCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_folio_button_danger_soft"
+                    android:orientation="vertical"
+                    android:padding="14dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tvDuplicateGuardTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Already Combined"
+                        android:textColor="@color/folio_danger"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvDuplicateGuardMsg"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="These two families are already connected inside an existing Combined Clan."
+                        android:textColor="@color/folio_ink"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/btnOpenExistingDuplicate"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_folio_surface"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="Open Existing Clan"
+                        android:textColor="@color/folio_accent"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Panel A: Eligible Personal Trees Container -->
+                <LinearLayout
+                    android:id="@+id/layoutSourceMinePanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvSourceMineHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:text="Pick another tree stored under your account."
+                        android:textColor="@color/folio_ink_secondary"
+                        android:textSize="12.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/personalSourceCardsContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+
+                <!-- Panel B: Relative's 6-Character Share Code Lookup -->
+                <LinearLayout
+                    android:id="@+id/layoutSourceCodePanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_folio_surface"
+                    android:elevation="2dp"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Enter 6-character Share Code"
+                        android:textColor="@color/folio_ink"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="Ask your spouse, in-law, or cousin for the code from their Merged Clan Space."
+                        android:textColor="@color/folio_ink_secondary"
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <EditText
+                            android:id="@+id/etTree2InviteCode"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_folio_tonal_chip"
+                            android:fontFamily="monospace"
+                            android:hint="MQ8XD9"
+                            android:inputType="textCapCharacters"
+                            android:letterSpacing="0.16"
+                            android:maxLength="8"
+                            android:paddingStart="14dp"
+                            android:paddingEnd="14dp"
+                            android:textColor="@color/folio_ink"
+                            android:textColorHint="@color/folio_ink_muted"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnLookupInviteCode"
+                            android:layout_width="wrap_content"
+                            android:layout_height="44dp"
+                            android:background="@drawable/bg_folio_button_primary"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:paddingStart="18dp"
+                            android:paddingEnd="18dp"
+                            android:text="Find"
+                            android:textColor="@color/folio_accent_ink"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvInviteCodeResult"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:textColor="@color/folio_ink_secondary"
+                        android:textSize="12.5sp"
+                        android:visibility="gone" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutMergeRequestApproval"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/tvMergeRequestStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Owner approval is required before connecting."
+                            android:textColor="@color/folio_ink_secondary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/btnSendMergeRequest"
+                            android:layout_width="match_parent"
+                            android:layout_height="42dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_folio_button_primary"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Send Approval Request"
+                            android:textColor="@color/folio_accent_ink"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnCancelMergeRequest"
+                            android:layout_width="match_parent"
+                            android:layout_height="40dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_folio_button_tonal"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Cancel Request"
+                            android:textColor="@color/folio_ink"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/tvInviteCodeResult"
-                android:layout_width="wrap_content"
+            <!-- ===========================================================
+                 STEP 2: SET CONNECTION BRIDGE (SMART MATCH + SEARCHABLE PICKERS)
+                 =========================================================== -->
+            <LinearLayout
+                android:id="@+id/layoutStep2Bridge"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text=""
-                android:textSize="11sp"
-                android:textColor="@color/status_mint_text"
-                android:layout_marginTop="4dp"
-                android:visibility="gone" />
+                android:orientation="vertical"
+                android:visibility="gone">
 
-            <TextView
-                android:layout_width="wrap_content"
+                <!-- 1-Tap Smart Match Suggestions -->
+                <LinearLayout
+                    android:id="@+id/layoutSmartMatchSuggestions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:orientation="vertical"
+                    android:visibility="gone" />
+
+                <!-- Bridge Type Selector -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_folio_surface"
+                    android:elevation="2dp"
+                    android:orientation="vertical"
+                    android:padding="15dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="How do these families connect?"
+                        android:textColor="@color/folio_ink"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <RadioGroup
+                        android:id="@+id/rgBridgeMode"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="vertical">
+
+                        <RadioButton
+                            android:id="@+id/rbBridgeSpouse"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:buttonTint="@color/folio_accent"
+                            android:checked="true"
+                            android:text="Marriage (Husband &amp; Wife)"
+                            android:textColor="@color/folio_ink"
+                            android:textSize="13sp" />
+
+                        <RadioButton
+                            android:id="@+id/rbBridgeParentChild"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:buttonTint="@color/folio_accent"
+                            android:text="Parent &amp; Child"
+                            android:textColor="@color/folio_ink"
+                            android:textSize="13sp" />
+
+                        <RadioButton
+                            android:id="@+id/rbBridgeSharedAncestor"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:buttonTint="@color/folio_accent"
+                            android:text="Same Relative (Combine matching person)"
+                            android:textColor="@color/folio_ink"
+                            android:textSize="13sp" />
+                    </RadioGroup>
+
+                    <TextView
+                        android:id="@+id/btnSwapParentDirection"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_folio_button_accent_soft"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="Parent is from Tree A -> Child in Tree B (Tap to swap)"
+                        android:textColor="@color/folio_accent"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <!-- Searchable Anchor Pickers -->
+                <LinearLayout
+                    android:id="@+id/cardPickAnchorA"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:background="@drawable/bg_folio_surface"
+                    android:clickable="true"
+                    android:elevation="2dp"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="15dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvLabelAnchorA"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Member from Starting Tree"
+                            android:textColor="@color/folio_ink_muted"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSelectedAnchorA"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Tap to search member"
+                            android:textColor="@color/folio_ink"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:background="@drawable/bg_folio_tonal_chip"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="Change"
+                        android:textColor="@color/folio_accent"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/cardPickAnchorB"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_folio_surface"
+                    android:clickable="true"
+                    android:elevation="2dp"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="15dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvLabelAnchorB"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Member from Connecting Family"
+                            android:textColor="@color/folio_ink_muted"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSelectedAnchorB"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Tap to search member"
+                            android:textColor="@color/folio_ink"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:background="@drawable/bg_folio_tonal_chip"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="Change"
+                        android:textColor="@color/folio_accent"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <com.example.btproject2.ui.views.LiveFieldGuardView
+                    android:id="@+id/guardClanSynthesis"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- ===========================================================
+                 STEP 3: CONFIRM & UNITE (NAME + VISUAL BRIDGE PREVIEW)
+                 =========================================================== -->
+            <LinearLayout
+                android:id="@+id/layoutStep3Confirm"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="💡 The other tree's owner can find their Clan Merge Code directly in their Merged Clan Space screen."
-                android:textSize="11sp"
-                android:textColor="@color/dark_subtext"
-                android:layout_marginTop="6dp" />
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/cardMasterNameBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_folio_surface"
+                    android:elevation="2dp"
+                    android:orientation="vertical"
+                    android:padding="15dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Combined Clan Name"
+                        android:textColor="@color/folio_ink_muted"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <EditText
+                        android:id="@+id/etMasterTreeName"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_folio_tonal_chip"
+                        android:hint="e.g. Santos – Reyes Clan"
+                        android:inputType="textCapWords"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:textColor="@color/folio_ink"
+                        android:textColorHint="@color/folio_ink_muted"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_folio_surface"
+                    android:elevation="2dp"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Bridge Preview"
+                        android:textColor="@color/folio_ink"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_folio_tonal_chip"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:padding="10dp">
+
+                            <TextView
+                                android:id="@+id/tvPreviewNodeA"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:gravity="center"
+                                android:text="Person A"
+                                android:textColor="@color/folio_ink"
+                                android:textSize="12.5sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvPreviewTreeA"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:gravity="center"
+                                android:text="Tree A"
+                                android:textColor="@color/folio_ink_secondary"
+                                android:textSize="10.5sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvPreviewBridgeBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/bg_folio_button_accent_soft"
+                            android:paddingStart="10dp"
+                            android:paddingTop="5dp"
+                            android:paddingEnd="10dp"
+                            android:paddingBottom="5dp"
+                            android:text="Married"
+                            android:textColor="@color/folio_accent"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_folio_tonal_chip"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:padding="10dp">
+
+                            <TextView
+                                android:id="@+id/tvPreviewNodeB"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:gravity="center"
+                                android:text="Person B"
+                                android:textColor="@color/folio_ink"
+                                android:textSize="12.5sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvPreviewTreeB"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:gravity="center"
+                                android:text="Tree B"
+                                android:textColor="@color/folio_ink_secondary"
+                                android:textSize="10.5sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvPreviewCounts"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:gravity="center"
+                        android:text="Original personal trees remain untouched. Live auto-sync will stay active."
+                        android:textColor="@color/folio_ink_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/progressBarSynthesis"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="16dp"
+                    android:indeterminateTint="@color/folio_accent"
+                    android:visibility="gone" />
+            </LinearLayout>
+
         </LinearLayout>
+    </ScrollView>
 
-        <!-- Clan Merge Request Approval Status Container -->
-        <LinearLayout
-            android:id="@+id/layoutMergeRequestStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:background="@drawable/bg_input_dark"
-            android:padding="12dp"
-            android:layout_marginBottom="12dp"
-            android:visibility="gone">
+    <!-- Bottom Wizard Navigation Footer -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/folio_surface"
+        android:elevation="6dp"
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="16dp">
 
-            <TextView
-                android:id="@+id/tvMergeRequestStatus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="🔒 Approval Required: Target tree owner must authorize this merge."
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="@color/gold_accent"
-                android:layout_marginBottom="4dp" />
-
-            <TextView
-                android:id="@+id/tvMergeRequestSubtitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Tap 'Send Merge Request' below to notify the tree owner."
-                android:textSize="11sp"
-                android:textColor="@color/text_secondary"
-                android:layout_marginBottom="10dp" />
-
-            <Button
-                android:id="@+id/btnSendMergeRequest"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:text="📩 Send Merge Request"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="@color/btn_gold_text"
-                android:background="@drawable/btn_gold_primary"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/btnCancelMergeRequest"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:text="Cancel Request"
-                android:textSize="12sp"
-                android:textColor="@color/danger"
-                android:background="@drawable/btn_dark_secondary"
-                android:textAllCaps="false"
-                android:visibility="gone" />
-        </LinearLayout>
-
-        <!-- Master Tree Name -->
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Master Clan Tree Name"
-            android:textSize="12sp"
-            android:textColor="@color/text_primary"
-            android:layout_marginBottom="4dp" />
-
-        <EditText
-            android:id="@+id/etMasterTreeName"
-            android:layout_width="match_parent"
+            android:id="@+id/btnWizardBack"
+            android:layout_width="0dp"
             android:layout_height="46dp"
-            android:background="@drawable/input_bg_filled"
-            android:hint="e.g. Dela Cruz - Santos Master Clan Tree"
-            android:textColorHint="@color/text_secondary"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:maxLines="1"
-            android:layout_marginBottom="16dp" />
-
-        <!-- STEP 2: ANCHOR BRIDGE -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="STEP 2: ESTABLISH ANCHOR CONNECTION"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:textColor="@color/gold_accent"
-            android:letterSpacing="0.06"
-            android:layout_marginBottom="6dp" />
-
-        <RadioGroup
-            android:id="@+id/rgBridgeType"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginBottom="12dp">
-
-            <RadioButton
-                android:id="@+id/rbBridgeSpouse"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="💍 Spousal Union (Marriage link connecting Husband and Wife)"
-                android:textSize="12sp"
-                android:textColor="@color/text_primary"
-                android:checked="true" />
-
-            <RadioButton
-                android:id="@+id/rbBridgeParentChild"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="👶 Parent-Child Link (Direct lineage connecting Parent to Child)"
-                android:textSize="12sp"
-                android:textColor="@color/text_primary" />
-
-            <RadioButton
-                android:id="@+id/rbBridgeSharedAncestor"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="👥 Shared Ancestor (Merge identical relative into one)"
-                android:textSize="12sp"
-                android:textColor="@color/text_primary" />
-        </RadioGroup>
-
-        <!-- Member Pickers -->
-        <TextView
-            android:id="@+id/tvAnchor1Label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Member from Tree A"
-            android:textSize="12sp"
-            android:textColor="@color/text_primary"
-            android:layout_marginBottom="4dp" />
-
-        <Spinner
-            android:id="@+id/spinnerAnchorPerson1"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:background="@drawable/input_bg_filled"
-            android:layout_marginBottom="12dp" />
-
-        <TextView
-            android:id="@+id/tvAnchor2Label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Member from Tree B"
-            android:textSize="12sp"
-            android:textColor="@color/text_primary"
-            android:layout_marginBottom="4dp" />
-
-        <Spinner
-            android:id="@+id/spinnerAnchorPerson2"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:background="@drawable/input_bg_filled"
-            android:layout_marginBottom="14dp" />
-
-        <!-- Validation Alert Container -->
-        <LinearLayout
-            android:id="@+id/layoutValidationWarning"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:background="@drawable/bg_audit_critical_card"
-            android:padding="10dp"
-            android:gravity="center_vertical"
-            android:visibility="gone"
-            android:layout_marginBottom="14dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="⚠️ "
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/tvValidationWarningText"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Relationship violates Philippine Family Code or creates a cycle."
-                android:textSize="11sp"
-                android:textColor="@color/audit_critical_text" />
-        </LinearLayout>
-
-        <!-- Synthesis Summary -->
-        <TextView
-            android:id="@+id/tvSynthesisSummary"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Ready to synthesize. Tree A &amp; Tree B will remain unchanged."
-            android:textSize="11sp"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="16dp" />
-
-        <!-- Progress Bar -->
-        <ProgressBar
-            android:id="@+id/progressBarSynthesis"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:indeterminateTint="@color/gold_accent"
-            android:visibility="gone"
-            android:layout_marginBottom="14dp" />
-
-        <!-- Action Buttons -->
-        <Button
-            android:id="@+id/btnExecuteSynthesis"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:text="🛡️  Generate Master Clan Tree C"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:textColor="@color/btn_gold_text"
-            android:background="@drawable/btn_gold_primary"
-            app:backgroundTint="@null"
-            android:textAllCaps="false"
-            android:layout_marginBottom="8dp" />
-
-        <Button
-            android:id="@+id/btnCancelSynthesis"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_marginEnd="10dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_folio_button_tonal"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
             android:text="Cancel"
-            android:textSize="13sp"
-            android:textColor="@color/text_secondary"
-            android:background="@drawable/badge_pill_dark"
-            app:backgroundTint="@null"
-            android:textAllCaps="false" />
+            android:textColor="@color/folio_ink"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
 
+        <TextView
+            android:id="@+id/btnWizardNext"
+            android:layout_width="0dp"
+            android:layout_height="46dp"
+            android:layout_weight="1.5"
+            android:background="@drawable/bg_folio_button_primary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="Next: Set Bridge"
+            android:textColor="@color/folio_accent_ink"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
     </LinearLayout>
-</ScrollView>
+
+</LinearLayout>

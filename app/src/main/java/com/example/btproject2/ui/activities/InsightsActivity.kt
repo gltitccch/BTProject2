@@ -173,7 +173,7 @@ class InsightsActivity : AppCompatActivity() {
             barFemale.layoutParams = (barFemale.layoutParams as LinearLayout.LayoutParams).apply { weight = weightFemale }
         }
 
-        // 3. Generation Breakdown (Figure 6)
+        // 3. Unlimited Dynamic Generation Breakdown (Gen 1..N + Era Labels)
         val gen1 = persons.count { genMap[it.id] == 1 }
         val gen2 = persons.count { genMap[it.id] == 2 }
         val gen3 = persons.count { genMap[it.id] == 3 }
@@ -183,6 +183,89 @@ class InsightsActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvGen2Count)?.text = gen2.toString()
         findViewById<TextView>(R.id.tvGen3Count)?.text = gen3.toString()
         findViewById<TextView>(R.id.tvGen4Count)?.text = gen4.toString()
+
+        val layoutDynamicGens = findViewById<LinearLayout?>(R.id.layoutDynamicGenerations)
+        val layoutStaticGens = findViewById<LinearLayout?>(R.id.layoutStaticGenerations)
+        if (layoutDynamicGens != null) {
+            layoutDynamicGens.removeAllViews()
+            val maxGen = genMap.values.maxOrNull() ?: 0
+            if (maxGen > 0) {
+                layoutStaticGens?.visibility = android.view.View.GONE
+                val eraLabels = com.example.btproject2.engine.GenerationHierarchyEngine.computeGenerationEraLabels(persons, genMap)
+                val countsByGen = (1..maxGen).associateWith { g -> persons.count { genMap[it.id] == g } }
+                val peakCount = (countsByGen.values.maxOrNull() ?: 1).coerceAtLeast(1)
+                val density = resources.displayMetrics.density
+                val primaryTextColor = androidx.core.content.ContextCompat.getColor(this, R.color.text_primary)
+                val goldColor = androidx.core.content.ContextCompat.getColor(this, R.color.gold_accent)
+                val badgeTextColor = androidx.core.content.ContextCompat.getColor(this, R.color.mint_text)
+
+                for (g in 1..maxGen) {
+                    val count = countsByGen[g] ?: 0
+                    val era = eraLabels[g].orEmpty()
+                    val title = if (era.isNotBlank()) "Gen $g · $era" else "Gen $g"
+
+                    val rowContainer = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setBackgroundResource(R.drawable.note_bg)
+                        setPadding((12 * density).toInt(), (8 * density).toInt(), (12 * density).toInt(), (8 * density).toInt())
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply {
+                            if (g < maxGen) bottomMargin = (6 * density).toInt()
+                        }
+                    }
+
+                    val headerLine = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                    }
+                    val tvLabel = TextView(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        text = title
+                        textSize = 12f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setTextColor(primaryTextColor)
+                    }
+                    val tvCount = TextView(this).apply {
+                        text = count.toString()
+                        textSize = 12f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setTextColor(badgeTextColor)
+                        setBackgroundResource(R.drawable.badge_generation_pill)
+                        setPadding((10 * density).toInt(), (2 * density).toInt(), (10 * density).toInt(), (2 * density).toInt())
+                    }
+                    headerLine.addView(tvLabel)
+                    headerLine.addView(tvCount)
+                    rowContainer.addView(headerLine)
+
+                    val ratio = (count.toFloat() / peakCount.toFloat()).coerceIn(0f, 1f)
+                    val track = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            (4 * density).toInt()
+                        ).apply {
+                            topMargin = (6 * density).toInt()
+                        }
+                    }
+                    val fillView = android.view.View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, ratio.coerceAtLeast(0.03f))
+                        setBackgroundColor(goldColor)
+                    }
+                    val emptyView = android.view.View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, (1f - ratio).coerceAtLeast(0f))
+                    }
+                    track.addView(fillView)
+                    track.addView(emptyView)
+                    rowContainer.addView(track)
+
+                    layoutDynamicGens.addView(rowContainer)
+                }
+            } else {
+                layoutStaticGens?.visibility = android.view.View.VISIBLE
+            }
+        }
 
         // 4. Data Quality & Profile Completeness Scorecard
         findViewById<TextView>(R.id.tvHealthScore)?.text = "${avgCompleteness}%"
@@ -207,6 +290,27 @@ class InsightsActivity : AppCompatActivity() {
                 setTextColor(androidx.core.content.ContextCompat.getColor(this@InsightsActivity, R.color.text_secondary))
             }
             layoutDeductions.addView(summaryRow)
+
+            // Phase 3 Sync: Separate Pure Biological Blood Links vs Marriage & Non-Blood Ties (0% Blood)
+            val bioParentLinks = persons.count {
+                !it.fatherId.isNullOrBlank() && com.example.btproject2.engine.BloodlineStateEngine.isBiologicalEdge(it.fatherRelationshipType)
+            } + persons.count {
+                !it.motherId.isNullOrBlank() && com.example.btproject2.engine.BloodlineStateEngine.isBiologicalEdge(it.motherRelationshipType)
+            }
+            val legacyNonBioParentLinks = persons.count {
+                !it.fatherId.isNullOrBlank() && !com.example.btproject2.engine.BloodlineStateEngine.isBiologicalEdge(it.fatherRelationshipType)
+            } + persons.count {
+                !it.motherId.isNullOrBlank() && !com.example.btproject2.engine.BloodlineStateEngine.isBiologicalEdge(it.motherRelationshipType)
+            }
+            val uniqueSpouseLinks = (totalRelationships - bioParentLinks - legacyNonBioParentLinks).coerceAtLeast(0)
+            val nonBloodTiesCount = uniqueSpouseLinks + legacyNonBioParentLinks
+            val bloodVsMarriageRow = TextView(this).apply {
+                text = "🧬 Biological Blood Links: $bioParentLinks   ·   💍 Marriage & Non-Blood Ties (0%): $nonBloodTiesCount"
+                textSize = 11.5f
+                setTextColor(androidx.core.content.ContextCompat.getColor(this@InsightsActivity, R.color.mint_text))
+                setPadding(0, (6 * resources.displayMetrics.density).toInt(), 0, 0)
+            }
+            layoutDeductions.addView(bloodVsMarriageRow)
         }
 
         // Dynamic clickable Missing-Parents Tip

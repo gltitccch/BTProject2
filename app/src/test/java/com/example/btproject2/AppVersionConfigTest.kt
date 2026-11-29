@@ -182,6 +182,28 @@ class AppVersionConfigTest {
     }
 
     @Test
+    fun v152Client_detectsV160Increment_andResolvesGitHubReleaseApkUrl() {
+        val installedCode = 18L // Installed v1.5.2
+        val releaseUrl = com.example.btproject2.utils.InAppUpdateManager.buildGitHubReleaseApkUrl("v1.6.0")
+        assertEquals(
+            "https://github.com/gltitccch/BTProject2/releases/download/v1.6.0/app-release.apk",
+            releaseUrl
+        )
+
+        val notes = com.example.btproject2.utils.InAppUpdateManager.CURRENT_RELEASE_NOTES
+        val remoteV160Config = AppVersionConfig(
+            versionCode = 19L,
+            versionName = "v1.6.0",
+            apkDownloadUrl = releaseUrl,
+            releaseNotes = notes
+        )
+
+        assertTrue(remoteV160Config.versionCode > installedCode)
+        assertTrue(remoteV160Config.apkDownloadUrl.startsWith("https://"))
+        assertTrue(notes.contains("v1.6.0"))
+    }
+
+    @Test
     fun currentReleaseNotes_containsAllCoreFeatureHighlights() {
         val notes = com.example.btproject2.utils.InAppUpdateManager.CURRENT_RELEASE_NOTES
         assertTrue(notes.contains("Multi-Device Account Vault Cloud Sync"))

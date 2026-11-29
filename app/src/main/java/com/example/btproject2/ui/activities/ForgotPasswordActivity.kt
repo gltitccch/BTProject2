@@ -14,9 +14,13 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doOnTextChanged
 import com.example.btproject2.R
+import com.example.btproject2.engine.MemberFormLiveValidator
 import com.example.btproject2.firebase.AuthHelper
 import com.example.btproject2.firebase.FirestoreHelper
+import com.example.btproject2.ui.views.LiveFieldGuardView
+import com.example.btproject2.utils.LiveGuardMotionHelper
 import com.example.btproject2.utils.NotificationHelper
 
 class ForgotPasswordActivity : AppCompatActivity() {
@@ -31,6 +35,11 @@ class ForgotPasswordActivity : AppCompatActivity() {
     private lateinit var btnOpenEmailApp: Button
     private lateinit var btnResend: TextView
     private lateinit var tvResendCooldown: TextView
+    private var layoutResetEmailField: View? = null
+    private var guardResetEmail: LiveFieldGuardView? = null
+    private var emailTouched: Boolean = false
+    private var emailHadError: Boolean = false
+    private var wasResetBlocked: Boolean = false
 
     private var resendTimer: CountDownTimer? = null
     private var isResendCooldownActive = false
@@ -42,12 +51,24 @@ class ForgotPasswordActivity : AppCompatActivity() {
         val btnBack = findViewById<TextView>(R.id.btnBack)
         val btnReturnToSignIn = findViewById<TextView?>(R.id.btnReturnToSignIn)
         etEmail = findViewById(R.id.etEmail)
+        layoutResetEmailField = findViewById(R.id.layoutResetEmailField)
+        guardResetEmail = findViewById(R.id.guardResetEmail)
         btnSendReset = findViewById(R.id.btnSendReset)
         cardSuccess = findViewById(R.id.cardSuccess)
         tvSuccessMessage = findViewById(R.id.tvSuccessMessage)
         btnOpenEmailApp = findViewById(R.id.btnOpenEmailApp)
         btnResend = findViewById(R.id.btnResend)
         tvResendCooldown = findViewById(R.id.tvResendCooldown)
+
+        etEmail.doOnTextChanged { _, _, _, _ ->
+            validateResetEmailLive(enforceRequired = false, forcePulse = false)
+        }
+        etEmail.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                emailTouched = true
+                validateResetEmailLive(enforceRequired = false, forcePulse = false)
+            }
+        }
 
         btnBack.setOnClickListener { finish() }
         btnReturnToSignIn?.setOnClickListener { finish() }
@@ -85,16 +106,54 @@ class ForgotPasswordActivity : AppCompatActivity() {
         resendTimer?.cancel()
     }
 
+    private fun validateResetEmailLive(
+        enforceRequired: Boolean,
+        forcePulse: Boolean
+    ): Boolean {
+        val raw = etEmail.text?.toString().orEmpty()
+        val trimmed = raw.trim()
+        val hasImmediateBadChar = raw.any { it.isWhitespace() }
+        val shouldEvaluate = enforceRequired || emailTouched || emailHadError || hasImmediateBadChar
+        val issue = if (shouldEvaluate) {
+            MemberFormLiveValidator.validateEmailLive(
+                email = trimmed,
+                enforceRequired = enforceRequired || emailTouched,
+                checkDisposable = false
+            )
+        } else null
+
+        val targetBox = layoutResetEmailField ?: etEmail
+        if (issue != null) {
+            emailHadError = true
+            guardResetEmail?.showIssue(issue, targetFieldView = targetBox, forcePulse = forcePulse)
+        } else if (emailHadError && trimmed.isNotBlank()) {
+            emailHadError = false
+            guardResetEmail?.showVerifiedAndCollapse("Email Valid", "Recovery email format is valid.", targetBox)
+        } else {
+            guardResetEmail?.clearQuietly(targetBox)
+        }
+
+        if (btnSendReset.isEnabled) {
+            val isBlocked = issue != null
+            LiveGuardMotionHelper.setPrimaryCtaBlocked(
+                button = btnSendReset,
+                isBlocked = isBlocked,
+                normalLabel = "Send Reset Link ➔",
+                blockedLabel = "Check Email Above",
+                wasBlockedBefore = wasResetBlocked
+            )
+            wasResetBlocked = isBlocked
+        }
+        return MemberFormLiveValidator.validateEmailLive(trimmed, enforceRequired = true, checkDisposable = false) == null
+    }
+
     private fun attemptPasswordReset() {
-        val email = etEmail.text.toString().trim()
-        if (email.isEmpty()) {
-            com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                .setTitle("Error")
-                .setMessage("Please enter your registered email address.")
-                .setPositiveButton("OK", null)
-                .show()
+        emailTouched = true
+        if (!validateResetEmailLive(enforceRequired = true, forcePulse = true)) {
+            etEmail.requestFocus()
             return
         }
+        val email = etEmail.text.toString().trim()
 
         if (isResendCooldownActive) {
             KinTraceAlert.show(this, "Please wait before requesting another reset email")

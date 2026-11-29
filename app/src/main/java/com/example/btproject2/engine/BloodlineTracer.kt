@@ -1,7 +1,9 @@
 package com.example.btproject2.engine
 
 import com.example.btproject2.models.Person
+import com.example.btproject2.models.SecondaryRelationshipLink
 import com.example.btproject2.models.TraceResult
+import java.util.concurrent.atomic.AtomicBoolean
 
 class BloodlineTracer {
 
@@ -14,10 +16,57 @@ class BloodlineTracer {
         personBId: String,
         personMap: Map<String, Person>
     ): TraceResult {
-        val personA = personMap[personAId]!!
-        val personB = personMap[personBId]!!
+        return trace(
+            personAId = personAId,
+            personBId = personBId,
+            personMap = personMap,
+            prebuiltSnapshot = null,
+            cancelToken = AtomicBoolean(false)
+        )
+    }
 
-        if (personAId == personBId) {
+    fun trace(
+        personAId: String,
+        personBId: String,
+        personMap: Map<String, Person>,
+        prebuiltSnapshot: BloodlineStateEngine.BloodlineGraphSnapshot?,
+        cancelToken: AtomicBoolean = AtomicBoolean(false)
+    ): TraceResult {
+        val snapshot = prebuiltSnapshot ?: BloodlineStateEngine.BloodlineGraphSnapshot.fromPersonMap(personMap)
+        val resolvedA = snapshot.resolveId(personAId) ?: personAId.trim()
+        val resolvedB = snapshot.resolveId(personBId) ?: personBId.trim()
+        val personA = snapshot.getPerson(resolvedA) ?: personMap[personAId] ?: personMap[resolvedA]
+        val personB = snapshot.getPerson(resolvedB) ?: personMap[personBId] ?: personMap[resolvedB]
+        if (personA == null || personB == null) {
+            val fallbackA = personA ?: Person(id = resolvedA.ifBlank { personAId }, firstName = "Unknown", lastName = "Member")
+            val fallbackB = personB ?: Person(id = resolvedB.ifBlank { personBId }, firstName = "Unknown", lastName = "Member")
+            return TraceResult(
+                personA = fallbackA,
+                personB = fallbackB,
+                isRelated = false,
+                relationshipType = "Member Unavailable",
+                relationshipCategory = "None",
+                degreeOfConsanguinity = 0,
+                commonAncestor = null,
+                pathFromA = emptyList(),
+                pathFromB = emptyList(),
+                explanation = "One of the selected family members is missing or was just removed from this tree.",
+                distanceA = 0,
+                distanceB = 0,
+                legalStatus = "Member Not Found",
+                legalArticle = "N/A",
+                isMarriageProhibited = false,
+                legalDescription = "Refresh the family tree to reload active member records.",
+                isBiologicalBloodRelated = false,
+                sharedBloodPercentage = 0.0,
+                lineageSide = BloodlineStateEngine.LineageSide.NONE.displayLabel,
+                confidenceScore = 50,
+                confidenceSummary = "50% Confidence — selected member is no longer in this tree.",
+                brokenLinkWarnings = listOf("One of the selected family members is missing or was recently deleted from this tree.")
+            )
+        }
+
+        if (resolvedA == resolvedB) {
             return TraceResult(
                 personA = personA, personB = personB,
                 isRelated = false,
@@ -31,139 +80,208 @@ class BloodlineTracer {
                 legalStatus = "Same Person",
                 legalArticle = "N/A",
                 isMarriageProhibited = true,
-                legalDescription = "An individual cannot enter into a marriage contract with themselves."
+                legalDescription = "An individual cannot enter into a marriage contract with themselves.",
+                isBiologicalBloodRelated = false,
+                sharedBloodPercentage = 0.0,
+                lineageSide = "None",
+                brokenLinkWarnings = snapshot.brokenLinksByNodeId[resolvedA].orEmpty()
             )
         }
 
-        val ancestorsA = ancestorFinder.findAncestors(personAId, personMap)
-        val ancestorsB = ancestorFinder.findAncestors(personBId, personMap)
+        val stateResult = BloodlineStateEngine.tracePair(
+            personAId = resolvedA,
+            personBId = resolvedB,
+            snapshot = snapshot,
+            cancelToken = cancelToken,
+            classifier = classifier
+        )
 
-        if (ancestorsB.containsKey(personAId)) {
-            val (distance, path) = ancestorsB[personAId]!!
-            val classification = classifier.classify(0, distance, isLineal = true)
-            return TraceResult(
-                personA = personA, personB = personB,
-                isRelated = true,
-                relationshipType = classification.label,
-                relationshipCategory = classification.category,
-                degreeOfConsanguinity = classification.degree,
-                commonAncestor = personA,
-                pathFromA = listOf(personA),
-                pathFromB = path,
-                explanation = explainer.explain(personA, personB, classification.label, personA, 0, distance),
-                distanceA = 0, distanceB = distance,
-                legalStatus = classification.legalStatus,
-                legalArticle = classification.legalArticle,
-                isMarriageProhibited = classification.isMarriageProhibited,
-                legalDescription = classification.legalDescription
-            )
-        }
-
-        if (ancestorsA.containsKey(personBId)) {
-            val (distance, path) = ancestorsA[personBId]!!
-            val classification = classifier.classify(distance, 0, isLineal = true)
-            return TraceResult(
-                personA = personA, personB = personB,
-                isRelated = true,
-                relationshipType = classification.label,
-                relationshipCategory = classification.category,
-                degreeOfConsanguinity = classification.degree,
-                commonAncestor = personB,
-                pathFromA = path,
-                pathFromB = listOf(personB),
-                explanation = explainer.explain(personA, personB, classification.label, personB, distance, 0),
-                distanceA = distance, distanceB = 0,
-                legalStatus = classification.legalStatus,
-                legalArticle = classification.legalArticle,
-                isMarriageProhibited = classification.isMarriageProhibited,
-                legalDescription = classification.legalDescription
-            )
-        }
-
-        val commonAncestorIds = ancestorsA.keys.intersect(ancestorsB.keys)
-
-        if (commonAncestorIds.isEmpty()) {
+        if (!stateResult.isBiologicalBloodRelated) {
             // Check non-biological legal impediments under the Family Code of the Philippines
-            val nonBioCheck = checkNonBiologicalImpediments(personA, personB, personMap)
+            val nonBioCheck = checkNonBiologicalImpediments(personA, personB, snapshot.personById)
             if (nonBioCheck != null) {
-                return nonBioCheck
+                return nonBioCheck.copy(
+                    isBiologicalBloodRelated = false,
+                    sharedBloodPercentage = 0.0,
+                    lineageSide = BloodlineStateEngine.LineageSide.NONE.displayLabel,
+                    confidenceScore = stateResult.confidenceScore,
+                    sharedDescendants = stateResult.sharedDescendants,
+                    brokenLinkWarnings = (nonBioCheck.brokenLinkWarnings + stateResult.brokenLinkWarnings).distinct()
+                )
+            }
+
+            // Downward Ignored-Node Fix: Unmarried Biological Co-Parents / Shared Descendant
+            if (stateResult.sharedDescendants.isNotEmpty()) {
+                val descNames = stateResult.sharedDescendants.joinToString(", ") { "${it.firstName} ${it.lastName}".trim() }
+                val firstChild = stateResult.sharedDescendants.first()
+                return TraceResult(
+                    personA = personA,
+                    personB = personB,
+                    isRelated = true,
+                    relationshipType = "Biological Co-Parents (0% Blood)",
+                    relationshipCategory = "Co-Parent / Shared Descendant",
+                    degreeOfConsanguinity = 0,
+                    commonAncestor = firstChild,
+                    pathFromA = listOf(personA, firstChild),
+                    pathFromB = listOf(personB, firstChild),
+                    explanation = "${personA.firstName} and ${personB.firstName} share 0% biological bloodline with each other (not blood relatives), but are connected through their shared biological descendant(s): $descNames.",
+                    distanceA = 1,
+                    distanceB = 1,
+                    legalStatus = "0° Blood Consanguinity (Unrelated Co-Parents)",
+                    legalArticle = "Shared Biological Descendant ($descNames)",
+                    isMarriageProhibited = false,
+                    legalDescription = "${personA.firstName} and ${personB.firstName} have no shared biological ancestors (0° consanguinity) and no blood impediment under Articles 37 or 38 of the Family Code.",
+                    commonAncestors = stateResult.sharedDescendants,
+                    bloodlineSubtype = "Shared Child: $descNames",
+                    isBiologicalBloodRelated = false,
+                    sharedBloodPercentage = 0.0,
+                    lineageSide = BloodlineStateEngine.LineageSide.NONE.displayLabel,
+                    confidenceScore = stateResult.confidenceScore,
+                    confidenceSummary = stateResult.confidenceSummary,
+                    sharedDescendants = stateResult.sharedDescendants,
+                    brokenLinkWarnings = stateResult.brokenLinkWarnings
+                )
+            }
+
+            val noBloodExplain = if (stateResult.isDisconnectedBranch && stateResult.disconnectedBranchNote.isNotBlank()) {
+                "No biological blood connection was detected. ${stateResult.disconnectedBranchNote}"
+            } else {
+                "No biological blood connection was detected within the family tree records."
             }
 
             return TraceResult(
                 personA = personA, personB = personB,
                 isRelated = false,
-                relationshipType = "No Blood Relationship Found",
+                relationshipType = if (stateResult.isDisconnectedBranch) "No Bloodline Link (Unlinked Branches)" else "No Blood Relationship Found",
                 relationshipCategory = "None",
                 degreeOfConsanguinity = 0,
                 commonAncestor = null,
                 pathFromA = emptyList(), pathFromB = emptyList(),
-                explanation = "No biological blood connection was detected within the family tree records.",
+                explanation = noBloodExplain,
                 distanceA = 0, distanceB = 0,
                 legalStatus = "No Consanguinity Impediment",
-                legalArticle = "No Shared Biological Ancestor",
+                legalArticle = if (stateResult.isDisconnectedBranch) "Unlinked Branch Islands" else "No Shared Biological Ancestor",
                 isMarriageProhibited = false,
-                legalDescription = "No shared biological ancestors exist in this family tree. No consanguinity impediment under Articles 37 or 38 of the Family Code of the Philippines."
+                legalDescription = "No shared biological ancestors exist in this family tree. No consanguinity impediment under Articles 37 or 38 of the Family Code of the Philippines.",
+                isBiologicalBloodRelated = false,
+                sharedBloodPercentage = 0.0,
+                lineageSide = BloodlineStateEngine.LineageSide.NONE.displayLabel,
+                confidenceScore = stateResult.confidenceScore,
+                confidenceSummary = stateResult.confidenceSummary,
+                isDisconnectedBranch = stateResult.isDisconnectedBranch,
+                disconnectedBranchNote = stateResult.disconnectedBranchNote,
+                brokenLinkWarnings = stateResult.brokenLinkWarnings
             )
         }
 
-        var nearestAncestorId = ""
-        var minTotalDistance = Int.MAX_VALUE
-        var bestD1 = 0
-        var bestD2 = 0
+        val bestD1 = stateResult.minimalDistanceA
+        val bestD2 = stateResult.minimalDistanceB
+        val coEqualAncestors = stateResult.coEqualPeakAncestors
+        val commonAncestor = stateResult.primaryPeakAncestor!!
+        val pathA = stateResult.primaryPathFromA
+        val pathB = stateResult.primaryPathFromB
+        val pctDisplay = BloodlineStateEngine.formatPct(stateResult.sharedBloodPercentage)
+        val routesCount = stateResult.allBloodlineRoutes.size
 
-        for (ancestorId in commonAncestorIds) {
-            val d1 = ancestorsA[ancestorId]!!.first
-            val d2 = ancestorsB[ancestorId]!!.first
-            val total = d1 + d2
-            if (total < minTotalDistance) {
-                minTotalDistance = total
-                nearestAncestorId = ancestorId
-                bestD1 = d1
-                bestD2 = d2
+        // Case A: Direct Lineal Bloodline (Parent/Child, Grandparent/Grandchild, or Compound Lineal Diamond)
+        if (stateResult.primaryIsLineal) {
+            val classification = classifier.classify(bestD1, bestD2, isLineal = true)
+            val baseExplanation = explainer.explain(personA, personB, classification.label, commonAncestor, bestD1, bestD2)
+            val compoundNote = if (stateResult.compoundRoles.size >= 2) {
+                " Compound multi-path bloodline detected across $routesCount biological routes (${stateResult.compoundRoles.joinToString(" + ")}) — Total Shared Blood: $pctDisplay%."
+            } else ""
+            val subtypeStr = if (stateResult.compoundRoles.size >= 2) {
+                "Compound Lineal (${stateResult.compoundRoles.joinToString(" + ")})"
+            } else ""
+
+            val secondaryLinks = collectDualLegalSecondaryLinks(personA, personB, snapshot.personById)
+            val legalBar = secondaryLinks.firstOrNull { it.isMarriageProhibited }
+            val mergedProhibited = classification.isMarriageProhibited || (legalBar != null)
+            val mergedStatus = when {
+                !classification.isMarriageProhibited && legalBar != null -> "Void (Public Policy — Legal Rule Override)"
+                else -> classification.legalStatus
             }
+            val mergedArticle = when {
+                !classification.isMarriageProhibited && legalBar != null -> legalBar.legalArticle
+                legalBar != null && !classification.legalArticle.contains(legalBar.legalArticle, ignoreCase = true) ->
+                    "${classification.legalArticle} & ${legalBar.legalArticle}"
+                else -> classification.legalArticle
+            }
+            val secondaryNote = if (secondaryLinks.isNotEmpty()) {
+                " Secondary Legal/Civil Role: ${secondaryLinks.joinToString("; ") { "${it.relationshipLabel} (${it.legalArticle})" }}."
+            } else ""
+            val baseLegalDesc = decorateLegalDescriptionWithStatusNote(personA, personB, classification.legalDescription, snapshot.personById)
+            val finalLegalDesc = if (!classification.isMarriageProhibited && legalBar != null) {
+                "$baseLegalDesc Legal Rule Override (${legalBar.legalArticle}): ${legalBar.explanation}"
+            } else if (legalBar != null) {
+                "$baseLegalDesc Also subject to ${legalBar.legalArticle}: ${legalBar.explanation}"
+            } else {
+                baseLegalDesc
+            }
+
+            return TraceResult(
+                personA = personA,
+                personB = personB,
+                isRelated = true,
+                relationshipType = classification.label,
+                relationshipCategory = classification.category,
+                degreeOfConsanguinity = classification.degree,
+                commonAncestor = commonAncestor,
+                pathFromA = pathA,
+                pathFromB = pathB,
+                explanation = baseExplanation + compoundNote + secondaryNote,
+                distanceA = bestD1,
+                distanceB = bestD2,
+                legalStatus = mergedStatus,
+                legalArticle = mergedArticle,
+                isMarriageProhibited = mergedProhibited,
+                legalDescription = finalLegalDesc,
+                commonAncestors = listOf(commonAncestor),
+                bloodlineSubtype = subtypeStr,
+                isBiologicalBloodRelated = true,
+                sharedBloodPercentage = stateResult.sharedBloodPercentage,
+                lineageSide = stateResult.lineageSide,
+                confidenceScore = stateResult.confidenceScore,
+                confidenceSummary = stateResult.confidenceSummary,
+                missingParentHints = stateResult.missingParentHints,
+                allBloodlineRoutes = stateResult.allBloodlineRoutes,
+                inspectedNodes = stateResult.inspectedNodes,
+                compoundRoles = stateResult.compoundRoles,
+                brokenLinkWarnings = stateResult.brokenLinkWarnings,
+                secondaryRelationships = secondaryLinks
+            )
         }
 
-        // Collect all co-equal nearest common ancestors (e.g., both Father & Mother or Grandfather & Grandmother)
-        val coEqualAncestors = commonAncestorIds
-            .filter { id ->
-                val d1 = ancestorsA[id]!!.first
-                val d2 = ancestorsB[id]!!.first
-                (d1 + d2) == minTotalDistance && d1 == bestD1 && d2 == bestD2
-            }
-            .mapNotNull { personMap[it] }
-            .sortedWith(
-                compareBy<Person> { p ->
-                    when {
-                        p.gender.equals("Male", ignoreCase = true) -> 0
-                        p.gender.equals("Female", ignoreCase = true) -> 1
-                        else -> 2
-                    }
-                }.thenBy { it.firstName }
-            )
-            .ifEmpty { listOfNotNull(personMap[nearestAncestorId]) }
-
-        val commonAncestor = coEqualAncestors.firstOrNull() ?: personMap[nearestAncestorId]!!
-        val primaryAncestorId = commonAncestor.id
-        val pathA = ancestorsA[primaryAncestorId]?.second ?: ancestorsA[nearestAncestorId]!!.second
-        val pathB = ancestorsB[primaryAncestorId]?.second ?: ancestorsB[nearestAncestorId]!!.second
+        // Case B: Collateral Bloodline
         val classification = classifier.classify(bestD1, bestD2, isLineal = false)
-
         val isDualAncestors = coEqualAncestors.size >= 2
         val doubleCousinCheck = if (bestD1 == 2 && bestD2 == 2) {
-            val fA = personA.fatherId?.let { personMap[it] }
-            val mA = personA.motherId?.let { personMap[it] }
-            val fB = personB.fatherId?.let { personMap[it] }
-            val mB = personB.motherId?.let { personMap[it] }
+            val fA = snapshot.resolveId(personA.fatherId)?.takeIf { it != personA.id }?.let { snapshot.getPerson(it) }
+            val mA = snapshot.resolveId(personA.motherId)?.takeIf { it != personA.id }?.let { snapshot.getPerson(it) }
+            val fB = snapshot.resolveId(personB.fatherId)?.takeIf { it != personB.id }?.let { snapshot.getPerson(it) }
+            val mB = snapshot.resolveId(personB.motherId)?.takeIf { it != personB.id }?.let { snapshot.getPerson(it) }
             fun areAnySiblings(p1: Person?, p2: Person?): Boolean {
                 if (p1 == null || p2 == null || p1.id == p2.id) return false
-                val shareFather = !p1.fatherId.isNullOrBlank() && p1.fatherId == p2.fatherId
-                val shareMother = !p1.motherId.isNullOrBlank() && p1.motherId == p2.motherId
+                val p1F = snapshot.resolveId(p1.fatherId)?.takeIf { it != p1.id }
+                val p2F = snapshot.resolveId(p2.fatherId)?.takeIf { it != p2.id }
+                val p1M = snapshot.resolveId(p1.motherId)?.takeIf { it != p1.id }
+                val p2M = snapshot.resolveId(p2.motherId)?.takeIf { it != p2.id }
+                val shareFather = p1F != null && p1F == p2F && BloodlineStateEngine.isBiologicalEdge(p1.fatherRelationshipType) &&
+                    BloodlineStateEngine.isBiologicalEdge(p2.fatherRelationshipType)
+                val shareMother = p1M != null && p1M == p2M && BloodlineStateEngine.isBiologicalEdge(p1.motherRelationshipType) &&
+                    BloodlineStateEngine.isBiologicalEdge(p2.motherRelationshipType)
                 return shareFather || shareMother
             }
             fun areFullSiblings(p1: Person?, p2: Person?): Boolean {
                 if (p1 == null || p2 == null || p1.id == p2.id) return false
-                val shareFather = !p1.fatherId.isNullOrBlank() && p1.fatherId == p2.fatherId
-                val shareMother = !p1.motherId.isNullOrBlank() && p1.motherId == p2.motherId
+                val p1F = snapshot.resolveId(p1.fatherId)?.takeIf { it != p1.id }
+                val p2F = snapshot.resolveId(p2.fatherId)?.takeIf { it != p2.id }
+                val p1M = snapshot.resolveId(p1.motherId)?.takeIf { it != p1.id }
+                val p2M = snapshot.resolveId(p2.motherId)?.takeIf { it != p2.id }
+                val shareFather = p1F != null && p1F == p2F && BloodlineStateEngine.isBiologicalEdge(p1.fatherRelationshipType) &&
+                    BloodlineStateEngine.isBiologicalEdge(p2.fatherRelationshipType)
+                val shareMother = p1M != null && p1M == p2M && BloodlineStateEngine.isBiologicalEdge(p1.motherRelationshipType) &&
+                    BloodlineStateEngine.isBiologicalEdge(p2.motherRelationshipType)
                 return shareFather && shareMother
             }
             val directPairs = areAnySiblings(fA, fB) && areAnySiblings(mA, mB)
@@ -176,38 +294,97 @@ class BloodlineTracer {
                 else -> "NONE"
             }
         } else "NONE"
-        val isDoubleFirstCousins = doubleCousinCheck != "NONE"
-        val effectiveRelLabel = when (doubleCousinCheck) {
-            "FULL_DOUBLE" -> "Double First Cousins"
-            "HALF_DOUBLE" -> "Half-Double First Cousins"
+
+        val isThreeQuarterSiblings = bestD1 == 1 && bestD2 == 1 && !isDualAncestors &&
+            stateResult.allBloodlineRoutes.any { !it.isLineal && it.distanceA == 2 && it.distanceB == 2 }
+        val isMissingOtherAncestor = !isDualAncestors &&
+            !stateResult.hasConfirmedDifferentOtherParents &&
+            stateResult.missingParentHints.isNotEmpty()
+
+        val effectiveRelLabel = when {
+            isThreeQuarterSiblings -> "Three-Quarter Siblings"
+            doubleCousinCheck == "FULL_DOUBLE" -> "Double First Cousins"
+            doubleCousinCheck == "HALF_DOUBLE" -> "Half-Double First Cousins"
             else -> classification.label
         }
         val bloodlineSubtype = when {
+            isThreeQuarterSiblings -> "Three-Quarter Siblings ($pctDisplay% Blood)"
             doubleCousinCheck == "FULL_DOUBLE" -> "Double First Cousins (Paternal & Maternal)"
             doubleCousinCheck == "HALF_DOUBLE" -> "Half-Double First Cousins (Paternal & Maternal Half-Lineage)"
             bestD1 == 1 && bestD2 == 1 -> if (isDualAncestors) "Full Siblings" else "Half-Siblings"
             bestD1 == 1 && bestD2 == 2 -> {
                 val elderTitle = if (personA.gender.equals("Male", ignoreCase = true)) "Uncle" else if (personA.gender.equals("Female", ignoreCase = true)) "Aunt" else "Uncle/Aunt"
                 val youngerTitle = if (personB.gender.equals("Male", ignoreCase = true)) "Nephew" else if (personB.gender.equals("Female", ignoreCase = true)) "Niece" else "Nibling"
-                val prefix = if (isDualAncestors) "Full" else "Half"
+                val prefix = when {
+                    isDualAncestors -> "Full"
+                    isMissingOtherAncestor -> "Unverified"
+                    else -> "Half"
+                }
                 "$prefix $elderTitle & $youngerTitle (${personA.firstName} is $elderTitle)"
             }
             bestD1 == 2 && bestD2 == 1 -> {
                 val youngerTitle = if (personA.gender.equals("Male", ignoreCase = true)) "Nephew" else if (personA.gender.equals("Female", ignoreCase = true)) "Niece" else "Nibling"
                 val elderTitle = if (personB.gender.equals("Male", ignoreCase = true)) "Uncle" else if (personB.gender.equals("Female", ignoreCase = true)) "Aunt" else "Uncle/Aunt"
-                val prefix = if (isDualAncestors) "Full" else "Half"
+                val prefix = when {
+                    isDualAncestors -> "Full"
+                    isMissingOtherAncestor -> "Unverified"
+                    else -> "Half"
+                }
                 "$prefix $youngerTitle & $elderTitle (${personB.firstName} is $elderTitle)"
             }
-            bestD1 == 2 && bestD2 == 2 -> if (isDualAncestors) "Full First Cousins" else "Half-First Cousins"
-            bestD1 == 3 && bestD2 == 3 -> if (isDualAncestors) "Full Second Cousins" else "Half-Second Cousins"
-            else -> if (isDualAncestors) "Full Blood" else "Half Blood"
+            bestD1 == 2 && bestD2 == 2 -> when {
+                isDualAncestors -> "Full First Cousins"
+                isMissingOtherAncestor -> "First Cousins (2nd Grandparent Unrecorded)"
+                else -> "Half-First Cousins"
+            }
+            bestD1 == 3 && bestD2 == 3 -> when {
+                isDualAncestors -> "Full Second Cousins"
+                isMissingOtherAncestor -> "Second Cousins (2nd Ancestor Unrecorded)"
+                else -> "Half-Second Cousins"
+            }
+            else -> when {
+                isDualAncestors -> "Full Blood"
+                isMissingOtherAncestor -> "Biological Bloodline (Unrecorded 2nd Parent)"
+                else -> "Half Blood"
+            }
         }
 
-        val explanation = explainer.explain(
+        val baseExplain = explainer.explain(
             personA, personB, effectiveRelLabel,
             commonAncestor, bestD1, bestD2,
-            commonAncestors = coEqualAncestors
+            commonAncestors = coEqualAncestors,
+            hasConfirmedDifferentOtherParents = stateResult.hasConfirmedDifferentOtherParents
         )
+        val extraMultiNote = if (stateResult.compoundRoles.size >= 2) {
+            " Multi-path trace also detected secondary bloodline routes (${stateResult.compoundRoles.joinToString(" + ")}) — Total Shared Blood: $pctDisplay%."
+        } else if (stateResult.missingParentHints.isNotEmpty()) {
+            " (${stateResult.confidenceSummary})"
+        } else ""
+
+        val secondaryLinks = collectDualLegalSecondaryLinks(personA, personB, snapshot.personById)
+        val legalBar = secondaryLinks.firstOrNull { it.isMarriageProhibited }
+        val mergedProhibited = classification.isMarriageProhibited || (legalBar != null)
+        val mergedStatus = when {
+            !classification.isMarriageProhibited && legalBar != null -> "Void (Public Policy — Legal Rule Override)"
+            else -> classification.legalStatus
+        }
+        val mergedArticle = when {
+            !classification.isMarriageProhibited && legalBar != null -> legalBar.legalArticle
+            legalBar != null && !classification.legalArticle.contains(legalBar.legalArticle, ignoreCase = true) ->
+                "${classification.legalArticle} & ${legalBar.legalArticle}"
+            else -> classification.legalArticle
+        }
+        val secondaryNote = if (secondaryLinks.isNotEmpty()) {
+            " Secondary Legal/Civil Role: ${secondaryLinks.joinToString("; ") { "${it.relationshipLabel} (${it.legalArticle})" }}."
+        } else ""
+        val baseLegalDesc = decorateLegalDescriptionWithStatusNote(personA, personB, classification.legalDescription, snapshot.personById)
+        val finalLegalDesc = if (!classification.isMarriageProhibited && legalBar != null) {
+            "$baseLegalDesc Legal Rule Override (${legalBar.legalArticle}): ${legalBar.explanation}"
+        } else if (legalBar != null) {
+            "$baseLegalDesc Also subject to ${legalBar.legalArticle}: ${legalBar.explanation}"
+        } else {
+            baseLegalDesc
+        }
 
         return TraceResult(
             personA = personA,
@@ -219,15 +396,26 @@ class BloodlineTracer {
             commonAncestor = commonAncestor,
             pathFromA = pathA,
             pathFromB = pathB,
-            explanation = explanation,
+            explanation = baseExplain + extraMultiNote + secondaryNote,
             distanceA = bestD1,
             distanceB = bestD2,
-            legalStatus = classification.legalStatus,
-            legalArticle = classification.legalArticle,
-            isMarriageProhibited = classification.isMarriageProhibited,
-            legalDescription = decorateLegalDescriptionWithStatusNote(personA, personB, classification.legalDescription, personMap),
+            legalStatus = mergedStatus,
+            legalArticle = mergedArticle,
+            isMarriageProhibited = mergedProhibited,
+            legalDescription = finalLegalDesc,
             commonAncestors = coEqualAncestors,
-            bloodlineSubtype = bloodlineSubtype
+            bloodlineSubtype = bloodlineSubtype,
+            isBiologicalBloodRelated = true,
+            sharedBloodPercentage = stateResult.sharedBloodPercentage,
+            lineageSide = stateResult.lineageSide,
+            confidenceScore = stateResult.confidenceScore,
+            confidenceSummary = stateResult.confidenceSummary,
+            missingParentHints = stateResult.missingParentHints,
+            allBloodlineRoutes = stateResult.allBloodlineRoutes,
+            inspectedNodes = stateResult.inspectedNodes,
+            compoundRoles = stateResult.compoundRoles,
+            brokenLinkWarnings = stateResult.brokenLinkWarnings,
+            secondaryRelationships = secondaryLinks
         )
     }
 
@@ -240,15 +428,64 @@ class BloodlineTracer {
         personB: Person,
         personMap: Map<String, Person>
     ): TraceResult? {
-        // 1. Spousal check (Current Marriage or Former/Deceased Marriage - Art. 35(4) / Art. 40)
-        if (personA.hasSpouseId(personB.id) || personB.hasSpouseId(personA.id)) {
-            val isFormerMarriage = personA.formerSpouseIds.any { it.equals(personB.id, ignoreCase = true) } ||
+        fun normId(raw: String?): String? = raw?.trim()?.takeIf { it.isNotEmpty() }
+        fun sameId(id1: String?, id2: String?): Boolean {
+            val a = normId(id1) ?: return false
+            val b = normId(id2) ?: return false
+            return a.equals(b, ignoreCase = true)
+        }
+        fun lookupExisting(rawId: String?): Person? {
+            val clean = normId(rawId) ?: return null
+            return personMap[clean] ?: personMap.values.firstOrNull { it.id.trim().equals(clean, ignoreCase = true) }
+        }
+        fun relTypeEquals(raw: String?, expected: String): Boolean =
+            raw?.trim()?.equals(expected, ignoreCase = true) == true
+
+        // 1. Spousal check (Active Marriage, Late/Widowed, Annulled, or Former Marriage - Arts. 35(4) & 41)
+        if (!sameId(personA.id, personB.id) && (personA.hasSpouseId(personB.id) || personB.hasSpouseId(personA.id))) {
+            val rec = personA.marriageRecordFor(personB.id) ?: personB.marriageRecordFor(personA.id)
+            val recStatus = rec?.status?.trim()?.lowercase().orEmpty()
+            val isInFormerList = personA.formerSpouseIds.any { it.equals(personB.id, ignoreCase = true) } ||
                 personB.formerSpouseIds.any { it.equals(personA.id, ignoreCase = true) }
             val isEitherDeceased = !personA.isLiving || !personB.isLiving
+            val isAnnulled = recStatus == "annulled" ||
+                (isInFormerList && (personA.maritalStatus.equals("Annulled", true) || personB.maritalStatus.equals("Annulled", true)))
+            val isDivorced = recStatus == "divorced" ||
+                (isInFormerList && (personA.maritalStatus.equals("Divorced", true) || personB.maritalStatus.equals("Divorced", true)))
+            val isWidowed = !isAnnulled && !isDivorced && (recStatus == "widowed" || isEitherDeceased)
+            val isFormerMarriage = isInFormerList || isAnnulled || isDivorced || isWidowed
+
             val relLabel = when {
-                isFormerMarriage && isEitherDeceased -> "Former / Late Spouse (Prior Marriage)"
+                isAnnulled -> "Former Spouse (Annulled)"
+                isWidowed -> "Former / Late Spouse (Prior Marriage)"
                 isFormerMarriage -> "Former Spouse (Prior Marriage)"
                 else -> "Spouse (Legally Married)"
+            }
+            val legalStatus = when {
+                isAnnulled -> "Prior Marriage Record (Annulled)"
+                isWidowed -> "Widowed Marriage Record"
+                isFormerMarriage -> "Prior Marriage Record"
+                else -> "Active Legal Marriage"
+            }
+            val explainText = when {
+                isAnnulled ->
+                    "${personA.firstName} and ${personB.firstName} share a recorded marriage that was legally annulled. They share 0% biological blood."
+                isWidowed ->
+                    "${personA.firstName} and ${personB.firstName} were legally married spouses until one passed away. Because they are linked by marriage rather than by birth, they share 0% biological blood."
+                isFormerMarriage ->
+                    "${personA.firstName} and ${personB.firstName} are recorded as former spouses from a prior ended marriage. They share 0% biological blood."
+                else ->
+                    "${personA.firstName} and ${personB.firstName} are legally married spouses. Because they are connected by marriage rather than by birth, they share 0% biological blood."
+            }
+            val legalDesc = when {
+                isAnnulled ->
+                    "Annulled Prior Marriage: Because this marriage was legally annulled, neither party is bound by this prior union."
+                isWidowed ->
+                    "Widowed Marriage Record: The prior marriage ended upon the passing of a spouse, so there is no active bigamy restriction from this union."
+                isFormerMarriage ->
+                    "Prior Marriage Ended: This earlier marriage record is no longer active."
+                else ->
+                    "While this marriage is active, neither ${personA.firstName} nor ${personB.firstName} can legally marry someone else unless this marriage is legally ended (by annulment, the passing of a spouse, or a court ruling)."
             }
             return TraceResult(
                 personA = personA, personB = personB,
@@ -259,24 +496,18 @@ class BloodlineTracer {
                 commonAncestor = null,
                 pathFromA = listOf(personA),
                 pathFromB = listOf(personB),
-                explanation = if (isFormerMarriage) {
-                    "${personA.firstName} and ${personB.firstName} are recorded as spouses from a prior marriage (${relLabel})."
-                } else {
-                    "${personA.firstName} and ${personB.firstName} are recorded as spouses. Under Philippine Law, a person who is currently married cannot enter into another marriage without prior judicial declaration of nullity (Bigamy, Art. 35(4) & Art. 40 Family Code)."
-                },
+                explanation = explainText,
                 distanceA = 0, distanceB = 0,
-                legalStatus = if (isFormerMarriage) "Prior Marriage Record" else "Void (Existing Marriage)",
-                legalArticle = "Art. 35(4) / Art. 40 Family Code",
+                legalStatus = legalStatus,
+                legalArticle = "Arts. 35(4) & 41 Family Code",
                 isMarriageProhibited = !isFormerMarriage,
-                legalDescription = "Existing Marriage Impediment: Bigamous marriage is void ab initio under Article 35, Paragraph 4 and Article 40 of the Family Code."
+                legalDescription = legalDesc
             )
         }
 
-        // 2. Adoptive Parent & Adopted Child (Art. 38(4))
-        val aAdoptedByB = (personA.fatherId == personB.id && personA.fatherRelationshipType.equals("Adoptive", ignoreCase = true)) ||
-                (personA.motherId == personB.id && personA.motherRelationshipType.equals("Adoptive", ignoreCase = true))
-        val bAdoptedByA = (personB.fatherId == personA.id && personB.fatherRelationshipType.equals("Adoptive", ignoreCase = true)) ||
-                (personB.motherId == personA.id && personB.motherRelationshipType.equals("Adoptive", ignoreCase = true))
+        // 2. Adoptive Parent & Adopted Child (Art. 38(4)) — checks BOTH dual adoptive slots AND legacy "Adoptive" slots
+        val aAdoptedByB = personA.hasAdoptiveParent(personB.id)
+        val bAdoptedByA = personB.hasAdoptiveParent(personA.id)
 
         if (aAdoptedByB || bAdoptedByA) {
             val adopter = if (bAdoptedByA) personA else personB
@@ -287,69 +518,209 @@ class BloodlineTracer {
                 relationshipType = if (bAdoptedByA) "Adopting Parent" else "Adopted Child",
                 relationshipCategory = "Legal / Adoptive",
                 degreeOfConsanguinity = 0,
-                commonAncestor = adopter,
+                commonAncestor = null,
+                commonAncestors = emptyList(),
+                bloodlineSubtype = "Legal Adoption (0% Blood)",
+                isBiologicalBloodRelated = false,
+                sharedBloodPercentage = 0.0,
                 pathFromA = listOf(personA),
                 pathFromB = listOf(personB),
-                explanation = "${adopter.firstName} is the adopting parent of ${adoptee.firstName}. Under Article 38, Paragraph 4 of the Family Code of the Philippines, marriage between the adopting parent and the adopted child is void ab initio for reasons of public policy.",
+                explanation = "${adopter.firstName} is the legal adopting parent of ${adoptee.firstName}. They share 0% biological blood, and under Article 38(4) of the Family Code of the Philippines, marriage between an adopting parent and an adopted child is strictly not allowed (legally void from the start) for public policy.",
                 distanceA = 1, distanceB = 0,
                 legalStatus = "Void (Public Policy)",
                 legalArticle = "Art. 38(4) Family Code",
                 isMarriageProhibited = true,
-                legalDescription = "Void Public Policy: Marriage between the adopting parent and the adopted child is void ab initio under Article 38(4) of the Family Code."
+                legalDescription = "Marriage between an adopting parent and an adopted child is strictly not allowed for public policy under Article 38(4) of the Family Code."
             )
         }
 
-        // 3. Step-Parent & Step-Child (Art. 38(2))
-        val aFather = personA.fatherId?.let { personMap[it] }
-        val aMother = personA.motherId?.let { personMap[it] }
-        val bFather = personB.fatherId?.let { personMap[it] }
-        val bMother = personB.motherId?.let { personMap[it] }
+        // 2b. Surviving / Current Spouse of Adopter & Adopted Child (Art. 38(5)) and Adopter & Surviving / Current Spouse of Adopted Child (Art. 38(6))
+        val aAdoptParentObjs = personA.allAdoptiveParentIds().mapNotNull { lookupExisting(it) }
+        val bAdoptParentObjs = personB.allAdoptiveParentIds().mapNotNull { lookupExisting(it) }
+        val bIsSpouseOfAAdopter = aAdoptParentObjs.firstOrNull { p ->
+            !sameId(p.id, personB.id) && isNonAnnulledSpouse(p, personB)
+        }
+        val aIsSpouseOfBAdopter = bAdoptParentObjs.firstOrNull { p ->
+            !sameId(p.id, personA.id) && isNonAnnulledSpouse(p, personA)
+        }
+        if (bIsSpouseOfAAdopter != null || aIsSpouseOfBAdopter != null) {
+            val adopterSpouse = if (aIsSpouseOfBAdopter != null) personA else personB
+            val adoptee = if (aIsSpouseOfBAdopter != null) personB else personA
+            val adopter = (aIsSpouseOfBAdopter ?: bIsSpouseOfAAdopter)!!
+            return TraceResult(
+                personA = personA, personB = personB,
+                isRelated = true,
+                relationshipType = if (aIsSpouseOfBAdopter != null) "Spouse of Adopter / Adopted Child" else "Adopted Child / Spouse of Adopter",
+                relationshipCategory = "Legal / Adoptive",
+                degreeOfConsanguinity = 0,
+                commonAncestor = adopter,
+                commonAncestors = listOf(adopter),
+                bloodlineSubtype = "Legal Adoption Affinity via ${adopter.firstName}",
+                isBiologicalBloodRelated = false,
+                sharedBloodPercentage = 0.0,
+                pathFromA = listOf(personA, adopter),
+                pathFromB = listOf(personB, adopter),
+                explanation = "${adopterSpouse.firstName} is the spouse or surviving spouse of ${adopter.firstName}, who legally adopted ${adoptee.firstName}. Under Article 38(5) of the Family Code of the Philippines, marriage between the surviving spouse of an adopter and the adopted child is strictly not allowed (legally void from the start) for public policy.",
+                distanceA = 1, distanceB = 1,
+                legalStatus = "Void (Public Policy)",
+                legalArticle = "Art. 38(5) Family Code",
+                isMarriageProhibited = true,
+                legalDescription = "Marriage between the spouse or surviving spouse of an adopting parent and the adopted child is strictly not allowed under Article 38(5) of the Family Code."
+            )
+        }
 
-        val aStepChildOfB = (aFather != null && (aFather.hasSpouseId(personB.id) || personB.hasSpouseId(aFather.id))) ||
-                (aMother != null && (aMother.hasSpouseId(personB.id) || personB.hasSpouseId(aMother.id))) ||
-                (personA.fatherId == personB.id && personA.fatherRelationshipType.equals("Step", ignoreCase = true)) ||
-                (personA.motherId == personB.id && personA.motherRelationshipType.equals("Step", ignoreCase = true))
-        val bStepChildOfA = (bFather != null && (bFather.hasSpouseId(personA.id) || personA.hasSpouseId(bFather.id))) ||
-                (bMother != null && (bMother.hasSpouseId(personA.id) || personA.hasSpouseId(bMother.id))) ||
-                (personB.fatherId == personA.id && personB.fatherRelationshipType.equals("Step", ignoreCase = true)) ||
-                (personB.motherId == personA.id && personB.motherRelationshipType.equals("Step", ignoreCase = true))
+        val childAdoptedByASpouseOfB = personMap.values.firstOrNull { child ->
+            !sameId(child.id, personA.id) && !sameId(child.id, personB.id) &&
+                child.hasAdoptiveParent(personA.id) &&
+                isNonAnnulledSpouse(child, personB)
+        }
+        val childAdoptedByBSpouseOfA = personMap.values.firstOrNull { child ->
+            !sameId(child.id, personA.id) && !sameId(child.id, personB.id) &&
+                child.hasAdoptiveParent(personB.id) &&
+                isNonAnnulledSpouse(child, personA)
+        }
+        if (childAdoptedByASpouseOfB != null || childAdoptedByBSpouseOfA != null) {
+            val aIsAdopter = childAdoptedByASpouseOfB != null
+            val adopter = if (aIsAdopter) personA else personB
+            val spouseOfAdopted = if (aIsAdopter) personB else personA
+            val adoptedChild = (childAdoptedByASpouseOfB ?: childAdoptedByBSpouseOfA)!!
+            return TraceResult(
+                personA = personA, personB = personB,
+                isRelated = true,
+                relationshipType = if (aIsAdopter) "Adopter / Spouse of Adopted Child" else "Spouse of Adopted Child / Adopter",
+                relationshipCategory = "Legal / Adoptive",
+                degreeOfConsanguinity = 0,
+                commonAncestor = adoptedChild,
+                commonAncestors = listOf(adoptedChild),
+                bloodlineSubtype = "Legal Adoption Affinity via ${adoptedChild.firstName}",
+                isBiologicalBloodRelated = false,
+                sharedBloodPercentage = 0.0,
+                pathFromA = listOf(personA, adoptedChild),
+                pathFromB = listOf(personB, adoptedChild),
+                explanation = "${adopter.firstName} legally adopted ${adoptedChild.firstName}, who married ${spouseOfAdopted.firstName}. Under Article 38(6) of the Family Code of the Philippines, marriage between an adopting parent and the spouse or surviving spouse of the adopted child is strictly not allowed (legally void from the start) for public policy.",
+                distanceA = 1, distanceB = 1,
+                legalStatus = "Void (Public Policy)",
+                legalArticle = "Art. 38(6) Family Code",
+                isMarriageProhibited = true,
+                legalDescription = "Marriage between an adopting parent and the spouse or surviving spouse of an adopted child is strictly not allowed under Article 38(6) of the Family Code."
+            )
+        }
+
+        // 3. Step-Parent & Step-Child (Art. 38(2)) — excludes annulled unions & unions ended before child's birth
+        val aFather = lookupExisting(personA.fatherId)?.takeIf { !sameId(it.id, personA.id) }
+        val aMother = lookupExisting(personA.motherId)?.takeIf { !sameId(it.id, personA.id) }
+        val bFather = lookupExisting(personB.fatherId)?.takeIf { !sameId(it.id, personB.id) }
+        val bMother = lookupExisting(personB.motherId)?.takeIf { !sameId(it.id, personB.id) }
+
+        val aBioFather = lookupExisting(personA.effectiveBiologicalFatherId())?.takeIf { !sameId(it.id, personA.id) }
+        val aBioMother = lookupExisting(personA.effectiveBiologicalMotherId())?.takeIf { !sameId(it.id, personA.id) }
+        val bBioFather = lookupExisting(personB.effectiveBiologicalFatherId())?.takeIf { !sameId(it.id, personB.id) }
+        val bBioMother = lookupExisting(personB.effectiveBiologicalMotherId())?.takeIf { !sameId(it.id, personB.id) }
+
+        val aStepChildOfB = !personA.hasBiologicalParent(personB.id) && (
+                (aBioFather != null && isValidStepParentSpouse(aBioFather, personB, personA)) ||
+                (aBioMother != null && isValidStepParentSpouse(aBioMother, personB, personA)) ||
+                (sameId(personA.fatherId, personB.id) && relTypeEquals(personA.fatherRelationshipType, "Step")) ||
+                (sameId(personA.motherId, personB.id) && relTypeEquals(personA.motherRelationshipType, "Step"))
+            )
+        val bStepChildOfA = !personB.hasBiologicalParent(personA.id) && (
+                (bBioFather != null && isValidStepParentSpouse(bBioFather, personA, personB)) ||
+                (bBioMother != null && isValidStepParentSpouse(bBioMother, personA, personB)) ||
+                (sameId(personB.fatherId, personA.id) && relTypeEquals(personB.fatherRelationshipType, "Step")) ||
+                (sameId(personB.motherId, personA.id) && relTypeEquals(personB.motherRelationshipType, "Step"))
+            )
 
         if (aStepChildOfB || bStepChildOfA) {
             val stepParent = if (bStepChildOfA) personA else personB
             val stepChild = if (bStepChildOfA) personB else personA
+            val spYr = FamilyLinkValidator.extractYear(stepParent.birthDate)
+            val scYr = FamilyLinkValidator.extractYear(stepChild.birthDate)
+            val ageInvNote = if (spYr != null && scYr != null && spYr > scYr) {
+                val diff = spYr - scYr
+                " Generational & Affinity Age Note: Although ${stepChild.firstName} (born $scYr) is $diff year(s) older than ${stepParent.firstName} (born $spYr), ${stepParent.firstName} holds the step-parent role through marriage to ${stepChild.firstName}'s parent."
+            } else ""
             return TraceResult(
                 personA = personA, personB = personB,
                 isRelated = true,
                 relationshipType = if (bStepChildOfA) "Step-Parent" else "Step-Child",
                 relationshipCategory = "Affinity / Step",
                 degreeOfConsanguinity = 0,
-                commonAncestor = stepParent,
+                commonAncestor = null,
+                commonAncestors = emptyList(),
+                bloodlineSubtype = "Step-Family Affinity (0% Blood)",
+                isBiologicalBloodRelated = false,
+                sharedBloodPercentage = 0.0,
                 pathFromA = listOf(personA),
                 pathFromB = listOf(personB),
-                explanation = "${stepParent.firstName} is the step-parent of ${stepChild.firstName}. Under Article 38, Paragraph 2 of the Family Code of the Philippines, marriage between step-parents and step-children is void ab initio for reasons of public policy.",
+                explanation = "${stepParent.firstName} is the step-parent of ${stepChild.firstName} (0% biological blood). Under Article 38(2) of the Family Code of the Philippines, marriage between step-parents and step-children is strictly not allowed (legally void from the start) for public policy.$ageInvNote",
                 distanceA = 1, distanceB = 0,
                 legalStatus = "Void (Public Policy)",
                 legalArticle = "Art. 38(2) Family Code",
                 isMarriageProhibited = true,
-                legalDescription = "Void Public Policy: Marriage between step-parents and step-children is void ab initio under Article 38(2) of the Family Code."
+                legalDescription = "Marriage between step-parents and step-children is strictly not allowed for public policy under Article 38(2) of the Family Code."
             )
         }
 
-        // 3b. Step-Siblings (Rule 3 & 5: Share no biological parent, but parents are spouses)
+        // 3b. Adoptive Siblings (Art. 38(7) & Art. 38(8)) across BOTH dual & legacy adoptive slots (Guardrail 4)
+        val aAdoptParentIds = personA.allAdoptiveParentIds().mapNotNull { lookupExisting(it) }
+        val bAdoptParentIds = personB.allAdoptiveParentIds().mapNotNull { lookupExisting(it) }
+        val aBioParentIds = personA.allBiologicalParentIds().mapNotNull { lookupExisting(it) }
+        val bBioParentIds = personB.allBiologicalParentIds().mapNotNull { lookupExisting(it) }
+
+        val sharedBothAdopt = aAdoptParentIds.firstOrNull { ap -> bAdoptParentIds.any { bp -> sameId(ap.id, bp.id) } }
+        val sharedAdoptBio = aAdoptParentIds.firstOrNull { ap -> bBioParentIds.any { bp -> sameId(ap.id, bp.id) } }
+            ?: bAdoptParentIds.firstOrNull { bp -> aBioParentIds.any { ap -> sameId(ap.id, bp.id) } }
+
+        if (sharedBothAdopt != null || sharedAdoptBio != null) {
+            val sharedAdopter = (sharedBothAdopt ?: sharedAdoptBio)!!
+            val article = if (sharedBothAdopt != null) "Art. 38(8) Family Code" else "Art. 38(7) Family Code"
+            val desc = if (sharedBothAdopt != null) {
+                "Marriage between adopted children of the same adopting parent is strictly not allowed for public policy under Article 38(8) of the Family Code."
+            } else {
+                "Marriage between an adopted child and a biological child of the same adopting parent is strictly not allowed for public policy under Article 38(7) of the Family Code."
+            }
+            val adopterName = "${sharedAdopter.firstName} ${sharedAdopter.lastName}".trim().ifBlank { "the same adopter" }
+            return TraceResult(
+                personA = personA, personB = personB,
+                isRelated = true,
+                relationshipType = "Adoptive Siblings",
+                relationshipCategory = "Legal / Adoptive",
+                degreeOfConsanguinity = 0,
+                commonAncestor = null,
+                commonAncestors = emptyList(),
+                bloodlineSubtype = "Legal Adoption via $adopterName (0% Blood)",
+                isBiologicalBloodRelated = false,
+                sharedBloodPercentage = 0.0,
+                pathFromA = listOf(personA, sharedAdopter),
+                pathFromB = listOf(personB, sharedAdopter),
+                explanation = "${personA.firstName} and ${personB.firstName} share 0% biological blood, but are legally siblings through adopting parent $adopterName. Under $article of the Family Code of the Philippines, marriage between them is strictly not allowed for public policy.",
+                distanceA = 1, distanceB = 1,
+                legalStatus = "Void (Public Policy)",
+                legalArticle = article,
+                isMarriageProhibited = true,
+                legalDescription = desc
+            )
+        }
+
+        // 4. Step-Siblings (Rule 3 & 5: Share no biological/adoptive parent, but parents are non-annulled spouses)
         val aParentsList = listOfNotNull(aFather, aMother)
         val bParentsList = listOfNotNull(bFather, bMother)
         val parentsAreMarried = aParentsList.any { ap ->
             bParentsList.any { bp ->
-                ap.id != bp.id && (ap.hasSpouseId(bp.id) || bp.hasSpouseId(ap.id))
+                !sameId(ap.id, bp.id) && isNonAnnulledSpouse(ap, bp)
             }
         }
-        val isBioRel = { r: String? -> r.isNullOrBlank() || r.equals("Biological", ignoreCase = true) }
-        val sharesAnyBio = (personA.fatherId != null && personA.fatherId == personB.fatherId && isBioRel(personA.fatherRelationshipType) && isBioRel(personB.fatherRelationshipType)) ||
-                (personA.motherId != null && personA.motherId == personB.motherId && isBioRel(personA.motherRelationshipType) && isBioRel(personB.motherRelationshipType))
+        val isBioRel = { r: String? -> r.isNullOrBlank() || relTypeEquals(r, "Biological") }
+        val sharesAnyBio = (aFather != null && bFather != null && sameId(aFather.id, bFather.id) && isBioRel(personA.fatherRelationshipType) && isBioRel(personB.fatherRelationshipType)) ||
+                (aMother != null && bMother != null && sameId(aMother.id, bMother.id) && isBioRel(personA.motherRelationshipType) && isBioRel(personB.motherRelationshipType))
 
         if (parentsAreMarried && !sharesAnyBio) {
-            val connectingParentA = aParentsList.first { ap -> bParentsList.any { bp -> ap.hasSpouseId(bp.id) || bp.hasSpouseId(ap.id) } }
-            val connectingParentB = bParentsList.first { bp -> connectingParentA.hasSpouseId(bp.id) || bp.hasSpouseId(connectingParentA.id) }
+            val connectingParentA = aParentsList.first { ap ->
+                bParentsList.any { bp -> !sameId(ap.id, bp.id) && isNonAnnulledSpouse(ap, bp) }
+            }
+            val connectingParentB = bParentsList.first { bp ->
+                !sameId(connectingParentA.id, bp.id) && isNonAnnulledSpouse(connectingParentA, bp)
+            }
             return TraceResult(
                 personA = personA,
                 personB = personB,
@@ -358,72 +729,30 @@ class BloodlineTracer {
                 relationshipCategory = "Affinity / Step",
                 degreeOfConsanguinity = 0,
                 commonAncestor = null,
+                commonAncestors = emptyList(),
+                isBiologicalBloodRelated = false,
+                sharedBloodPercentage = 0.0,
                 pathFromA = listOf(personA, connectingParentA),
                 pathFromB = listOf(personB, connectingParentB),
-                explanation = "${personA.firstName} and ${personB.firstName} are step-siblings through the marriage of their parents (${connectingParentA.firstName} and ${connectingParentB.firstName}). They share no biological parents, so there is no blood relationship (0 degrees of consanguinity) and no legal marriage impediment under Article 37 or 38 of the Family Code.",
+                explanation = "${personA.firstName} and ${personB.firstName} are step-siblings through the marriage of their parents (${connectingParentA.firstName} and ${connectingParentB.firstName}). They share 0% biological blood, so close-blood marriage rules under Articles 37 and 38 do not block them.",
                 distanceA = 1, distanceB = 1,
                 legalStatus = "Permissible under Philippine Law",
                 legalArticle = "Family Code (No Impediment)",
                 isMarriageProhibited = false,
-                legalDescription = "Step-siblings share no biological lineage. There is no blood relationship and no marital impediment under the Family Code of the Philippines."
+                legalDescription = "Step-siblings share no biological bloodline. There is no close-blood marriage restriction under the Family Code of the Philippines."
             )
         }
 
-        // 4. Adoptive Siblings (Art. 38(7) & Art. 38(8))
-        val aParents = listOfNotNull(
-            personA.fatherId?.let { it to personA.fatherRelationshipType },
-            personA.motherId?.let { it to personA.motherRelationshipType }
-        )
-        val bParents = listOfNotNull(
-            personB.fatherId?.let { it to personB.fatherRelationshipType },
-            personB.motherId?.let { it to personB.motherRelationshipType }
-        )
-
-        for ((parentIdA, relTypeA) in aParents) {
-            for ((parentIdB, relTypeB) in bParents) {
-                if (parentIdA == parentIdB) {
-                    val isOneAdoptive = relTypeA.equals("Adoptive", ignoreCase = true) || relTypeB.equals("Adoptive", ignoreCase = true)
-                    if (isOneAdoptive) {
-                        val parentPerson = personMap[parentIdA]
-                        val article = if (relTypeA.equals("Adoptive", ignoreCase = true) && relTypeB.equals("Adoptive", ignoreCase = true)) {
-                            "Art. 38(8) Family Code"
-                        } else {
-                            "Art. 38(7) Family Code"
-                        }
-                        val desc = if (article.contains("38(8)")) {
-                            "Void Public Policy: Marriage between adopted children of the same adopter is void ab initio under Article 38(8) of the Family Code."
-                        } else {
-                            "Void Public Policy: Marriage between an adopted child and a legitimate child of the adopter is void ab initio under Article 38(7) of the Family Code."
-                        }
-                        return TraceResult(
-                            personA = personA, personB = personB,
-                            isRelated = true,
-                            relationshipType = "Adoptive Siblings",
-                            relationshipCategory = "Legal / Adoptive",
-                            degreeOfConsanguinity = 2,
-                            commonAncestor = parentPerson,
-                            pathFromA = listOf(personA),
-                            pathFromB = listOf(personB),
-                            explanation = "${personA.firstName} and ${personB.firstName} are siblings through common parent ${parentPerson?.firstName ?: "the same adopter"}, with an adoptive legal tie. Under ${article} of the Family Code of the Philippines, marriage between them is void ab initio.",
-                            distanceA = 1, distanceB = 1,
-                            legalStatus = "Void (Public Policy)",
-                            legalArticle = article,
-                            isMarriageProhibited = true,
-                            legalDescription = desc
-                        )
-                    }
-                }
-            }
-        }
-
-        // 5. Parent-in-Law & Child-in-Law (Art. 38(3) / Art. 38(4) Family Code — Direct Affinity)
+        // 5. Parent-in-Law & Child-in-Law (Art. 38(3) Family Code — Direct Affinity, excludes annulled & step slots)
         val childOfAMarriedToB = personMap.values.firstOrNull { child ->
-            (child.fatherId == personA.id || child.motherId == personA.id) &&
-                    (child.hasSpouseId(personB.id) || personB.hasSpouseId(child.id))
+            !sameId(child.id, personA.id) && !sameId(child.id, personB.id) &&
+                child.hasBiologicalParent(personA.id) &&
+                isNonAnnulledSpouse(child, personB)
         }
         val childOfBMarriedToA = personMap.values.firstOrNull { child ->
-            (child.fatherId == personB.id || child.motherId == personB.id) &&
-                    (child.hasSpouseId(personA.id) || personA.hasSpouseId(child.id))
+            !sameId(child.id, personA.id) && !sameId(child.id, personB.id) &&
+                child.hasBiologicalParent(personB.id) &&
+                isNonAnnulledSpouse(child, personA)
         }
 
         if (childOfAMarriedToB != null || childOfBMarriedToA != null) {
@@ -462,30 +791,40 @@ class BloodlineTracer {
                 commonAncestor = connectingChild,
                 pathFromA = if (aIsParentInLaw) listOf(personA, connectingChild) else listOf(personA),
                 pathFromB = if (aIsParentInLaw) listOf(personB) else listOf(personB, connectingChild),
-                explanation = "${parentInLaw.firstName} is the ${pInLawRole.lowercase()} of ${childInLaw.firstName} through the marriage of ${connectingChild.firstName} ${connectingChild.lastName} and ${childInLaw.firstName}. While they have 0 degrees of biological consanguinity, under Article 38 of the Family Code of the Philippines, marriage between parents-in-law and children-in-law is void ab initio for reasons of public policy.$ageInsightNote",
+                explanation = "${parentInLaw.firstName} is the ${pInLawRole.lowercase()} of ${childInLaw.firstName} through ${connectingChild.firstName} ${connectingChild.lastName}'s marriage to ${childInLaw.firstName}. While they share 0% biological blood, under Article 38(3) of the Family Code of the Philippines, marriage between a parent-in-law and child-in-law is strictly not allowed (legally void from the start) for public policy.$ageInsightNote",
                 distanceA = 1,
                 distanceB = 1,
                 legalStatus = "Void (Public Policy)",
-                legalArticle = "Art. 38(3) / Art. 38(4) Family Code",
+                legalArticle = "Art. 38(3) Family Code",
                 isMarriageProhibited = true,
-                legalDescription = "Void Public Policy: Marriage between parents-in-law and children-in-law is void ab initio under Article 38 of the Family Code of the Philippines.",
+                legalDescription = "Under Philippine law, marriage between a parent-in-law and a child-in-law is strictly not allowed for public policy under Article 38(3) of the Family Code — unless the connecting marriage was legally annulled.",
                 commonAncestors = listOf(connectingChild),
                 bloodlineSubtype = "Affinity via ${connectingChild.firstName} ${connectingChild.lastName}".trim()
             )
         }
 
         // 6. Siblings-in-Law (Brother-in-Law / Sister-in-Law — Collateral Affinity)
-        val spousesOfA = (personA.allSpouseIds().mapNotNull { personMap[it] } +
-            personMap.values.filter { it.hasSpouseId(personA.id) }).distinctBy { it.id }
-        val spousesOfB = (personB.allSpouseIds().mapNotNull { personMap[it] } +
-            personMap.values.filter { it.hasSpouseId(personB.id) }).distinctBy { it.id }
+        val spousesOfA = (personA.allSpouseIds().mapNotNull { lookupExisting(it) } +
+            personMap.values.filter { it.hasSpouseId(personA.id) })
+            .filter { !sameId(it.id, personA.id) }
+            .distinctBy { it.id }
+        val spousesOfB = (personB.allSpouseIds().mapNotNull { lookupExisting(it) } +
+            personMap.values.filter { it.hasSpouseId(personB.id) })
+            .filter { !sameId(it.id, personB.id) }
+            .distinctBy { it.id }
         val spouseOfA = spousesOfA.firstOrNull()
         val spouseOfB = spousesOfB.firstOrNull()
 
         fun areBioOrAdoptiveSiblings(p1: Person, p2: Person): Boolean {
-            if (p1.id == p2.id) return false
-            val sharesFather = !p1.fatherId.isNullOrBlank() && p1.fatherId == p2.fatherId
-            val sharesMother = !p1.motherId.isNullOrBlank() && p1.motherId == p2.motherId
+            if (sameId(p1.id, p2.id)) return false
+            val f1 = lookupExisting(p1.fatherId)?.takeIf { !sameId(it.id, p1.id) }
+            val f2 = lookupExisting(p2.fatherId)?.takeIf { !sameId(it.id, p2.id) }
+            val m1 = lookupExisting(p1.motherId)?.takeIf { !sameId(it.id, p1.id) }
+            val m2 = lookupExisting(p2.motherId)?.takeIf { !sameId(it.id, p2.id) }
+            val sharesFather = f1 != null && f2 != null && sameId(f1.id, f2.id) &&
+                !relTypeEquals(p1.fatherRelationshipType, "Step") && !relTypeEquals(p2.fatherRelationshipType, "Step")
+            val sharesMother = m1 != null && m2 != null && sameId(m1.id, m2.id) &&
+                !relTypeEquals(p1.motherRelationshipType, "Step") && !relTypeEquals(p2.motherRelationshipType, "Step")
             return sharesFather || sharesMother
         }
 
@@ -654,46 +993,259 @@ class BloodlineTracer {
             )
         }
 
-        // 9. Co-In-Laws (Bilas / Spouses of Blood Relatives)
-        if (spouseOfA != null && spouseOfB != null && spouseOfA.id != spouseOfB.id) {
-            val spousesBio = traceBiologicalOnly(spouseOfA.id, spouseOfB.id, personMap)
-            if (spousesBio != null && spousesBio.isRelated) {
-                val isCoSiblingsInLaw = spousesBio.distanceA == 1 && spousesBio.distanceB == 1
-                val relTitle = if (isCoSiblingsInLaw) {
-                    "Co-Siblings-in-Law (Bilas)"
-                } else {
-                    "${spousesBio.relationshipType} by Marriage"
+        // 9. Co-In-Laws (Bilas / Spouses of Blood Relatives — checks ALL current & former spouses)
+        for (spA in spousesOfA) {
+            for (spB in spousesOfB) {
+                if (sameId(spA.id, spB.id)) continue
+                val spousesBio = traceBiologicalOnly(spA.id, spB.id, personMap)
+                if (spousesBio != null && spousesBio.isRelated) {
+                    val isCoSiblingsInLaw = spousesBio.distanceA == 1 && spousesBio.distanceB == 1
+                    val relTitle = if (isCoSiblingsInLaw) {
+                        "Co-Siblings-in-Law (Bilas)"
+                    } else {
+                        "${spousesBio.relationshipType} by Marriage"
+                    }
+                    val coupleBridge = "${spA.firstName} ${spA.lastName} & ${spB.firstName} ${spB.lastName}"
+                    return TraceResult(
+                        personA = personA,
+                        personB = personB,
+                        isRelated = true,
+                        relationshipType = relTitle,
+                        relationshipCategory = "Affinity / In-Law",
+                        degreeOfConsanguinity = 0,
+                        commonAncestor = spA,
+                        pathFromA = listOf(personA, spA) + spousesBio.pathFromA.drop(1),
+                        pathFromB = listOf(personB, spB) + spousesBio.pathFromB.drop(1),
+                        explanation = "${personA.firstName} is married to ${spA.firstName} ${spA.lastName}, and ${personB.firstName} is married to ${spB.firstName} ${spB.lastName} (${spousesBio.relationshipType.lowercase()}). Through their spouses, they are connected as $relTitle with 0 degrees of biological blood consanguinity.",
+                        distanceA = 1 + spousesBio.distanceA,
+                        distanceB = 1 + spousesBio.distanceB,
+                        legalStatus = "0° Blood Consanguinity (Connected by Marriage)",
+                        legalArticle = "Family Code (Extended Affinity)",
+                        isMarriageProhibited = false,
+                        legalDescription = decorateLegalDescriptionWithStatusNote(
+                            personA,
+                            personB,
+                            "Connected through two marriages ($coupleBridge). They share no biological bloodline (0 degrees of consanguinity).",
+                            personMap
+                        ),
+                        commonAncestors = (listOf(spA, spB) + spousesBio.commonAncestors).distinctBy { it.id },
+                        bloodlineSubtype = "Marriage Bridge: $coupleBridge"
+                    )
                 }
-                val coupleBridge = "${spouseOfA.firstName} ${spouseOfA.lastName} & ${spouseOfB.firstName} ${spouseOfB.lastName}"
-                return TraceResult(
-                    personA = personA,
-                    personB = personB,
-                    isRelated = true,
-                    relationshipType = relTitle,
-                    relationshipCategory = "Affinity / In-Law",
-                    degreeOfConsanguinity = 0,
-                    commonAncestor = spouseOfA,
-                    pathFromA = listOf(personA, spouseOfA) + spousesBio.pathFromA.drop(1),
-                    pathFromB = listOf(personB, spouseOfB) + spousesBio.pathFromB.drop(1),
-                    explanation = "${personA.firstName} is married to ${spouseOfA.firstName} ${spouseOfA.lastName}, and ${personB.firstName} is married to ${spouseOfB.firstName} ${spouseOfB.lastName} (${spousesBio.relationshipType.lowercase()}). Through their spouses, they are connected as $relTitle with 0 degrees of biological blood consanguinity.",
-                    distanceA = 1 + spousesBio.distanceA,
-                    distanceB = 1 + spousesBio.distanceB,
-                    legalStatus = "0° Blood Consanguinity (Connected by Marriage)",
-                    legalArticle = "Family Code (Extended Affinity)",
-                    isMarriageProhibited = false,
-                    legalDescription = decorateLegalDescriptionWithStatusNote(
-                        personA,
-                        personB,
-                        "Connected through two marriages ($coupleBridge). They share no biological bloodline (0 degrees of consanguinity).",
-                        personMap
-                    ),
-                    commonAncestors = (listOf(spouseOfA, spouseOfB) + spousesBio.commonAncestors).distinctBy { it.id },
-                    bloodlineSubtype = "Marriage Bridge: $coupleBridge"
-                )
             }
         }
 
         return null
+    }
+
+    /**
+     * Collects secondary legal, adoptive, or affinity roles between [personA] and [personB] when they
+     * ALREADY share a biological bloodline. Returns empty list for pure bloodlines (auto-hiding the
+     * secondary Legal/Civil UI card unless an actual dual role exists).
+     */
+    private fun collectDualLegalSecondaryLinks(
+        personA: Person,
+        personB: Person,
+        personMap: Map<String, Person>
+    ): List<SecondaryRelationshipLink> {
+        fun sameId(id1: String?, id2: String?): Boolean {
+            if (id1.isNullOrBlank() || id2.isNullOrBlank()) return false
+            return id1.trim().equals(id2.trim(), ignoreCase = true)
+        }
+        fun lookup(rawId: String?): Person? {
+            val clean = rawId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return personMap[clean] ?: personMap.values.firstOrNull { it.id.trim().equals(clean, ignoreCase = true) }
+        }
+
+        val links = mutableListOf<SecondaryRelationshipLink>()
+
+        // 1. Marital Link (e.g. 2nd Cousins who legally married each other)
+        if (!sameId(personA.id, personB.id) && (personA.hasSpouseId(personB.id) || personB.hasSpouseId(personA.id))) {
+            val isFormer = personA.formerSpouseIds.any { sameId(it, personB.id) } ||
+                personB.formerSpouseIds.any { sameId(it, personA.id) }
+            val eitherDeceased = !personA.isLiving || !personB.isLiving
+            val label = when {
+                isFormer && eitherDeceased -> "Also: Former / Late Spouse"
+                isFormer -> "Also: Former Spouse"
+                else -> "Also: Legally Married Spouse"
+            }
+            links.add(
+                SecondaryRelationshipLink(
+                    relationshipLabel = label,
+                    category = "Affinity / Marital",
+                    legalArticle = "Arts. 35(4) & 41 Family Code",
+                    isMarriageProhibited = !isFormer,
+                    explanation = if (isFormer) {
+                        "${personA.firstName} and ${personB.firstName} also share a prior marriage record."
+                    } else {
+                        "${personA.firstName} and ${personB.firstName} are legally recorded as married spouses."
+                    }
+                )
+            )
+        }
+
+        // 2. Direct Adoptive Parent / Adopted Child (Art. 38(4))
+        val aAdoptedByB = personA.hasAdoptiveParent(personB.id)
+        val bAdoptedByA = personB.hasAdoptiveParent(personA.id)
+        if (aAdoptedByB || bAdoptedByA) {
+            val adopter = if (bAdoptedByA) personA else personB
+            val adoptee = if (bAdoptedByA) personB else personA
+            val roleLabel = if (bAdoptedByA) {
+                if (adopter.gender.equals("Male", ignoreCase = true)) "Also: Legal Adoptive Father"
+                else if (adopter.gender.equals("Female", ignoreCase = true)) "Also: Legal Adoptive Mother"
+                else "Also: Legal Adopting Parent"
+            } else {
+                "Also: Legally Adopted Child"
+            }
+            links.add(
+                SecondaryRelationshipLink(
+                    relationshipLabel = roleLabel,
+                    category = "Legal / Adoptive",
+                    legalArticle = "Art. 38(4) Family Code",
+                    isMarriageProhibited = true,
+                    explanation = "${adopter.firstName} is also the legal adopting parent of ${adoptee.firstName}; marriage between adopter and adopted child is void under Article 38(4)."
+                )
+            )
+        }
+
+        // 3. Spouse of Adopter / Adopted Child (Art. 38(5))
+        val aAdoptParentObjs = personA.allAdoptiveParentIds().mapNotNull { lookup(it) }
+        val bAdoptParentObjs = personB.allAdoptiveParentIds().mapNotNull { lookup(it) }
+        val bSpouseOfAAdopter = aAdoptParentObjs.firstOrNull { p -> !sameId(p.id, personB.id) && isNonAnnulledSpouse(p, personB) }
+        val aSpouseOfBAdopter = bAdoptParentObjs.firstOrNull { p -> !sameId(p.id, personA.id) && isNonAnnulledSpouse(p, personA) }
+        if (bSpouseOfAAdopter != null || aSpouseOfBAdopter != null) {
+            val adopter = (aSpouseOfBAdopter ?: bSpouseOfAAdopter)!!
+            links.add(
+                SecondaryRelationshipLink(
+                    relationshipLabel = "Also: Spouse of Adopter / Adopted Child",
+                    category = "Legal / Adoptive",
+                    legalArticle = "Art. 38(5) Family Code",
+                    isMarriageProhibited = true,
+                    explanation = "One is the spouse/surviving spouse of adopter ${adopter.firstName}, creating an Article 38(5) marriage prohibition."
+                )
+            )
+        }
+
+        // 4. Adopter / Spouse of Adopted Child (Art. 38(6))
+        val art386Child = personMap.values.firstOrNull { child ->
+            !sameId(child.id, personA.id) && !sameId(child.id, personB.id) &&
+                ((child.hasAdoptiveParent(personA.id) && isNonAnnulledSpouse(child, personB)) ||
+                    (child.hasAdoptiveParent(personB.id) && isNonAnnulledSpouse(child, personA)))
+        }
+        if (art386Child != null) {
+            links.add(
+                SecondaryRelationshipLink(
+                    relationshipLabel = "Also: Adopter / Spouse of Adopted Child",
+                    category = "Legal / Adoptive",
+                    legalArticle = "Art. 38(6) Family Code",
+                    isMarriageProhibited = true,
+                    explanation = "One legally adopted ${art386Child.firstName}, who married the other, creating an Article 38(6) marriage prohibition."
+                )
+            )
+        }
+
+        // 5. Adoptive Siblings (Art. 38(7) & Art. 38(8) — Guardrail 4 Safe Default)
+        val aBioParentObjs = personA.allBiologicalParentIds().mapNotNull { lookup(it) }
+        val bBioParentObjs = personB.allBiologicalParentIds().mapNotNull { lookup(it) }
+        val sharedBothAdopt = aAdoptParentObjs.firstOrNull { ap -> bAdoptParentObjs.any { bp -> sameId(ap.id, bp.id) } }
+        val sharedAdoptBio = aAdoptParentObjs.firstOrNull { ap -> bBioParentObjs.any { bp -> sameId(ap.id, bp.id) } }
+            ?: bAdoptParentObjs.firstOrNull { bp -> aBioParentObjs.any { ap -> sameId(ap.id, bp.id) } }
+        if (sharedBothAdopt != null || sharedAdoptBio != null) {
+            val sharedAdopter = (sharedBothAdopt ?: sharedAdoptBio)!!
+            val article = if (sharedBothAdopt != null) "Art. 38(8) Family Code" else "Art. 38(7) Family Code"
+            links.add(
+                SecondaryRelationshipLink(
+                    relationshipLabel = "Also: Legal Adoptive Siblings",
+                    category = "Legal / Adoptive",
+                    legalArticle = article,
+                    isMarriageProhibited = true,
+                    explanation = "Linked legally under adopter ${sharedAdopter.firstName}; marriage is prohibited under $article even if shared blood is distant."
+                )
+            )
+        }
+
+        // 6. Step-Parent / Step-Child (Art. 38(2)) — excludes biological parents & adoption-captured roles
+        if (!aAdoptedByB && !bAdoptedByA && bSpouseOfAAdopter == null && aSpouseOfBAdopter == null) {
+            val aStepByB = !personA.hasBiologicalParent(personB.id) && (
+                (aBioParentObjs.any { isValidStepParentSpouse(it, personB, personA) }) ||
+                (sameId(personA.fatherId, personB.id) && personA.fatherRelationshipType.equals("Step", true)) ||
+                (sameId(personA.motherId, personB.id) && personA.motherRelationshipType.equals("Step", true))
+            )
+            val bStepByA = !personB.hasBiologicalParent(personA.id) && (
+                (bBioParentObjs.any { isValidStepParentSpouse(it, personA, personB) }) ||
+                (sameId(personB.fatherId, personA.id) && personB.fatherRelationshipType.equals("Step", true)) ||
+                (sameId(personB.motherId, personA.id) && personB.motherRelationshipType.equals("Step", true))
+            )
+            if (aStepByB || bStepByA) {
+                links.add(
+                    SecondaryRelationshipLink(
+                        relationshipLabel = if (bStepByA) "Also: Step-Parent" else "Also: Step-Child",
+                        category = "Affinity / Step",
+                        legalArticle = "Art. 38(2) Family Code",
+                        isMarriageProhibited = true,
+                        explanation = "Step-parent and step-child affinity prohibits marriage under Article 38(2) of the Family Code."
+                    )
+                )
+            }
+        }
+
+        // 7. Parent-in-Law / Child-in-Law (Art. 38(3)) — for non-adoptive child's spouse
+        if (art386Child == null) {
+            val inLawChild = personMap.values.firstOrNull { child ->
+                !sameId(child.id, personA.id) && !sameId(child.id, personB.id) &&
+                    ((child.hasBiologicalParent(personA.id) && isNonAnnulledSpouse(child, personB)) ||
+                        (child.hasBiologicalParent(personB.id) && isNonAnnulledSpouse(child, personA)))
+            }
+            if (inLawChild != null) {
+                links.add(
+                    SecondaryRelationshipLink(
+                        relationshipLabel = "Also: Parent-in-Law / Child-in-Law",
+                        category = "Affinity / In-Law",
+                        legalArticle = "Art. 38(3) Family Code",
+                        isMarriageProhibited = true,
+                        explanation = "Marriage to a child-in-law/parent-in-law (${inLawChild.firstName}) is prohibited under Article 38(3) of the Family Code."
+                    )
+                )
+            }
+        }
+
+        return links
+    }
+
+    private fun isNonAnnulledSpouse(a: Person, b: Person): Boolean {
+        if (!a.hasSpouseId(b.id) && !b.hasSpouseId(a.id)) return false
+        val recA = a.marriageRecordFor(b.id)
+        val recB = b.marriageRecordFor(a.id)
+        if (recA?.status.equals("Annulled", ignoreCase = true) ||
+            recB?.status.equals("Annulled", ignoreCase = true)
+        ) {
+            return false
+        }
+        val isFormer = a.formerSpouseIds.any { it.equals(b.id, ignoreCase = true) } ||
+            b.formerSpouseIds.any { it.equals(a.id, ignoreCase = true) }
+        if (isFormer && (a.maritalStatus.equals("Annulled", ignoreCase = true) ||
+                b.maritalStatus.equals("Annulled", ignoreCase = true))
+        ) {
+            return false
+        }
+        return true
+    }
+
+    private fun isValidStepParentSpouse(parent: Person, spouse: Person, child: Person): Boolean {
+        if (!isNonAnnulledSpouse(parent, spouse)) return false
+        if (parent.id.equals(spouse.id, ignoreCase = true)) return false
+        if (child.birthDate.isNotBlank()) {
+            val rec = parent.marriageRecordFor(spouse.id) ?: spouse.marriageRecordFor(parent.id)
+            val endDate = rec?.endDate?.takeIf { it.isNotBlank() }
+                ?: spouse.deathDate.takeIf { !spouse.isLiving && it.isNotBlank() }
+                ?: parent.deathDate.takeIf { !parent.isLiving && it.isNotBlank() }
+                ?: ""
+            if (endDate.isNotBlank()) {
+                val cmp = FamilyLinkValidator.compareDatesChronologically(endDate, child.birthDate)
+                if (cmp != null && cmp < 0) return false
+            }
+        }
+        return true
     }
 
     /**
@@ -776,9 +1328,9 @@ class BloodlineTracer {
             .mapNotNull { personMap[it] }
             .ifEmpty { listOfNotNull(personMap[nearestAncestorId]) }
 
-        val commonAncestor = coEqualAncestors.firstOrNull() ?: personMap[nearestAncestorId]!!
-        val pathA = ancestorsA[commonAncestor.id]?.second ?: ancestorsA[nearestAncestorId]!!.second
-        val pathB = ancestorsB[commonAncestor.id]?.second ?: ancestorsB[nearestAncestorId]!!.second
+        val commonAncestor = coEqualAncestors.firstOrNull() ?: personMap[nearestAncestorId] ?: return null
+        val pathA = ancestorsA[commonAncestor.id]?.second ?: ancestorsA[nearestAncestorId]?.second ?: return null
+        val pathB = ancestorsB[commonAncestor.id]?.second ?: ancestorsB[nearestAncestorId]?.second ?: return null
         val classification = classifier.classify(bestD1, bestD2, isLineal = false)
 
         return TraceResult(
@@ -978,7 +1530,22 @@ class BloodlineTracer {
             } else if (!p.spouseId.isNullOrBlank()) {
                 val spouse = personMap[p.spouseId]
                 if (spouse != null && spouse.id != personA.id && spouse.id != personB.id) {
-                    statusNotes.add("$fullName is currently married to ${spouse.firstName} ${spouse.lastName}".trim())
+                    val spouseName = "${spouse.firstName} ${spouse.lastName}".trim()
+                    val rec = p.marriageRecordFor(spouse.id) ?: spouse.marriageRecordFor(p.id)
+                    val recStatus = rec?.status?.trim()?.lowercase().orEmpty()
+                    val mStatus = p.maritalStatus.trim().lowercase()
+                    val note = when {
+                        recStatus == "annulled" || mStatus == "annulled" ->
+                            "$fullName has an annulled prior marriage record with $spouseName"
+                        recStatus == "divorced" || mStatus == "divorced" ->
+                            "$fullName has a dissolved prior marriage record with $spouseName"
+                        !spouse.isLiving || recStatus == "widowed" || mStatus == "widowed" ->
+                            "$fullName is widowed (late spouse: $spouseName)"
+                        mStatus == "separated" ->
+                            "$fullName is legally separated from $spouseName (existing marriage remains legally active under Art. 63(1))"
+                        else -> "$fullName is currently married to $spouseName"
+                    }
+                    statusNotes.add(note)
                 }
             }
         }

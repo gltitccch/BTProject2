@@ -18,11 +18,20 @@ data class UserProfile(
     val tosAcceptedAt: Long = 0L,
     val onboardingState: UserOnboardingState? = null,
     val photoUri: String = "",
-    val photoBase64: String = ""
+    val photoBase64: String = "",
+    val vaultPinHash: String = "",
+    val vaultPinSalt: String = "",
+    val vaultRecoveryQuestion: String = "",
+    val vaultRecoveryAnswerHash: String = "",
+    val vaultRecoveryAnswerSalt: String = "",
+    val vaultPinUpdatedAt: Long = 0L
 ) {
     @get:Exclude
+    val hasVaultPin: Boolean
+        get() = vaultPinHash.isNotBlank() && vaultPinSalt.isNotBlank()
+    @get:Exclude
     val middleInitial: String
-        get() = middleName.trim().firstOrNull()?.let { "$it." } ?: ""
+        get() = middleName.trim().firstOrNull()?.uppercaseChar()?.let { "$it." } ?: ""
 
     @get:Exclude
     val standardDisplayName: String

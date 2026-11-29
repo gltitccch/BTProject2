@@ -1,17 +1,30 @@
 package com.example.btproject2.ui.activities
 
-import com.example.btproject2.utils.KinTraceAlert
-
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
+import android.view.animation.PathInterpolator
+import androidx.core.content.res.ResourcesCompat
 import android.widget.AdapterView
 import android.widget.Button
 import android.widget.EditText
@@ -19,75 +32,157 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
-import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDialog
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import android.view.ViewGroup
 import com.example.btproject2.R
+import com.example.btproject2.education.EducationalContentRepository
+import com.example.btproject2.engine.ClanBridgeMatcher
 import com.example.btproject2.engine.FamilyLinkValidator
 import com.example.btproject2.engine.MarriageValidationEngine
+import com.example.btproject2.engine.MemberFormLiveValidator
+import com.example.btproject2.engine.MergeBridgeValidator
+import com.example.btproject2.engine.MergeSimulationEngine
 import com.example.btproject2.firebase.AuthHelper
 import com.example.btproject2.firebase.FirestoreHelper
 import com.example.btproject2.models.ClanMergeRequest
 import com.example.btproject2.models.FamilyTree
+import com.example.btproject2.models.MergeCollisionRecord
 import com.example.btproject2.models.MergeRollbackSnapshot
 import com.example.btproject2.models.Person
+import com.example.btproject2.service.FamilyRelationshipService
 import com.example.btproject2.sync.CentralTreeSynchronizer
+import com.example.btproject2.sync.MergedClanAutoSyncCoordinator
 import com.example.btproject2.sync.SyncChangeType
 import com.example.btproject2.sync.SyncEventListener
 import com.example.btproject2.sync.TreeSyncEvent
+import com.example.btproject2.ui.dialogs.KinTraceQuickAssistBottomSheet
+import com.example.btproject2.ui.dialogs.LinkIntegrityShieldDialogs
+import com.example.btproject2.ui.views.ClanUnionCelebrationView
+import com.example.btproject2.ui.views.LiveFieldGuardView
+import com.example.btproject2.utils.BotanicalRoleFlashManager
+import com.example.btproject2.utils.BotanicalRolePolicy
+import com.example.btproject2.utils.KinTraceAlert
+import com.example.btproject2.utils.KinTraceModalDialog
+import com.example.btproject2.utils.KinTraceSpotlightManager
+import com.example.btproject2.utils.LiveGuardMotionHelper
 import com.example.btproject2.utils.NotificationHelper
+import com.example.btproject2.utils.TreePreferences
 import com.example.btproject2.utils.setDarkAdapter
 import com.google.firebase.firestore.ListenerRegistration
 import java.util.UUID
 
+/**
+ * Merged Clan Space ("Heritage Folio"):
+ * Displays one active Combined Clan Workspace at a time with full-screen sub-views,
+ * live automatic cloud syncing, in-place family hub growth, duplicate guards, and native animations.
+ */
 class MergeBranchesActivity : AppCompatActivity() {
+
+    private enum class SubMode {
+        REQUESTS,
+        SWITCHER,
+        SHARE_CODE,
+        FLOATING_BRANCHES,
+        CONNECTED_FAMILIES,
+        MANAGE
+    }
 
     private val firestoreHelper = FirestoreHelper()
     private val authHelper = AuthHelper()
-    private val marriageEngine = MarriageValidationEngine(minimumSpouseAge = 18)
-    private val mergeSimulationEngine = com.example.btproject2.engine.MergeSimulationEngine()
+    private val mergeSimulationEngine = MergeSimulationEngine()
+    private val autoSyncCoordinator = MergedClanAutoSyncCoordinator.getInstance()
 
     private var activeTreeId = ""
-    private var allPersonalTrees: List<FamilyTree> = emptyList()
-    private var currentTreePersons: List<Person> = emptyList()
+    private var activeClanId = ""
     private var isViewerOnly = false
+    private var myActiveMergeCode = ""
 
+    private var allPersonalTrees: List<FamilyTree> = emptyList()
+    private var allClanTrees: List<FamilyTree> = emptyList()
+    private var currentTreePersons: List<Person> = emptyList()
+    private var floatingClusters: List<ClanBridgeMatcher.FloatingBranchCluster> = emptyList()
+    private var pendingIncomingRequests: List<ClanMergeRequest> = emptyList()
+    private var pendingSentRequests: List<ClanMergeRequest> = emptyList()
+    private var activeRollbackSnapshot: MergeRollbackSnapshot? = null
+
+    private var currentSubMode: SubMode? = null
+    private var subRequestTab = 0 // 0 = Incoming, 1 = Sent
+    private var isLoadingClanTrees = false
+
+    private var pendingRequestsRegistration: ListenerRegistration? = null
+    private var sentRequestsRegistration: ListenerRegistration? = null
+
+    // Workspace Views
+    private lateinit var layoutMainWorkspace: View
     private lateinit var tvSubtitle: TextView
     private lateinit var tvMergeRoleBadge: TextView
     private lateinit var layoutViewerBanner: View
-    private lateinit var btnOpenSynthesizeClanTree: Button
-    private lateinit var tvClanTreeCount: TextView
     private lateinit var progressBarMerge: ProgressBar
+    private lateinit var cardSynthesizeClanHero: View
     private lateinit var layoutEmptyClanState: View
-    private lateinit var clanTreesContainer: LinearLayout
-    private lateinit var btnOpenConnectBranches: Button
+    private lateinit var emptyRingEmblem: ClanUnionCelebrationView
+    private lateinit var tvEmptyHeadline: TextView
+    private lateinit var btnEmptyCombine: TextView
+    private lateinit var btnEmptyShareCode: TextView
+    private lateinit var cardActiveCrestFolio: View
+    private lateinit var viewCrestShimmer: View
+    private lateinit var tvClanSwitcherLabel: TextView
+    private lateinit var viewLivePulseRing: View
+    private lateinit var viewLiveDot: View
+    private lateinit var tvLiveSyncLabel: TextView
+    private lateinit var tvActiveClanName: TextView
+    private lateinit var tvActiveClanMembers: TextView
+    private lateinit var tvActiveClanFamilyCount: TextView
+    private lateinit var tvSyncDeltaPop: TextView
+    private lateinit var layoutFamilyMonograms: LinearLayout
+    private lateinit var tvActiveBridgeSummary: TextView
+    private lateinit var layoutOpenActionDock: View
+    private lateinit var tvToolsSectionLabel: TextView
+    private lateinit var cardWorkspaceTools: View
+    private lateinit var cardMyMergeCode: View
+    private lateinit var btnOpenSynthesizeClanTree: View
+    private lateinit var btnOpenConnectBranches: View
+    private lateinit var tvRequestsRowSub: TextView
+    private lateinit var tvRequestsCountDot: TextView
+    private lateinit var tvFloatingBranchSub: TextView
+    private lateinit var dividerBeforeManage: View
+    private lateinit var rowManageClan: View
+    private lateinit var tvManageRowSub: TextView
 
-    private lateinit var layoutIncomingMergeRequests: View
-    private lateinit var tvIncomingMergeRequestsText: TextView
-    private lateinit var btnReviewMergeRequests: Button
-    private var pendingRequestsRegistration: ListenerRegistration? = null
-    private var pendingIncomingRequests: List<ClanMergeRequest> = emptyList()
+    // Full-Screen Sub-View Layer
+    private lateinit var layoutFullSubScreen: View
+    private lateinit var tvSubTitle: TextView
+    private lateinit var layoutSubUnderlineTabs: View
+    private lateinit var tvSubTab1: TextView
+    private lateinit var tvSubTab2: TextView
+    private lateinit var indicatorSubTab1: View
+    private lateinit var indicatorSubTab2: View
+    private lateinit var layoutSubSearchBox: View
+    private lateinit var etSubSearch: EditText
+    private lateinit var subScreenBodyContainer: LinearLayout
+    private var switcherSearchWatcher: TextWatcher? = null
+    private var tileViews = mutableListOf<TextView>()
 
-    private lateinit var cardMyMergeCode: LinearLayout
-    private lateinit var tvMyMergeCodeDisplay: TextView
-    private lateinit var btnCopyMyMergeCode: Button
-    private lateinit var btnRegenerateMyMergeCode: Button
-    private var myActiveMergeCode: String = ""
+    // Celebration Overlay
+    private lateinit var layoutCelebrationOverlay: View
+    private lateinit var celebrationRingsView: ClanUnionCelebrationView
+    private lateinit var tvCelebrateTitle: TextView
+    private lateinit var tvCelebrateSub: TextView
 
-    private var cardRollbackSnapshot: LinearLayout? = null
-    private var tvRollbackTimestamp: TextView? = null
-    private var tvRollbackTitle: TextView? = null
-    private var tvRollbackDetails: TextView? = null
-    private var btnExecuteMergeRollback: Button? = null
-    private var activeRollbackSnapshot: MergeRollbackSnapshot? = null
-
-    private val clanRefreshHandler = Handler(Looper.getMainLooper())
-    private val clanRefreshRunnable = Runnable {
-        loadClanTrees()
-    }
-    private var isLoadingClanTrees: Boolean = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val clanRefreshRunnable = Runnable { loadClanTrees() }
+    private var livePulseAnimator: AnimatorSet? = null
+    private val sharedAxisInterpolator = PathInterpolator(0.2f, 0.85f, 0.25f, 1f)
+    private val smoothOutInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+    private val springInterpolator = PathInterpolator(0.34f, 1.56f, 0.64f, 1f)
 
     private val mergeSyncListener = object : SyncEventListener {
         override val subscriberKey: String = "MergeBranchesActivity@${System.identityHashCode(this)}"
@@ -96,43 +191,43 @@ class MergeBranchesActivity : AppCompatActivity() {
             if (event.changeType == SyncChangeType.TREE_DELETED ||
                 event.changeType == SyncChangeType.TREE_CREATED ||
                 event.changeType == SyncChangeType.MEMBER_ADDED ||
-                event.changeType == SyncChangeType.CLAN_MERGE_REQUEST_UPDATED) {
+                event.changeType == SyncChangeType.PROFILE_EDITED ||
+                event.changeType == SyncChangeType.CLAN_MERGE_REQUEST_UPDATED
+            ) {
                 runOnUiThread {
-                    clanRefreshHandler.removeCallbacks(clanRefreshRunnable)
-                    clanRefreshHandler.postDelayed(clanRefreshRunnable, 250L)
+                    mainHandler.removeCallbacks(clanRefreshRunnable)
+                    mainHandler.postDelayed(clanRefreshRunnable, 280L)
                 }
             }
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        CentralTreeSynchronizer.getInstance().registerListener(mergeSyncListener)
-        startListeningPendingMergeRequests()
-    }
+    private val autoSyncListener = object : MergedClanAutoSyncCoordinator.AutoSyncStatusListener {
+        override fun onClanAutoSyncStatus(status: MergedClanAutoSyncCoordinator.AutoSyncStatus) {
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val activeClan = resolveActiveClan()
+                if (activeClan == null || activeClan.id != status.clanTreeId) return@runOnUiThread
 
-    override fun onResume() {
-        super.onResume()
-        loadClanTrees()
-        refreshMergeRollbackBanner()
-        com.example.btproject2.utils.KinTraceSpotlightManager.showTutorialIfNotSeen(
-            this,
-            com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.MERGE_CLAN_SPACE,
-            treeId = activeTreeId
-        )
-    }
-
-    override fun onStop() {
-        super.onStop()
-        CentralTreeSynchronizer.getInstance().unregisterListener(mergeSyncListener)
-        pendingRequestsRegistration?.remove()
-        pendingRequestsRegistration = null
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        clanRefreshHandler.removeCallbacks(clanRefreshRunnable)
-        pendingRequestsRegistration?.remove()
+                when (status.phase) {
+                    MergedClanAutoSyncCoordinator.SyncPhase.SYNCING -> {
+                        startLiveSyncWhisper("Auto-syncing...")
+                    }
+                    MergedClanAutoSyncCoordinator.SyncPhase.SYNCED -> {
+                        stopLiveSyncWhisper("Live")
+                        loadClanTrees(onLoaded = {
+                            if (status.memberDelta > 0) {
+                                playCrestSyncSweep(status.memberDelta, status.sourceHint)
+                            }
+                        })
+                    }
+                    MergedClanAutoSyncCoordinator.SyncPhase.ERROR -> {
+                        stopLiveSyncWhisper("Live")
+                    }
+                    MergedClanAutoSyncCoordinator.SyncPhase.IDLE -> Unit
+                }
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -141,33 +236,170 @@ class MergeBranchesActivity : AppCompatActivity() {
 
         activeTreeId = intent.getStringExtra("TREE_ID")
             ?: intent.getStringExtra("treeId")
-            ?: com.example.btproject2.utils.TreePreferences.getActiveTreeId(this)
+            ?: TreePreferences.getActiveTreeId(this)
 
-        findViewById<TextView>(R.id.btnBack).setOnClickListener { finish() }
+        autoSyncCoordinator.attachToSynchronizer(CentralTreeSynchronizer.getInstance())
+        applySafeEdgeInsets(findViewById(R.id.rootMergedClanSpace))
+        bindViews()
+        setupListeners()
+        setupBackHandler()
 
-        val btnQuickAssistMerge = findViewById<TextView>(R.id.btnQuickAssistMerge)
-        btnQuickAssistMerge?.setOnClickListener {
-            com.example.btproject2.ui.dialogs.KinTraceQuickAssistBottomSheet.newInstance(
-                com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.MERGE_BRANCHES
+        checkRoleAndLoadData()
+        refreshMergeRollbackBanner()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        CentralTreeSynchronizer.getInstance().registerListener(mergeSyncListener)
+        autoSyncCoordinator.addStatusListener(autoSyncListener)
+        startListeningMergeRequests()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        loadClanTrees()
+        refreshMergeRollbackBanner()
+        KinTraceSpotlightManager.showTutorialIfNotSeen(
+            this,
+            KinTraceSpotlightManager.TutorialFeatureKey.MERGE_CLAN_SPACE,
+            treeId = activeTreeId
+        )
+    }
+
+    override fun onStop() {
+        super.onStop()
+        CentralTreeSynchronizer.getInstance().unregisterListener(mergeSyncListener)
+        autoSyncCoordinator.removeStatusListener(autoSyncListener)
+        pendingRequestsRegistration?.remove()
+        pendingRequestsRegistration = null
+        sentRequestsRegistration?.remove()
+        sentRequestsRegistration = null
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        mainHandler.removeCallbacksAndMessages(null)
+        livePulseAnimator?.cancel()
+        pendingRequestsRegistration?.remove()
+        sentRequestsRegistration?.remove()
+    }
+
+    private fun bindViews() {
+        layoutMainWorkspace = findViewById(R.id.layoutMainWorkspace)
+        tvSubtitle = findViewById(R.id.tvSubtitle)
+        tvMergeRoleBadge = findViewById(R.id.tvMergeRoleBadge)
+        layoutViewerBanner = findViewById(R.id.layoutViewerBanner)
+        progressBarMerge = findViewById(R.id.progressBarMerge)
+        cardSynthesizeClanHero = findViewById(R.id.cardSynthesizeClanHero)
+        layoutEmptyClanState = findViewById(R.id.layoutEmptyClanState)
+        emptyRingEmblem = findViewById(R.id.emptyRingEmblem)
+        tvEmptyHeadline = findViewById(R.id.tvEmptyHeadline)
+        btnEmptyCombine = findViewById(R.id.btnEmptyCombine)
+        btnEmptyShareCode = findViewById(R.id.btnEmptyShareCode)
+        cardActiveCrestFolio = findViewById(R.id.cardActiveCrestFolio)
+        viewCrestShimmer = findViewById(R.id.viewCrestShimmer)
+        tvClanSwitcherLabel = findViewById(R.id.tvClanSwitcherLabel)
+        viewLivePulseRing = findViewById(R.id.viewLivePulseRing)
+        viewLiveDot = findViewById(R.id.viewLiveDot)
+        tvLiveSyncLabel = findViewById(R.id.tvLiveSyncLabel)
+        tvActiveClanName = findViewById(R.id.tvActiveClanName)
+        tvActiveClanMembers = findViewById(R.id.tvActiveClanMembers)
+        tvActiveClanFamilyCount = findViewById(R.id.tvActiveClanFamilyCount)
+        tvSyncDeltaPop = findViewById(R.id.tvSyncDeltaPop)
+        layoutFamilyMonograms = findViewById(R.id.layoutFamilyMonograms)
+        tvActiveBridgeSummary = findViewById(R.id.tvActiveBridgeSummary)
+        layoutOpenActionDock = findViewById(R.id.layoutOpenActionDock)
+        tvToolsSectionLabel = findViewById(R.id.tvToolsSectionLabel)
+        cardWorkspaceTools = findViewById(R.id.cardWorkspaceTools)
+        cardMyMergeCode = findViewById(R.id.cardMyMergeCode)
+        btnOpenSynthesizeClanTree = findViewById(R.id.btnOpenSynthesizeClanTree)
+        btnOpenConnectBranches = findViewById(R.id.btnOpenConnectBranches)
+        tvRequestsRowSub = findViewById(R.id.tvRequestsRowSub)
+        tvRequestsCountDot = findViewById(R.id.tvRequestsCountDot)
+        tvFloatingBranchSub = findViewById(R.id.tvFloatingBranchSub)
+        dividerBeforeManage = findViewById(R.id.dividerBeforeManage)
+        rowManageClan = findViewById(R.id.rowManageClan)
+        tvManageRowSub = findViewById(R.id.tvManageRowSub)
+
+        layoutFullSubScreen = findViewById(R.id.layoutFullSubScreen)
+        tvSubTitle = findViewById(R.id.tvSubTitle)
+        layoutSubUnderlineTabs = findViewById(R.id.layoutSubUnderlineTabs)
+        tvSubTab1 = findViewById(R.id.tvSubTab1)
+        tvSubTab2 = findViewById(R.id.tvSubTab2)
+        indicatorSubTab1 = findViewById(R.id.indicatorSubTab1)
+        indicatorSubTab2 = findViewById(R.id.indicatorSubTab2)
+        layoutSubSearchBox = findViewById(R.id.layoutSubSearchBox)
+        etSubSearch = findViewById(R.id.etSubSearch)
+        subScreenBodyContainer = findViewById(R.id.subScreenBodyContainer)
+
+        layoutCelebrationOverlay = findViewById(R.id.layoutCelebrationOverlay)
+        celebrationRingsView = findViewById(R.id.celebrationRingsView)
+        tvCelebrateTitle = findViewById(R.id.tvCelebrateTitle)
+        tvCelebrateSub = findViewById(R.id.tvCelebrateSub)
+
+        // Force authentic Editorial Serif typography (overrides global Theme Inter font)
+        val editorialSerifBold = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        tvEmptyHeadline.typeface = editorialSerifBold
+        tvActiveClanName.typeface = editorialSerifBold
+        tvCelebrateTitle.typeface = editorialSerifBold
+
+        // Hardware clip for Crest card watermark + shimmer & warm sepia shadows
+        cardActiveCrestFolio.clipToOutline = true
+        applyWarmShadow(cardActiveCrestFolio, accentShadow = true)
+        applyWarmShadow(btnEmptyCombine, accentShadow = true)
+        applyWarmShadow(btnOpenSynthesizeClanTree, accentShadow = true)
+        applyWarmShadow(btnEmptyShareCode, accentShadow = false)
+        applyWarmShadow(cardWorkspaceTools, accentShadow = false)
+        applyWarmShadow(layoutSubSearchBox, accentShadow = false)
+        applyWarmShadow(findViewById(R.id.tileDockFan), accentShadow = false)
+        applyWarmShadow(findViewById(R.id.tileDockTrace), accentShadow = false)
+        applyWarmShadow(findViewById(R.id.tileDockAdd), accentShadow = false)
+        applyWarmShadow(findViewById(R.id.tileDockCode), accentShadow = false)
+    }
+
+    private fun setupBackHandler() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    layoutCelebrationOverlay.visibility == View.VISIBLE -> {
+                        layoutCelebrationOverlay.visibility = View.GONE
+                    }
+                    currentSubMode != null -> {
+                        closeSubScreen()
+                    }
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        })
+    }
+
+    private fun setupListeners() {
+        findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
+
+        val btnQuickAssist = findViewById<View>(R.id.btnQuickAssistMerge)
+        btnQuickAssist.setOnClickListener {
+            KinTraceQuickAssistBottomSheet.newInstance(
+                EducationalContentRepository.QuickAssistContext.MERGE_BRANCHES
             ).show(supportFragmentManager, "QuickAssistMerge")
         }
-        btnQuickAssistMerge?.setOnLongClickListener {
-            com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                .setTitle("Add Floating Family")
-                .setMessage("Add the 4-member floating family (Danilo, Cynthia, Gabriel, Andrea) directly into the current tree as a disconnected branch for live manual connecting?")
+        btnQuickAssist.setOnLongClickListener {
+            KinTraceModalDialog.Builder(this)
+                .setTitle("Add Floating Test Family")
+                .setMessage("Add a 4-member floating family into the active tree so you can test reconnecting branches manually?")
                 .setPositiveButton("Add to Tree") { _, _ ->
                     firestoreHelper.addFloating4MemberFamilyToTree(
                         treeId = activeTreeId,
-                        onSuccess = { members ->
+                        onSuccess = {
                             runOnUiThread {
-                                com.example.btproject2.utils.KinTraceAlert.show(this, "✅ 4-Member floating family added to current tree! You can now link them manually.")
+                                KinTraceAlert.show(this, "4-member floating group added to your active tree.")
                                 checkRoleAndLoadData()
                             }
                         },
                         onFailure = { err ->
-                            runOnUiThread {
-                                com.example.btproject2.utils.KinTraceAlert.show(this, "⚠️ Failed to add: ${err.message}")
-                            }
+                            runOnUiThread { KinTraceAlert.show(this, "Could not add floating group: ${err.message}") }
                         }
                     )
                 }
@@ -176,305 +408,1096 @@ class MergeBranchesActivity : AppCompatActivity() {
             true
         }
 
-        tvSubtitle = findViewById(R.id.tvSubtitle)
-        tvMergeRoleBadge = findViewById(R.id.tvMergeRoleBadge)
-        layoutViewerBanner = findViewById(R.id.layoutViewerBanner)
-        btnOpenSynthesizeClanTree = findViewById(R.id.btnOpenSynthesizeClanTree)
-        tvClanTreeCount = findViewById(R.id.tvClanTreeCount)
-        progressBarMerge = findViewById(R.id.progressBarMerge)
-        layoutEmptyClanState = findViewById(R.id.layoutEmptyClanState)
-        clanTreesContainer = findViewById(R.id.clanTreesContainer)
-        btnOpenConnectBranches = findViewById(R.id.btnOpenConnectBranches)
+        val openShareCode = View.OnClickListener { openSubScreen(SubMode.SHARE_CODE) }
+        cardMyMergeCode.setOnClickListener(openShareCode)
+        findViewById<View>(R.id.btnEmptyShareCode).setOnClickListener(openShareCode)
+        findViewById<View>(R.id.btnDockShareCode).setOnClickListener(openShareCode)
 
-        layoutIncomingMergeRequests = findViewById(R.id.layoutIncomingMergeRequests)
-        tvIncomingMergeRequestsText = findViewById(R.id.tvIncomingMergeRequestsText)
-        btnReviewMergeRequests = findViewById(R.id.btnReviewMergeRequests)
-
-        btnReviewMergeRequests.setOnClickListener {
-            showReviewPendingRequestsDialog()
+        val openNewCombineWizard = View.OnClickListener {
+            if (isViewerOnly) showViewerGuard("Combine Family Trees")
+            else showCombineWizard(appendTargetClan = null)
         }
+        findViewById<View>(R.id.btnEmptyCombine).setOnClickListener(openNewCombineWizard)
+        btnOpenSynthesizeClanTree.setOnClickListener(openNewCombineWizard)
 
-        cardMyMergeCode = findViewById(R.id.cardMyMergeCode)
-        tvMyMergeCodeDisplay = findViewById(R.id.tvMyMergeCodeDisplay)
-        btnCopyMyMergeCode = findViewById(R.id.btnCopyMyMergeCode)
-        btnRegenerateMyMergeCode = findViewById(R.id.btnRegenerateMyMergeCode)
+        findViewById<View>(R.id.btnClanSwitcherPill).setOnClickListener { openSubScreen(SubMode.SWITCHER) }
+        findViewById<View>(R.id.layoutFamilyMonogramsRow).setOnClickListener { openSubScreen(SubMode.CONNECTED_FAMILIES) }
 
-        btnCopyMyMergeCode.setOnClickListener {
-            if (myActiveMergeCode.isNotBlank()) {
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = ClipData.newPlainText("KinTrace Clan Merge Code", myActiveMergeCode)
-                clipboard.setPrimaryClip(clip)
-                KinTraceAlert.show(this, "Clan Merge Code $myActiveMergeCode copied to clipboard!")
-            } else {
-                KinTraceAlert.show(this, "Generating merge code, please wait...")
+        findViewById<View>(R.id.btnOpenActiveTree).setOnClickListener {
+            val clan = resolveActiveClan() ?: return@setOnClickListener
+            launchInteractiveClanCanvas(clan.id)
+        }
+        findViewById<View>(R.id.btnDockFanChart).setOnClickListener {
+            val clan = resolveActiveClan() ?: return@setOnClickListener
+            val intent = Intent(this, FamilyTreeActivity::class.java).apply {
+                putExtra("TREE_ID", clan.id)
+                putExtra("treeId", clan.id)
+                putExtra("OPEN_TAB", "FAN_CHART")
             }
+            startActivity(intent)
         }
-
-        btnRegenerateMyMergeCode.setOnClickListener {
-            confirmRegenerateMergeCode()
+        findViewById<View>(R.id.btnDockTrace).setOnClickListener {
+            val clan = resolveActiveClan() ?: return@setOnClickListener
+            val intent = Intent(this, TraceActivity::class.java).apply {
+                putExtra("TREE_ID", clan.id)
+                putExtra("treeId", clan.id)
+            }
+            startActivity(intent)
         }
-
-        btnOpenSynthesizeClanTree.setOnClickListener {
+        findViewById<View>(R.id.btnDockAddFamily).setOnClickListener {
             if (isViewerOnly) {
-                com.example.btproject2.utils.BotanicalRoleFlashManager.showRestrictedActionFlash(
-                    activity = this,
-                    rawRole = "Viewer",
-                    isTreeOwner = false,
-                    featureTitle = "Intertwine & Synthesize Clan Branches",
-                    requiredTier = com.example.btproject2.utils.BotanicalRolePolicy.BotanicalTier.BRANCH_EDITOR,
-                    treeId = activeTreeId
-                )
+                showViewerGuard("Add Family to Hub")
             } else {
-                showSynthesizeClanTreeDialog()
+                val clan = resolveActiveClan() ?: return@setOnClickListener
+                showCombineWizard(appendTargetClan = clan)
             }
         }
 
-        btnOpenConnectBranches.setOnClickListener {
-            if (isViewerOnly) {
-                val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                val notif = NotificationHelper.createPermissionRestrictedNotification(
-                    treeId = activeTreeId,
-                    userId = currentUserId,
-                    actionAttempted = "Connect Disconnected Branches",
-                    currentRole = "Viewer"
-                )
-                firestoreHelper.addNotification(notif)
-                com.example.btproject2.utils.BotanicalRoleFlashManager.showRestrictedActionFlash(
-                    activity = this,
-                    rawRole = "Viewer",
-                    isTreeOwner = false,
-                    featureTitle = "Connect Disconnected Branches",
-                    requiredTier = com.example.btproject2.utils.BotanicalRolePolicy.BotanicalTier.BRANCH_EDITOR,
-                    treeId = activeTreeId
-                )
-            } else {
-                showConnectBranchesDialog()
-            }
+        findViewById<View>(R.id.rowMergeRequests).setOnClickListener { openSubScreen(SubMode.REQUESTS) }
+        btnOpenConnectBranches.setOnClickListener { openSubScreen(SubMode.FLOATING_BRANCHES) }
+        rowManageClan.setOnClickListener { openSubScreen(SubMode.MANAGE) }
+
+        findViewById<View>(R.id.btnSubBack).setOnClickListener { closeSubScreen() }
+        findViewById<View>(R.id.tabSub1).setOnClickListener {
+            subRequestTab = 0
+            updateSubUnderlineTabs()
+            renderSubScreenBody()
+        }
+        findViewById<View>(R.id.tabSub2).setOnClickListener {
+            subRequestTab = 1
+            updateSubUnderlineTabs()
+            renderSubScreenBody()
         }
 
-        checkRoleAndLoadData()
-        bindAndLoadRollbackBanner()
+        // Tactile spring press feedback matching prototype micro-bounce
+        attachSpringPress(findViewById(R.id.btnBack), 0.90f)
+        attachSpringPress(findViewById(R.id.btnSubBack), 0.90f)
+        attachSpringPress(cardMyMergeCode, 0.90f)
+        attachSpringPress(btnEmptyCombine, 0.97f)
+        attachSpringPress(btnEmptyShareCode, 0.97f)
+        attachSpringPress(findViewById(R.id.btnClanSwitcherPill), 0.95f)
+        attachSpringPress(findViewById(R.id.btnOpenActiveTree), 0.97f)
+        attachSpringPress(findViewById(R.id.btnDockFanChart), 0.92f)
+        attachSpringPress(findViewById(R.id.btnDockTrace), 0.92f)
+        attachSpringPress(findViewById(R.id.btnDockAddFamily), 0.92f)
+        attachSpringPress(findViewById(R.id.btnDockShareCode), 0.92f)
+        attachSpringPress(btnOpenSynthesizeClanTree, 0.93f)
     }
 
-    private fun bindAndLoadRollbackBanner() {
-        cardRollbackSnapshot = findViewById(R.id.cardRollbackSnapshot)
-        tvRollbackTimestamp = findViewById(R.id.tvRollbackTimestamp)
-        tvRollbackTitle = findViewById(R.id.tvRollbackTitle)
-        tvRollbackDetails = findViewById(R.id.tvRollbackDetails)
-        btnExecuteMergeRollback = findViewById(R.id.btnExecuteMergeRollback)
-
-        btnExecuteMergeRollback?.setOnClickListener {
-            val snapshot = activeRollbackSnapshot ?: return@setOnClickListener
-            if (isViewerOnly) {
-                KinTraceAlert.show(this, "Permission restricted: Viewers cannot undo merges.")
-                return@setOnClickListener
-            }
-            confirmAndExecuteMergeRollback(snapshot)
-        }
-        refreshMergeRollbackBanner()
-    }
-
-    private fun refreshMergeRollbackBanner() {
+    private fun showViewerGuard(featureTitle: String) {
         val currentUserId = authHelper.getCurrentUserId().orEmpty()
-        firestoreHelper.fetchLatestActiveMergeSnapshot(
-            ownerId = currentUserId,
-            onSuccess = { snapshot ->
-                runOnUiThread {
-                    activeRollbackSnapshot = snapshot
-                    if (snapshot == null || snapshot.rolledBack || isViewerOnly) {
-                        cardRollbackSnapshot?.visibility = View.GONE
-                    } else {
-                        cardRollbackSnapshot?.visibility = View.VISIBLE
-                        val elapsedMinutes = ((System.currentTimeMillis() - snapshot.createdAt) / 60000L).coerceAtLeast(0L)
-                        tvRollbackTimestamp?.text = if (elapsedMinutes == 0L) "Just now" else "${elapsedMinutes}m ago"
-                        if (snapshot.snapshotType == MergeRollbackSnapshot.TYPE_CLAN_SYNTHESIS) {
-                            tvRollbackTitle?.text = "Synthesized: ${snapshot.synthesizedMasterTreeName.ifBlank { "Master Clan Tree" }}"
-                            tvRollbackDetails?.text = "Combined ${snapshot.sourceTree1Name} + ${snapshot.sourceTree2Name} (${snapshot.combinedMemberCount} cloned records). Tap below to safely undo and dismantle this Clan Tree while keeping your original trees 100% untouched."
-                        } else {
-                            tvRollbackTitle?.text = "Internal Branch Link: ${snapshot.bridgeDescription.ifBlank { "Connected Branches" }}"
-                            tvRollbackDetails?.text = "Saved pre-merge relationship pointers before connecting internal branches. Tap below to restore the exact prior parent/spouse links."
-                        }
-                    }
-                }
-            }
+        firestoreHelper.addNotification(
+            NotificationHelper.createPermissionRestrictedNotification(
+                treeId = activeTreeId,
+                userId = currentUserId,
+                actionAttempted = featureTitle,
+                currentRole = "Viewer"
+            )
+        )
+        BotanicalRoleFlashManager.showRestrictedActionFlash(
+            activity = this,
+            rawRole = "Viewer",
+            isTreeOwner = false,
+            featureTitle = featureTitle,
+            requiredTier = BotanicalRolePolicy.BotanicalTier.BRANCH_EDITOR,
+            treeId = activeTreeId
         )
     }
 
-    private fun confirmAndExecuteMergeRollback(snapshot: MergeRollbackSnapshot) {
-        val summaryMsg = if (snapshot.snapshotType == MergeRollbackSnapshot.TYPE_CLAN_SYNTHESIS) {
-            "Are you sure you want to undo the synthesis of '${snapshot.synthesizedMasterTreeName}'?\n\n" +
-                "• All ${snapshot.combinedMemberCount} cloned Clan members and the merged tree container will be cleanly removed.\n" +
-                "• Your original source family trees (${snapshot.sourceTree1Name} & ${snapshot.sourceTree2Name}) remain 100% intact."
-        } else {
-            "Are you sure you want to undo the internal branch connection (${snapshot.bridgeDescription})?\n\n" +
-                "• Both family members will be restored to their exact pre-merge parent and spouse pointers."
+    private fun launchInteractiveClanCanvas(clanTreeId: String) {
+        val intent = Intent(this, InteractiveTreeActivity::class.java).apply {
+            putExtra("TREE_ID", clanTreeId)
+            putExtra("treeId", clanTreeId)
+            putExtra("IS_CLAN_SPACE", true)
         }
-
-        com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-            .setTitle("⏪ Undo Last Merge?")
-            .setMessage(summaryMsg)
-            .setPositiveButton("Yes, Restore Pre-Merge State") { _, _ ->
-                btnExecuteMergeRollback?.isEnabled = false
-                btnExecuteMergeRollback?.text = "Restoring Pre-Merge State..."
-                firestoreHelper.executeMergeRollback(
-                    snapshot = snapshot,
-                    context = this,
-                    onSuccess = {
-                        runOnUiThread {
-                            if (snapshot.snapshotType == MergeRollbackSnapshot.TYPE_CLAN_SYNTHESIS &&
-                                com.example.btproject2.utils.TreePreferences.getActiveTreeId(this) == snapshot.synthesizedMasterTreeId
-                            ) {
-                                val fallbackTree = allPersonalTrees.firstOrNull()
-                                val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                                if (fallbackTree != null) {
-                                    com.example.btproject2.utils.TreePreferences.setActiveTree(this, fallbackTree.id, fallbackTree.name, currentUserId)
-                                } else {
-                                    com.example.btproject2.utils.TreePreferences.clear(this)
-                                }
-                            }
-                            btnExecuteMergeRollback?.isEnabled = true
-                            btnExecuteMergeRollback?.text = "⏪ Undo Last Merge & Restore State"
-                            cardRollbackSnapshot?.visibility = View.GONE
-                            activeRollbackSnapshot = null
-                            KinTraceAlert.show(this, "Pre-merge state restored! All connected screens updated.")
-                            loadClanTrees()
-                            loadPersonalTreesAndMembers()
-                        }
-                    },
-                    onFailure = { err ->
-                        runOnUiThread {
-                            btnExecuteMergeRollback?.isEnabled = true
-                            btnExecuteMergeRollback?.text = "⏪ Undo Last Merge & Restore State"
-                            KinTraceAlert.show(this, "Rollback failed: ${err.message}")
-                        }
-                    }
-                )
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        startActivity(intent)
     }
 
+    // =========================================================================
+    // DATA LOADING & ROLE CHECK
+    // =========================================================================
+
     private fun checkRoleAndLoadData() {
-        val currentUserId = authHelper.getCurrentUserId() ?: ""
+        val uid = authHelper.getCurrentUserId().orEmpty()
         if (activeTreeId.isNotEmpty()) {
-            firestoreHelper.getTree(activeTreeId,
+            firestoreHelper.getTree(
+                treeId = activeTreeId,
                 onSuccess = { tree ->
-                    val isOwner = tree == null || tree.isOwnedBy(currentUserId)
+                    val isOwner = tree == null || tree.isOwnedBy(uid)
                     if (isOwner) {
-                        tvMergeRoleBadge.text = "★ Owner"
-                        isViewerOnly = false
-                        layoutViewerBanner.visibility = View.GONE
+                        setViewerState(false, "Owner")
                     } else {
-                        firestoreHelper.getUserMembership(currentUserId, activeTreeId,
+                        firestoreHelper.getUserMembership(
+                            userId = uid,
+                            treeId = activeTreeId,
                             onSuccess = { member ->
                                 val role = member?.role ?: "Viewer"
-                                if (role.equals("editor", ignoreCase = true)) {
-                                    tvMergeRoleBadge.text = "✏ Editor"
-                                    isViewerOnly = false
-                                    layoutViewerBanner.visibility = View.GONE
-                                } else {
-                                    tvMergeRoleBadge.text = "👁 Viewer"
-                                    isViewerOnly = true
-                                    layoutViewerBanner.visibility = View.VISIBLE
-                                }
+                                setViewerState(!role.equals("editor", ignoreCase = true), role)
                             },
-                            onFailure = {
-                                tvMergeRoleBadge.text = "👁 Viewer"
-                                isViewerOnly = true
-                                layoutViewerBanner.visibility = View.VISIBLE
-                            }
+                            onFailure = { setViewerState(true, "Viewer") }
                         )
                     }
                     loadPersonalTreesAndMembers()
                 },
                 onFailure = {
-                    tvMergeRoleBadge.text = "👁 Viewer"
-                    isViewerOnly = true
-                    layoutViewerBanner.visibility = View.VISIBLE
+                    setViewerState(true, "Viewer")
                     loadPersonalTreesAndMembers()
                 }
             )
         } else {
-            tvMergeRoleBadge.text = "★ Owner"
-            isViewerOnly = false
+            setViewerState(false, "Owner")
             loadPersonalTreesAndMembers()
         }
     }
 
+    private fun setViewerState(viewerOnly: Boolean, roleLabel: String) {
+        isViewerOnly = viewerOnly
+        tvMergeRoleBadge.text = if (viewerOnly) "$roleLabel Mode" else roleLabel
+        layoutViewerBanner.visibility = if (viewerOnly) View.VISIBLE else View.GONE
+        btnOpenSynthesizeClanTree.visibility =
+            if (!viewerOnly && allClanTrees.isNotEmpty()) View.VISIBLE else View.GONE
+    }
+
     private fun loadPersonalTreesAndMembers() {
-        val currentUserId = authHelper.getCurrentUserId() ?: ""
-        // Load personal trees (excluding merged clan trees)
-        firestoreHelper.getUserTrees(currentUserId, includeMergedClan = false,
-            onSuccess = { trees ->
-                allPersonalTrees = trees
-            },
+        val uid = authHelper.getCurrentUserId().orEmpty()
+        firestoreHelper.getUserTrees(
+            userId = uid,
+            includeMergedClan = false,
+            onSuccess = { trees -> allPersonalTrees = trees },
             onFailure = {}
         )
-
-        // Load current active tree members for intra-tree tool
         if (activeTreeId.isNotEmpty()) {
-            firestoreHelper.getPersonsByTree(activeTreeId,
+            firestoreHelper.getPersonsByTree(
+                treeId = activeTreeId,
                 onSuccess = { persons ->
                     currentTreePersons = persons
+                    floatingClusters = ClanBridgeMatcher.findFloatingClusters(persons)
+                    runOnUiThread { updateFloatingBranchSummaryRow() }
                 },
                 onFailure = {}
             )
+        } else {
+            floatingClusters = emptyList()
+            updateFloatingBranchSummaryRow()
         }
-
-        // Load current active tree merge code
         loadActiveTreeMergeCode()
     }
 
-    private fun loadActiveTreeMergeCode() {
-        if (activeTreeId.isBlank()) {
-            cardMyMergeCode.visibility = View.GONE
-            return
+    private fun updateFloatingBranchSummaryRow() {
+        val count = floatingClusters.size
+        tvFloatingBranchSub.text = when {
+            activeTreeId.isBlank() -> "Select a personal tree on Home first"
+            count == 0 -> "All members inside active tree are connected"
+            count == 1 -> "1 floating group (${floatingClusters.first().summaryTitle})"
+            else -> "$count floating groups found in active tree"
         }
-        val currentUserId = authHelper.getCurrentUserId().orEmpty()
-        val currentUserName = authHelper.getCurrentUser()?.displayName ?: "Owner"
-        val treeName = com.example.btproject2.utils.TreePreferences.getActiveTreeName(this).ifBlank { "Family Tree" }
+        if (currentSubMode == SubMode.FLOATING_BRANCHES) {
+            renderSubScreenBody()
+        }
+    }
 
+    private fun loadActiveTreeMergeCode() {
+        if (activeTreeId.isBlank()) return
+        val uid = authHelper.getCurrentUserId().orEmpty()
+        val uName = authHelper.getCurrentUser()?.displayName ?: "Owner"
+        val treeName = TreePreferences.getActiveTreeName(this).ifBlank { "Family Tree" }
         firestoreHelper.getOrCreateTreeMergeInviteCode(
             treeId = activeTreeId,
             treeName = treeName,
-            ownerId = currentUserId,
-            ownerName = currentUserName,
+            ownerId = uid,
+            ownerName = uName,
             onSuccess = { code ->
                 myActiveMergeCode = code
-                tvMyMergeCodeDisplay.text = code.map { "$it " }.joinToString("").trim()
+                runOnUiThread {
+                    updateEmptyShareCodeButtonLabel()
+                    if (currentSubMode == SubMode.SHARE_CODE) renderSubScreenBody()
+                }
             },
-            onFailure = {
-                tvMyMergeCodeDisplay.text = "ERROR"
+            onFailure = {}
+        )
+    }
+
+    private fun refreshMergeRollbackBanner() {
+        val uid = authHelper.getCurrentUserId().orEmpty()
+        firestoreHelper.fetchLatestActiveMergeSnapshot(
+            ownerId = uid,
+            onSuccess = { snapshot ->
+                runOnUiThread {
+                    activeRollbackSnapshot = snapshot?.takeIf { !it.rolledBack }
+                    updateManageRowSummary()
+                    if (currentSubMode == SubMode.MANAGE) renderSubScreenBody()
+                }
             }
         )
     }
 
-    private fun confirmRegenerateMergeCode() {
-        if (isViewerOnly) {
-            KinTraceAlert.show(this, "Permission restricted: Only owners can regenerate merge codes.")
+    private fun startListeningMergeRequests() {
+        val uid = authHelper.getCurrentUserId().orEmpty()
+        if (uid.isBlank()) return
+
+        pendingRequestsRegistration?.remove()
+        pendingRequestsRegistration = firestoreHelper.listenToPendingClanMergeRequests(uid) { incoming ->
+            runOnUiThread {
+                pendingIncomingRequests = incoming
+                updateRequestsRowSummary()
+                if (currentSubMode == SubMode.REQUESTS) {
+                    updateSubUnderlineTabs()
+                    renderSubScreenBody()
+                }
+            }
+        }
+
+        sentRequestsRegistration?.remove()
+        sentRequestsRegistration = firestoreHelper.listenToSentClanMergeRequests(uid) { sent ->
+            runOnUiThread {
+                pendingSentRequests = sent
+                updateRequestsRowSummary()
+                if (currentSubMode == SubMode.REQUESTS) {
+                    updateSubUnderlineTabs()
+                    renderSubScreenBody()
+                }
+            }
+        }
+    }
+
+    private fun updateRequestsRowSummary() {
+        val total = pendingIncomingRequests.size + pendingSentRequests.size
+        tvRequestsRowSub.text = if (total == 0) {
+            "No incoming or sent invitations"
+        } else {
+            "${pendingIncomingRequests.size} incoming · ${pendingSentRequests.size} sent waiting"
+        }
+        if (total > 0) {
+            tvRequestsCountDot.text = total.toString()
+            tvRequestsCountDot.visibility = View.VISIBLE
+        } else {
+            tvRequestsCountDot.visibility = View.GONE
+        }
+    }
+
+    private fun loadClanTrees(onLoaded: (() -> Unit)? = null) {
+        if (isLoadingClanTrees) {
+            onLoaded?.invoke()
             return
         }
-        com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-            .setTitle("Regenerate Clan Merge Code?")
-            .setMessage("Generating a new Clan Merge Code will invalidate the previous code ($myActiveMergeCode). Anyone wanting to merge with this tree will need the new code.")
-            .setPositiveButton("Regenerate") { _, _ ->
-                val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                val currentUserName = authHelper.getCurrentUser()?.displayName ?: "Owner"
-                val treeName = com.example.btproject2.utils.TreePreferences.getActiveTreeName(this).ifBlank { "Family Tree" }
-                tvMyMergeCodeDisplay.text = "......"
+        isLoadingClanTrees = true
+        val uid = authHelper.getCurrentUserId().orEmpty()
+        if (allClanTrees.isEmpty()) {
+            progressBarMerge.visibility = View.VISIBLE
+        }
+
+        firestoreHelper.getMergedClanTrees(
+            userId = uid,
+            onSuccess = { clanTrees ->
+                isLoadingClanTrees = false
+                progressBarMerge.visibility = View.GONE
+                val distinct = clanTrees.distinctBy { it.id }
+                allClanTrees = distinct
+                if (distinct.none { it.id == activeClanId }) {
+                    activeClanId = distinct.firstOrNull()?.id.orEmpty()
+                }
+                bindActiveWorkspaceUi(animateCounter = false)
+                autoSyncCoordinator.refreshStaleClansFromCloud(distinct, firestoreHelper)
+                onLoaded?.invoke()
+            },
+            onFailure = {
+                isLoadingClanTrees = false
+                progressBarMerge.visibility = View.GONE
+                bindActiveWorkspaceUi(animateCounter = false)
+                onLoaded?.invoke()
+            }
+        )
+    }
+
+    private fun resolveActiveClan(): FamilyTree? {
+        if (allClanTrees.isEmpty()) return null
+        return allClanTrees.firstOrNull { it.id == activeClanId } ?: allClanTrees.first()
+    }
+
+    private var hasPlayedEmptyEmblem = false
+
+    private fun updateEmptyShareCodeButtonLabel() {
+        btnEmptyShareCode.text = if (myActiveMergeCode.isNotBlank()) {
+            "Share My Code · $myActiveMergeCode"
+        } else {
+            "Share My Code"
+        }
+    }
+
+    private fun bindActiveWorkspaceUi(animateCounter: Boolean) {
+        val activeClan = resolveActiveClan()
+        if (activeClan == null) {
+            tvSubtitle.text = "Originals stay untouched"
+            tvToolsSectionLabel.text = "Workspace tools"
+            updateEmptyShareCodeButtonLabel()
+            val wasHidden = layoutEmptyClanState.visibility != View.VISIBLE
+            layoutEmptyClanState.visibility = View.VISIBLE
+            cardActiveCrestFolio.visibility = View.GONE
+            layoutOpenActionDock.visibility = View.GONE
+            btnOpenSynthesizeClanTree.visibility = View.GONE
+            val showManage = activeRollbackSnapshot != null
+            dividerBeforeManage.visibility = if (showManage) View.VISIBLE else View.GONE
+            rowManageClan.visibility = if (showManage) View.VISIBLE else View.GONE
+            if (wasHidden || !hasPlayedEmptyEmblem) {
+                hasPlayedEmptyEmblem = true
+                emptyRingEmblem.playEmptyEmbrace()
+            }
+            updateManageRowSummary()
+            return
+        }
+
+        hasPlayedEmptyEmblem = false
+        val idx = allClanTrees.indexOfFirst { it.id == activeClan.id }.coerceAtLeast(0)
+        val famNames = deriveFamilyLabels(activeClan)
+
+        tvSubtitle.text = "${allClanTrees.size} combined clans · Auto-synced"
+        tvToolsSectionLabel.text = "Clan activity & care"
+        layoutEmptyClanState.visibility = View.GONE
+        cardActiveCrestFolio.visibility = View.VISIBLE
+        layoutOpenActionDock.visibility = View.VISIBLE
+        btnOpenSynthesizeClanTree.visibility = if (isViewerOnly) View.GONE else View.VISIBLE
+        dividerBeforeManage.visibility = View.VISIBLE
+        rowManageClan.visibility = View.VISIBLE
+
+        tvClanSwitcherLabel.text = "Clan ${idx + 1} of ${allClanTrees.size}"
+        tvActiveClanName.text = activeClan.name
+        tvActiveClanFamilyCount.text = "· ${famNames.size} families"
+        tvActiveBridgeSummary.text = stripLeadingEmojis(activeClan.bridgeDescription).ifBlank { "Connected family hub" }
+
+        renderMonogramStack(famNames)
+        if (animateCounter) {
+            rollMemberCounter(tvActiveClanMembers, maxOf(0, activeClan.memberCount - 35), activeClan.memberCount)
+            playFolioRevealAnimation()
+        } else {
+            tvActiveClanMembers.text = "${activeClan.memberCount} members"
+        }
+        updateManageRowSummary()
+    }
+
+    private fun updateManageRowSummary() {
+        val clan = resolveActiveClan()
+        val syncStamp = when {
+            clan != null && clan.lastSyncedAt > 0L -> formatRelativeTime(clan.lastSyncedAt, "Synced")
+            else -> "Live auto-sync ready"
+        }
+        tvManageRowSub.text = if (activeRollbackSnapshot != null) {
+            "$syncStamp · Undo ready · Remove"
+        } else {
+            "$syncStamp · Remove clan"
+        }
+    }
+
+    private fun renderMonogramStack(familyNames: List<String>) {
+        layoutFamilyMonograms.removeAllViews()
+        val shown = familyNames.take(4)
+        val extra = (familyNames.size - shown.size).coerceAtLeast(0)
+        val sizePx = dp(32)
+        val overlapPx = dp(-8)
+
+        shown.forEachIndexed { idx, fam ->
+            val tv = createMonogramCircle(
+                label = fam.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "F",
+                sizePx = sizePx,
+                leftMarginPx = if (idx == 0) 0 else overlapPx
+            )
+            layoutFamilyMonograms.addView(tv)
+        }
+        if (extra > 0) {
+            layoutFamilyMonograms.addView(createMonogramCircle("+$extra", sizePx, overlapPx))
+        }
+    }
+
+    private fun createMonogramCircle(label: String, sizePx: Int, leftMarginPx: Int): TextView {
+        return TextView(this).apply {
+            text = label
+            textSize = 11f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_crest_ink))
+            gravity = Gravity.CENTER
+            background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_crest_monogram)
+            layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
+                setMargins(leftMarginPx, 0, 0, 0)
+            }
+        }
+    }
+
+    private fun deriveFamilyLabels(clan: FamilyTree): List<String> {
+        val explicit = clan.effectiveSourceNames()
+        if (explicit.isNotEmpty()) return explicit
+        val parsed = clan.name
+            .replace("Master Clan Tree", "", ignoreCase = true)
+            .replace("Clan Tree", "", ignoreCase = true)
+            .replace("Clan", "", ignoreCase = true)
+            .split("-", "–", "&", "+")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+        return if (parsed.isNotEmpty()) parsed.distinct() else listOf("Branch A", "Branch B")
+    }
+
+    // =========================================================================
+    // NATIVE ANIMATIONS (Respecting ValueAnimator.areAnimatorsEnabled())
+    // =========================================================================
+
+    private fun animatorsEnabled(): Boolean {
+        return try {
+            ValueAnimator.areAnimatorsEnabled()
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    private fun playFolioRevealAnimation() {
+        if (!animatorsEnabled()) return
+        cardActiveCrestFolio.animate().cancel()
+        cardActiveCrestFolio.alpha = 0f
+        cardActiveCrestFolio.translationY = dp(10).toFloat()
+        cardActiveCrestFolio.scaleX = 0.97f
+        cardActiveCrestFolio.scaleY = 0.97f
+        cardActiveCrestFolio.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(340L)
+            .setInterpolator(sharedAxisInterpolator)
+            .start()
+    }
+
+    private fun rollMemberCounter(target: TextView, from: Int, to: Int) {
+        if (!animatorsEnabled() || from >= to) {
+            target.text = "$to members"
+            return
+        }
+        ValueAnimator.ofInt(from, to).apply {
+            duration = 420L
+            interpolator = smoothOutInterpolator
+            addUpdateListener { anim ->
+                target.text = "${anim.animatedValue} members"
+            }
+            start()
+        }
+    }
+
+    private fun startLiveSyncWhisper(label: String) {
+        tvLiveSyncLabel.text = label
+        tvLiveSyncLabel.setTextColor(ContextCompat.getColor(this, R.color.folio_crest_ink))
+        if (!animatorsEnabled()) return
+        livePulseAnimator?.cancel()
+        val scaleX = ObjectAnimator.ofFloat(viewLivePulseRing, View.SCALE_X, 0.5f, 2.4f).apply {
+            repeatCount = ValueAnimator.INFINITE
+        }
+        val scaleY = ObjectAnimator.ofFloat(viewLivePulseRing, View.SCALE_Y, 0.5f, 2.4f).apply {
+            repeatCount = ValueAnimator.INFINITE
+        }
+        val alpha = ObjectAnimator.ofFloat(viewLivePulseRing, View.ALPHA, 0.95f, 0f).apply {
+            repeatCount = ValueAnimator.INFINITE
+        }
+        livePulseAnimator = AnimatorSet().apply {
+            duration = 800L
+            interpolator = DecelerateInterpolator()
+            playTogether(scaleX, scaleY, alpha)
+            start()
+        }
+    }
+
+    private fun stopLiveSyncWhisper(label: String) {
+        livePulseAnimator?.cancel()
+        livePulseAnimator = null
+        viewLivePulseRing.alpha = 0f
+        viewLivePulseRing.scaleX = 1f
+        viewLivePulseRing.scaleY = 1f
+        tvLiveSyncLabel.setTextColor(ContextCompat.getColor(this, R.color.folio_crest_sub))
+        tvLiveSyncLabel.text = label
+    }
+
+    private fun playCrestSyncSweep(memberDelta: Int, sourceHint: String) {
+        if (memberDelta > 0) {
+            tvSyncDeltaPop.text = "+$memberDelta"
+            tvSyncDeltaPop.visibility = View.VISIBLE
+            tvSyncDeltaPop.alpha = 0f
+            tvSyncDeltaPop.translationY = dp(6).toFloat()
+            tvSyncDeltaPop.scaleX = 0.8f
+            tvSyncDeltaPop.scaleY = 0.8f
+            tvSyncDeltaPop.animate()
+                .alpha(1f)
+                .translationY(-dp(2).toFloat())
+                .scaleX(1.06f)
+                .scaleY(1.06f)
+                .setDuration(260L)
+                .setInterpolator(smoothOutInterpolator)
+                .withEndAction {
+                    tvSyncDeltaPop.animate()
+                        .translationY(-dp(12).toFloat())
+                        .alpha(0f)
+                        .scaleX(0.95f)
+                        .scaleY(0.95f)
+                        .setStartDelay(650L)
+                        .setDuration(380L)
+                        .withEndAction { tvSyncDeltaPop.visibility = View.GONE }
+                        .start()
+                }
+                .start()
+        }
+        if (animatorsEnabled()) {
+            val width = cardActiveCrestFolio.width.toFloat().coerceAtLeast(320f)
+            viewCrestShimmer.animate().cancel()
+            viewCrestShimmer.alpha = 1f
+            viewCrestShimmer.translationX = -width * 0.55f
+            viewCrestShimmer.animate()
+                .translationX(width * 1.3f)
+                .setDuration(950L)
+                .setInterpolator(smoothOutInterpolator)
+                .withEndAction { viewCrestShimmer.alpha = 0f }
+                .start()
+
+            // Pop a monogram avatar briefly to echo the synced family
+            if (layoutFamilyMonograms.childCount > 0) {
+                val targetIdx = if (layoutFamilyMonograms.childCount > 1) 1 else 0
+                val avatar = layoutFamilyMonograms.getChildAt(targetIdx)
+                avatar?.animate()
+                    ?.scaleX(1.24f)
+                    ?.scaleY(1.24f)
+                    ?.setDuration(240L)
+                    ?.setInterpolator(springInterpolator)
+                    ?.withEndAction {
+                        avatar.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(280L)
+                            .setInterpolator(smoothOutInterpolator)
+                            .start()
+                    }
+                    ?.start()
+            }
+        }
+        KinTraceAlert.sync(
+            this,
+            "Auto-Synced Live",
+            if (sourceHint.isNotBlank()) "Updated $sourceHint (+$memberDelta)." else "Combined clan refreshed automatically."
+        )
+    }
+
+    private fun triggerCelebrationOverlay(title: String, subtitle: String, leftLabel: String, rightLabel: String) {
+        tvCelebrateTitle.text = title
+        tvCelebrateSub.text = subtitle
+        layoutCelebrationOverlay.visibility = View.VISIBLE
+        layoutCelebrationOverlay.alpha = 1f
+        celebrationRingsView.playUniteBurst(leftLabel, rightLabel)
+        mainHandler.postDelayed({
+            if (!isFinishing && !isDestroyed && layoutCelebrationOverlay.visibility == View.VISIBLE) {
+                if (animatorsEnabled()) {
+                    layoutCelebrationOverlay.animate()
+                        .alpha(0f)
+                        .setDuration(260L)
+                        .withEndAction {
+                            layoutCelebrationOverlay.visibility = View.GONE
+                            layoutCelebrationOverlay.alpha = 1f
+                        }
+                        .start()
+                } else {
+                    layoutCelebrationOverlay.visibility = View.GONE
+                }
+            }
+        }, 1700L)
+    }
+
+    // =========================================================================
+    // FULL-SCREEN SUB-VIEWS (SHARED-AXIS DEPTH SLIDE)
+    // =========================================================================
+
+    private fun openSubScreen(mode: SubMode) {
+        currentSubMode = mode
+        switcherSearchWatcher?.let { etSubSearch.removeTextChangedListener(it) }
+        switcherSearchWatcher = null
+
+        tvSubTitle.text = when (mode) {
+            SubMode.REQUESTS -> "Merge Requests"
+            SubMode.SWITCHER -> "All Combined Clans (${allClanTrees.size})"
+            SubMode.SHARE_CODE -> "Your Share Code"
+            SubMode.FLOATING_BRANCHES -> "Floating Branches"
+            SubMode.CONNECTED_FAMILIES -> "Connected Families"
+            SubMode.MANAGE -> "Manage & Sync History"
+        }
+
+        layoutSubUnderlineTabs.visibility = if (mode == SubMode.REQUESTS) View.VISIBLE else View.GONE
+        layoutSubSearchBox.visibility = if (mode == SubMode.SWITCHER) View.VISIBLE else View.GONE
+        if (mode == SubMode.REQUESTS) updateSubUnderlineTabs()
+        if (mode == SubMode.SWITCHER) {
+            etSubSearch.setText("")
+            val watcher = object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    if (currentSubMode == SubMode.SWITCHER) renderSubScreenBody()
+                }
+                override fun afterTextChanged(s: Editable?) {}
+            }
+            switcherSearchWatcher = watcher
+            etSubSearch.addTextChangedListener(watcher)
+        }
+
+        renderSubScreenBody()
+
+        if (layoutFullSubScreen.visibility != View.VISIBLE) {
+            layoutFullSubScreen.visibility = View.VISIBLE
+            if (animatorsEnabled()) {
+                layoutFullSubScreen.animate().cancel()
+                layoutMainWorkspace.animate().cancel()
+                layoutFullSubScreen.translationX = resources.displayMetrics.widthPixels.toFloat()
+                layoutFullSubScreen.animate()
+                    .translationX(0f)
+                    .setDuration(300L)
+                    .setInterpolator(sharedAxisInterpolator)
+                    .start()
+                layoutMainWorkspace.animate()
+                    .translationX(-dp(18).toFloat())
+                    .scaleX(0.965f)
+                    .scaleY(0.965f)
+                    .alpha(0.45f)
+                    .setDuration(300L)
+                    .setInterpolator(sharedAxisInterpolator)
+                    .start()
+            }
+        }
+    }
+
+    private fun closeSubScreen() {
+        currentSubMode = null
+        if (!animatorsEnabled()) {
+            layoutFullSubScreen.visibility = View.GONE
+            layoutMainWorkspace.translationX = 0f
+            layoutMainWorkspace.scaleX = 1f
+            layoutMainWorkspace.scaleY = 1f
+            layoutMainWorkspace.alpha = 1f
+            return
+        }
+        val screenW = resources.displayMetrics.widthPixels.toFloat()
+        layoutFullSubScreen.animate().cancel()
+        layoutMainWorkspace.animate().cancel()
+        layoutFullSubScreen.animate()
+            .translationX(screenW)
+            .setDuration(280L)
+            .setInterpolator(sharedAxisInterpolator)
+            .setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    layoutFullSubScreen.animate().setListener(null)
+                    layoutFullSubScreen.visibility = View.GONE
+                    layoutFullSubScreen.translationX = 0f
+                }
+            })
+            .start()
+        layoutMainWorkspace.animate()
+            .translationX(0f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .alpha(1f)
+            .setDuration(280L)
+            .setInterpolator(sharedAxisInterpolator)
+            .start()
+    }
+
+    private fun updateSubUnderlineTabs() {
+        tvSubTab1.text = "Incoming (${pendingIncomingRequests.size})"
+        tvSubTab2.text = "Sent (${pendingSentRequests.size})"
+        val activeColor = ContextCompat.getColor(this, R.color.folio_accent)
+        val idleColor = ContextCompat.getColor(this, R.color.folio_ink_secondary)
+        tvSubTab1.setTextColor(if (subRequestTab == 0) activeColor else idleColor)
+        tvSubTab2.setTextColor(if (subRequestTab == 1) activeColor else idleColor)
+        indicatorSubTab1.visibility = if (subRequestTab == 0) View.VISIBLE else View.INVISIBLE
+        indicatorSubTab2.visibility = if (subRequestTab == 1) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun renderSubScreenBody() {
+        subScreenBodyContainer.removeAllViews()
+        when (currentSubMode) {
+            SubMode.REQUESTS -> renderRequestsSubScreen()
+            SubMode.SWITCHER -> renderSwitcherSubScreen()
+            SubMode.SHARE_CODE -> renderShareCodeSubScreen()
+            SubMode.FLOATING_BRANCHES -> renderFloatingBranchesSubScreen()
+            SubMode.CONNECTED_FAMILIES -> renderConnectedFamiliesSubScreen()
+            SubMode.MANAGE -> renderManageSubScreen()
+            null -> Unit
+        }
+    }
+
+    private fun renderRequestsSubScreen() {
+        if (subRequestTab == 0) {
+            if (pendingIncomingRequests.isEmpty()) {
+                subScreenBodyContainer.addView(
+                    createSurfaceCard(
+                        "No incoming merge requests",
+                        "When a relative uses your 6-character Share Code to connect trees, their request appears here for your approval."
+                    )
+                )
+                return
+            }
+            for (req in pendingIncomingRequests) {
+                val card = createSurfaceCard(
+                    title = req.requesterTreeName.ifBlank { "Family Tree" },
+                    subtitle = "From ${req.requesterOwnerName.ifBlank { "Owner" }} · Wants to connect with ${req.targetTreeName.ifBlank { "your tree" }}"
+                )
+                val btnRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(10) }
+                }
+                val btnApprove = createActionButton("Approve", primary = true) {
+                    respondToIncomingRequest(req, approve = true)
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) }
+                }
+                val btnDecline = createActionButton("Decline", primary = false) {
+                    respondToIncomingRequest(req, approve = false)
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
+                }
+                btnRow.addView(btnApprove)
+                btnRow.addView(btnDecline)
+                card.addView(btnRow)
+                subScreenBodyContainer.addView(card)
+            }
+        } else {
+            if (pendingSentRequests.isEmpty()) {
+                subScreenBodyContainer.addView(
+                    createSurfaceCard(
+                        "No pending sent requests",
+                        "Requests you send using a relative's 6-character Share Code will appear here while waiting for their approval."
+                    )
+                )
+                return
+            }
+            for (req in pendingSentRequests) {
+                val card = createSurfaceCard(
+                    title = "${req.targetTreeName.ifBlank { "External Family Tree" }} (${req.code})",
+                    subtitle = "Waiting for ${req.targetOwnerName.ifBlank { "tree owner" }} to review your ${req.requesterTreeName} invitation."
+                )
+                val btnCancel = createActionButton("Cancel Invitation", primary = false) {
+                    firestoreHelper.updateClanMergeRequestStatus(
+                        requestId = req.id,
+                        newStatus = ClanMergeRequest.STATUS_CANCELLED,
+                        onSuccess = {
+                            runOnUiThread {
+                                KinTraceAlert.show(this, "Merge invitation cancelled.")
+                            }
+                        },
+                        onFailure = { err ->
+                            runOnUiThread { KinTraceAlert.show(this, "Could not cancel: ${err.message}") }
+                        }
+                    )
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(40)
+                    ).apply { topMargin = dp(10) }
+                }
+                card.addView(btnCancel)
+                subScreenBodyContainer.addView(card)
+            }
+        }
+    }
+
+    private fun respondToIncomingRequest(request: ClanMergeRequest, approve: Boolean) {
+        val nextStatus = if (approve) ClanMergeRequest.STATUS_APPROVED else ClanMergeRequest.STATUS_REJECTED
+        firestoreHelper.updateClanMergeRequestStatus(
+            requestId = request.id,
+            newStatus = nextStatus,
+            onSuccess = {
+                runOnUiThread {
+                    if (approve) {
+                        closeSubScreen()
+                        triggerCelebrationOverlay(
+                            title = "Request Approved",
+                            subtitle = "${request.requesterTreeName} can now connect with ${request.targetTreeName}.",
+                            leftLabel = request.targetTreeName.split(" ").firstOrNull() ?: "Yours",
+                            rightLabel = request.requesterTreeName.split(" ").firstOrNull() ?: "Partner"
+                        )
+                    } else {
+                        KinTraceAlert.show(this, "Merge request declined.")
+                    }
+                }
+            },
+            onFailure = { err ->
+                runOnUiThread { KinTraceAlert.show(this, "Update failed: ${err.message}") }
+            }
+        )
+    }
+
+    private fun renderSwitcherSubScreen() {
+        val q = etSubSearch.text.toString().trim().lowercase()
+        val matches = allClanTrees.filter { clan ->
+            q.isEmpty() || clan.name.lowercase().contains(q) ||
+                deriveFamilyLabels(clan).any { it.lowercase().contains(q) }
+        }
+        if (matches.isEmpty()) {
+            subScreenBodyContainer.addView(
+                createSurfaceCard("No matching combined clans", "Try a different family name or create a new combination.")
+            )
+            return
+        }
+
+        val groupBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_folio_surface)
+            elevation = dp(5).toFloat()
+        }
+        applyWarmShadow(groupBox, accentShadow = false)
+
+        val activeId = resolveActiveClan()?.id
+        matches.forEachIndexed { idx, clan ->
+            val fams = deriveFamilyLabels(clan)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    activeClanId = clan.id
+                    closeSubScreen()
+                    bindActiveWorkspaceUi(animateCounter = true)
+                    KinTraceAlert.show(this@MergeBranchesActivity, "Switched to ${clan.name}")
+                }
+            }
+            val mono = TextView(this).apply {
+                text = clan.name.firstOrNull()?.uppercaseChar()?.toString() ?: "C"
+                textSize = 13f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_accent))
+                gravity = Gravity.CENTER
+                background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_folio_tonal_chip)
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            }
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(13)
+                }
+            }
+            col.addView(TextView(this).apply {
+                text = clan.name
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink))
+            })
+            val syncText = if (clan.lastSyncedAt > 0L) formatRelativeTime(clan.lastSyncedAt, "Synced") else "Ready"
+            col.addView(TextView(this).apply {
+                text = "${clan.memberCount} members · ${fams.size} families · $syncText"
+                textSize = 11.5f
+                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink_secondary))
+            })
+
+            row.addView(mono)
+            row.addView(col)
+            if (clan.id == activeId) {
+                row.addView(TextView(this).apply {
+                    text = "Active"
+                    textSize = 10.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_accent_ink))
+                    background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_folio_fab)
+                    setPadding(dp(10), dp(4), dp(10), dp(4))
+                })
+            }
+            groupBox.addView(row)
+            if (idx < matches.lastIndex) groupBox.addView(createHairlineDivider())
+        }
+        subScreenBodyContainer.addView(groupBox)
+    }
+
+    private fun renderShareCodeSubScreen() {
+        val codeToShow = myActiveMergeCode.ifBlank { "......" }.padEnd(6, '.').take(6)
+        val treeLabel = TreePreferences.getActiveTreeName(this).ifBlank { "your personal tree" }
+        val jetBrainsMono = ResourcesCompat.getFont(this, R.font.font_mono_jetbrains) ?: Typeface.MONOSPACE
+
+        val ticketCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_folio_surface)
+            elevation = dp(5).toFloat()
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(20), dp(24), dp(20), dp(22))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) }
+        }
+        applyWarmShadow(ticketCard, accentShadow = false)
+
+        ticketCard.addView(TextView(this).apply {
+            text = "Give this 6-character code to a relative or in-law so they can request to combine with $treeLabel."
+            textSize = 12.5f
+            setLineSpacing(dp(3).toFloat(), 1f)
+            gravity = Gravity.CENTER
+            maxWidth = dp(276)
+            setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink_secondary))
+        })
+
+        tileViews.clear()
+        val tileRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(18)
+                bottomMargin = dp(18)
+            }
+        }
+        codeToShow.forEachIndexed { idx, ch ->
+            val tile = TextView(this).apply {
+                text = ch.toString()
+                textSize = 22f
+                typeface = Typeface.create(jetBrainsMono, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_accent))
+                background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_code_ceramic_tile)
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(54)).apply {
+                    if (idx > 0) marginStart = dp(7)
+                }
+            }
+            tileViews.add(tile)
+            tileRow.addView(tile)
+        }
+        ticketCard.addView(tileRow)
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        lateinit var copyButton: TextView
+        copyButton = createActionButton("Copy Code", primary = true) {
+            if (myActiveMergeCode.isBlank()) {
+                KinTraceAlert.show(this, "Preparing your Share Code, please wait.")
+            } else {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("KinTrace Share Code", myActiveMergeCode))
+                playShareCodeWave()
+                copyButton.text = "Copied"
+                mainHandler.postDelayed({
+                    if (!isFinishing && !isDestroyed && copyButton.isAttachedToWindow) {
+                        copyButton.text = "Copy Code"
+                    }
+                }, 1300L)
+                KinTraceAlert.clipboard(this, "Share Code Copied", "$myActiveMergeCode is ready to paste to relatives.")
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(10) }
+        }
+        btnRow.addView(copyButton)
+        btnRow.addView(createActionButton("New Code", primary = false) {
+            confirmRegenerateMergeCode()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+        })
+        ticketCard.addView(btnRow)
+        subScreenBodyContainer.addView(ticketCard)
+
+        subScreenBodyContainer.addView(
+            createSurfaceCard(
+                "Your original tree stays private",
+                "Nothing is ever merged without your approval first. Once connected, edits sync automatically into your Combined Clan."
+            )
+        )
+    }
+
+    private fun playShareCodeWave(singleTile: TextView? = null) {
+        if (!animatorsEnabled()) return
+        val targets = if (singleTile != null) listOf(singleTile) else tileViews.toList()
+        val accentInk = ContextCompat.getColor(this, R.color.folio_accent_ink)
+        val accentColor = ContextCompat.getColor(this, R.color.folio_accent)
+
+        targets.forEachIndexed { idx, tile ->
+            tile.animate().cancel()
+            mainHandler.postDelayed({
+                if (isFinishing || isDestroyed || !tile.isAttachedToWindow) return@postDelayed
+                tile.background = ContextCompat.getDrawable(this, R.drawable.bg_code_ceramic_tile_active)
+                tile.setTextColor(accentInk)
+                tile.animate()
+                    .translationY(-dp(9).toFloat())
+                    .scaleX(1.1f)
+                    .scaleY(1.1f)
+                    .setDuration(190L)
+                    .setInterpolator(springInterpolator)
+                    .withEndAction {
+                        tile.background = ContextCompat.getDrawable(this, R.drawable.bg_code_ceramic_tile)
+                        tile.setTextColor(accentColor)
+                        tile.animate()
+                            .translationY(0f)
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(230L)
+                            .setInterpolator(smoothOutInterpolator)
+                            .start()
+                    }
+                    .start()
+            }, idx * 48L)
+        }
+    }
+
+    private fun playShareCodeScramble(finalCode: String) {
+        val normalized = finalCode.padEnd(6, '.').take(6)
+        if (!animatorsEnabled() || tileViews.size < 6) {
+            if (currentSubMode == SubMode.SHARE_CODE) renderSubScreenBody()
+            return
+        }
+        val charset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        tileViews.forEachIndexed { idx, tile ->
+            val maxTicks = 5 + idx * 2
+            var tick = 0
+            val runner = object : Runnable {
+                override fun run() {
+                    if (isFinishing || isDestroyed || !tile.isAttachedToWindow) return
+                    tick++
+                    if (tick < maxTicks) {
+                        tile.text = charset[(Math.random() * charset.length).toInt()].toString()
+                        mainHandler.postDelayed(this, 36L)
+                    } else {
+                        tile.text = normalized[idx].toString()
+                        playShareCodeWave(singleTile = tile)
+                    }
+                }
+            }
+            mainHandler.post(runner)
+        }
+    }
+
+    private fun confirmRegenerateMergeCode() {
+        if (isViewerOnly) {
+            showViewerGuard("Regenerate Share Code")
+            return
+        }
+        KinTraceModalDialog.Builder(this)
+            .setTitle("Generate a New Share Code?")
+            .setMessage("Your old Share Code ($myActiveMergeCode) will stop working. Relatives wanting to connect will use the new code.")
+            .setPositiveButton("Generate New") { _, _ ->
+                val uid = authHelper.getCurrentUserId().orEmpty()
+                val uName = authHelper.getCurrentUser()?.displayName ?: "Owner"
+                val tName = TreePreferences.getActiveTreeName(this).ifBlank { "Family Tree" }
                 firestoreHelper.regenerateTreeMergeInviteCode(
                     treeId = activeTreeId,
-                    treeName = treeName,
-                    ownerId = currentUserId,
-                    ownerName = currentUserName,
+                    treeName = tName,
+                    ownerId = uid,
+                    ownerName = uName,
                     onSuccess = { newCode ->
-                        myActiveMergeCode = newCode
-                        tvMyMergeCodeDisplay.text = newCode.map { "$it " }.joinToString("").trim()
-                        KinTraceAlert.show(this, "New Clan Merge Code: $newCode")
+                        runOnUiThread {
+                            myActiveMergeCode = newCode
+                            updateEmptyShareCodeButtonLabel()
+                            if (currentSubMode == SubMode.SHARE_CODE) {
+                                playShareCodeScramble(newCode)
+                            }
+                            KinTraceAlert.clipboard(this, "New Share Code Ready", "Your updated code is $newCode.")
+                        }
                     },
                     onFailure = {
-                        KinTraceAlert.show(this, "Failed to regenerate merge code.")
-                        tvMyMergeCodeDisplay.text = myActiveMergeCode.map { "$it " }.joinToString("").trim()
+                        runOnUiThread { KinTraceAlert.show(this, "Could not generate a new Share Code.") }
                     }
                 )
             }
@@ -482,960 +1505,1194 @@ class MergeBranchesActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun startListeningPendingMergeRequests() {
-        val currentUserId = authHelper.getCurrentUserId().orEmpty()
-        if (currentUserId.isBlank()) return
-
-        pendingRequestsRegistration?.remove()
-        pendingRequestsRegistration = firestoreHelper.listenToPendingClanMergeRequests(currentUserId) { requests ->
-            runOnUiThread {
-                pendingIncomingRequests = requests
-                if (requests.isNotEmpty()) {
-                    layoutIncomingMergeRequests.visibility = View.VISIBLE
-                    tvIncomingMergeRequestsText.text = "📩 ${requests.size} Pending Clan Merge Request(s) awaiting your review"
-                } else {
-                    layoutIncomingMergeRequests.visibility = View.GONE
-                }
-            }
-        }
-    }
-
-    private fun showReviewPendingRequestsDialog() {
-        if (pendingIncomingRequests.isEmpty()) {
-            KinTraceAlert.show(this, "No pending clan merge requests.")
+    private fun renderFloatingBranchesSubScreen() {
+        if (activeTreeId.isBlank()) {
+            subScreenBodyContainer.addView(
+                createSurfaceCard("No active personal tree", "Select a personal family tree from Home to scan for floating branches.")
+            )
             return
         }
-        if (pendingIncomingRequests.size == 1) {
-            showReviewSingleRequestDialog(pendingIncomingRequests.first())
-        } else {
-            val names = pendingIncomingRequests.map { "${it.requesterTreeName} (from ${it.requesterOwnerName})" }.toTypedArray()
-            com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                .setTitle("Incoming Clan Merge Requests")
-                .setItems(names) { _, which ->
-                    showReviewSingleRequestDialog(pendingIncomingRequests[which])
+        if (floatingClusters.isEmpty()) {
+            subScreenBodyContainer.addView(
+                createSurfaceCard(
+                    "All relatives connected",
+                    "Every member recorded inside your active personal tree is already connected to your main branch."
+                )
+            )
+            if (currentTreePersons.size >= 2) {
+                val btnManual = createActionButton("Link Any Two Members Manually", primary = false) {
+                    if (isViewerOnly) showViewerGuard("Connect Disconnected Branches")
+                    else showConnectBranchesDialog(preselectedAnchor = null)
                 }
-                .setNegativeButton("Close", null)
-                .show()
-        }
-    }
-
-    private fun showReviewSingleRequestDialog(request: ClanMergeRequest) {
-        val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_review_merge_request, null)
-        val dialog = com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-            .setView(dialogView)
-            .create()
-
-        val tvTitle = dialogView.findViewById<TextView>(R.id.tvReviewRequestTitle)
-        val tvRequester = dialogView.findViewById<TextView>(R.id.tvReviewRequesterInfo)
-        val tvSourceTree = dialogView.findViewById<TextView>(R.id.tvReviewSourceTreeInfo)
-        val tvTargetTree = dialogView.findViewById<TextView>(R.id.tvReviewTargetTreeInfo)
-        val tvTimestamps = dialogView.findViewById<TextView>(R.id.tvReviewTimestamps)
-        val btnReject = dialogView.findViewById<Button>(R.id.btnRejectMergeRequest)
-        val btnApprove = dialogView.findViewById<Button>(R.id.btnApproveMergeRequest)
-        val btnClose = dialogView.findViewById<Button>(R.id.btnCloseReviewDialog)
-
-        tvTitle.text = "${request.requesterTreeName} ➔ ${request.targetTreeName}"
-        tvRequester.text = "Requester: ${request.requesterOwnerName}"
-        tvSourceTree.text = "Requesting Tree: ${request.requesterTreeName}"
-        tvTargetTree.text = "Your Target Tree: ${request.targetTreeName}"
-
-        val expiryHours = maxOf(0L, (request.expiresAt - System.currentTimeMillis()) / (1000 * 60 * 60))
-        tvTimestamps.text = "Status: Pending Approval • Expires in ~${expiryHours}h"
-
-        btnReject.setOnClickListener {
-            btnReject.isEnabled = false
-            btnApprove.isEnabled = false
-            firestoreHelper.updateClanMergeRequestStatus(request.id, ClanMergeRequest.STATUS_REJECTED, onSuccess = {
-                dialog.dismiss()
-                KinTraceAlert.show(this, "Clan merge request declined.")
-            }, onFailure = { err ->
-                btnReject.isEnabled = true
-                btnApprove.isEnabled = true
-                KinTraceAlert.show(this, "Failed to decline: ${err.message}")
-            })
-        }
-
-        btnApprove.setOnClickListener {
-            btnReject.isEnabled = false
-            btnApprove.isEnabled = false
-            firestoreHelper.updateClanMergeRequestStatus(request.id, ClanMergeRequest.STATUS_APPROVED, onSuccess = {
-                dialog.dismiss()
-                KinTraceAlert.show(this, "✓ Clan merge authorized! The requester can now complete the synthesis.")
-            }, onFailure = { err ->
-                btnReject.isEnabled = true
-                btnApprove.isEnabled = true
-                KinTraceAlert.show(this, "Failed to approve: ${err.message}")
-            })
-        }
-
-        btnClose.setOnClickListener { dialog.dismiss() }
-
-        dialog.show()
-    }
-
-    private fun loadClanTrees() {
-        if (isLoadingClanTrees) return
-        isLoadingClanTrees = true
-
-        val currentUserId = authHelper.getCurrentUserId() ?: ""
-        progressBarMerge.visibility = View.VISIBLE
-        layoutEmptyClanState.visibility = View.GONE
-        tvClanTreeCount.text = "Scanning..."
-
-        firestoreHelper.getMergedClanTrees(currentUserId,
-            onSuccess = { clanTrees ->
-                isLoadingClanTrees = false
-                progressBarMerge.visibility = View.GONE
-                clanTreesContainer.removeAllViews()
-                val distinctTrees = clanTrees.distinctBy { it.id }
-                if (distinctTrees.isEmpty()) {
-                    tvClanTreeCount.text = "0 Clan Trees"
-                    layoutEmptyClanState.visibility = View.VISIBLE
-                } else {
-                    tvClanTreeCount.text = "${distinctTrees.size} Clan Tree(s)"
-                    layoutEmptyClanState.visibility = View.GONE
-                    val inflater = LayoutInflater.from(this)
-                    for (tree in distinctTrees) {
-                        addClanTreeCard(inflater, tree)
-                    }
-                }
-            },
-            onFailure = {
-                isLoadingClanTrees = false
-                progressBarMerge.visibility = View.GONE
-                clanTreesContainer.removeAllViews()
-                tvClanTreeCount.text = "0 Clan Trees"
-                layoutEmptyClanState.visibility = View.VISIBLE
+                subScreenBodyContainer.addView(btnManual)
             }
+            return
+        }
+
+        subScreenBodyContainer.addView(
+            createSurfaceCard(
+                "${floatingClusters.size} Floating Group(s) Found",
+                "These relatives inside your personal tree aren't attached to your main family branch yet. Tap a group to reconnect it."
+            )
         )
+
+        for (cluster in floatingClusters) {
+            val card = createSurfaceCard(
+                title = cluster.summaryTitle,
+                subtitle = "${cluster.members.size} member(s) separated from your main tree."
+            )
+            val btnConnect = createActionButton("Connect to Main Tree", primary = true) {
+                if (isViewerOnly) showViewerGuard("Connect Disconnected Branches")
+                else showConnectBranchesDialog(preselectedAnchor = cluster.anchorPerson)
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(42)
+                ).apply { topMargin = dp(10) }
+            }
+            card.addView(btnConnect)
+            subScreenBodyContainer.addView(card)
+        }
     }
 
-    private fun addClanTreeCard(inflater: LayoutInflater, tree: FamilyTree) {
-        if (clanTreesContainer.findViewWithTag<View>(tree.id) != null) {
-            return
+    private fun renderConnectedFamiliesSubScreen() {
+        val clan = resolveActiveClan() ?: return
+        val famNames = deriveFamilyLabels(clan)
+        val groupBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_folio_surface)
+            elevation = dp(5).toFloat()
         }
-        val card = inflater.inflate(R.layout.item_clan_tree_card, clanTreesContainer, false)
-        card.tag = tree.id
-
-        val tvName = card.findViewById<TextView>(R.id.tvClanTreeName)
-        val tvMembers = card.findViewById<TextView>(R.id.tvClanTreeMemberCount)
-        val tvBridge = card.findViewById<TextView>(R.id.tvClanTreeBridge)
-        val btnView = card.findViewById<Button>(R.id.btnViewClanCanvas)
-        val btnDelete = card.findViewById<Button>(R.id.btnDeleteClanTree)
-
-        tvName.text = tree.name
-        tvMembers.text = "${tree.memberCount} Members • Master Clan Sandbox"
-
-        if (tree.bridgeDescription.isNotBlank()) {
-            tvBridge.text = tree.bridgeDescription
-            tvBridge.visibility = View.VISIBLE
-        } else {
-            tvBridge.text = "💍 Master Clan Bridge Link"
-            tvBridge.visibility = View.VISIBLE
-        }
-
-        btnView.setOnClickListener {
-            val intent = Intent(this, InteractiveTreeActivity::class.java).apply {
-                putExtra("TREE_ID", tree.id)
-                putExtra("treeId", tree.id)
-                putExtra("IS_CLAN_SPACE", true)
+        applyWarmShadow(groupBox, accentShadow = false)
+        famNames.forEachIndexed { idx, fam ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
             }
-            startActivity(intent)
-        }
-
-        val currentUserId = authHelper.getCurrentUserId() ?: ""
-        val canDeleteClan = !isViewerOnly && tree.isOwnedBy(currentUserId)
-        btnDelete.visibility = if (canDeleteClan) View.VISIBLE else View.GONE
-
-        btnDelete.setOnClickListener {
-            if (!canDeleteClan) {
-                KinTraceAlert.warning(this, "Permission Restricted", "Only a Clan Tree owner can delete a Master Clan Tree.")
-                return@setOnClickListener
-            }
-            com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                .setTitle("Delete Master Clan Tree?")
-                .setMessage("Are you sure you want to remove '${tree.name}'?\n\n🛡️ 100% Safe: Your original family trees will NOT be modified or deleted.")
-                .setPositiveButton("Delete") { _, _ ->
-                    progressBarMerge.visibility = View.VISIBLE
-                    firestoreHelper.deleteTree(
-                        treeId = tree.id,
-                        context = this,
-                        onSuccess = {
-                            if (com.example.btproject2.utils.TreePreferences.getActiveTreeId(this) == tree.id) {
-                                val fallbackTree = allPersonalTrees.firstOrNull()
-                                if (fallbackTree != null) {
-                                    com.example.btproject2.utils.TreePreferences.setActiveTree(this, fallbackTree.id, fallbackTree.name, currentUserId)
-                                } else {
-                                    com.example.btproject2.utils.TreePreferences.clear(this)
-                                }
-                            }
-                            progressBarMerge.visibility = View.GONE
-                            KinTraceAlert.show(this, "Master Clan Tree deleted.")
-                            clanRefreshHandler.removeCallbacks(clanRefreshRunnable)
-                            clanRefreshHandler.postDelayed(clanRefreshRunnable, 100L)
-                        },
-                        onFailure = { error ->
-                            progressBarMerge.visibility = View.GONE
-                            KinTraceAlert.show(this, "Failed to delete: ${error.message}")
-                        }
-                    )
+            row.addView(TextView(this).apply {
+                text = fam.firstOrNull()?.uppercaseChar()?.toString() ?: "F"
+                textSize = 13f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_accent))
+                gravity = Gravity.CENTER
+                background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_folio_tonal_chip)
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            })
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(13)
                 }
-                .setNegativeButton("Cancel", null)
-                .show()
+            }
+            col.addView(TextView(this).apply {
+                text = if (fam.contains("Family", ignoreCase = true)) fam else "$fam Family"
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink))
+            })
+            col.addView(TextView(this).apply {
+                text = "Live Auto-Sync enabled"
+                textSize = 11.5f
+                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink_secondary))
+            })
+            row.addView(col)
+            groupBox.addView(row)
+            if (idx < famNames.lastIndex) groupBox.addView(createHairlineDivider())
         }
-
-        clanTreesContainer.addView(card)
+        subScreenBodyContainer.addView(groupBox)
     }
 
-    // =========================================================================
-    // 3-STEP ZERO-RISK MASTER CLAN TREE SYNTHESIS WIZARD (PROPOSALS 15 & 16)
-    // =========================================================================
-    private fun showSynthesizeClanTreeDialog() {
-        if (allPersonalTrees.isEmpty()) {
-            KinTraceAlert.show(this, "You need at least one family tree to synthesize a clan tree.")
-            return
-        }
-
-        val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_synthesize_clan_tree, null)
-        val dialog = com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-            .setView(dialogView)
-            .create()
-
-        val spinnerTree1 = dialogView.findViewById<Spinner>(R.id.spinnerTree1)
-        val rgTree2Source = dialogView.findViewById<RadioGroup>(R.id.rgTree2Source)
-        val rbTree2MyTrees = dialogView.findViewById<RadioButton>(R.id.rbTree2MyTrees)
-        val spinnerTree2 = dialogView.findViewById<Spinner>(R.id.spinnerTree2)
-        val layoutTree2InviteCode = dialogView.findViewById<LinearLayout>(R.id.layoutTree2InviteCode)
-        val etTree2InviteCode = dialogView.findViewById<EditText>(R.id.etTree2InviteCode)
-        val btnLookupInviteCode = dialogView.findViewById<Button>(R.id.btnLookupInviteCode)
-        val tvInviteCodeResult = dialogView.findViewById<TextView>(R.id.tvInviteCodeResult)
-        val etMasterTreeName = dialogView.findViewById<EditText>(R.id.etMasterTreeName)
-
-        val layoutMergeRequestStatus = dialogView.findViewById<LinearLayout>(R.id.layoutMergeRequestStatus)
-        val tvMergeRequestStatus = dialogView.findViewById<TextView>(R.id.tvMergeRequestStatus)
-        val tvMergeRequestSubtitle = dialogView.findViewById<TextView>(R.id.tvMergeRequestSubtitle)
-        val btnSendMergeRequest = dialogView.findViewById<Button>(R.id.btnSendMergeRequest)
-        val btnCancelMergeRequest = dialogView.findViewById<Button>(R.id.btnCancelMergeRequest)
-
-        var activeApprovedRequestId: String? = null
-        var activePendingRequestId: String? = null
-        var dialogRequestRegistration: ListenerRegistration? = null
-        var verifiedExternalTree: FamilyTree? = null
-
-        val rgBridgeType = dialogView.findViewById<RadioGroup>(R.id.rgBridgeType)
-        val rbBridgeSpouse = dialogView.findViewById<RadioButton>(R.id.rbBridgeSpouse)
-        val rbBridgeParentChild = dialogView.findViewById<RadioButton>(R.id.rbBridgeParentChild)
-        val rbBridgeSharedAncestor = dialogView.findViewById<RadioButton>(R.id.rbBridgeSharedAncestor)
-
-        val tvAnchor1Label = dialogView.findViewById<TextView>(R.id.tvAnchor1Label)
-        val spinnerAnchorPerson1 = dialogView.findViewById<Spinner>(R.id.spinnerAnchorPerson1)
-        val tvAnchor2Label = dialogView.findViewById<TextView>(R.id.tvAnchor2Label)
-        val spinnerAnchorPerson2 = dialogView.findViewById<Spinner>(R.id.spinnerAnchorPerson2)
-
-        val layoutValidationWarning = dialogView.findViewById<LinearLayout>(R.id.layoutValidationWarning)
-        val tvValidationWarningText = dialogView.findViewById<TextView>(R.id.tvValidationWarningText)
-        val tvSynthesisSummary = dialogView.findViewById<TextView>(R.id.tvSynthesisSummary)
-        val progressBarSynthesis = dialogView.findViewById<ProgressBar>(R.id.progressBarSynthesis)
-        val btnExecuteSynthesis = dialogView.findViewById<Button>(R.id.btnExecuteSynthesis)
-        val btnCancelSynthesis = dialogView.findViewById<Button>(R.id.btnCancelSynthesis)
-
-        // Populate Tree 1 Spinner
-        val tree1Names = allPersonalTrees.map { it.name }
-        spinnerTree1.setDarkAdapter(this, tree1Names)
-
-        // Populate Tree 2 Spinner
-        val tree2Names = allPersonalTrees.map { it.name }
-        spinnerTree2.setDarkAdapter(this, tree2Names)
-        if (allPersonalTrees.size > 1) {
-            spinnerTree2.setSelection(1)
-        }
-
-        var personsTree1 = listOf<Person>()
-        var personsTree2 = listOf<Person>()
-        var externalTreeLoaded: FamilyTree? = null
-
-        fun formatCandidateLabel(p: Person): String {
-            val isMarried = p.maritalStatus.equals("Married", ignoreCase = true) || !p.spouseId.isNullOrEmpty()
-            val badge = if (isMarried) " [Married]" else ""
-            val birthYear = Regex("(18|19|20)\\d{2}").find(p.birthDate)?.value
-            val yearTag = if (birthYear != null) " (b. $birthYear)" else ""
-            return "${p.firstName} ${p.lastName}$yearTag$badge"
-        }
-
-        fun updateDefaultMasterTreeName() {
-            val t1Name = spinnerTree1.selectedItem?.toString().orEmpty()
-            val t2Name = if (rbTree2MyTrees.isChecked) {
-                spinnerTree2.selectedItem?.toString().orEmpty()
-            } else {
-                externalTreeLoaded?.name ?: "External Tree"
+    private fun renderManageSubScreen() {
+        val clan = resolveActiveClan()
+        if (clan != null) {
+            val statusSub = buildString {
+                if (clan.lastSyncedAt > 0L) append(formatRelativeTime(clan.lastSyncedAt, "Last auto-synced"))
+                else append("Live Auto-Sync is active")
+                append(". Any change in a connected personal tree updates this clan automatically while originals stay protected.")
             }
-            if (t1Name.isNotEmpty() && t2Name.isNotEmpty()) {
-                val clean1 = t1Name.replace(" Family Tree", "").replace(" Tree", "")
-                val clean2 = t2Name.replace(" Family Tree", "").replace(" Tree", "")
-                etMasterTreeName.setText("$clean1 - $clean2 Master Clan Tree")
+            subScreenBodyContainer.addView(createSurfaceCard(clan.name, statusSub))
+
+            if (clan.bridgeHistory.isNotEmpty()) {
+                val cleanHistory = clan.bridgeHistory.joinToString("\n") { stripLeadingEmojis(it) }
+                subScreenBodyContainer.addView(createSurfaceCard("Connected Bridges", cleanHistory))
             }
         }
 
-        val previewExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
-        var previewGeneration = 0
+        activeRollbackSnapshot?.let { snapshot ->
+            val card = createSurfaceCard(
+                title = snapshot.titleSummary.ifBlank { "Recent Merge Snapshot Ready" },
+                subtitle = "1-tap Undo safely restores the previous state without touching your original personal trees."
+            )
+            val btnUndo = createActionButton("Undo Last Merge", primary = false) {
+                if (isViewerOnly) showViewerGuard("Undo Merge")
+                else confirmAndExecuteMergeRollback(snapshot)
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(42)
+                ).apply { topMargin = dp(10) }
+            }
+            card.addView(btnUndo)
+            subScreenBodyContainer.addView(card)
+        }
 
-        fun updateSummaryAndValidation() {
-            layoutValidationWarning.visibility = View.GONE
-            val count1 = personsTree1.size
-            val count2 = personsTree2.size
-            val total = count1 + count2
-
-            tvSynthesisSummary.text = "📊 Summary: $count1 members from Tree 1 + $count2 members from Tree 2 = $total total members in Master Tree C.\n🛡️ Zero-Risk: Original trees remain untouched."
-
-            val idx1 = spinnerAnchorPerson1.selectedItemPosition
-            val idx2 = spinnerAnchorPerson2.selectedItemPosition
-
-            if (idx1 in personsTree1.indices && idx2 in personsTree2.indices) {
-                val p1 = personsTree1[idx1]
-                val p2 = personsTree2[idx2]
-                val snapTree1 = personsTree1.toList()
-                val snapTree2 = personsTree2.toList()
-
-                val mode = when {
-                    rbBridgeSpouse.isChecked -> com.example.btproject2.engine.MergeBridgeValidator.BridgeMode.SPOUSAL_UNION
-                    rbBridgeParentChild.isChecked -> com.example.btproject2.engine.MergeBridgeValidator.BridgeMode.PARENT_CHILD
-                    rbBridgeSharedAncestor.isChecked -> com.example.btproject2.engine.MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR
-                    else -> com.example.btproject2.engine.MergeBridgeValidator.BridgeMode.SPOUSAL_UNION
+        if (clan != null) {
+            val btnDelete = TextView(this).apply {
+                text = "Remove Combined Clan"
+                textSize = 13f
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_danger))
+                background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_folio_button_danger_soft)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(44)
+                ).apply { topMargin = dp(6) }
+                setOnClickListener {
+                    if (isViewerOnly) showViewerGuard("Remove Combined Clan")
+                    else confirmDeleteClanTree(clan)
                 }
+            }
+            subScreenBodyContainer.addView(btnDelete)
+        }
+    }
 
-                val config = com.example.btproject2.engine.MergeSimulationEngine.BridgeConfig(
-                    mode = mode,
-                    personAId = p1.id,
-                    personBId = p2.id
-                )
+    private fun confirmAndExecuteMergeRollback(snapshot: MergeRollbackSnapshot) {
+        val summary = when (snapshot.snapshotType) {
+            MergeRollbackSnapshot.TYPE_CLAN_APPEND ->
+                "Restore '${snapshot.synthesizedMasterTreeName}' back to before '${snapshot.sourceTree2Name}' was added? Original personal trees stay 100% untouched."
+            MergeRollbackSnapshot.TYPE_CLAN_SYNTHESIS ->
+                "Remove '${snapshot.synthesizedMasterTreeName}' and dismantle this combined copy? Your original source trees stay 100% untouched."
+            else ->
+                "Restore both family members back to their previous relationship links (${snapshot.bridgeDescription})?"
+        }
 
-                val currentGen = ++previewGeneration
-                try {
-                    previewExecutor.execute {
-                        val simResult = mergeSimulationEngine.simulate(snapTree1, snapTree2, config)
+        KinTraceModalDialog.Builder(this)
+            .setTitle("Undo Last Merge?")
+            .setMessage(summary)
+            .setPositiveButton("Restore State") { _, _ ->
+                firestoreHelper.executeMergeRollback(
+                    snapshot = snapshot,
+                    context = this,
+                    onSuccess = {
                         runOnUiThread {
-                            if (currentGen != previewGeneration || isFinishing || isDestroyed) return@runOnUiThread
-                            if (!simResult.isSafe) {
-                                layoutValidationWarning.visibility = View.VISIBLE
-                                tvValidationWarningText.text = "⚠️ ${simResult.blockReason ?: "Genealogical conflict detected"}"
-                                btnExecuteSynthesis.isEnabled = false
-                                btnExecuteSynthesis.alpha = 0.5f
-                            } else {
-                                layoutValidationWarning.visibility = View.GONE
-                                btnExecuteSynthesis.isEnabled = true
-                                btnExecuteSynthesis.alpha = 1.0f
-                            }
+                            activeRollbackSnapshot = null
+                            closeSubScreen()
+                            KinTraceAlert.restore(this, "Restored Safely", "Pre-merge state restored across all screens.")
+                            loadClanTrees()
+                            loadPersonalTreesAndMembers()
+                        }
+                    },
+                    onFailure = { err ->
+                        runOnUiThread { KinTraceAlert.show(this, "Could not undo: ${err.message}") }
+                    }
+                )
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun confirmDeleteClanTree(clan: FamilyTree) {
+        KinTraceModalDialog.Builder(this)
+            .setTitle("Remove Combined Clan?")
+            .setMessage("Remove '${clan.name}' from Merged Clan Space? Both original personal trees remain 100% safe and untouched.")
+            .setPositiveButton("Remove Clan") { _, _ ->
+                progressBarMerge.visibility = View.VISIBLE
+                firestoreHelper.deleteTree(
+                    treeId = clan.id,
+                    context = this,
+                    onSuccess = {
+                        runOnUiThread {
+                            progressBarMerge.visibility = View.GONE
+                            if (activeClanId == clan.id) activeClanId = ""
+                            closeSubScreen()
+                            KinTraceAlert.show(this, "Removed ${clan.name} — original trees untouched.")
+                            loadClanTrees()
+                        }
+                    },
+                    onFailure = { err ->
+                        runOnUiThread {
+                            progressBarMerge.visibility = View.GONE
+                            KinTraceAlert.show(this, "Failed to remove clan: ${err.message}")
                         }
                     }
-                } catch (_: Exception) {
+                )
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // =========================================================================
+    // FULL-SCREEN 3-STEP COMBINE / + ADD FAMILY WIZARD
+    // =========================================================================
+
+    private fun showCombineWizard(appendTargetClan: FamilyTree?) {
+        val isAppendMode = appendTargetClan != null
+        val wizardDialog = AppCompatDialog(this, R.style.Theme_BTProject2)
+        val view = LayoutInflater.from(this).inflate(R.layout.dialog_synthesize_clan_tree, null)
+        wizardDialog.setContentView(view)
+        wizardDialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        applySafeEdgeInsets(view)
+
+        val tvTitle = view.findViewById<TextView>(R.id.tvWizardTitle)
+        val tvSub = view.findViewById<TextView>(R.id.tvWizardSubtitle)
+        val stepPills = listOf(
+            view.findViewById<TextView>(R.id.tvWizStep1Pill),
+            view.findViewById<TextView>(R.id.tvWizStep2Pill),
+            view.findViewById<TextView>(R.id.tvWizStep3Pill)
+        )
+        val stepContainers = listOf(
+            view.findViewById<View>(R.id.layoutStep1PickFamily),
+            view.findViewById<View>(R.id.layoutStep2Bridge),
+            view.findViewById<View>(R.id.layoutStep3Confirm)
+        )
+        val btnWizardBack = view.findViewById<TextView>(R.id.btnWizardBack)
+        val btnWizardNext = view.findViewById<TextView>(R.id.btnWizardNext)
+
+        val cardSourceAPicker = view.findViewById<View>(R.id.cardSourceAPicker)
+        val spinnerSourceTreeA = view.findViewById<Spinner>(R.id.spinnerSourceTreeA)
+        val tabSourceMine = view.findViewById<View>(R.id.tabSourceMine)
+        val tabSourceCode = view.findViewById<View>(R.id.tabSourceCode)
+        val tvTabSourceMine = view.findViewById<TextView>(R.id.tvTabSourceMine)
+        val tvTabSourceCode = view.findViewById<TextView>(R.id.tvTabSourceCode)
+        val indicatorSourceMine = view.findViewById<View>(R.id.indicatorSourceMine)
+        val indicatorSourceCode = view.findViewById<View>(R.id.indicatorSourceCode)
+        val layoutSourceMinePanel = view.findViewById<View>(R.id.layoutSourceMinePanel)
+        val layoutSourceCodePanel = view.findViewById<View>(R.id.layoutSourceCodePanel)
+        val personalSourceCardsContainer = view.findViewById<LinearLayout>(R.id.personalSourceCardsContainer)
+        val tvSourceMineHint = view.findViewById<TextView>(R.id.tvSourceMineHint)
+
+        val layoutDuplicateGuardCard = view.findViewById<View>(R.id.layoutDuplicateGuardCard)
+        val tvDuplicateGuardMsg = view.findViewById<TextView>(R.id.tvDuplicateGuardMsg)
+        val btnOpenExistingDuplicate = view.findViewById<View>(R.id.btnOpenExistingDuplicate)
+
+        val etInviteCode = view.findViewById<EditText>(R.id.etTree2InviteCode)
+        val btnLookupInviteCode = view.findViewById<TextView>(R.id.btnLookupInviteCode)
+        val tvInviteCodeResult = view.findViewById<TextView>(R.id.tvInviteCodeResult)
+        val layoutMergeRequestApproval = view.findViewById<View>(R.id.layoutMergeRequestApproval)
+        val tvMergeRequestStatus = view.findViewById<TextView>(R.id.tvMergeRequestStatus)
+        val btnSendMergeRequest = view.findViewById<TextView>(R.id.btnSendMergeRequest)
+        val btnCancelMergeRequest = view.findViewById<TextView>(R.id.btnCancelMergeRequest)
+
+        val layoutSmartMatchSuggestions = view.findViewById<LinearLayout>(R.id.layoutSmartMatchSuggestions)
+        val rgBridgeMode = view.findViewById<RadioGroup>(R.id.rgBridgeMode)
+        val rbBridgeSpouse = view.findViewById<RadioButton>(R.id.rbBridgeSpouse)
+        val rbBridgeParentChild = view.findViewById<RadioButton>(R.id.rbBridgeParentChild)
+        val rbBridgeSharedAncestor = view.findViewById<RadioButton>(R.id.rbBridgeSharedAncestor)
+        val btnSwapParentDirection = view.findViewById<TextView>(R.id.btnSwapParentDirection)
+        val tvLabelAnchorA = view.findViewById<TextView>(R.id.tvLabelAnchorA)
+        val tvSelectedAnchorA = view.findViewById<TextView>(R.id.tvSelectedAnchorA)
+        val tvLabelAnchorB = view.findViewById<TextView>(R.id.tvLabelAnchorB)
+        val tvSelectedAnchorB = view.findViewById<TextView>(R.id.tvSelectedAnchorB)
+        val cardPickAnchorA = view.findViewById<View>(R.id.cardPickAnchorA)
+        val cardPickAnchorB = view.findViewById<View>(R.id.cardPickAnchorB)
+        val guardClanSynthesis = view.findViewById<LiveFieldGuardView>(R.id.guardClanSynthesis)
+
+        val cardMasterNameBox = view.findViewById<View>(R.id.cardMasterNameBox)
+        val etMasterTreeName = view.findViewById<EditText>(R.id.etMasterTreeName)
+        val tvPreviewNodeA = view.findViewById<TextView>(R.id.tvPreviewNodeA)
+        val tvPreviewTreeA = view.findViewById<TextView>(R.id.tvPreviewTreeA)
+        val tvPreviewBridgeBadge = view.findViewById<TextView>(R.id.tvPreviewBridgeBadge)
+        val tvPreviewNodeB = view.findViewById<TextView>(R.id.tvPreviewNodeB)
+        val tvPreviewTreeB = view.findViewById<TextView>(R.id.tvPreviewTreeB)
+        val tvPreviewCounts = view.findViewById<TextView>(R.id.tvPreviewCounts)
+        val progressBarSynthesis = view.findViewById<ProgressBar>(R.id.progressBarSynthesis)
+
+        tvTitle.text = if (isAppendMode) "Add Family to Hub" else "Combine Family Trees"
+        tvSub.text = if (isAppendMode) "Growing ${appendTargetClan!!.name}" else "Originals stay 100% untouched"
+        cardMasterNameBox.visibility = if (isAppendMode) View.GONE else View.VISIBLE
+
+        var step = 0
+        var sourceTreeA: FamilyTree? = appendTargetClan ?: allPersonalTrees.firstOrNull()
+        var sourceTreeB: FamilyTree? = null
+        var useShareCodeTab = !isAppendMode && allPersonalTrees.size <= 1
+        var verifiedExternalTree: FamilyTree? = null
+        var activePendingRequestId: String? = null
+        var activeApprovedRequestId: String? = null
+        var requestRegistration: ListenerRegistration? = null
+        var duplicateBlockingClan: FamilyTree? = null
+        var personsA: List<Person> = emptyList()
+        var personsB: List<Person> = emptyList()
+        var selectedAnchorA: Person? = null
+        var selectedAnchorB: Person? = null
+        var parentIsTreeB = false
+        var nameEditedManually = false
+
+        etMasterTreeName.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (etMasterTreeName.hasFocus()) nameEditedManually = true
+            }
+        })
+
+        fun currentBridgeMode(): MergeBridgeValidator.BridgeMode = when {
+            rbBridgeParentChild.isChecked -> MergeBridgeValidator.BridgeMode.PARENT_CHILD
+            rbBridgeSharedAncestor.isChecked -> MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR
+            else -> MergeBridgeValidator.BridgeMode.SPOUSAL_UNION
+        }
+
+        fun updateDefaultName() {
+            if (isAppendMode || nameEditedManually) return
+            val nameA = sourceTreeA?.name?.replace("Family", "", true)?.trim().orEmpty()
+            val nameB = sourceTreeB?.name?.replace("Family", "", true)?.trim().orEmpty()
+            if (nameA.isNotEmpty() && nameB.isNotEmpty() && sourceTreeA?.id != sourceTreeB?.id) {
+                etMasterTreeName.setText("$nameA – $nameB Clan")
+            }
+        }
+
+        fun refreshDuplicateGuard() {
+            val idA = sourceTreeA?.id.orEmpty()
+            val idB = sourceTreeB?.id.orEmpty()
+            duplicateBlockingClan = if (isAppendMode) {
+                if (appendTargetClan!!.effectiveSourceTreeIds().contains(idB)) appendTargetClan else null
+            } else {
+                ClanBridgeMatcher.findDuplicateMergedClan(idA, idB, allClanTrees)
+            }
+            val dup = duplicateBlockingClan
+            if (dup != null) {
+                layoutDuplicateGuardCard.visibility = View.VISIBLE
+                tvDuplicateGuardMsg.text = "${sourceTreeB?.name ?: "This family"} is already combined inside '${dup.name}'."
+                btnOpenExistingDuplicate.setOnClickListener {
+                    activeClanId = dup.id
+                    wizardDialog.dismiss()
+                    bindActiveWorkspaceUi(animateCounter = true)
                 }
             } else {
-                ++previewGeneration
-                btnExecuteSynthesis.isEnabled = false
-                btnExecuteSynthesis.alpha = 0.5f
+                layoutDuplicateGuardCard.visibility = View.GONE
             }
         }
 
-        fun loadTree1Members() {
-            val selPos = spinnerTree1.selectedItemPosition
-            if (selPos in allPersonalTrees.indices) {
-                val selectedTree = allPersonalTrees[selPos]
-                tvAnchor1Label.text = "Member from ${selectedTree.name}"
-                firestoreHelper.getPersonsByTree(selectedTree.id,
-                    onSuccess = { list ->
-                        val dedupPlan = FirestoreHelper.planTreeDeduplication(list)
-                        if (dedupPlan.hasDuplicates) {
-                            firestoreHelper.deduplicateTreeMembers(selectedTree.id)
-                        }
-                        val sortedClean = dedupPlan.cleanedMembers.sortedBy { "${it.firstName} ${it.lastName}".lowercase() }
-                        personsTree1 = sortedClean
-                        val names = sortedClean.map { formatCandidateLabel(it) }
-                        spinnerAnchorPerson1.setDarkAdapter(this, if (names.isEmpty()) listOf("No members recorded") else names)
-                        updateSummaryAndValidation()
-                    },
-                    onFailure = {
-                        personsTree1 = emptyList()
-                        spinnerAnchorPerson1.setDarkAdapter(this, listOf("Failed to load"))
-                    }
-                )
-            }
-        }
-
-        fun loadTree2Members() {
-            if (rbTree2MyTrees.isChecked) {
-                val selPos = spinnerTree2.selectedItemPosition
-                if (selPos in allPersonalTrees.indices) {
-                    val selectedTree = allPersonalTrees[selPos]
-                    tvAnchor2Label.text = "Member from ${selectedTree.name}"
-                    firestoreHelper.getPersonsByTree(selectedTree.id,
-                        onSuccess = { list ->
-                            val dedupPlan = FirestoreHelper.planTreeDeduplication(list)
-                            if (dedupPlan.hasDuplicates) {
-                                firestoreHelper.deduplicateTreeMembers(selectedTree.id)
-                            }
-                            val sortedClean = dedupPlan.cleanedMembers.sortedBy { "${it.firstName} ${it.lastName}".lowercase() }
-                            personsTree2 = sortedClean
-                            val names = sortedClean.map { formatCandidateLabel(it) }
-                            spinnerAnchorPerson2.setDarkAdapter(this, if (names.isEmpty()) listOf("No members recorded") else names)
-                            updateSummaryAndValidation()
-                        },
-                        onFailure = {
-                            personsTree2 = emptyList()
-                            spinnerAnchorPerson2.setDarkAdapter(this, listOf("Failed to load"))
+        fun syncStepFooter() {
+            stepPills.forEachIndexed { i, tv ->
+                tv.setBackgroundResource(if (i == step) R.drawable.bg_folio_button_primary else R.drawable.bg_folio_tonal_chip)
+                tv.setTextColor(
+                    ContextCompat.getColor(
+                        this,
+                        when {
+                            i == step -> R.color.folio_accent_ink
+                            i < step -> R.color.folio_accent
+                            else -> R.color.folio_ink_secondary
                         }
                     )
-                }
-            } else if (externalTreeLoaded != null) {
-                tvAnchor2Label.text = "Member from ${externalTreeLoaded!!.name}"
-                firestoreHelper.getPersonsByTree(externalTreeLoaded!!.id,
-                    onSuccess = { list ->
-                        val dedupPlan = FirestoreHelper.planTreeDeduplication(list)
-                        if (dedupPlan.hasDuplicates) {
-                            firestoreHelper.deduplicateTreeMembers(externalTreeLoaded!!.id)
-                        }
-                        val sortedClean = dedupPlan.cleanedMembers.sortedBy { "${it.firstName} ${it.lastName}".lowercase() }
-                        personsTree2 = sortedClean
-                        val names = sortedClean.map { formatCandidateLabel(it) }
-                        spinnerAnchorPerson2.setDarkAdapter(this, if (names.isEmpty()) listOf("No members recorded") else names)
-                        updateSummaryAndValidation()
-                    },
-                    onFailure = {
-                        personsTree2 = emptyList()
-                        spinnerAnchorPerson2.setDarkAdapter(this, listOf("Failed to load"))
-                    }
                 )
+            }
+            stepContainers.forEachIndexed { i, container ->
+                container.visibility = if (i == step) View.VISIBLE else View.GONE
+            }
+
+            when (step) {
+                0 -> {
+                    btnWizardBack.text = "Cancel"
+                    val hasValidCode = !useShareCodeTab || (verifiedExternalTree != null && activeApprovedRequestId != null)
+                    val readyStep1 = sourceTreeA != null && sourceTreeB != null &&
+                        sourceTreeA!!.id != sourceTreeB!!.id &&
+                        duplicateBlockingClan == null &&
+                        hasValidCode
+                    btnWizardNext.text = "Next: Set Bridge"
+                    btnWizardNext.alpha = if (readyStep1) 1f else 0.45f
+                    btnWizardNext.isEnabled = readyStep1
+                }
+                1 -> {
+                    btnWizardBack.text = "Back"
+                    btnWizardNext.text = "Next: Confirm"
+                    val isSafe = validateSelectedBridge(
+                        mode = currentBridgeMode(),
+                        anchorA = selectedAnchorA,
+                        anchorB = selectedAnchorB,
+                        personsA = personsA,
+                        personsB = personsB,
+                        parentIsTreeB = parentIsTreeB,
+                        guard = guardClanSynthesis
+                    )
+                    btnWizardNext.alpha = if (isSafe) 1f else 0.45f
+                    btnWizardNext.isEnabled = isSafe
+                }
+                2 -> {
+                    btnWizardBack.text = "Back"
+                    btnWizardNext.text = if (isAppendMode) "Add Family to Hub" else "Unite Family Trees"
+                    btnWizardNext.alpha = 1f
+                    btnWizardNext.isEnabled = true
+                }
             }
         }
 
-        fun applyRequestStateInternal(req: ClanMergeRequest?) {
+        fun populateStep2MatchAndPickers() {
+            val aName = sourceTreeA?.name ?: "Starting Tree"
+            val bName = sourceTreeB?.name ?: "Connecting Family"
+            tvLabelAnchorA.text = "From $aName"
+            tvLabelAnchorB.text = "From $bName"
+
+            val a = selectedAnchorA
+            val b = selectedAnchorB
+            tvSelectedAnchorA.text = a?.let { formatMemberLine(it) } ?: "Tap to search $aName (${personsA.size})"
+            tvSelectedAnchorB.text = b?.let { formatMemberLine(it) } ?: "Tap to search $bName (${personsB.size})"
+
+            if (rbBridgeParentChild.isChecked) {
+                btnSwapParentDirection.visibility = View.VISIBLE
+                btnSwapParentDirection.text = if (parentIsTreeB) {
+                    "Parent in $bName -> Child in $aName (Tap to swap)"
+                } else {
+                    "Parent in $aName -> Child in $bName (Tap to swap)"
+                }
+            } else {
+                btnSwapParentDirection.visibility = View.GONE
+            }
+
+            layoutSmartMatchSuggestions.removeAllViews()
+            if (personsA.isNotEmpty() && personsB.isNotEmpty()) {
+                val suggestions = ClanBridgeMatcher.findTopSuggestions(personsA, personsB, maxResults = 2)
+                if (suggestions.isNotEmpty()) {
+                    layoutSmartMatchSuggestions.visibility = View.VISIBLE
+                    layoutSmartMatchSuggestions.addView(TextView(this).apply {
+                        text = "Smart Match Suggestions"
+                        textSize = 12f
+                        setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_accent))
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(6) }
+                    })
+                    for (sug in suggestions) {
+                        val sugCard = createSurfaceCard(sug.reason, "Tap to apply this bridge automatically")
+                        sugCard.setOnClickListener {
+                            selectedAnchorA = sug.personA
+                            selectedAnchorB = sug.personB
+                            parentIsTreeB = sug.parentIsTreeB
+                            when (sug.mode) {
+                                MergeBridgeValidator.BridgeMode.SPOUSAL_UNION -> rbBridgeSpouse.isChecked = true
+                                MergeBridgeValidator.BridgeMode.PARENT_CHILD -> rbBridgeParentChild.isChecked = true
+                                MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR -> rbBridgeSharedAncestor.isChecked = true
+                                MergeBridgeValidator.BridgeMode.SIBLING_LINEAGE -> rbBridgeSharedAncestor.isChecked = true
+                            }
+                            populateStep2MatchAndPickers()
+                            syncStepFooter()
+                        }
+                        layoutSmartMatchSuggestions.addView(sugCard)
+                    }
+                } else {
+                    layoutSmartMatchSuggestions.visibility = View.GONE
+                }
+            } else {
+                layoutSmartMatchSuggestions.visibility = View.GONE
+            }
+        }
+
+        fun loadMembersForWizard() {
+            val idA = sourceTreeA?.id.orEmpty()
+            val idB = sourceTreeB?.id.orEmpty()
+            if (idA.isNotBlank()) {
+                firestoreHelper.getPersonsByTree(idA, onSuccess = { list ->
+                    personsA = FirestoreHelper.planTreeDeduplication(list).cleanedMembers
+                        .sortedBy { "${it.firstName} ${it.lastName}".lowercase() }
+                    if (selectedAnchorA == null || personsA.none { it.id == selectedAnchorA?.id }) {
+                        selectedAnchorA = personsA.firstOrNull()
+                    }
+                    runOnUiThread {
+                        if (step == 1) {
+                            populateStep2MatchAndPickers()
+                            syncStepFooter()
+                        }
+                    }
+                }, onFailure = {})
+            }
+            if (idB.isNotBlank()) {
+                firestoreHelper.getPersonsByTree(idB, onSuccess = { list ->
+                    personsB = FirestoreHelper.planTreeDeduplication(list).cleanedMembers
+                        .sortedBy { "${it.firstName} ${it.lastName}".lowercase() }
+                    if (selectedAnchorB == null || personsB.none { it.id == selectedAnchorB?.id }) {
+                        selectedAnchorB = personsB.firstOrNull()
+                    }
+                    runOnUiThread {
+                        if (step == 1) {
+                            populateStep2MatchAndPickers()
+                            syncStepFooter()
+                        }
+                    }
+                }, onFailure = {})
+            }
+        }
+
+        fun renderPersonalSourceCards() {
+            personalSourceCardsContainer.removeAllViews()
+            val excludeIds = if (isAppendMode) {
+                appendTargetClan!!.effectiveSourceTreeIds().toSet()
+            } else {
+                setOfNotNull(sourceTreeA?.id)
+            }
+            val eligible = allPersonalTrees.filter { it.id !in excludeIds }
+            if (eligible.isEmpty()) {
+                tvSourceMineHint.text = if (isAppendMode) {
+                    "All your personal trees are already inside this hub. Use Relative's Code above to invite an in-law or cousin's tree."
+                } else {
+                    "You only own one personal tree right now. Switch to Relative's Code above to connect with a spouse or cousin."
+                }
+                return
+            }
+            tvSourceMineHint.text = "Pick another family tree stored under your account."
+            for (tree in eligible) {
+                val isSelected = sourceTreeB?.id == tree.id
+                val row = createSurfaceCard(
+                    title = tree.name,
+                    subtitle = "${tree.memberCount} recorded members"
+                )
+                if (isSelected) {
+                    row.background = ContextCompat.getDrawable(this, R.drawable.bg_folio_button_accent_soft)
+                }
+                row.setOnClickListener {
+                    sourceTreeB = tree
+                    selectedAnchorB = null
+                    updateDefaultName()
+                    refreshDuplicateGuard()
+                    renderPersonalSourceCards()
+                    loadMembersForWizard()
+                    syncStepFooter()
+                }
+                personalSourceCardsContainer.addView(row)
+            }
+        }
+
+        fun switchWizardSourceTab(toCodeTab: Boolean) {
+            useShareCodeTab = toCodeTab
+            val activeColor = ContextCompat.getColor(this, R.color.folio_accent)
+            val idleColor = ContextCompat.getColor(this, R.color.folio_ink_secondary)
+            tvTabSourceMine.setTextColor(if (!toCodeTab) activeColor else idleColor)
+            tvTabSourceCode.setTextColor(if (toCodeTab) activeColor else idleColor)
+            indicatorSourceMine.visibility = if (!toCodeTab) View.VISIBLE else View.INVISIBLE
+            indicatorSourceCode.visibility = if (toCodeTab) View.VISIBLE else View.INVISIBLE
+            layoutSourceMinePanel.visibility = if (!toCodeTab) View.VISIBLE else View.GONE
+            layoutSourceCodePanel.visibility = if (toCodeTab) View.VISIBLE else View.GONE
+            if (!toCodeTab) {
+                if (sourceTreeB?.id == verifiedExternalTree?.id) sourceTreeB = null
+                renderPersonalSourceCards()
+            } else {
+                sourceTreeB = verifiedExternalTree
+            }
+            refreshDuplicateGuard()
+            syncStepFooter()
+        }
+
+        fun applyRequestState(req: ClanMergeRequest?) {
             val target = verifiedExternalTree
-            layoutMergeRequestStatus.visibility = View.VISIBLE
+            layoutMergeRequestApproval.visibility = View.VISIBLE
             when {
                 req == null || req.isExpired() || req.status == ClanMergeRequest.STATUS_REJECTED || req.status == ClanMergeRequest.STATUS_CANCELLED -> {
-                    externalTreeLoaded = null
                     activeApprovedRequestId = null
                     activePendingRequestId = null
-                    personsTree2 = emptyList()
-                    spinnerAnchorPerson2.setDarkAdapter(this@MergeBranchesActivity, listOf("🔒 Awaiting Owner Approval"))
-                    btnExecuteSynthesis.isEnabled = false
-
-                    if (req?.status == ClanMergeRequest.STATUS_REJECTED) {
-                        tvMergeRequestStatus.text = "❌ Request was declined by the tree owner."
-                        tvMergeRequestStatus.setTextColor(androidx.core.content.ContextCompat.getColor(this@MergeBranchesActivity, R.color.danger))
-                        tvMergeRequestSubtitle.text = "You may send a new request if needed."
-                    } else if (req?.isExpired() == true) {
-                        tvMergeRequestStatus.text = "⏰ Previous request expired."
-                        tvMergeRequestStatus.setTextColor(androidx.core.content.ContextCompat.getColor(this@MergeBranchesActivity, R.color.danger))
-                        tvMergeRequestSubtitle.text = "Send a new request to request access."
-                    } else {
-                        tvMergeRequestStatus.text = "🔒 Approval Required: Target tree owner must authorize this merge."
-                        tvMergeRequestStatus.setTextColor(androidx.core.content.ContextCompat.getColor(this@MergeBranchesActivity, R.color.gold_accent))
-                        tvMergeRequestSubtitle.text = "Tap 'Send Merge Request' below to notify ${target?.ownerName?.ifBlank { "the tree owner" } ?: "the tree owner"}."
+                    tvMergeRequestStatus.text = when {
+                        req?.status == ClanMergeRequest.STATUS_REJECTED -> "Previous request was declined by the tree owner."
+                        req?.isExpired() == true -> "Previous approval expired. Send a fresh request."
+                        else -> "Owner approval is required before connecting '${target?.name ?: "this tree"}'."
                     }
                     btnSendMergeRequest.visibility = View.VISIBLE
-                    btnSendMergeRequest.isEnabled = true
                     btnCancelMergeRequest.visibility = View.GONE
                 }
                 req.status == ClanMergeRequest.STATUS_PENDING -> {
-                    externalTreeLoaded = null
                     activeApprovedRequestId = null
                     activePendingRequestId = req.id
-                    personsTree2 = emptyList()
-                    spinnerAnchorPerson2.setDarkAdapter(this@MergeBranchesActivity, listOf("🔒 Awaiting Owner Approval"))
-                    btnExecuteSynthesis.isEnabled = false
-
-                    tvMergeRequestStatus.text = "⏳ Request sent — waiting for the target tree owner's approval."
-                    tvMergeRequestStatus.setTextColor(androidx.core.content.ContextCompat.getColor(this@MergeBranchesActivity, R.color.gold_accent))
-                    tvMergeRequestSubtitle.text = "The target tree owner must approve this request before synthesis can proceed."
+                    tvMergeRequestStatus.text = "Request sent — waiting for ${target?.ownerName?.ifBlank { "the tree owner" } ?: "the tree owner"} to approve."
                     btnSendMergeRequest.visibility = View.GONE
                     btnCancelMergeRequest.visibility = View.VISIBLE
                 }
                 req.canUnlockSynthesis() -> {
-                    // UNLOCKED CONTINUATION POINT!
-                    externalTreeLoaded = target
                     activeApprovedRequestId = req.id
                     activePendingRequestId = null
-
-                    tvMergeRequestStatus.text = "✓ Approved by Owner: Tree B unlocked for synthesis."
-                    tvMergeRequestStatus.setTextColor(androidx.core.content.ContextCompat.getColor(this@MergeBranchesActivity, R.color.status_mint_text))
-                    tvMergeRequestSubtitle.text = "You may now select anchor members and establish the clan bridge."
+                    sourceTreeB = target
+                    tvMergeRequestStatus.text = "Approved by owner! Tap Next to choose how you connect."
                     btnSendMergeRequest.visibility = View.GONE
                     btnCancelMergeRequest.visibility = View.GONE
-                    btnExecuteSynthesis.isEnabled = true
-
-                    updateDefaultMasterTreeName()
-                    loadTree2Members()
+                    updateDefaultName()
+                    loadMembersForWizard()
                 }
                 req.status == ClanMergeRequest.STATUS_COMPLETED -> {
-                    externalTreeLoaded = null
                     activeApprovedRequestId = null
                     activePendingRequestId = null
-                    personsTree2 = emptyList()
-                    spinnerAnchorPerson2.setDarkAdapter(this@MergeBranchesActivity, listOf("✓ Synthesis Already Completed"))
-                    btnExecuteSynthesis.isEnabled = false
-
-                    tvMergeRequestStatus.text = "✓ Authorization Already Completed."
-                    tvMergeRequestStatus.setTextColor(androidx.core.content.ContextCompat.getColor(this@MergeBranchesActivity, R.color.status_mint_text))
-                    tvMergeRequestSubtitle.text = "A Master Clan Tree has already been created from this authorization."
+                    tvMergeRequestStatus.text = "This approval code has already been used."
                     btnSendMergeRequest.visibility = View.GONE
                     btnCancelMergeRequest.visibility = View.GONE
                 }
             }
+            syncStepFooter()
         }
 
-        fun listenToDialogRequest(reqId: String) {
-            dialogRequestRegistration?.remove()
-            dialogRequestRegistration = firestoreHelper.listenToClanMergeRequest(reqId) { liveReq ->
-                runOnUiThread {
-                    if (liveReq != null && liveReq.id == reqId) {
-                        applyRequestStateInternal(liveReq)
-                    }
+        // Source Tree A Picker (when user owns 2+ personal trees and not growing an existing hub)
+        if (!isAppendMode && allPersonalTrees.size >= 2) {
+            cardSourceAPicker.visibility = View.VISIBLE
+            val labels = allPersonalTrees.map { "${it.name} (${it.memberCount})" }
+            spinnerSourceTreeA.setDarkAdapter(this, labels)
+            val preIdx = allPersonalTrees.indexOfFirst { it.id == activeTreeId }.coerceAtLeast(0)
+            spinnerSourceTreeA.setSelection(preIdx)
+            sourceTreeA = allPersonalTrees[preIdx]
+            spinnerSourceTreeA.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    sourceTreeA = allPersonalTrees.getOrNull(position)
+                    selectedAnchorA = null
+                    if (sourceTreeB?.id == sourceTreeA?.id) sourceTreeB = null
+                    updateDefaultName()
+                    refreshDuplicateGuard()
+                    renderPersonalSourceCards()
+                    loadMembersForWizard()
+                    syncStepFooter()
                 }
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
             }
         }
 
-        fun applyRequestState(req: ClanMergeRequest?) {
-            if (req != null) {
-                listenToDialogRequest(req.id)
-            }
-            applyRequestStateInternal(req)
-        }
-
-        spinnerTree1.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                loadTree1Members()
-                updateDefaultMasterTreeName()
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-        }
-
-        spinnerTree2.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                loadTree2Members()
-                updateDefaultMasterTreeName()
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-        }
-
-        val anchorListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                updateSummaryAndValidation()
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-        }
-        spinnerAnchorPerson1.onItemSelectedListener = anchorListener
-        spinnerAnchorPerson2.onItemSelectedListener = anchorListener
-
-        rgBridgeType.setOnCheckedChangeListener { _, _ -> updateSummaryAndValidation() }
-
-        rgTree2Source.setOnCheckedChangeListener { _, checkedId ->
-            if (checkedId == R.id.rbTree2MyTrees) {
-                spinnerTree2.visibility = View.VISIBLE
-                layoutTree2InviteCode.visibility = View.GONE
-                layoutMergeRequestStatus.visibility = View.GONE
-                loadTree2Members()
-                btnExecuteSynthesis.isEnabled = true
-            } else {
-                spinnerTree2.visibility = View.GONE
-                layoutTree2InviteCode.visibility = View.VISIBLE
-                if (verifiedExternalTree != null) {
-                    layoutMergeRequestStatus.visibility = View.VISIBLE
-                    btnExecuteSynthesis.isEnabled = (activeApprovedRequestId != null)
-                } else {
-                    layoutMergeRequestStatus.visibility = View.GONE
-                    personsTree2 = emptyList()
-                    spinnerAnchorPerson2.setDarkAdapter(this@MergeBranchesActivity, listOf("Enter and verify code above"))
-                    btnExecuteSynthesis.isEnabled = false
-                }
-            }
-            updateDefaultMasterTreeName()
-        }
+        tabSourceMine.setOnClickListener { switchWizardSourceTab(false) }
+        tabSourceCode.setOnClickListener { switchWizardSourceTab(true) }
 
         btnLookupInviteCode.setOnClickListener {
-            val rawCode = etTree2InviteCode.text.toString().trim().uppercase()
-            if (rawCode.length != 6) {
+            val code = etInviteCode.text.toString().trim().uppercase()
+            if (code.length != 6) {
                 tvInviteCodeResult.visibility = View.VISIBLE
-                tvInviteCodeResult.text = "⚠️ Please enter a 6-character clan merge code."
-                tvInviteCodeResult.setTextColor(androidx.core.content.ContextCompat.getColor(this@MergeBranchesActivity, R.color.audit_warning_text))
+                tvInviteCodeResult.text = "Please enter the full 6-character Share Code."
                 return@setOnClickListener
             }
-            if (rawCode == myActiveMergeCode) {
+            if (code == myActiveMergeCode) {
                 tvInviteCodeResult.visibility = View.VISIBLE
-                tvInviteCodeResult.text = "⚠️ This is your own tree's merge code. Please select a different clan tree."
-                tvInviteCodeResult.setTextColor(androidx.core.content.ContextCompat.getColor(this@MergeBranchesActivity, R.color.audit_warning_text))
+                tvInviteCodeResult.text = "That is your own Share Code. Enter a relative's Share Code instead."
                 return@setOnClickListener
             }
             btnLookupInviteCode.isEnabled = false
             tvInviteCodeResult.visibility = View.VISIBLE
-            tvInviteCodeResult.text = "🔍 Looking up clan tree..."
-            tvInviteCodeResult.setTextColor(androidx.core.content.ContextCompat.getColor(this@MergeBranchesActivity, R.color.gold_accent))
+            tvInviteCodeResult.text = "Looking up family tree..."
 
-            firestoreHelper.findTreeByMergeInviteCode(rawCode,
+            firestoreHelper.findTreeByMergeInviteCode(
+                code = code,
                 onSuccess = { tree ->
-                    btnLookupInviteCode.isEnabled = true
-                    if (tree == null) {
-                        tvInviteCodeResult.text = "❌ No family tree found with merge code $rawCode."
-                        tvInviteCodeResult.setTextColor(androidx.core.content.ContextCompat.getColor(this@MergeBranchesActivity, R.color.danger))
-                        verifiedExternalTree = null
-                        layoutMergeRequestStatus.visibility = View.GONE
-                        personsTree2 = emptyList()
-                        spinnerAnchorPerson2.setDarkAdapter(this@MergeBranchesActivity, listOf("Enter and verify code above"))
-                        btnExecuteSynthesis.isEnabled = false
-                    } else {
-                        val selPos1 = spinnerTree1.selectedItemPosition
-                        val myTree = if (selPos1 in allPersonalTrees.indices) allPersonalTrees[selPos1] else allPersonalTrees.firstOrNull()
-                        val myTreeId = myTree?.id.orEmpty()
-
-                        if (tree.id == myTreeId) {
-                            tvInviteCodeResult.text = "⚠️ Tree '${tree.name}' is already selected as Primary Tree A."
-                            tvInviteCodeResult.setTextColor(androidx.core.content.ContextCompat.getColor(this@MergeBranchesActivity, R.color.audit_warning_text))
+                    runOnUiThread {
+                        btnLookupInviteCode.isEnabled = true
+                        if (tree == null || tree.id == sourceTreeA?.id) {
                             verifiedExternalTree = null
-                            layoutMergeRequestStatus.visibility = View.GONE
-                            personsTree2 = emptyList()
-                            spinnerAnchorPerson2.setDarkAdapter(this@MergeBranchesActivity, listOf("Select a different external tree"))
-                            btnExecuteSynthesis.isEnabled = false
-                            return@findTreeByMergeInviteCode
+                            layoutMergeRequestApproval.visibility = View.GONE
+                            tvInviteCodeResult.text = if (tree == null) "No family tree found for code $code." else "This matches your starting tree."
+                            syncStepFooter()
+                            return@runOnUiThread
                         }
-
                         verifiedExternalTree = tree
-                        val tierCapLabel = if (tree.effectiveQuota > FamilyTree.DEFAULT_FREEMIUM_QUOTA) {
-                            " • ${tree.effectiveQuota} Tier Cap"
-                        } else {
-                            ""
-                        }
-                        tvInviteCodeResult.text = "✓ Clan Tree: ${tree.name} (${tree.memberCount} Unique Members$tierCapLabel)"
-                        tvInviteCodeResult.setTextColor(androidx.core.content.ContextCompat.getColor(this@MergeBranchesActivity, R.color.status_mint_text))
-                        updateDefaultMasterTreeName()
-
-                        val currentUserId = authHelper.getCurrentUserId().orEmpty()
-
+                        sourceTreeB = tree
+                        tvInviteCodeResult.text = "Found: ${tree.name} (${tree.memberCount} members)"
+                        refreshDuplicateGuard()
+                        val uid = authHelper.getCurrentUserId().orEmpty()
+                        val reqSourceId = sourceTreeA?.id.orEmpty()
                         firestoreHelper.findActiveClanMergeRequest(
-                            requesterOwnerId = currentUserId,
-                            requesterTreeId = myTreeId,
+                            requesterOwnerId = uid,
+                            requesterTreeId = reqSourceId,
                             targetTreeId = tree.id,
                             onSuccess = { activeReq ->
-                                applyRequestState(activeReq)
+                                runOnUiThread {
+                                    if (activeReq != null) {
+                                        requestRegistration?.remove()
+                                        requestRegistration = firestoreHelper.listenToClanMergeRequest(activeReq.id) { liveReq ->
+                                            runOnUiThread { if (liveReq != null) applyRequestState(liveReq) }
+                                        }
+                                    }
+                                    applyRequestState(activeReq)
+                                }
                             },
-                            onFailure = {
-                                applyRequestState(null)
-                            }
+                            onFailure = { runOnUiThread { applyRequestState(null) } }
                         )
                     }
                 },
                 onFailure = { err ->
-                    btnLookupInviteCode.isEnabled = true
-                    tvInviteCodeResult.text = "❌ Lookup failed: ${err.message}"
-                    tvInviteCodeResult.setTextColor(androidx.core.content.ContextCompat.getColor(this@MergeBranchesActivity, R.color.danger))
+                    runOnUiThread {
+                        btnLookupInviteCode.isEnabled = true
+                        tvInviteCodeResult.text = "Lookup failed: ${err.message}"
+                    }
                 }
             )
         }
 
         btnSendMergeRequest.setOnClickListener {
             val target = verifiedExternalTree ?: return@setOnClickListener
-            val selPos1 = spinnerTree1.selectedItemPosition
-            val myTree = if (selPos1 in allPersonalTrees.indices) allPersonalTrees[selPos1] else allPersonalTrees.firstOrNull() ?: return@setOnClickListener
-            val currentUserId = authHelper.getCurrentUserId().orEmpty()
-            val currentUserName = authHelper.getCurrentUser()?.displayName ?: "Owner"
-
-            val newReq = ClanMergeRequest(
-                code = etTree2InviteCode.text.toString().trim().uppercase(),
-                requesterTreeId = myTree.id,
-                requesterTreeName = myTree.name,
-                requesterOwnerId = currentUserId,
-                requesterOwnerName = currentUserName,
+            val baseTree = sourceTreeA ?: return@setOnClickListener
+            val uid = authHelper.getCurrentUserId().orEmpty()
+            val uName = authHelper.getCurrentUser()?.displayName ?: "Owner"
+            val req = ClanMergeRequest(
+                code = etInviteCode.text.toString().trim().uppercase(),
+                requesterTreeId = baseTree.id,
+                requesterTreeName = baseTree.name,
+                requesterOwnerId = uid,
+                requesterOwnerName = uName,
                 targetTreeId = target.id,
                 targetTreeName = target.name,
                 targetOwnerId = target.ownerId,
                 targetOwnerName = target.ownerName
             )
             btnSendMergeRequest.isEnabled = false
-            firestoreHelper.createClanMergeRequest(newReq,
-                onSuccess = { createdReq ->
-                    KinTraceAlert.show(this@MergeBranchesActivity, "📩 Merge request sent to ${target.ownerName.ifBlank { "tree owner" }}!")
-                    applyRequestState(createdReq)
+            firestoreHelper.createClanMergeRequest(
+                request = req,
+                onSuccess = { created ->
+                    runOnUiThread {
+                        btnSendMergeRequest.isEnabled = true
+                        KinTraceAlert.show(this, "Approval request sent to ${target.ownerName.ifBlank { "tree owner" }}.")
+                        requestRegistration?.remove()
+                        requestRegistration = firestoreHelper.listenToClanMergeRequest(created.id) { liveReq ->
+                            runOnUiThread { if (liveReq != null) applyRequestState(liveReq) }
+                        }
+                        applyRequestState(created)
+                    }
                 },
                 onFailure = { err ->
-                    btnSendMergeRequest.isEnabled = true
-                    KinTraceAlert.show(this@MergeBranchesActivity, "Failed to send request: ${err.message}")
+                    runOnUiThread {
+                        btnSendMergeRequest.isEnabled = true
+                        KinTraceAlert.show(this, "Could not send request: ${err.message}")
+                    }
                 }
             )
         }
 
         btnCancelMergeRequest.setOnClickListener {
             val reqId = activePendingRequestId ?: return@setOnClickListener
-            btnCancelMergeRequest.isEnabled = false
-            firestoreHelper.updateClanMergeRequestStatus(reqId, ClanMergeRequest.STATUS_CANCELLED,
-                onSuccess = {
-                    KinTraceAlert.show(this@MergeBranchesActivity, "Request cancelled.")
-                    applyRequestState(null)
-                },
-                onFailure = { err ->
-                    btnCancelMergeRequest.isEnabled = true
-                    KinTraceAlert.show(this@MergeBranchesActivity, "Failed to cancel: ${err.message}")
+            firestoreHelper.updateClanMergeRequestStatus(
+                requestId = reqId,
+                newStatus = ClanMergeRequest.STATUS_CANCELLED,
+                onSuccess = { runOnUiThread { applyRequestState(null) } },
+                onFailure = {}
+            )
+        }
+
+        rgBridgeMode.setOnCheckedChangeListener { _, _ ->
+            populateStep2MatchAndPickers()
+            syncStepFooter()
+        }
+        btnSwapParentDirection.setOnClickListener {
+            parentIsTreeB = !parentIsTreeB
+            populateStep2MatchAndPickers()
+            syncStepFooter()
+        }
+        cardPickAnchorA.setOnClickListener {
+            showSearchableMemberPicker(
+                title = "Select from ${sourceTreeA?.name ?: "Starting Tree"}",
+                members = personsA
+            ) { chosen ->
+                selectedAnchorA = chosen
+                populateStep2MatchAndPickers()
+                syncStepFooter()
+            }
+        }
+        cardPickAnchorB.setOnClickListener {
+            showSearchableMemberPicker(
+                title = "Select from ${sourceTreeB?.name ?: "Connecting Family"}",
+                members = personsB
+            ) { chosen ->
+                selectedAnchorB = chosen
+                populateStep2MatchAndPickers()
+                syncStepFooter()
+            }
+        }
+
+        view.findViewById<View>(R.id.btnWizardClose).setOnClickListener { wizardDialog.dismiss() }
+        btnWizardBack.setOnClickListener {
+            if (step == 0) wizardDialog.dismiss()
+            else {
+                step--
+                if (step == 1) populateStep2MatchAndPickers()
+                syncStepFooter()
+            }
+        }
+
+        btnWizardNext.setOnClickListener {
+            when (step) {
+                0 -> {
+                    step = 1
+                    loadMembersForWizard()
+                    populateStep2MatchAndPickers()
+                    syncStepFooter()
                 }
-            )
-        }
-
-        dialog.setOnDismissListener {
-            dialogRequestRegistration?.remove()
-            previewExecutor.shutdownNow()
-        }
-
-        // Initial loads
-        loadTree1Members()
-        loadTree2Members()
-        updateDefaultMasterTreeName()
-
-        btnCancelSynthesis.setOnClickListener { dialog.dismiss() }
-
-        btnExecuteSynthesis.setOnClickListener {
-            val masterTreeName = etMasterTreeName.text.toString().trim()
-            if (masterTreeName.isBlank()) {
-                KinTraceAlert.show(this, "Please enter a name for the Master Clan Tree.")
-                return@setOnClickListener
-            }
-
-            if (!rbTree2MyTrees.isChecked && activeApprovedRequestId == null) {
-                KinTraceAlert.show(this, "Explicit approval from the target tree owner is required before synthesis.")
-                return@setOnClickListener
-            }
-
-            if (personsTree1.isEmpty() || personsTree2.isEmpty()) {
-                KinTraceAlert.show(this, "Both trees must contain members to synthesize a clan tree.")
-                return@setOnClickListener
-            }
-
-            val idx1 = spinnerAnchorPerson1.selectedItemPosition
-            val idx2 = spinnerAnchorPerson2.selectedItemPosition
-
-            if (idx1 !in personsTree1.indices || idx2 !in personsTree2.indices) {
-                KinTraceAlert.show(this, "Please select anchor connection members from both trees.")
-                return@setOnClickListener
-            }
-
-            val anchor1 = personsTree1[idx1]
-            val anchor2 = personsTree2[idx2]
-
-            btnExecuteSynthesis.isEnabled = false
-            btnCancelSynthesis.isEnabled = false
-            progressBarSynthesis.visibility = View.VISIBLE
-
-            // =========================================================================
-            // ZERO-RISK SYNTHESIS ENGINE: PRE-FLIGHT SIMULATION & VERIFIED PERSISTENCE
-            // =========================================================================
-            val mode = when {
-                rbBridgeSpouse.isChecked -> com.example.btproject2.engine.MergeBridgeValidator.BridgeMode.SPOUSAL_UNION
-                rbBridgeParentChild.isChecked -> com.example.btproject2.engine.MergeBridgeValidator.BridgeMode.PARENT_CHILD
-                rbBridgeSharedAncestor.isChecked -> com.example.btproject2.engine.MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR
-                else -> com.example.btproject2.engine.MergeBridgeValidator.BridgeMode.SPOUSAL_UNION
-            }
-
-            val masterTreeId = UUID.randomUUID().toString()
-            val currentUserId = authHelper.getCurrentUserId().orEmpty()
-            val currentUserName = authHelper.getCurrentUser()?.displayName ?: "Owner"
-
-            val config = com.example.btproject2.engine.MergeSimulationEngine.BridgeConfig(
-                mode = mode,
-                personAId = anchor1.id,
-                personBId = anchor2.id,
-                masterTreeId = masterTreeId,
-                currentUserId = currentUserId
-            )
-
-            val selPos1 = spinnerTree1.selectedItemPosition
-            val tree1 = allPersonalTrees.getOrNull(selPos1)
-            val tree2 = if (rbTree2MyTrees.isChecked) {
-                val selPos2 = spinnerTree2.selectedItemPosition
-                allPersonalTrees.getOrNull(selPos2)
-            } else {
-                externalTreeLoaded
-            }
-
-            // Phase 1: Run pre-flight 200+ member simulation on a background worker thread to prevent UI ANRs
-            Thread {
-                val simResult = mergeSimulationEngine.simulate(personsTree1, personsTree2, config)
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    if (!simResult.isSafe) {
-                        progressBarSynthesis.visibility = View.GONE
-                        btnExecuteSynthesis.isEnabled = true
-                        btnCancelSynthesis.isEnabled = true
-
-                        val collisionRecord = com.example.btproject2.models.MergeCollisionRecord(
-                            sourceTree1Id = tree1?.id.orEmpty(),
-                            sourceTree1Name = tree1?.name ?: "Branch A",
-                            sourceTree2Id = tree2?.id.orEmpty(),
-                            sourceTree2Name = tree2?.name ?: "Branch B",
-                            personAId = anchor1.id,
-                            personAName = "${anchor1.firstName} ${anchor1.lastName}".trim(),
-                            personBId = anchor2.id,
-                            personBName = "${anchor2.firstName} ${anchor2.lastName}".trim(),
-                            conflictType = "LINEAGE_COLLISION",
-                            conflictSummary = simResult.blockReason.orEmpty(),
-                            conflictDetails = "Pre-flight validation blocked merge between ${tree1?.name ?: "Branch A"} and ${tree2?.name ?: "Branch B"}: ${simResult.blockReason.orEmpty()}",
-                            suggestedResolution = "Resolve conflicting lineage or relationship rule in System Admin Citadel.",
-                            escalatedBy = currentUserName
-                        )
-                        firestoreHelper.saveMergeCollision(collisionRecord)
-
-                        KinTraceAlert.show(this, "Synthesis Blocked: ${simResult.blockReason.orEmpty()}\nEscalated to Ops & Recovery Desk.")
-                        return@runOnUiThread
+                1 -> {
+                    step = 2
+                    val a = selectedAnchorA
+                    val b = selectedAnchorB
+                    tvPreviewNodeA.text = a?.let { "${it.firstName} ${it.lastName}".trim() } ?: "Member A"
+                    tvPreviewTreeA.text = sourceTreeA?.name ?: "Tree A"
+                    tvPreviewNodeB.text = b?.let { "${it.firstName} ${it.lastName}".trim() } ?: "Member B"
+                    tvPreviewTreeB.text = sourceTreeB?.name ?: "Tree B"
+                    tvPreviewBridgeBadge.text = when (currentBridgeMode()) {
+                        MergeBridgeValidator.BridgeMode.SPOUSAL_UNION -> "Married"
+                        MergeBridgeValidator.BridgeMode.PARENT_CHILD -> "Parent-Child"
+                        MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR -> "Same Person"
+                        MergeBridgeValidator.BridgeMode.SIBLING_LINEAGE -> "Siblings"
                     }
-
-                    val clonedList = simResult.simulatedMembers.toMutableList()
-                    val bridgeDesc = simResult.bridgeDescription
-
-                    val owner1Id = tree1?.ownerId?.takeIf { it.isNotBlank() } ?: currentUserId
-                    val owner1Name = tree1?.ownerName?.takeIf { it.isNotBlank() } ?: currentUserName
-                    val owner2Id = tree2?.ownerId?.takeIf { it.isNotBlank() } ?: ""
-                    val owner2Name = tree2?.ownerName?.takeIf { it.isNotBlank() } ?: ""
-
-                    val coOwners = listOfNotNull(owner1Id, owner2Id).filter { it.isNotBlank() }.distinct()
-
-                    // 4. Create Master Tree C record
-                    val combinedQuota = maxOf(
-                        (tree1?.effectiveQuota ?: 50) + (tree2?.effectiveQuota ?: 50),
-                        clonedList.size + 50,
-                        250
-                    )
-                    val masterTree = FamilyTree(
-                        id = masterTreeId,
-                        name = masterTreeName,
-                        ownerId = currentUserId,
-                        ownerName = currentUserName,
-                        memberCount = clonedList.size,
-                        memberQuota = combinedQuota,
-                        createdAt = System.currentTimeMillis(),
-                        treeType = FamilyTree.TREE_TYPE_MERGED_CLAN,
-                        bridgeDescription = bridgeDesc,
-                        sourceTree1Id = tree1?.id ?: "",
-                        sourceTree2Id = tree2?.id ?: "",
-                        coOwnerIds = coOwners
-                    )
-
-                    // Determine partner tree owner
-                    val partnerOwnerId = if (owner2Id.isNotBlank() && owner2Id != currentUserId) owner2Id
-                                         else if (owner1Id.isNotBlank() && owner1Id != currentUserId) owner1Id
-                                         else null
-                    val partnerOwnerName = if (partnerOwnerId == owner2Id) owner2Name else owner1Name
-
-                    val reqIdToComplete = activeApprovedRequestId
-
-                    // 5. Commit chunked batch write (200 docs per batch)
-                    firestoreHelper.saveMasterTreeAndMembers(
-                        masterTree = masterTree,
-                        members = clonedList,
-                        partnerTreeOwnerId = partnerOwnerId,
-                        partnerTreeOwnerName = partnerOwnerName,
-                        onSuccess = { createdTree ->
-                            if (reqIdToComplete != null) {
-                                firestoreHelper.updateClanMergeRequestStatus(
-                                    requestId = reqIdToComplete,
-                                    newStatus = ClanMergeRequest.STATUS_COMPLETED,
-                                    masterTreeId = createdTree.id
-                                )
-                            }
-
-                            // Save Pre-Merge Snapshot for 1-Tap Undo Rollback
-                            val snapshot = MergeRollbackSnapshot(
-                                ownerId = currentUserId,
-                                snapshotType = MergeRollbackSnapshot.TYPE_CLAN_SYNTHESIS,
-                                titleSummary = "Synthesized: ${createdTree.name}",
-                                synthesizedMasterTreeId = createdTree.id,
-                                synthesizedMasterTreeName = createdTree.name,
-                                sourceTree1Id = tree1?.id.orEmpty(),
-                                sourceTree1Name = tree1?.name ?: "Tree 1",
-                                sourceTree2Id = tree2?.id.orEmpty(),
-                                sourceTree2Name = tree2?.name ?: "Tree 2",
-                                combinedMemberCount = clonedList.size,
-                                bridgeDescription = bridgeDesc
-                            )
-                            firestoreHelper.saveMergeRollbackSnapshot(snapshot, onSuccess = {
-                                refreshMergeRollbackBanner()
-                            })
-                            refreshMergeRollbackBanner()
-
-                            dialog.dismiss()
-                            KinTraceAlert.show(this, "Master Clan Tree synthesized! Pre-Merge Snapshot saved.")
-                            loadClanTrees()
-
-                            com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                                .setTitle("🏛️ Master Clan Tree Created!")
-                                .setMessage(
-                                    "'${createdTree.name}' has been created with ${createdTree.memberCount} members in your Merged Clan Space.\n\n" +
-                                    "💡 Optional Tree Switcher: Your current active family tree has NOT been changed. Whenever you want, you can also open this Merged Clan Tree from the 'Select Family Tree' switcher on your Home Dashboard!\n\n" +
-                                    "🔔 Notification Saved: A merge confirmation has been added to your Notifications Center.\n\n" +
-                                    "🛡️ Pre-Merge Snapshot Active: Your original family trees remain 100% untouched."
-                                )
-                                .setPositiveButton("👁️ View Clan Canvas") { _, _ ->
-                                    val intent = Intent(this, InteractiveTreeActivity::class.java).apply {
-                                        putExtra("TREE_ID", createdTree.id)
-                                        putExtra("treeId", createdTree.id)
-                                        putExtra("IS_CLAN_SPACE", true)
-                                    }
-                                    startActivity(intent)
-                                }
-                                .setNegativeButton("← Back", null)
-                                .show()
-                        },
-                        onFailure = { err ->
-                            if (reqIdToComplete != null) {
-                                firestoreHelper.updateClanMergeRequestStatus(
-                                    requestId = reqIdToComplete,
-                                    newStatus = ClanMergeRequest.STATUS_FAILED
-                                )
-                            }
-                            progressBarSynthesis.visibility = View.GONE
-                            btnExecuteSynthesis.isEnabled = true
-                            btnCancelSynthesis.isEnabled = true
-                            com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                                .setTitle("Synthesis Failed")
-                                .setMessage("An error occurred while saving the Master Clan Tree: ${err.message}")
-                                .setPositiveButton("OK", null)
-                                .show()
-                        }
-                    )
+                    val estTotal = personsA.size + personsB.size -
+                        if (currentBridgeMode() == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR) 1 else 0
+                    tvPreviewCounts.text = "~$estTotal members combined. Both original personal trees stay 100% untouched."
+                    syncStepFooter()
                 }
-            }.start()
+                2 -> {
+                    val anchor1 = selectedAnchorA ?: return@setOnClickListener
+                    val anchor2 = selectedAnchorB ?: return@setOnClickListener
+                    val srcA = sourceTreeA ?: return@setOnClickListener
+                    val srcB = sourceTreeB ?: return@setOnClickListener
+                    val uid = authHelper.getCurrentUserId().orEmpty()
+                    val uName = authHelper.getCurrentUser()?.displayName ?: "Owner"
+                    val mode = currentBridgeMode()
+
+                    progressBarSynthesis.visibility = View.VISIBLE
+                    btnWizardNext.isEnabled = false
+                    btnWizardBack.isEnabled = false
+
+                    if (isAppendMode) {
+                        firestoreHelper.appendFamilyToClanTree(
+                            existingClan = appendTargetClan!!,
+                            newSourceTree = srcB,
+                            newSourceMembers = personsB,
+                            bridgeMode = mode,
+                            existingAnchorId = anchor1.id,
+                            newAnchorId = anchor2.id,
+                            parentIsNewTree = parentIsTreeB,
+                            currentUserId = uid,
+                            onSuccess = { updatedClan ->
+                                activeApprovedRequestId?.let {
+                                    firestoreHelper.updateClanMergeRequestStatus(it, ClanMergeRequest.STATUS_COMPLETED, masterTreeId = updatedClan.id)
+                                }
+                                wizardDialog.dismiss()
+                                activeClanId = updatedClan.id
+                                refreshMergeRollbackBanner()
+                                loadClanTrees {
+                                    triggerCelebrationOverlay(
+                                        title = "Family Added",
+                                        subtitle = "${srcB.name} is now live inside ${updatedClan.name} with auto-sync.",
+                                        leftLabel = "Hub",
+                                        rightLabel = srcB.name.split(" ").firstOrNull() ?: "Added"
+                                    )
+                                }
+                            },
+                            onFailure = { err ->
+                                progressBarSynthesis.visibility = View.GONE
+                                btnWizardNext.isEnabled = true
+                                btnWizardBack.isEnabled = true
+                                KinTraceAlert.show(this, err.message ?: "Could not add family.")
+                            }
+                        )
+                    } else {
+                        val clanName = etMasterTreeName.text.toString().trim().ifBlank { "${srcA.name} – ${srcB.name}" }
+                        val masterId = UUID.randomUUID().toString()
+                        val cfg = MergeSimulationEngine.BridgeConfig(
+                            mode = mode,
+                            personAId = anchor1.id,
+                            personBId = anchor2.id,
+                            masterTreeId = masterId,
+                            currentUserId = uid,
+                            parentIsTreeB = parentIsTreeB
+                        )
+                        Thread {
+                            val sim = mergeSimulationEngine.simulate(personsA, personsB, cfg)
+                            runOnUiThread {
+                                if (!sim.isSafe) {
+                                    progressBarSynthesis.visibility = View.GONE
+                                    btnWizardNext.isEnabled = true
+                                    btnWizardBack.isEnabled = true
+                                    firestoreHelper.saveMergeCollision(
+                                        MergeCollisionRecord(
+                                            sourceTree1Id = srcA.id,
+                                            sourceTree1Name = srcA.name,
+                                            sourceTree2Id = srcB.id,
+                                            sourceTree2Name = srcB.name,
+                                            personAId = anchor1.id,
+                                            personAName = "${anchor1.firstName} ${anchor1.lastName}".trim(),
+                                            personBId = anchor2.id,
+                                            personBName = "${anchor2.firstName} ${anchor2.lastName}".trim(),
+                                            conflictType = "LINEAGE_COLLISION",
+                                            conflictSummary = sim.blockReason.orEmpty(),
+                                            conflictDetails = sim.blockReason.orEmpty(),
+                                            escalatedBy = uName
+                                        )
+                                    )
+                                    KinTraceAlert.warning(this, "Connection Blocked", sim.blockReason.orEmpty())
+                                    return@runOnUiThread
+                                }
+
+                                val nowTs = System.currentTimeMillis()
+                                val coOwners = listOf(srcA.ownerId, srcB.ownerId, uid).filter { it.isNotBlank() }.distinct()
+                                val partnerId = listOf(srcB.ownerId, srcA.ownerId).firstOrNull { it.isNotBlank() && it != uid }
+                                val partnerName = if (partnerId == srcB.ownerId) srcB.ownerName else srcA.ownerName
+                                val cleanDesc = stripLeadingEmojis(sim.bridgeDescription)
+
+                                val masterTree = FamilyTree(
+                                    id = masterId,
+                                    name = clanName,
+                                    ownerId = uid,
+                                    ownerName = uName,
+                                    memberCount = sim.simulatedMembers.size,
+                                    memberQuota = maxOf(srcA.effectiveQuota + srcB.effectiveQuota, sim.simulatedMembers.size + 50, 250),
+                                    createdAt = nowTs,
+                                    treeType = FamilyTree.TREE_TYPE_MERGED_CLAN,
+                                    bridgeDescription = cleanDesc,
+                                    sourceTree1Id = srcA.id,
+                                    sourceTree2Id = srcB.id,
+                                    coOwnerIds = coOwners,
+                                    connectedSourceTreeIds = listOf(srcA.id, srcB.id).distinct(),
+                                    connectedSourceNames = listOf(srcA.name, srcB.name).distinct(),
+                                    bridgeMode = mode.name,
+                                    bridgePersonAId = anchor1.id,
+                                    bridgePersonBId = anchor2.id,
+                                    bridgeParentIsTreeB = parentIsTreeB,
+                                    bridgeHistory = listOfNotNull(cleanDesc.takeIf { it.isNotBlank() }),
+                                    updatedAt = nowTs,
+                                    lastSyncedAt = nowTs
+                                )
+
+                                firestoreHelper.saveMasterTreeAndMembers(
+                                    masterTree = masterTree,
+                                    members = sim.simulatedMembers,
+                                    partnerTreeOwnerId = partnerId,
+                                    partnerTreeOwnerName = partnerName,
+                                    onSuccess = { savedTree ->
+                                        activeApprovedRequestId?.let {
+                                            firestoreHelper.updateClanMergeRequestStatus(it, ClanMergeRequest.STATUS_COMPLETED, masterTreeId = savedTree.id)
+                                        }
+                                        firestoreHelper.saveMergeRollbackSnapshot(
+                                            MergeRollbackSnapshot(
+                                                ownerId = uid,
+                                                snapshotType = MergeRollbackSnapshot.TYPE_CLAN_SYNTHESIS,
+                                                titleSummary = "Combined ${savedTree.name}",
+                                                synthesizedMasterTreeId = savedTree.id,
+                                                synthesizedMasterTreeName = savedTree.name,
+                                                sourceTree1Id = srcA.id,
+                                                sourceTree1Name = srcA.name,
+                                                sourceTree2Id = srcB.id,
+                                                sourceTree2Name = srcB.name,
+                                                combinedMemberCount = savedTree.memberCount,
+                                                bridgeDescription = cleanDesc
+                                            )
+                                        )
+                                        wizardDialog.dismiss()
+                                        activeClanId = savedTree.id
+                                        refreshMergeRollbackBanner()
+                                        loadClanTrees {
+                                            triggerCelebrationOverlay(
+                                                title = "Families United",
+                                                subtitle = "${savedTree.name} is ready with ${savedTree.memberCount} members and live auto-sync.",
+                                                leftLabel = srcA.name.split(" ").firstOrNull() ?: "Tree A",
+                                                rightLabel = srcB.name.split(" ").firstOrNull() ?: "Tree B"
+                                            )
+                                        }
+                                    },
+                                    onFailure = { err ->
+                                        progressBarSynthesis.visibility = View.GONE
+                                        btnWizardNext.isEnabled = true
+                                        btnWizardBack.isEnabled = true
+                                        KinTraceAlert.show(this, "Could not save combined clan: ${err.message}")
+                                    }
+                                )
+                            }
+                        }.start()
+                    }
+                }
+            }
         }
 
-        dialog.setOnDismissListener {
-            dialogRequestRegistration?.remove()
-            dialogRequestRegistration = null
+        wizardDialog.setOnDismissListener {
+            requestRegistration?.remove()
+            requestRegistration = null
         }
 
-        dialog.show()
+        switchWizardSourceTab(useShareCodeTab)
+        loadMembersForWizard()
+        wizardDialog.show()
+    }
+
+    private fun validateSelectedBridge(
+        mode: MergeBridgeValidator.BridgeMode,
+        anchorA: Person?,
+        anchorB: Person?,
+        personsA: List<Person>,
+        personsB: List<Person>,
+        parentIsTreeB: Boolean,
+        guard: LiveFieldGuardView
+    ): Boolean {
+        if (anchorA == null || anchorB == null) {
+            guard.showIssue(
+                MemberFormLiveValidator.FieldValidationIssue(
+                    fieldKey = "clanAnchor",
+                    stepIndex = 2,
+                    severity = MemberFormLiveValidator.GuardSeverity.BLOCKING,
+                    title = "Choose One Member From Each Tree",
+                    badge = "Required",
+                    message = "Select who connects the two families."
+                )
+            )
+            return false
+        }
+        val combined = LinkedHashMap<String, Person>()
+        personsA.forEach { if (it.id.isNotBlank()) combined[it.id.trim()] = it }
+        personsB.forEach { if (it.id.isNotBlank()) combined[it.id.trim()] = it }
+
+        val validator = MergeBridgeValidator(MarriageValidationEngine(minimumSpouseAge = 18))
+        val res = when (mode) {
+            MergeBridgeValidator.BridgeMode.SPOUSAL_UNION -> validator.validateSpousalUnion(anchorA, anchorB, combined)
+            MergeBridgeValidator.BridgeMode.PARENT_CHILD -> {
+                val p = if (parentIsTreeB) anchorB else anchorA
+                val c = if (parentIsTreeB) anchorA else anchorB
+                validator.validateParentChildLink(p, c, combined)
+            }
+            MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR -> validator.validateSharedAncestor(anchorA, anchorB, combined)
+            MergeBridgeValidator.BridgeMode.SIBLING_LINEAGE -> validator.validateSiblingBridge(anchorA, anchorB, combined)
+        }
+        return if (!res.isAllowed) {
+            guard.showIssue(
+                MemberFormLiveValidator.FieldValidationIssue(
+                    fieldKey = "clanAnchor",
+                    stepIndex = 2,
+                    severity = MemberFormLiveValidator.GuardSeverity.BLOCKING,
+                    title = "Connection Blocked",
+                    badge = "Rule",
+                    message = stripLeadingEmojis(res.reason)
+                )
+            )
+            false
+        } else {
+            guard.clearQuietly(null)
+            true
+        }
     }
 
     // =========================================================================
-    // INTRA-TREE BRANCH CONNECTOR (CONNECT DISCONNECTED NODES IN ACTIVE TREE)
+    // FAST SEARCHABLE MEMBER PICKER (HANDLES 200+ MEMBERS CLEANLY)
     // =========================================================================
-    private fun showConnectBranchesDialog() {
+
+    private fun showSearchableMemberPicker(
+        title: String,
+        members: List<Person>,
+        onChosen: (Person) -> Unit
+    ) {
+        if (members.isEmpty()) {
+            KinTraceAlert.show(this, "No members found in this tree yet.")
+            return
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(12))
+            setBackgroundColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_bg))
+        }
+        val etSearch = EditText(this).apply {
+            hint = "Type name to filter (${members.size} members)..."
+            setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink))
+            setHintTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink_muted))
+            background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_folio_tonal_chip)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            isSingleLine = true
+        }
+        root.addView(etSearch)
+
+        val listLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(320)
+            )
+            addView(listLayout)
+        }
+        root.addView(scroll)
+
+        val pickerDialog = KinTraceModalDialog.Builder(this)
+            .setTitle(title)
+            .setView(root)
+            .setNegativeButton("Cancel", null)
+            .create()
+
+        fun populateFiltered(query: String) {
+            listLayout.removeAllViews()
+            val q = query.trim().lowercase()
+            val hits = members.filter { p ->
+                q.isEmpty() || "${p.firstName} ${p.middleName} ${p.lastName} ${p.birthDate}".lowercase().contains(q)
+            }.take(60)
+            if (hits.isEmpty()) {
+                listLayout.addView(TextView(this).apply {
+                    text = "No matching relative found."
+                    setPadding(dp(8), dp(16), dp(8), dp(16))
+                    setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink_secondary))
+                })
+                return
+            }
+            for (person in hits) {
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_folio_surface)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(6) }
+                    setOnClickListener {
+                        pickerDialog.dismiss()
+                        onChosen(person)
+                    }
+                }
+                item.addView(TextView(this).apply {
+                    text = formatMemberLine(person)
+                    textSize = 13.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink))
+                })
+                val meta = listOfNotNull(
+                    person.gender.takeIf { it.isNotBlank() },
+                    if (person.isLiving) "Living" else "Deceased"
+                ).joinToString(" · ")
+                if (meta.isNotEmpty()) {
+                    item.addView(TextView(this).apply {
+                        text = meta
+                        textSize = 11f
+                        setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink_secondary))
+                    })
+                }
+                listLayout.addView(item)
+            }
+        }
+
+        populateFiltered("")
+        etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                populateFiltered(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        pickerDialog.show()
+    }
+
+    // =========================================================================
+    // INTRA-TREE BRANCH CONNECTOR (PRE-FILLED WITH DETECTED FLOATING ANCHOR)
+    // =========================================================================
+
+    private fun showConnectBranchesDialog(preselectedAnchor: Person?) {
         if (currentTreePersons.size < 2) {
             KinTraceAlert.show(this, "At least 2 members are required to connect internal branches.")
             return
         }
 
         val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_connect_branches, null)
-        val dialog = com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-            .setView(dialogView)
-            .create()
+        val dialog = KinTraceModalDialog.Builder(this).setView(dialogView).create()
 
         val spinnerA = dialogView.findViewById<Spinner>(R.id.spinnerBranchMemberA)
         val spinnerB = dialogView.findViewById<Spinner>(R.id.spinnerBranchMemberB)
         val spinnerConn = dialogView.findViewById<Spinner>(R.id.spinnerConnectionType)
         val layoutCycleWarning = dialogView.findViewById<LinearLayout>(R.id.layoutCycleWarning)
-        val tvCycleWarning = dialogView.findViewById<TextView>(R.id.tvCycleWarningText)
+        val guardBranch = dialogView.findViewById<LiveFieldGuardView?>(R.id.guardBranchConnection)
         val btnConfirm = dialogView.findViewById<Button>(R.id.btnConfirmConnect)
         val btnCancel = dialogView.findViewById<Button>(R.id.btnCancelConnect)
 
-        val names = currentTreePersons.map { "${it.firstName} ${it.lastName}" }
+        layoutCycleWarning.visibility = View.GONE
+        var wasConnectBlocked = false
+        var hasEvaluatedOnce = false
+
+        val names = currentTreePersons.map { formatMemberLine(it) }
         spinnerA.setDarkAdapter(this, names)
         spinnerB.setDarkAdapter(this, names)
 
-        if (currentTreePersons.size > 1) {
-            spinnerB.setSelection(1)
-        }
+        val anchorIdx = preselectedAnchor?.let { anchor ->
+            currentTreePersons.indexOfFirst { FamilyLinkValidator.isSameId(it.id, anchor.id) }
+        }?.takeIf { it >= 0 } ?: 0
+        spinnerA.setSelection(anchorIdx)
+
+        val otherIdx = if (anchorIdx == 0 && currentTreePersons.size > 1) 1 else 0
+        spinnerB.setSelection(otherIdx)
 
         val connOptions = listOf(
             "Spouse (Marital Union)",
@@ -1445,74 +2702,114 @@ class MergeBranchesActivity : AppCompatActivity() {
         )
         spinnerConn.setDarkAdapter(this, connOptions)
 
-        fun validateConnection(): Boolean {
+        fun showBlocked(
+            title: String,
+            message: String,
+            targetView: View,
+            forcePulse: Boolean
+        ): Boolean {
+            layoutCycleWarning.visibility = View.GONE
+            guardBranch?.showIssue(
+                MemberFormLiveValidator.FieldValidationIssue(
+                    fieldKey = "branchConnection",
+                    stepIndex = 1,
+                    severity = MemberFormLiveValidator.GuardSeverity.BLOCKING,
+                    title = title,
+                    badge = "Blocked",
+                    message = message
+                ),
+                targetFieldView = targetView,
+                forcePulse = forcePulse
+            )
+            LiveGuardMotionHelper.setPrimaryCtaBlocked(
+                button = btnConfirm,
+                isBlocked = true,
+                normalLabel = "Establish Connection",
+                blockedLabel = "Resolve Conflict",
+                wasBlockedBefore = wasConnectBlocked
+            )
+            wasConnectBlocked = true
+            hasEvaluatedOnce = true
+            return false
+        }
+
+        fun validateConnection(forcePulse: Boolean = false): Boolean {
             val idxA = spinnerA.selectedItemPosition
             val idxB = spinnerB.selectedItemPosition
             val connPos = spinnerConn.selectedItemPosition
-
             if (idxA < 0 || idxB < 0 || idxA == idxB) {
-                layoutCycleWarning.visibility = View.VISIBLE
-                tvCycleWarning.text = "⚠️ Please select two different family members."
-                btnConfirm.isEnabled = false
-                return false
+                return showBlocked("Select Two Different Members", "Pick two separate members to link.", spinnerB, forcePulse)
             }
-
             val pA = currentTreePersons[idxA]
             val pB = currentTreePersons[idxB]
+            val treeMap = currentTreePersons.associateBy { it.id }
+            val centralService = FamilyRelationshipService()
 
             when (connPos) {
-                0 -> { // Spouse
-                    if (pA.spouseId != null && pA.spouseId != pB.id) {
-                        layoutCycleWarning.visibility = View.VISIBLE
-                        tvCycleWarning.text = "⚠️ ${pA.firstName} is already married to another member."
-                        btnConfirm.isEnabled = false
-                        return false
-                    }
-                    if (pB.spouseId != null && pB.spouseId != pA.id) {
-                        layoutCycleWarning.visibility = View.VISIBLE
-                        tvCycleWarning.text = "⚠️ ${pB.firstName} is already married to another member."
-                        btnConfirm.isEnabled = false
-                        return false
-                    }
+                0 -> {
+                    val sRes = centralService.checkProposedRelationship(
+                        FamilyRelationshipService.ProposedRelationshipType.SPOUSE,
+                        pA.id, pB.id, treeMap
+                    )
+                    if (!sRes.isAllowed) return showBlocked("Prohibited Spouse Link", sRes.reason, spinnerConn, forcePulse)
                     val sCheck = FamilyLinkValidator.validateSpouse(pA, pB, currentTreePersons)
-                    if (!sCheck.isValid) {
-                        layoutCycleWarning.visibility = View.VISIBLE
-                        tvCycleWarning.text = "⚠️ Prohibited Spouse: ${sCheck.errors.firstOrNull()?.message ?: "Invalid connection"}"
-                        btnConfirm.isEnabled = false
-                        return false
-                    }
+                    if (!sCheck.isValid) return showBlocked("Prohibited Spouse Link", sCheck.errors.firstOrNull()?.message ?: "Invalid link", spinnerConn, forcePulse)
                 }
-                1 -> { // Father
-                    val pCheck = FamilyLinkValidator.validateParentChild(pA, pB, "father", currentTreePersons)
-                    if (!pCheck.isValid) {
-                        layoutCycleWarning.visibility = View.VISIBLE
-                        tvCycleWarning.text = "⚠️ Invalid Parent Link: ${pCheck.errors.firstOrNull()?.message ?: "Invalid connection"}"
-                        btnConfirm.isEnabled = false
-                        return false
+                1 -> {
+                    if (pA.gender.equals("Female", ignoreCase = true)) {
+                        return showBlocked("Gender Mismatch", "${pA.firstName} is listed as Female.", spinnerA, forcePulse)
                     }
+                    val fRes = centralService.checkProposedRelationship(
+                        FamilyRelationshipService.ProposedRelationshipType.BIOLOGICAL_PARENT,
+                        pB.id, pA.id, treeMap, FamilyRelationshipService.ParentRole.FATHER
+                    )
+                    if (!fRes.isAllowed) return showBlocked("Invalid Parent Link", fRes.reason, spinnerConn, forcePulse)
+                    val check = FamilyLinkValidator.validateParentChild(pA, pB, "father", currentTreePersons)
+                    if (!check.isValid) return showBlocked("Invalid Parent Link", check.errors.firstOrNull()?.message ?: "Invalid link", spinnerConn, forcePulse)
                 }
-                2 -> { // Mother
-                    val pCheck = FamilyLinkValidator.validateParentChild(pA, pB, "mother", currentTreePersons)
-                    if (!pCheck.isValid) {
-                        layoutCycleWarning.visibility = View.VISIBLE
-                        tvCycleWarning.text = "⚠️ Invalid Parent Link: ${pCheck.errors.firstOrNull()?.message ?: "Invalid connection"}"
-                        btnConfirm.isEnabled = false
-                        return false
+                2 -> {
+                    if (pA.gender.equals("Male", ignoreCase = true)) {
+                        return showBlocked("Gender Mismatch", "${pA.firstName} is listed as Male.", spinnerA, forcePulse)
                     }
+                    val mRes = centralService.checkProposedRelationship(
+                        FamilyRelationshipService.ProposedRelationshipType.BIOLOGICAL_PARENT,
+                        pB.id, pA.id, treeMap, FamilyRelationshipService.ParentRole.MOTHER
+                    )
+                    if (!mRes.isAllowed) return showBlocked("Invalid Parent Link", mRes.reason, spinnerConn, forcePulse)
+                    val check = FamilyLinkValidator.validateParentChild(pA, pB, "mother", currentTreePersons)
+                    if (!check.isValid) return showBlocked("Invalid Parent Link", check.errors.firstOrNull()?.message ?: "Invalid link", spinnerConn, forcePulse)
                 }
-                3 -> { // Child
-                    val cCheck = FamilyLinkValidator.validateParentChild(pB, pA, "parent", currentTreePersons)
-                    if (!cCheck.isValid) {
-                        layoutCycleWarning.visibility = View.VISIBLE
-                        tvCycleWarning.text = "⚠️ Invalid Child Link: ${cCheck.errors.firstOrNull()?.message ?: "Invalid connection"}"
-                        btnConfirm.isEnabled = false
-                        return false
+                3 -> {
+                    val isFemaleB = pB.gender.equals("Female", ignoreCase = true)
+                    val isMaleB = pB.gender.equals("Male", ignoreCase = true)
+                    if (!isFemaleB && !isMaleB) {
+                        return showBlocked("Parent Gender Required", "Set ${pB.firstName}'s gender first.", spinnerB, forcePulse)
                     }
+                    val roleStr = if (isFemaleB) "mother" else "father"
+                    val roleEnum = if (isFemaleB) FamilyRelationshipService.ParentRole.MOTHER else FamilyRelationshipService.ParentRole.FATHER
+                    val cRes = centralService.checkProposedRelationship(
+                        FamilyRelationshipService.ProposedRelationshipType.BIOLOGICAL_PARENT,
+                        pA.id, pB.id, treeMap, roleEnum
+                    )
+                    if (!cRes.isAllowed) return showBlocked("Invalid Child Link", cRes.reason, spinnerConn, forcePulse)
+                    val check = FamilyLinkValidator.validateParentChild(pB, pA, roleStr, currentTreePersons)
+                    if (!check.isValid) return showBlocked("Invalid Child Link", check.errors.firstOrNull()?.message ?: "Invalid link", spinnerConn, forcePulse)
                 }
             }
 
             layoutCycleWarning.visibility = View.GONE
-            btnConfirm.isEnabled = true
+            LiveGuardMotionHelper.restoreFieldBackground(spinnerA)
+            LiveGuardMotionHelper.restoreFieldBackground(spinnerB)
+            if (hasEvaluatedOnce && wasConnectBlocked) {
+                guardBranch?.showVerifiedAndCollapse("Connection Feasible", "Branches can link safely.", spinnerConn)
+            } else {
+                guardBranch?.clearQuietly(spinnerConn)
+            }
+            LiveGuardMotionHelper.setPrimaryCtaBlocked(
+                btnConfirm, false, "Establish Connection", "Resolve Conflict", wasConnectBlocked
+            )
+            wasConnectBlocked = false
+            hasEvaluatedOnce = true
             return true
         }
 
@@ -1525,94 +2822,228 @@ class MergeBranchesActivity : AppCompatActivity() {
         spinnerA.onItemSelectedListener = listener
         spinnerB.onItemSelectedListener = listener
         spinnerConn.onItemSelectedListener = listener
-
         validateConnection()
 
         btnCancel.setOnClickListener { dialog.dismiss() }
-
         btnConfirm.setOnClickListener {
-            if (!validateConnection()) return@setOnClickListener
-
-            val idxA = spinnerA.selectedItemPosition
-            val idxB = spinnerB.selectedItemPosition
+            if (!validateConnection(forcePulse = true)) return@setOnClickListener
+            val pA = currentTreePersons[spinnerA.selectedItemPosition]
+            val pB = currentTreePersons[spinnerB.selectedItemPosition]
             val connPos = spinnerConn.selectedItemPosition
-
-            val pA = currentTreePersons[idxA]
-            val pB = currentTreePersons[idxB]
-
             btnConfirm.isEnabled = false
             btnConfirm.text = "Connecting..."
 
-            val currentUserId = authHelper.getCurrentUserId().orEmpty()
-            val connDesc = "${pA.firstName} ${pA.lastName} ↔ ${pB.firstName} ${pB.lastName} (${connOptions.getOrElse(connPos) { "Branch Link" }})"
+            val uid = authHelper.getCurrentUserId().orEmpty()
+            val connDesc = "${pA.firstName} ${pA.lastName} <-> ${pB.firstName} ${pB.lastName}"
             val intraSnapshot = MergeRollbackSnapshot(
-                ownerId = currentUserId,
+                ownerId = uid,
                 snapshotType = MergeRollbackSnapshot.TYPE_INTRA_BRANCH,
-                titleSummary = "Internal Branch Link: $connDesc",
+                titleSummary = "Connected $connDesc",
                 bridgeDescription = connDesc,
                 intraTreeId = activeTreeId,
                 previousPersonA = pA.copy(),
                 previousPersonB = pB.copy()
             )
-
-            fun saveIntraSnapshotAndRefresh() {
-                firestoreHelper.saveMergeRollbackSnapshot(intraSnapshot, onSuccess = {
-                    refreshMergeRollbackBanner()
-                })
-                refreshMergeRollbackBanner()
+            val onMutationFailure: (Exception) -> Unit = { err ->
+                dialog.dismiss()
+                if (err is FirestoreHelper.ConcurrentLinkConflictException) {
+                    LinkIntegrityShieldDialogs.showConcurrentConflictSheet(this, err.message.orEmpty()) {
+                        loadPersonalTreesAndMembers()
+                    }
+                } else {
+                    KinTraceAlert.show(this, err.message ?: "Could not save branch connection.")
+                }
+            }
+            val onMutationSuccess: () -> Unit = {
+                firestoreHelper.saveMergeRollbackSnapshot(intraSnapshot, onSuccess = { refreshMergeRollbackBanner() })
+                dialog.dismiss()
+                loadPersonalTreesAndMembers()
+                closeSubScreen()
+                triggerCelebrationOverlay(
+                    title = "Branch Reconnected",
+                    subtitle = "$connDesc is now linked into your family tree.",
+                    leftLabel = pA.firstName,
+                    rightLabel = pB.firstName
+                )
             }
 
             when (connPos) {
-                0 -> { // Spouse
-                    val updatedA = pA.copy(spouseId = pB.id)
-                    val updatedB = pB.copy(spouseId = pA.id)
-                    firestoreHelper.updatePerson(updatedA, {
-                        firestoreHelper.updatePerson(updatedB, {
-                            saveIntraSnapshotAndRefresh()
-                            CentralTreeSynchronizer.getInstance().notifySpouseChanged(updatedA, updatedB)
-                            dialog.dismiss()
-                            KinTraceAlert.show(this, "Spousal link created! Pre-Merge Snapshot saved.")
-                            loadPersonalTreesAndMembers()
-                        }, { dialog.dismiss() })
-                    }, { dialog.dismiss() })
-                }
-                1 -> { // A is Father of B
-                    val updatedB = pB.copy(fatherId = pA.id)
+                0 -> firestoreHelper.updateSpouse(pA.id, pB.id, "Married", onSuccess = onMutationSuccess, onFailure = onMutationFailure)
+                1 -> {
+                    val updatedB = pB.copy(fatherId = pA.id, fatherRelationshipType = "Biological")
                     firestoreHelper.updatePerson(updatedB, {
-                        saveIntraSnapshotAndRefresh()
                         CentralTreeSynchronizer.getInstance().notifyParentChildChanged(updatedB, pA, "father")
-                        dialog.dismiss()
-                        KinTraceAlert.show(this, "Paternal branch connected! Pre-Merge Snapshot saved.")
-                        loadPersonalTreesAndMembers()
-                    }, { dialog.dismiss() })
+                        onMutationSuccess()
+                    }, onMutationFailure)
                 }
-                2 -> { // A is Mother of B
-                    val updatedB = pB.copy(motherId = pA.id)
+                2 -> {
+                    val updatedB = pB.copy(motherId = pA.id, motherRelationshipType = "Biological")
                     firestoreHelper.updatePerson(updatedB, {
-                        saveIntraSnapshotAndRefresh()
                         CentralTreeSynchronizer.getInstance().notifyParentChildChanged(updatedB, pA, "mother")
-                        dialog.dismiss()
-                        KinTraceAlert.show(this, "Maternal branch connected! Pre-Merge Snapshot saved.")
-                        loadPersonalTreesAndMembers()
-                    }, { dialog.dismiss() })
+                        onMutationSuccess()
+                    }, onMutationFailure)
                 }
-                3 -> { // A is Child of B
+                else -> {
                     val updatedA = if (pB.gender.equals("Female", ignoreCase = true)) {
-                        pA.copy(motherId = pB.id)
+                        pA.copy(motherId = pB.id, motherRelationshipType = "Biological")
                     } else {
-                        pA.copy(fatherId = pB.id)
+                        pA.copy(fatherId = pB.id, fatherRelationshipType = "Biological")
                     }
                     firestoreHelper.updatePerson(updatedA, {
-                        saveIntraSnapshotAndRefresh()
                         CentralTreeSynchronizer.getInstance().notifyParentChildChanged(updatedA, pB, "parent")
-                        dialog.dismiss()
-                        KinTraceAlert.show(this, "Branch connected! Pre-Merge Snapshot saved.")
-                        loadPersonalTreesAndMembers()
-                    }, { dialog.dismiss() })
+                        onMutationSuccess()
+                    }, onMutationFailure)
                 }
             }
         }
-
         dialog.show()
+    }
+
+    // =========================================================================
+    // SMALL REUSABLE VIEW HELPERS
+    // =========================================================================
+
+    private fun createSurfaceCard(title: String, subtitle: String): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_folio_surface)
+            elevation = dp(5).toFloat()
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+        }
+        applyWarmShadow(card, accentShadow = false)
+        card.addView(TextView(this).apply {
+            text = title
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink))
+        })
+        if (subtitle.isNotBlank()) {
+            card.addView(TextView(this).apply {
+                text = subtitle
+                textSize = 12.5f
+                setLineSpacing(dp(3).toFloat(), 1f)
+                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink_secondary))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(5) }
+            })
+        }
+        return card
+    }
+
+    private fun createActionButton(label: String, primary: Boolean, onClick: () -> Unit): TextView {
+        return TextView(this).apply {
+            text = label
+            textSize = 12.5f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(
+                ContextCompat.getColor(
+                    this@MergeBranchesActivity,
+                    if (primary) R.color.folio_accent_ink else R.color.folio_ink
+                )
+            )
+            background = ContextCompat.getDrawable(
+                this@MergeBranchesActivity,
+                if (primary) R.drawable.bg_folio_button_primary else R.drawable.bg_folio_button_tonal
+            )
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            isClickable = true
+            isFocusable = true
+            attachSpringPress(this, 0.96f)
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun applyWarmShadow(view: View?, accentShadow: Boolean) {
+        if (view == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        val spotRes = if (accentShadow) R.color.folio_shadow_accent else R.color.folio_shadow_spot
+        view.outlineSpotShadowColor = ContextCompat.getColor(this, spotRes)
+        view.outlineAmbientShadowColor = ContextCompat.getColor(this, R.color.folio_shadow_ambient)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachSpringPress(view: View?, pressedScale: Float = 0.96f) {
+        if (view == null) return
+        view.setOnTouchListener { v, event ->
+            if (!animatorsEnabled()) return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.animate().cancel()
+                    v.animate()
+                        .scaleX(pressedScale)
+                        .scaleY(pressedScale)
+                        .setDuration(90L)
+                        .setInterpolator(DecelerateInterpolator())
+                        .start()
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.animate().cancel()
+                    v.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(200L)
+                        .setInterpolator(OvershootInterpolator(1.3f))
+                        .start()
+                }
+            }
+            false
+        }
+    }
+
+    private fun createHairlineDivider(): View {
+        return View(this).apply {
+            setBackgroundColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_divider))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                1
+            ).apply {
+                marginStart = dp(64)
+                marginEnd = dp(16)
+            }
+        }
+    }
+
+    private fun formatMemberLine(person: Person): String {
+        val fullName = "${person.firstName} ${person.lastName}".trim().ifBlank { "Unnamed Member" }
+        val year = FamilyLinkValidator.extractYear(person.birthDate)
+        return if (year != null) "$fullName (b. $year)" else fullName
+    }
+
+    private fun formatRelativeTime(timestampMs: Long, prefix: String): String {
+        val diffMins = ((System.currentTimeMillis() - timestampMs) / 60_000L).coerceAtLeast(0L)
+        return when {
+            diffMins < 1L -> "$prefix just now"
+            diffMins < 60L -> "$prefix ${diffMins}m ago"
+            diffMins < 1440L -> "$prefix ${diffMins / 60L}h ago"
+            else -> "$prefix ${diffMins / 1440L}d ago"
+        }
+    }
+
+    private fun stripLeadingEmojis(raw: String): String {
+        return raw.trim()
+            .replace(Regex("""^[\p{So}\p{Cn}\uFE0F\u200D\s]+"""), "")
+            .trim()
+    }
+
+    private fun applySafeEdgeInsets(targetView: View?) {
+        targetView ?: return
+        ViewCompat.setOnApplyWindowInsetsListener(targetView) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(targetView)
+    }
+
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
     }
 }

@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="20dp"
+    android:background="@drawable/bg_forest_card">
+
+    <TextView
+        android:id="@+id/tvMarriageDateTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Set Marriage Date"
+        android:textColor="@color/text_primary"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
+        android:id="@+id/tvMarriageDateDesc"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Choose the wedding date or year. Checked live against both spouses' birth and passing records."
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp"
+        android:layout_marginBottom="16dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Marriage Date or Year"
+        android:textColor="@color/mint_text"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/etMarriageDateInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:background="@drawable/input_bg"
+        android:paddingHorizontal="12dp"
+        android:textColor="@color/text_primary"
+        android:textColorHint="@color/text_hint"
+        android:hint="Tap to pick date or year"
+        android:drawableEnd="@drawable/ic_kt_calendar"
+        android:drawablePadding="8dp"
+        android:focusable="false"
+        android:clickable="true"
+        android:layout_marginBottom="6dp" />
+
+    <com.example.btproject2.ui.views.LiveFieldGuardView
+        android:id="@+id/guardMarriageDateDialog"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="end"
+        android:layout_marginTop="14dp">
+
+        <Button
+            android:id="@+id/btnCancelMarriageDate"
+            android:layout_width="wrap_content"
+            android:layout_height="42dp"
+            android:text="Cancel"
+            android:textColor="@color/text_secondary"
+            android:background="@android:color/transparent"
+            android:layout_marginEnd="8dp" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnSaveMarriageDate"
+            android:layout_width="wrap_content"
+            android:layout_height="42dp"
+            android:paddingHorizontal="18dp"
+            android:text="Save Date"
+            android:textAllCaps="false"
+            android:textColor="@color/btn_gold_text"
+            android:background="@drawable/btn_gold_primary"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

@@ -27,6 +27,10 @@ object OnboardingPreferences {
     const val KEY_IS_GUIDE_CREST_DISMISSED = "is_guide_crest_dismissed"
     const val KEY_SEEN_TUTORIAL_KEYS = "seen_tutorial_keys"
     const val KEY_LAST_UPDATED = "last_updated"
+    private const val PREFIX_STARTER_ELIGIBLE = "starter_eligible_"
+    private const val PREFIX_STARTER_SELF_ID = "starter_self_id_"
+    private const val PREFIX_STARTER_DISMISSED = "starter_dismissed_"
+    private const val PREFIX_STARTER_COMPLETED = "starter_completed_"
 
     private fun getPrefs(context: Context, userId: String? = null): SharedPreferences {
         val uid = if (!userId.isNullOrBlank()) {
@@ -164,6 +168,81 @@ object OnboardingPreferences {
         prefs.edit()
             .putStringSet(KEY_SEEN_TUTORIAL_KEYS, currentSet)
             .putLong(KEY_LAST_UPDATED, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun markTreeStarterGuideEligible(
+        context: Context,
+        treeId: String,
+        selfPersonId: String,
+        userId: String? = null
+    ) {
+        if (treeId.isBlank()) return
+        getPrefs(context, userId).edit()
+            .putBoolean("${PREFIX_STARTER_ELIGIBLE}$treeId", true)
+            .putString("${PREFIX_STARTER_SELF_ID}$treeId", selfPersonId)
+            .putBoolean("${PREFIX_STARTER_DISMISSED}$treeId", false)
+            .putBoolean("${PREFIX_STARTER_COMPLETED}$treeId", false)
+            .apply()
+    }
+
+    fun isTreeStarterGuideEligible(
+        context: Context,
+        treeId: String,
+        userId: String? = null
+    ): Boolean {
+        if (treeId.isBlank()) return false
+        return getPrefs(context, userId).getBoolean("${PREFIX_STARTER_ELIGIBLE}$treeId", false)
+    }
+
+    fun getStarterGuideSelfPersonId(
+        context: Context,
+        treeId: String,
+        userId: String? = null
+    ): String {
+        if (treeId.isBlank()) return ""
+        return getPrefs(context, userId).getString("${PREFIX_STARTER_SELF_ID}$treeId", "") ?: ""
+    }
+
+    fun isStarterGuideDismissedForever(
+        context: Context,
+        treeId: String,
+        userId: String? = null
+    ): Boolean {
+        if (treeId.isBlank()) return false
+        return getPrefs(context, userId).getBoolean("${PREFIX_STARTER_DISMISSED}$treeId", false)
+    }
+
+    fun setStarterGuideDismissedForever(
+        context: Context,
+        treeId: String,
+        dismissed: Boolean = true,
+        userId: String? = null
+    ) {
+        if (treeId.isBlank()) return
+        getPrefs(context, userId).edit()
+            .putBoolean("${PREFIX_STARTER_DISMISSED}$treeId", dismissed)
+            .apply()
+    }
+
+    fun isStarterGuideCompleted(
+        context: Context,
+        treeId: String,
+        userId: String? = null
+    ): Boolean {
+        if (treeId.isBlank()) return false
+        return getPrefs(context, userId).getBoolean("${PREFIX_STARTER_COMPLETED}$treeId", false)
+    }
+
+    fun setStarterGuideCompleted(
+        context: Context,
+        treeId: String,
+        completed: Boolean = true,
+        userId: String? = null
+    ) {
+        if (treeId.isBlank()) return
+        getPrefs(context, userId).edit()
+            .putBoolean("${PREFIX_STARTER_COMPLETED}$treeId", completed)
             .apply()
     }
 

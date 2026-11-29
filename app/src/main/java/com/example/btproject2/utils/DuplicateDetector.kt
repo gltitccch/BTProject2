@@ -17,8 +17,36 @@ class DuplicateDetector {
                 return@filter false
             }
 
-            // If both have distinct mothers recorded, they are distinct relatives
-            if (!newPerson.motherId.isNullOrBlank() && !existing.motherId.isNullOrBlank() && newPerson.motherId != existing.motherId) {
+            // Suffix Disambiguation: e.g., "Juan Sr." vs "Juan Jr." or "Juan" vs "Juan Jr." are distinct generations
+            val sufNew = resolveEffectiveSuffix(newPerson)
+            val sufEx = resolveEffectiveSuffix(existing)
+            if (sufNew != sufEx) {
+                return@filter false
+            }
+
+            // Gender Disambiguation: Male and Female profiles cannot be the same individual
+            val genNew = newPerson.gender.trim().lowercase()
+            val genEx = existing.gender.trim().lowercase()
+            if (genNew.isNotEmpty() && genEx.isNotEmpty() && genNew != genEx) {
+                return@filter false
+            }
+
+            // Birth-Year Disambiguation: divergent birth years (> 2 years apart) are distinct relatives/generations
+            val birthYrNew = com.example.btproject2.engine.FamilyLinkValidator.extractYear(newPerson.birthDate)
+            val birthYrEx = com.example.btproject2.engine.FamilyLinkValidator.extractYear(existing.birthDate)
+            if (birthYrNew != null && birthYrEx != null && kotlin.math.abs(birthYrNew - birthYrEx) > 2) {
+                return@filter false
+            }
+
+            // If both have distinct biological fathers or distinct biological mothers recorded, they are distinct relatives
+            val fNew = newPerson.fatherId?.trim()
+            val fEx = existing.fatherId?.trim()
+            if (!fNew.isNullOrBlank() && !fEx.isNullOrBlank() && !fNew.equals(fEx, ignoreCase = true)) {
+                return@filter false
+            }
+            val mNew = newPerson.motherId?.trim()
+            val mEx = existing.motherId?.trim()
+            if (!mNew.isNullOrBlank() && !mEx.isNullOrBlank() && !mNew.equals(mEx, ignoreCase = true)) {
                 return@filter false
             }
 
@@ -61,5 +89,16 @@ class DuplicateDetector {
         }
 
         return dp[s1.length][s2.length]
+    }
+
+    private fun resolveEffectiveSuffix(person: Person): String {
+        val explicit = PhilippineNameRules.normalizeSuffix(person.suffix)
+        if (explicit.isNotEmpty()) return explicit
+        val trailingLast = person.lastName.trim().split(Regex("\\s+")).lastOrNull().orEmpty()
+        val normLast = PhilippineNameRules.normalizeSuffix(trailingLast)
+        if (normLast in setOf("Jr.", "Sr.", "II", "III", "IV", "V", "VI")) return normLast
+        val trailingFirst = person.firstName.trim().split(Regex("\\s+")).lastOrNull().orEmpty()
+        val normFirst = PhilippineNameRules.normalizeSuffix(trailingFirst)
+        return if (normFirst in setOf("Jr.", "Sr.", "II", "III", "IV", "V", "VI")) normFirst else ""
     }
 }

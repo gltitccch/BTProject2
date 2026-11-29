@@ -12,7 +12,9 @@ import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doOnTextChanged
 import com.example.btproject2.R
+import com.example.btproject2.engine.MemberFormLiveValidator
 import com.example.btproject2.firebase.AuthHelper
 import com.example.btproject2.firebase.FirestoreHelper
 import com.example.btproject2.models.InviteCodeRecord
@@ -20,6 +22,8 @@ import com.example.btproject2.models.NotificationRecord
 import com.example.btproject2.models.TreeMember
 import com.example.btproject2.models.UserProfile
 import com.example.btproject2.sync.CentralTreeSynchronizer
+import com.example.btproject2.ui.views.LiveFieldGuardView
+import com.example.btproject2.utils.LiveGuardMotionHelper
 import com.example.btproject2.utils.NotificationHelper
 import com.example.btproject2.utils.OnboardingPreferences
 import com.example.btproject2.utils.TreePreferences
@@ -43,6 +47,10 @@ class JoinTreeActivity : AppCompatActivity() {
     private var tvPendingStatusLabel: TextView? = null
     private var tvPendingStatusSub: TextView? = null
     private var btnCancelPendingJoinRequest: TextView? = null
+    private var guardInviteCode: LiveFieldGuardView? = null
+    private var inviteCodeTouched: Boolean = false
+    private var inviteCodeHadError: Boolean = false
+    private var wasJoinBlocked: Boolean = false
 
     private var activePendingMemberId: String = ""
     private var activePendingTreeId: String = ""
@@ -65,8 +73,19 @@ class JoinTreeActivity : AppCompatActivity() {
         tvPendingStatusLabel = findViewById(R.id.tvPendingStatusLabel)
         tvPendingStatusSub = findViewById(R.id.tvPendingStatusSub)
         btnCancelPendingJoinRequest = findViewById(R.id.btnCancelPendingJoinRequest)
+        guardInviteCode = findViewById(R.id.guardInviteCode)
 
         etInviteCode.filters = arrayOf(android.text.InputFilter.AllCaps())
+
+        etInviteCode.doOnTextChanged { _, _, _, _ ->
+            validateInviteCodeField(enforceRequired = false, forcePulse = false)
+        }
+        etInviteCode.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                inviteCodeTouched = true
+                validateInviteCodeField(enforceRequired = false, forcePulse = false)
+            }
+        }
 
         btnBack.setOnClickListener { finish() }
 
@@ -249,13 +268,55 @@ class JoinTreeActivity : AppCompatActivity() {
         beaconPulseAnimator = null
     }
 
+    private fun validateInviteCodeField(
+        enforceRequired: Boolean,
+        forcePulse: Boolean
+    ): Boolean {
+        val raw = etInviteCode.text?.toString().orEmpty()
+        val trimmed = raw.trim().uppercase()
+        val hasImmediateBadChar = trimmed.any { !it.isLetterOrDigit() } || trimmed.length > 6
+        val shouldEvaluate = enforceRequired || inviteCodeTouched || inviteCodeHadError || hasImmediateBadChar
+        val issue = if (shouldEvaluate) {
+            MemberFormLiveValidator.validateInviteCodeLive(raw, enforceRequired = enforceRequired || inviteCodeTouched)
+        } else null
+
+        if (issue != null) {
+            inviteCodeHadError = true
+            guardInviteCode?.showIssue(issue, targetFieldView = etInviteCode, forcePulse = forcePulse)
+        } else if (trimmed.length == 6 && (inviteCodeHadError || inviteCodeTouched)) {
+            inviteCodeHadError = false
+            guardInviteCode?.showVerifiedAndCollapse(
+                title = "Code Format Ready",
+                message = "6-character invite code ready to verify with server.",
+                targetFieldView = etInviteCode
+            )
+        } else {
+            guardInviteCode?.clearQuietly(etInviteCode)
+        }
+
+        if (btnRequestAccess.isEnabled) {
+            val isBlocked = issue != null
+            LiveGuardMotionHelper.setPrimaryCtaBlocked(
+                button = btnRequestAccess,
+                isBlocked = isBlocked,
+                normalLabel = "Join Tree",
+                blockedLabel = "Fix Invite Code",
+                wasBlockedBefore = wasJoinBlocked
+            )
+            wasJoinBlocked = isBlocked
+        }
+
+        return MemberFormLiveValidator.validateInviteCodeLive(raw, enforceRequired = true) == null
+    }
+
     private fun handleJoinRequest() {
-        val rawInput = etInviteCode.text.toString()
-        val code = rawInput.replace(" ", "").trim().uppercase()
-        if (code.length != 6) {
-            KinTraceAlert.show(this, "Please enter a valid 6-character code")
+        inviteCodeTouched = true
+        if (!validateInviteCodeField(enforceRequired = true, forcePulse = true)) {
+            etInviteCode.requestFocus()
             return
         }
+        val rawInput = etInviteCode.text.toString()
+        val code = rawInput.replace(" ", "").trim().uppercase()
 
         btnRequestAccess.isEnabled = false
         btnRequestAccess.text = "Checking code..."
@@ -582,6 +643,6 @@ class JoinTreeActivity : AppCompatActivity() {
 
     private fun resetButton() {
         btnRequestAccess.isEnabled = true
-        btnRequestAccess.text = "Join Tree"
+        validateInviteCodeField(enforceRequired = false, forcePulse = false)
     }
 }

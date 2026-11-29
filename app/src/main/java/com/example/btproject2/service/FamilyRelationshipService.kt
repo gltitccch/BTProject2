@@ -62,6 +62,8 @@ class FamilyRelationshipService(
     enum class RelationshipToRemove {
         FATHER,
         MOTHER,
+        ADOPTIVE_FATHER,
+        ADOPTIVE_MOTHER,
         SPOUSE,
         SPECIFIC_CHILD
     }
@@ -123,7 +125,8 @@ class FamilyRelationshipService(
         primaryPersonId: String,
         secondaryPersonId: String,
         tree: Map<String, Person>,
-        role: ParentRole = ParentRole.AUTO_DETECT
+        role: ParentRole = ParentRole.AUTO_DETECT,
+        allowSpouseCoParent: Boolean = false
     ): RelationshipValidationResult {
         val p1 = tree[primaryPersonId]
             ?: return createMissingPersonResult(primaryPersonId)
@@ -146,7 +149,8 @@ class FamilyRelationshipService(
                     childId = primaryPersonId,
                     role = effectiveRole,
                     isBiological = true,
-                    tree = tree
+                    tree = tree,
+                    allowSpouseCoParent = allowSpouseCoParent
                 )
             }
             ProposedRelationshipType.BIOLOGICAL_CHILD -> {
@@ -157,7 +161,8 @@ class FamilyRelationshipService(
                     childId = secondaryPersonId,
                     role = effectiveRole,
                     isBiological = true,
-                    tree = tree
+                    tree = tree,
+                    allowSpouseCoParent = allowSpouseCoParent
                 )
             }
             ProposedRelationshipType.ADOPTIVE_PARENT -> {
@@ -280,10 +285,18 @@ class FamilyRelationshipService(
             return ServiceResult.failure(validation.reason, validation)
         }
 
-        // Apply mutation
+        // Apply mutation: preserve existing biological parent if slot is already filled by routing to dual adoptive slots
         val updatedChild = when (effectiveRole) {
-            "father" -> child.copy(fatherId = parentId, fatherRelationshipType = "Adoptive")
-            else -> child.copy(motherId = parentId, motherRelationshipType = "Adoptive")
+            "father" -> if (!child.fatherId.isNullOrBlank() && !isSameId(child.fatherId, parentId)) {
+                child.copy(adoptiveFatherId = parentId)
+            } else {
+                child.copy(fatherId = parentId, fatherRelationshipType = "Adoptive")
+            }
+            else -> if (!child.motherId.isNullOrBlank() && !isSameId(child.motherId, parentId)) {
+                child.copy(adoptiveMotherId = parentId)
+            } else {
+                child.copy(motherId = parentId, motherRelationshipType = "Adoptive")
+            }
         }
 
         val updatedMap = tree.toMutableMap()
@@ -471,6 +484,16 @@ class FamilyRelationshipService(
                 updatedMap[primaryPersonId] = updatedChild
                 affected.add(updatedChild)
             }
+            RelationshipToRemove.ADOPTIVE_FATHER -> {
+                val updatedChild = primary.copy(adoptiveFatherId = null)
+                updatedMap[primaryPersonId] = updatedChild
+                affected.add(updatedChild)
+            }
+            RelationshipToRemove.ADOPTIVE_MOTHER -> {
+                val updatedChild = primary.copy(adoptiveMotherId = null)
+                updatedMap[primaryPersonId] = updatedChild
+                affected.add(updatedChild)
+            }
             RelationshipToRemove.SPECIFIC_CHILD -> {
                 if (secondaryPersonId.isNullOrBlank()) {
                     return ServiceResult.failure("Must specify child ID to remove child relationship.")
@@ -478,10 +501,18 @@ class FamilyRelationshipService(
                 val child = tree[secondaryPersonId]
                     ?: return ServiceResult.failure("Child ($secondaryPersonId) not found in family tree.")
 
-                val updatedChild = when {
-                    isSameId(child.fatherId, primaryPersonId) -> child.copy(fatherId = null, fatherRelationshipType = "")
-                    isSameId(child.motherId, primaryPersonId) -> child.copy(motherId = null, motherRelationshipType = "")
-                    else -> child
+                var updatedChild = child
+                if (isSameId(updatedChild.fatherId, primaryPersonId)) {
+                    updatedChild = updatedChild.copy(fatherId = null, fatherRelationshipType = "")
+                }
+                if (isSameId(updatedChild.motherId, primaryPersonId)) {
+                    updatedChild = updatedChild.copy(motherId = null, motherRelationshipType = "")
+                }
+                if (isSameId(updatedChild.adoptiveFatherId, primaryPersonId)) {
+                    updatedChild = updatedChild.copy(adoptiveFatherId = null)
+                }
+                if (isSameId(updatedChild.adoptiveMotherId, primaryPersonId)) {
+                    updatedChild = updatedChild.copy(adoptiveMotherId = null)
                 }
                 updatedMap[secondaryPersonId] = updatedChild
                 affected.add(updatedChild)
@@ -556,6 +587,32 @@ class FamilyRelationshipService(
                 }
             }
 
+            // 1b. Check formerSpouseIds for self-links or missing/deleted spouses
+            person.formerSpouseIds.forEach { rawFormerId ->
+                val cleanFormerId = rawFormerId.trim()
+                if (cleanFormerId.isNotEmpty()) {
+                    if (isSameId(cleanFormerId, person.id)) {
+                        issues.add(
+                            TreeAuditIssue(
+                                severity = AuditSeverity.CRITICAL_ERROR,
+                                title = "Self-Spouse Record",
+                                description = "${person.firstName} is listed as their own former spouse.",
+                                primaryPerson = person
+                            )
+                        )
+                    } else if (!tree.containsKey(cleanFormerId) && tree.values.none { isSameId(it.id, cleanFormerId) }) {
+                        issues.add(
+                            TreeAuditIssue(
+                                severity = AuditSeverity.CRITICAL_ERROR,
+                                title = "Missing Former Spouse Record",
+                                description = "A prior spouse linked on ${person.firstName}’s profile was deleted or is missing from the tree.",
+                                primaryPerson = person
+                            )
+                        )
+                    }
+                }
+            }
+
             // 2. Check Biological & Legal Father Link
             if (!person.fatherId.isNullOrBlank()) {
                 val father = tree[person.fatherId]
@@ -590,8 +647,58 @@ class FamilyRelationshipService(
                 }
             }
 
-            // 4. Check Co-Parent Feasibility (if both father and mother exist)
-            if (!person.fatherId.isNullOrBlank() && !person.motherId.isNullOrBlank()) {
+            // 3b. Check Dual Adoptive Parent Slots
+            person.adoptiveFatherId?.takeIf { it.isNotBlank() }?.let { afId ->
+                val afObj = tree[afId]
+                if (afObj == null) {
+                    issues.add(TreeAuditIssue(
+                        severity = AuditSeverity.CRITICAL_ERROR,
+                        title = "Missing Adoptive Father Link",
+                        description = "The adoptive father linked on ${person.firstName}'s profile is missing from the tree.",
+                        primaryPerson = person
+                    ))
+                } else {
+                    val slotCheck = linkValidator.validateAdoptiveParentSlot(afObj, person, "adoptive father", tree.values.toList())
+                    if (!slotCheck.isValid) {
+                        issues.add(TreeAuditIssue(
+                            severity = AuditSeverity.CRITICAL_ERROR,
+                            title = slotCheck.errors.first().title,
+                            description = slotCheck.errors.first().message,
+                            legalBasis = slotCheck.errors.first().legalArticle,
+                            primaryPerson = person,
+                            secondaryPerson = afObj
+                        ))
+                    }
+                }
+            }
+            person.adoptiveMotherId?.takeIf { it.isNotBlank() }?.let { amId ->
+                val amObj = tree[amId]
+                if (amObj == null) {
+                    issues.add(TreeAuditIssue(
+                        severity = AuditSeverity.CRITICAL_ERROR,
+                        title = "Missing Adoptive Mother Link",
+                        description = "The adoptive mother linked on ${person.firstName}'s profile is missing from the tree.",
+                        primaryPerson = person
+                    ))
+                } else {
+                    val slotCheck = linkValidator.validateAdoptiveParentSlot(amObj, person, "adoptive mother", tree.values.toList())
+                    if (!slotCheck.isValid) {
+                        issues.add(TreeAuditIssue(
+                            severity = AuditSeverity.CRITICAL_ERROR,
+                            title = slotCheck.errors.first().title,
+                            description = slotCheck.errors.first().message,
+                            legalBasis = slotCheck.errors.first().legalArticle,
+                            primaryPerson = person,
+                            secondaryPerson = amObj
+                        ))
+                    }
+                }
+            }
+
+            // 4. Check Co-Parent Feasibility (biological parentage only; adoptive parents use separate legal adoption rules)
+            val fatherIsBio = person.fatherRelationshipType.isBlank() || person.fatherRelationshipType.equals("Biological", ignoreCase = true)
+            val motherIsBio = person.motherRelationshipType.isBlank() || person.motherRelationshipType.equals("Biological", ignoreCase = true)
+            if (fatherIsBio && motherIsBio && !person.fatherId.isNullOrBlank() && !person.motherId.isNullOrBlank()) {
                 val father = tree[person.fatherId]
                 val mother = tree[person.motherId]
                 if (father != null && mother != null) {
@@ -607,21 +714,38 @@ class FamilyRelationshipService(
                         )
                     } else {
                         val coParentValidation = marriageEngine.validateSpouseConnection(father.id, mother.id, tree)
-                        val nonBigamyFailures = coParentValidation.failedValidations.filter {
-                            it != com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.ACTIVE_SPOUSE_EXISTS
+                        val prohibitedCoParentFailures = coParentValidation.failedValidations.filter {
+                            it != com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.ACTIVE_SPOUSE_EXISTS &&
+                                it != com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.MINIMUM_AGE
                         }
-                        if (!coParentValidation.isAllowed && nonBigamyFailures.isNotEmpty()) {
-                            issues.add(
-                                TreeAuditIssue(
-                                    severity = AuditSeverity.CRITICAL_ERROR,
-                                    title = "Prohibited Co-Parents: ${coParentValidation.relationshipType}",
-                                    description = "Father (${father.firstName}) and Mother (${mother.firstName}) cannot be registered as co-parents of ${person.firstName}: ${coParentValidation.reason}",
-                                    legalBasis = coParentValidation.legalBasis,
-                                    primaryPerson = father,
-                                    secondaryPerson = mother,
-                                    familyPath = coParentValidation.familyPath
+                        if (!coParentValidation.isAllowed && prohibitedCoParentFailures.isNotEmpty()) {
+                            if (person.isVerifiedConsanguineousBirth) {
+                                val noteDetail = person.consanguineousParentageNote
+                                    .ifBlank { coParentValidation.relationshipType }
+                                issues.add(
+                                    TreeAuditIssue(
+                                        severity = AuditSeverity.WARNING,
+                                        title = "Verified Biological · Not Married",
+                                        description = "${person.firstName} ${person.lastName} is documented as a verified biological child of ${father.firstName} and ${mother.firstName} ($noteDetail). No marriage link exists between the parents, and marriage between them remains strictly blocked under Philippine law.",
+                                        legalBasis = coParentValidation.legalBasis,
+                                        primaryPerson = father,
+                                        secondaryPerson = mother,
+                                        familyPath = coParentValidation.familyPath
+                                    )
                                 )
-                            )
+                            } else {
+                                issues.add(
+                                    TreeAuditIssue(
+                                        severity = AuditSeverity.CRITICAL_ERROR,
+                                        title = "Prohibited Co-Parents: ${coParentValidation.relationshipType}",
+                                        description = "Father (${father.firstName}) and Mother (${mother.firstName}) cannot be registered as co-parents of ${person.firstName}: ${coParentValidation.reason}",
+                                        legalBasis = coParentValidation.legalBasis,
+                                        primaryPerson = father,
+                                        secondaryPerson = mother,
+                                        familyPath = coParentValidation.familyPath
+                                    )
+                                )
+                            }
                         }
                     }
                 }
@@ -645,6 +769,29 @@ class FamilyRelationshipService(
         val relType = if (role == "father") child.fatherRelationshipType else child.motherRelationshipType
         val isBio = relType.isNullOrBlank() || relType.equals("Biological", ignoreCase = true)
 
+        // Gender-to-slot audit check
+        if (role == "father" && parent.gender.equals("Female", ignoreCase = true)) {
+            issues.add(
+                TreeAuditIssue(
+                    severity = AuditSeverity.CRITICAL_ERROR,
+                    title = "Wrong Parent Slot for Gender",
+                    description = "${parent.firstName} is listed as Female in the Father slot of ${child.firstName}.",
+                    primaryPerson = child,
+                    secondaryPerson = parent
+                )
+            )
+        } else if (role == "mother" && parent.gender.equals("Male", ignoreCase = true)) {
+            issues.add(
+                TreeAuditIssue(
+                    severity = AuditSeverity.CRITICAL_ERROR,
+                    title = "Wrong Parent Slot for Gender",
+                    description = "${parent.firstName} is listed as Male in the Mother slot of ${child.firstName}.",
+                    primaryPerson = child,
+                    secondaryPerson = parent
+                )
+            )
+        }
+
         // Rule 6: Self-Parenting
         if (isSameId(parent.id, child.id)) {
             issues.add(
@@ -660,14 +807,18 @@ class FamilyRelationshipService(
             return
         }
 
-        // Rule 5: Spouse as Parent
-        if (isSameId(parent.spouseId, child.id) || isSameId(child.spouseId, parent.id)) {
+        // Rule 5: Spouse as Parent (check both current and former spouse links)
+        if (parent.hasSpouseId(child.id) || child.hasSpouseId(parent.id)) {
             issues.add(
                 TreeAuditIssue(
                     severity = AuditSeverity.CRITICAL_ERROR,
                     title = "Spouse as Parent Conflict",
                     description = "${parent.firstName} and ${child.firstName} are registered as spouses, but ${parent.firstName} is also the $role.",
-                    legalBasis = "Article 37 (1), Family Code of the Philippines",
+                    legalBasis = if (isBio) {
+                        "Article 37 (1), Family Code of the Philippines"
+                    } else {
+                        "Article 38 (4), Family Code of the Philippines & RA 11642"
+                    },
                     primaryPerson = child,
                     secondaryPerson = parent,
                     familyPath = listOf(parent, child)
@@ -731,7 +882,7 @@ class FamilyRelationshipService(
                         secondaryPerson = parent
                     )
                 )
-            } else if (gap > 65) {
+            } else if (isBio && gap > 65) {
                 issues.add(
                     TreeAuditIssue(
                         severity = AuditSeverity.WARNING,
@@ -750,7 +901,8 @@ class FamilyRelationshipService(
         childId: String,
         role: String,
         isBiological: Boolean,
-        tree: Map<String, Person>
+        tree: Map<String, Person>,
+        allowSpouseCoParent: Boolean = false
     ): RelationshipValidationResult {
         val parent = tree[parentId] ?: return createMissingPersonResult(parentId)
         val child = tree[childId] ?: return createMissingPersonResult(childId)
@@ -767,13 +919,17 @@ class FamilyRelationshipService(
             )
         }
 
-        // 2. Spouse-as-Parent Check (Rule 5)
-        val areSpouses = isSameId(parent.spouseId, child.id) || isSameId(child.spouseId, parent.id)
-        if (areSpouses && isBiological) {
+        // 2. Spouse-as-Parent Check (Rule 5 — applies to BOTH biological and adoptive parentage)
+        val areSpouses = parent.hasSpouseId(child.id) || child.hasSpouseId(parent.id)
+        if (areSpouses) {
             return RelationshipValidationResult(
                 isAllowed = false,
-                reason = "A person cannot be linked as both biological parent and spouse of the same person. ${parent.firstName} and ${child.firstName} are registered as spouses.",
-                legalBasis = "Article 37 (1), Family Code of the Philippines",
+                reason = "A person cannot be linked as both parent and spouse of the same person. ${parent.firstName} and ${child.firstName} are registered as spouses.",
+                legalBasis = if (isBiological) {
+                    "Article 37 (1), Family Code of the Philippines"
+                } else {
+                    "Article 38 (4), Family Code of the Philippines & RA 11642"
+                },
                 relationshipType = "Spouse as Parent Conflict",
                 degree = 1,
                 familyPath = listOf(parent, child)
@@ -795,62 +951,96 @@ class FamilyRelationshipService(
         val existingMother = child.motherId?.let { tree[it] }
         val isFatherSlot = role == "father"
 
-        // 4. Step-Parent Check (Must be evaluated before generic slot occupied check)
-        // "The spouse of a child’s biological parent should be treated as a step-parent unless there is a separate adoption record. A step-parent must not be saved as a biological parent unless the user explicitly records an adoption."
-        val isStepFatherAttempt = isFatherSlot && isBiological && existingMother != null &&
+        // 4. Step-Parent Check (Evaluated before generic slot check unless user explicitly linked married biological co-parents together)
+        val isStepFatherAttempt = !allowSpouseCoParent && isFatherSlot && isBiological && existingMother != null &&
                 isSameId(existingMother.spouseId, parentId) && !isSameId(child.fatherId, parentId)
-        val isStepMotherAttempt = !isFatherSlot && isBiological && existingFather != null &&
+        val isStepMotherAttempt = !allowSpouseCoParent && !isFatherSlot && isBiological && existingFather != null &&
                 isSameId(existingFather.spouseId, parentId) && !isSameId(child.motherId, parentId)
 
         if (isStepFatherAttempt || isStepMotherAttempt) {
             return RelationshipValidationResult(
                 isAllowed = false,
                 reason = "A step-parent cannot be saved as a biological parent. ${parent.firstName} ${parent.lastName} is the spouse of ${child.firstName}'s biological parent. Under Philippine family law, a step-parent relationship arises from marriage. To connect a step-parent as a legal parent, record an explicit Adoptive relationship.",
-                legalBasis = "Article 38 (3), Family Code of the Philippines and Domestic Adoption Act",
+                legalBasis = "Article 38 (2), Family Code of the Philippines and RA 11642 (Domestic Adoption Act)",
                 relationshipType = "Step-Parent as Biological Parent",
                 degree = 1,
                 familyPath = listOfNotNull(parent, existingFather ?: existingMother, child)
             )
         }
 
-        // 5. Two-Parents Cap & Slot Check
-        if (existingFather != null && existingMother != null &&
-            !isSameId(existingFather.id, parentId) && !isSameId(existingMother.id, parentId)
-        ) {
-            return RelationshipValidationResult(
-                isAllowed = false,
-                reason = "Cannot add parent: ${child.firstName} already has two parents defined in this family tree (${existingFather.firstName} and ${existingMother.firstName}). A person cannot have more than two parents.",
-                legalBasis = "Universal Genealogical Rule & Family Code of the Philippines",
-                relationshipType = "Two-Parent Cap Exceeded",
-                degree = 1,
-                familyPath = listOf(existingFather, existingMother, child)
-            )
+        // 5. Two-Parents Cap & Slot Check (biological links enforce 1 father + 1 mother slot; adoptive links can route to dual adoptive slots!)
+        if (isBiological) {
+            if (existingFather != null && existingMother != null &&
+                !isSameId(existingFather.id, parentId) && !isSameId(existingMother.id, parentId)
+            ) {
+                return RelationshipValidationResult(
+                    isAllowed = false,
+                    reason = "Cannot add parent: ${child.firstName} already has two parents defined in this family tree (${existingFather.firstName} and ${existingMother.firstName}). A person cannot have more than two parents.",
+                    legalBasis = "Universal Genealogical Rule & Family Code of the Philippines",
+                    relationshipType = "Two-Parent Cap Exceeded",
+                    degree = 1,
+                    familyPath = listOf(existingFather, existingMother, child)
+                )
+            }
+
+            val targetSlotParent = if (isFatherSlot) existingFather else existingMother
+            if (targetSlotParent != null && !isSameId(targetSlotParent.id, parentId)) {
+                val slotName = if (isFatherSlot) "father" else "mother"
+                val existingName = "${targetSlotParent.firstName} ${targetSlotParent.lastName}".trim()
+                return RelationshipValidationResult(
+                    isAllowed = false,
+                    reason = "Cannot add ${parent.firstName} as $slotName: ${child.firstName} already has a $slotName defined in the family tree ($existingName).",
+                    legalBasis = "Biological Parentage Rule (Two Birth Parents Maximum) & RA 11642",
+                    relationshipType = "Parent Slot Occupied",
+                    degree = 1,
+                    familyPath = listOf(targetSlotParent, child)
+                )
+            }
+        } else {
+            // Dual-parentage adoptive check: allow adopting alongside existing biological parents via adoptiveFatherId/adoptiveMotherId,
+            // while enforcing cross-slot duplicates and 1 active Adoptive Father / 1 active Adoptive Mother cap (Guardrail 2).
+            val targetRoleLabel = if (isFatherSlot) "adoptive father" else "adoptive mother"
+            val adoptSlotResult = linkValidator.validateAdoptiveParentSlot(parent, child, targetRoleLabel, tree.values.toList())
+            if (!adoptSlotResult.isValid) {
+                val err = adoptSlotResult.errors.first()
+                return RelationshipValidationResult(
+                    isAllowed = false,
+                    reason = err.message,
+                    legalBasis = err.legalArticle.ifBlank { "RA 11642 & Dual Parentage Safety" },
+                    relationshipType = err.title,
+                    degree = 1,
+                    familyPath = listOf(parent, child)
+                )
+            }
+            val existingAdoptSlotId = if (isFatherSlot) child.effectiveAdoptiveFatherId() else child.effectiveAdoptiveMotherId()
+            if (!existingAdoptSlotId.isNullOrBlank() && !isSameId(existingAdoptSlotId, parentId)) {
+                val existingAdopter = tree[existingAdoptSlotId]
+                val existingName = existingAdopter?.let { "${it.firstName} ${it.lastName}".trim() } ?: "an existing $targetRoleLabel"
+                return RelationshipValidationResult(
+                    isAllowed = false,
+                    reason = "${child.firstName} already has an active $targetRoleLabel ($existingName). Clear or replace them first.",
+                    legalBasis = "RA 11642 (Single Active Legal Adopter Per Role)",
+                    relationshipType = "Adoptive Slot Occupied",
+                    degree = 1,
+                    familyPath = listOfNotNull(existingAdopter, child)
+                )
+            }
         }
 
-        val targetSlotParent = if (isFatherSlot) existingFather else existingMother
-        if (targetSlotParent != null && !isSameId(targetSlotParent.id, parentId)) {
-            val slotName = if (isFatherSlot) "father" else "mother"
-            val existingName = "${targetSlotParent.firstName} ${targetSlotParent.lastName}".trim()
-            return RelationshipValidationResult(
-                isAllowed = false,
-                reason = "Cannot add ${parent.firstName} as $slotName: ${child.firstName} already has a $slotName defined in the family tree ($existingName).",
-                legalBasis = "Article 37, Family Code of the Philippines (Two-Parent Biological Cap)",
-                relationshipType = "Parent Slot Occupied",
-                degree = 1,
-                familyPath = listOf(targetSlotParent, child)
-            )
-        }
-
-        // 6. Co-Parent Compatibility with Child's Existing Other Parent (Incestuous consanguinity check only)
+        // 6. Co-Parent Compatibility with Child's Existing Other Parent (Biological links check incest/collateral 4th deg & affinity)
         val otherParent = if (isFatherSlot) existingMother else existingFather
-        if (otherParent != null && !isSameId(otherParent.id, parentId)) {
+        if (isBiological && otherParent != null && !isSameId(otherParent.id, parentId) && !child.isVerifiedConsanguineousBirth) {
             val coParentCheck = marriageEngine.validateSpouseConnection(parentId, otherParent.id, tree)
-            val incestuousFailures = coParentCheck.failedValidations.filter {
+            val relevantFailures = coParentCheck.failedValidations.filter {
                 it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.SELF_MARRIAGE ||
                 it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.LINEAL_CONSANGUINITY ||
-                it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.SIBLING_CONSANGUINITY
+                it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.SIBLING_CONSANGUINITY ||
+                it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.COLLATERAL_CONSANGUINITY_4TH_DEGREE ||
+                it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.STEP_RELATIONSHIP ||
+                it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.AFFINITY_IN_LAW ||
+                it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.ADOPTIVE_RELATIONSHIP
             }
-            if (incestuousFailures.isNotEmpty()) {
+            if (relevantFailures.isNotEmpty()) {
                 return RelationshipValidationResult(
                     isAllowed = false,
                     reason = "Cannot register ${parent.firstName} as parent of ${child.firstName}: Prohibited co-parent relationship with child's other parent (${otherParent.firstName}). ${coParentCheck.reason}",
@@ -880,7 +1070,7 @@ class FamilyRelationshipService(
             if (gap == 0) {
                 return RelationshipValidationResult(
                     isAllowed = false,
-                    reason = "Impossible age gap: ${parent.firstName} and ${child.firstName} were both born in $parentYear. A biological parent cannot be born in the same year as their child.",
+                    reason = "Impossible age gap: ${parent.firstName} and ${child.firstName} were both born in $parentYear. A parent cannot be born in the exact same year as their child.",
                     legalBasis = "Biological Law of Linear Time",
                     relationshipType = "Same-Year Birth Error",
                     degree = 1,
@@ -908,6 +1098,18 @@ class FamilyRelationshipService(
                     reason = deathChrono.message,
                     legalBasis = "Biological Law of Linear Time & Family Code of the Philippines",
                     relationshipType = "Post-Mortem Birth Error",
+                    degree = 1,
+                    familyPath = listOf(parent, child)
+                )
+            }
+        } else {
+            val adoptDeathChrono = linkValidator.validateAdoptiveParentDeathChronology(parent, child, role)
+            if (!adoptDeathChrono.isAllowed) {
+                return RelationshipValidationResult(
+                    isAllowed = false,
+                    reason = adoptDeathChrono.message,
+                    legalBasis = "RA 11642 & Chronological Feasibility",
+                    relationshipType = "Deceased Adoptive Parent Error",
                     degree = 1,
                     familyPath = listOf(parent, child)
                 )

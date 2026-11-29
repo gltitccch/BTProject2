@@ -43,7 +43,19 @@ object KinTraceSpotlightManager {
         CREATE_TREE("tutorial_create_tree"),
         JOIN_TREE("tutorial_join_tree"),
         FAMILY_INSIGHTS("tutorial_family_insights"),
-        ORGANIZE_MODE("tutorial_organize_mode")
+        ORGANIZE_MODE("tutorial_organize_mode"),
+        TREE_HUB("tutorial_tree_hub"),
+        LEARN_HUB("tutorial_learn_hub"),
+        MANAGE_VAULT("tutorial_manage_vault"),
+        RELATIONSHIP_REPORT("tutorial_relationship_report"),
+        RELATIONSHIP_PATH("tutorial_relationship_path"),
+        KIN_ACADEMY("tutorial_kin_academy"),
+        RELATIONSHIP_RULES("tutorial_relationship_rules"),
+        KIN_CLASH_HOST("tutorial_kin_clash_host"),
+        KIN_CLASH_PLAYER("tutorial_kin_clash_player"),
+        VAULT_PIN("tutorial_vault_pin"),
+        DELETED_TREES_RECOVERY("tutorial_deleted_trees_recovery"),
+        MEMBER_DETAIL("tutorial_member_detail")
     }
 
     fun getActiveFeatureKey(): TutorialFeatureKey? = activeFeatureKey
@@ -118,7 +130,8 @@ object KinTraceSpotlightManager {
         feature: TutorialFeatureKey,
         treeId: String? = null,
         steps: List<SpotlightStep>? = null,
-        dialogProvider: (() -> android.app.Dialog?)? = null
+        dialogProvider: (() -> android.app.Dialog?)? = null,
+        startAtStep: Int = 0
     ) {
         val resolvedTreeId = if (!treeId.isNullOrBlank()) {
             treeId
@@ -151,10 +164,9 @@ object KinTraceSpotlightManager {
         activeActivityRef = WeakReference(activity)
         activeFeatureKey = feature
 
-        // Mark seen immediately when started/completed so user is never spammed
-        markTutorialCompleted(activity, feature, resolvedTreeId)
-
-        spotlightView.startTour(resolvedSteps) {
+        // Mark seen cleanly once finished/dismissed (while pendingFeatures stops duplicate popups mid-tour)
+        spotlightView.startTour(resolvedSteps, startAtStep) {
+            markTutorialCompleted(activity, feature, resolvedTreeId)
             activeOverlayRef = null
             activeActivityRef = null
             activeFeatureKey = null
@@ -301,289 +313,552 @@ object KinTraceSpotlightManager {
         return when (feature) {
             TutorialFeatureKey.HOME_STAGE1_EMPTY -> listOf(
                 SpotlightStep(
-                    targetViewId = R.id.cardQuestHud,
-                    icon = "🌱",
-                    title = "Quick Start Checklist",
-                    description = "Follow these 4 simple steps to name your tree, add your first relatives, explore the tree view, and invite family.",
-                    proTip = "💡 Tip: Tap any step button to jump straight to it."
+                    targetViewId = R.id.btnThemeToggle,
+                    sectionLabel = "TOP BAR",
+                    title = "Switch Light or Dark Look",
+                    description = "Tap this sun or moon button anytime to switch between Warm Parchment by day and Dark Forest at night.",
+                    proTip = "Tip: Both themes keep text and borders crisp and easy to read."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.btnGuidedTour,
+                    sectionLabel = "TOP BAR",
+                    title = "Your Copper Guide Button",
+                    description = "Tap this Guide pill on any screen in KinTrace to open a plain-English summary, jump to any step, or replay the tour.",
+                    proTip = "Tip: Every main screen and inside page has this exact same Guide button."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnEmptyCreateTree,
-                    icon = "🌳",
+                    sectionLabel = "GETTING STARTED",
                     title = "Start Your Family Tree",
-                    description = "Welcome to KinTrace! Tap here to give your family tree a name and choose if you want it private or open to family.",
-                    proTip = "👑 Tip: You are the creator and owner of this family tree."
+                    description = "Tap here if you are the first person in your family on KinTrace. You confirm your own card first and name your tree in two quick steps.",
+                    proTip = "Tip: Everything on your Home dashboard unlocks as soon as your tree is created."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnEmptyJoinTree,
-                    icon = "🔑",
-                    title = "Join a Relative's Tree",
-                    description = "If someone in your family already made a tree on KinTrace, enter their 6-letter invite code here to join them.",
-                    proTip = "🛡️ Tip: Ask your relative for their invite code from their Privacy screen."
+                    sectionLabel = "GETTING STARTED",
+                    title = "Join With an Invite Code",
+                    description = "Already have a 6-letter code from a relative? Enter it here to connect straight to their existing family tree.",
+                    proTip = "Tip: The tree owner approves your request before your account is linked."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardEmptyUnlockCue,
+                    sectionLabel = "WHAT UNLOCKS",
+                    title = "Preview What Unlocks After Starting",
+                    description = "Once you start or join a tree, you unlock the color-coded family chart, bloodline tracer, Philippine marriage rules checker, and printable family book.",
+                    proTip = "Tip: Your whole Home stream stays calm and uncluttered with zero extra sidebars."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.btnEmptyJoinKinClash,
+                    sectionLabel = "FAMILY TRIVIA",
+                    title = "Join a Live Family Game",
+                    description = "Have a game room PIN from a family reunion host? Jump straight into KinClash live trivia right now without needing a tree first.",
+                    proTip = "Tip: You can also read all lessons and Filipino family terms right away in Learn."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.navHome,
+                    sectionLabel = "BOTTOM BAR",
+                    title = "Home Tab (You Are Here)",
+                    description = "Brings you back here to start a tree, join with an invite code, or see your calm family feed once your tree is active.",
+                    proTip = "Tip: You only see this 5-button bar tour here on Home so other screens stay short."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.navTree,
+                    sectionLabel = "BOTTOM BAR",
+                    title = "Tree Tab (Charts & Health)",
+                    description = "Unlocks your Interactive Main Chart, Parent-to-Grandparent Pedigree, Circle Fan Chart, Tree Health Check, and Records List.",
+                    proTip = "Tip: Opens inside Tree once you create or join a family tree."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.navTrace,
+                    sectionLabel = "BOTTOM BAR",
+                    title = "Center TRACE Button",
+                    description = "Always sits in the center so you can check how any two relatives are connected and whether marriage rules allow a union.",
+                    proTip = "Tip: Explains every connection in plain everyday words."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.navLearn,
+                    sectionLabel = "BOTTOM BAR",
+                    title = "Learn Tab (Guides & Trivia)",
+                    description = "Already open today! Explore how shared blood halves each generation, flip Filipino family word cards, read KinAcademy lessons, or play KinClash.",
+                    proTip = "Tip: Great for learning family terms before adding relatives."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.navManage,
+                    sectionLabel = "BOTTOM BAR",
+                    title = "Manage Tab (Vault & Settings)",
+                    description = "Keeps switching trees, joining branches, privacy switches, 30-day recovery, saving PDF/PNG books, and account settings neatly organized.",
+                    proTip = "Tip: Tucked away here so your Home feed stays clean."
                 )
             )
 
-                        TutorialFeatureKey.HOME_STAGE2_DASHBOARD -> listOf(
+            TutorialFeatureKey.HOME_STAGE2_DASHBOARD -> listOf(
                 SpotlightStep(
                     targetViewId = R.id.tvProfileInitial,
-                    icon = "👤",
-                    title = "Your Profile & Account",
-                    description = "Tap your profile avatar to view account details, change your profile photo, or manage personal settings and login credentials.",
-                    proTip = "💡 Tip: Shows your account initial and online presence in your active family tree."
-                ),
-                SpotlightStep(
-                    targetViewId = R.id.btnKinAcademy,
-                    icon = "🎓",
-                    title = "KinAcademy Learning Hub",
-                    description = "Tap the graduation cap anytime to access interactive lessons, genealogical best practices, and relationship guides.",
-                    proTip = "💡 Tip: Learn how to read ancestral pedigree charts and calculate cousin degrees."
-                ),
-                SpotlightStep(
-                    targetViewId = R.id.btnNotificationBell,
-                    icon = "🔔",
-                    title = "Notifications & Alerts",
-                    description = "Stay updated on your family grove! Receive real-time alerts when relatives join, request role upgrades, or propose branch merges.",
-                    proTip = "💡 Tip: The red dot indicates pending requests that need your review."
-                ),
-                SpotlightStep(
-                    targetViewId = R.id.tvTreeTitle,
-                    icon = "🌳",
-                    title = "Select & Switch Family Trees",
-                    description = "Tap your family clan name to switch between trees, create a brand-new tree, or join a relative's tree with an invite code.",
-                    proTip = "💡 Tip: You can belong to multiple family trees with different role permissions in each!"
+                    sectionLabel = "TOP BAR",
+                    title = "Your Profile Seal",
+                    description = "Tap your profile circle to view your account details, update your photo, check security settings, or sign out.",
+                    proTip = "Tip: The small green dot shows your tree is synced safely to the cloud."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnThemeToggle,
-                    icon = "☀️",
-                    title = "Light & Dark Theme Toggle",
-                    description = "Switch between the deep Forest Emerald night mode and the warm Amber Parchment day mode with a single tap.",
-                    proTip = "💡 Tip: Both themes maintain full contrast for effortless reading day or night."
+                    sectionLabel = "TOP BAR",
+                    title = "Light Parchment & Dark Forest",
+                    description = "Switch anytime between Light Parchment and Dark Forest with one tap while keeping every chart and border crystal clear.",
+                    proTip = "Tip: Comfortable for reading both outdoors and at night."
                 ),
-                                SpotlightStep(
+                SpotlightStep(
+                    targetViewId = R.id.btnGuidedTour,
+                    sectionLabel = "TOP BAR",
+                    title = "Unified Copper Guide",
+                    description = "Tap this Guide pill on any screen to get help for that page, pick any single step to view, or open this guided tour again.",
+                    proTip = "Tip: Look for the same copper Guide pill in the top-right corner across the app."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.btnNotificationBell,
+                    sectionLabel = "TOP BAR",
+                    title = "Family Alerts & Requests",
+                    description = "Check here for join requests from relatives, role updates, or requests to connect two family branches together.",
+                    proTip = "Tip: A colored dot shows when something is waiting for your reply."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.tvTreeTitle,
+                    sectionLabel = "ACTIVE TREE",
+                    title = "Switch or Start Another Tree",
+                    description = "Tap your active tree name pill to switch between family trees, start a new one, or join another branch with an invite code.",
+                    proTip = "Tip: You can belong to multiple family trees with different roles in each."
+                ),
+                SpotlightStep(
                     targetViewId = R.id.btnAddMemberHero,
-                    icon = "➕",
-                    title = "Add Family Members",
-                    description = "Tap here to add a parent, child, spouse, or sibling. When you add someone, KinTrace connects both people together automatically.",
-                    proTip = "💡 Tip: The app double-checks relationships so your tree stays accurate."
+                    sectionLabel = "QUICK ACTIONS",
+                    title = "Add a Relative",
+                    description = "Tap here to add a parent, child, husband/wife, or sibling. Both people are automatically linked on both sides.",
+                    proTip = "Tip: Built-in safety checks stop impossible links like making a child older than a parent."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnFamilyInsightsHero,
-                    icon = "📊",
-                    title = "Family Insights & Health",
-                    description = "Tap here to explore generation depth, tree health quality, gender ratio, and living kin statistics at a glance.",
-                    proTip = "💡 Tip: See your clan data completeness and health scorecards in one place."
+                    sectionLabel = "QUICK ACTIONS",
+                    title = "Family Insights & Completeness",
+                    description = "See how many relatives are living, how many generations deep your tree goes, and where details are still missing.",
+                    proTip = "Tip: Shows an overall tree health score and quick links to fix missing links."
                 ),
                 SpotlightStep(
-                    targetViewId = R.id.cardViewTree,
-                    icon = "🌳",
-                    title = "View Your Family Tree",
-                    description = "See your family laid out on a real family tree! Zoom in, move around, and switch between branch views and circular fan charts.",
-                    proTip = "💡 Tip: Tap on anyone's photo or name to see more about them."
+                    targetViewId = R.id.cardStorybookStream,
+                    sectionLabel = "HOME STREAM",
+                    title = "Bloodline Storybook",
+                    description = "Browse illustrated chapters showing who shares 50%, 25%, 12.5%, or less shared blood with someone you pick.",
+                    proTip = "Tip: Written in simple everyday terms alongside clear family examples."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.cardRecords,
-                    icon = "📋",
-                    title = "Family Member List",
-                    description = "A complete list of all your relatives in one place. Easily search by name or birth town, and filter between living or passed kin.",
-                    proTip = "💡 Tip: Tap any relative to view or edit their birth story, photos, and records."
+                    sectionLabel = "HOME STREAM",
+                    title = "Family Records Directory",
+                    description = "Open a searchable list of everyone in your tree with tabs for people, events, documents, voice memories, and missing gaps.",
+                    proTip = "Tip: Living relatives' exact birthdays stay protected by your privacy rules."
                 ),
                 SpotlightStep(
-                    targetViewId = R.id.cardTrace,
-                    icon = "🧭",
-                    title = "Trace How Two People Are Related",
-                    description = "Pick any two relatives in your family tree, and KinTrace will tell you their relationship (like 2nd cousins, aunt and nephew, or in-laws).",
-                    proTip = "💡 Tip: It also shows you the shared grandparent or ancestor who connects them."
+                    targetViewId = R.id.cardLearnStream,
+                    sectionLabel = "HOME STREAM",
+                    title = "KinAcademy & Family Trivia",
+                    description = "Jump into plain-English lessons on shared blood, flip Filipino family word cards, or host live trivia using people from your own tree.",
+                    proTip = "Tip: Also available anytime from the Learn tab below."
                 ),
                 SpotlightStep(
-                    targetViewId = R.id.cardMerge,
-                    icon = "🧬",
-                    title = "Connect with a Relative's Tree",
-                    description = "If a distant cousin or relative also uses KinTrace, you can swap a simple 6-letter code to link your two family branches together safely.",
-                    proTip = "💡 Tip: You can preview the combined tree first to make sure everything looks right before saving."
+                    targetViewId = R.id.cardRecentStream,
+                    sectionLabel = "HOME STREAM",
+                    title = "Recent Trace Checks",
+                    description = "Your latest bloodline comparisons stay right here so you can reopen any connection summary with one tap.",
+                    proTip = "Tip: Great for revisiting cousin or in-law checks during reunions."
                 ),
                 SpotlightStep(
-                    targetViewId = R.id.btnPrivacy,
-                    icon = "🛡️",
-                    title = "Protect Family Privacy",
-                    description = "Decide who can see your family tree. You can invite relatives as Viewers (they can only look) or Editors (they can help add people).",
-                    proTip = "💡 Tip: Exact birthdays of living family members are automatically kept private for safety."
+                    targetViewId = R.id.navHome,
+                    sectionLabel = "BOTTOM BAR",
+                    title = "Home Tab (Your Daily Feed)",
+                    description = "Shows your active family name, Add Member and Insights buttons, Storybook chapters, Records, and recent trace checks.",
+                    proTip = "Tip: Floating bottom buttons are explained here only so inside tabs stay quick."
                 ),
                 SpotlightStep(
-                    targetViewId = R.id.cardExportTree,
-                    icon = "📤",
-                    title = "Save & Print Your Tree",
-                    description = "Download your family tree as a printable PDF book or poster to share with your family at reunions.",
-                    proTip = "💡 Tip: You can also export a standard family file to use with other family history apps."
+                    targetViewId = R.id.navTree,
+                    sectionLabel = "BOTTOM BAR",
+                    title = "Tree Tab (Visual Charts & Audits)",
+                    description = "Tap to open your Interactive Main Tree, Parent Pedigree, Circle Fan Chart, Tree Health Check, or full Records search.",
+                    proTip = "Tip: Choose whichever chart style helps your family spot branches fastest."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.navTrace,
+                    sectionLabel = "BOTTOM BAR",
+                    title = "Center TRACE Button",
+                    description = "Tap the center Trace button anytime to check how two relatives are related or scan how one person connects to everyone.",
+                    proTip = "Tip: Shows shared blood percentage and plain Philippine marriage rules."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.navLearn,
+                    sectionLabel = "BOTTOM BAR",
+                    title = "Learn Tab (Guides & Games)",
+                    description = "Visit Learn for the Shared Blood Chart, Filipino Family Word Cards, KinAcademy lessons, and live KinClash reunion trivia.",
+                    proTip = "Tip: Everything is explained without confusing legal jargon."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.navManage,
+                    sectionLabel = "BOTTOM BAR",
+                    title = "Manage Tab (Vault & Exports)",
+                    description = "Switch trees, join branches, adjust privacy switches, restore deleted trees, set a Vault PIN, or export a printable PDF book.",
+                    proTip = "Tip: Keeps tree settings organized cleanly away from your daily stream."
+                )
+            )
+
+            TutorialFeatureKey.TREE_HUB -> listOf(
+                SpotlightStep(
+                    targetViewId = R.id.btnGuidedTourTreeHub,
+                    sectionLabel = "TREE HUB",
+                    title = "Tree Guide Anytime",
+                    description = "Tap Guide whenever you want a quick tour of your visual charts, Tree Health Check, or Records search.",
+                    proTip = "Tip: Each chart screen inside also has its own Guide button in the top-right corner."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardOpenInteractiveTree,
+                    sectionLabel = "VISUAL CHARTS",
+                    title = "Interactive Main Chart",
+                    description = "Explore your zoomable family tree canvas with blue circles for men and pink circles for women, tap anyone's details, and organize branches.",
+                    proTip = "Tip: Includes quick profile photos, + Child, + Spouse, and custom drag arrangement."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardOpenPedigree,
+                    sectionLabel = "VISUAL CHARTS",
+                    title = "Ancestor Pedigree View",
+                    description = "Read generations cleanly from top to bottom—from original founders down through children and grandchildren.",
+                    proTip = "Tip: Ideal when you want a tidy generation-by-generation reading list."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardOpenFanChart,
+                    sectionLabel = "VISUAL CHARTS",
+                    title = "Circular Fan Chart",
+                    description = "See 5 generations branching outward in colorful rings from a chosen center person, great for spotting father and mother lines.",
+                    proTip = "Tip: Use the All Clan menu at the top to center the wheel on any relative."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardTreeHealthAudit,
+                    sectionLabel = "TOOLS & CHECKS",
+                    title = "Family Tree Health Check",
+                    description = "Checks your tree for impossible dates, missing parent links, or duplicate records and helps you fix them step by step.",
+                    proTip = "Tip: Run a quick check after adding lots of new relatives."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardTreeDirectory,
+                    sectionLabel = "TOOLS & CHECKS",
+                    title = "Searchable Family Records",
+                    description = "Browse every person, milestone, certificate, and voice memory in a fast searchable list across 5 clean tabs.",
+                    proTip = "Tip: Fastest way to jump to one person when your tree grows large."
+                )
+            )
+
+            TutorialFeatureKey.TRACE_BLOODLINE -> listOf(
+                SpotlightStep(
+                    targetViewId = R.id.btnQuickAssistTrace,
+                    sectionLabel = "TRACE BLOOD",
+                    title = "Trace Help & Quick Map",
+                    description = "Tap Guide anytime to jump straight to Check a Pair, One to Everyone, Swap, or Trace Help.",
+                    proTip = "Tip: Inside Path View and Relationship Report you will also find their own Guide buttons."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.btnModeCompare,
+                    sectionLabel = "TRACE MODES (1 OF 2)",
+                    title = "Mode 1: Check a Pair",
+                    description = "Use Check a Pair when you want to test how two specific people are related—for example, whether two partners are close cousins or in-laws.",
+                    proTip = "Tip: Checks shared blood, shared ancestors, in-law ties, and Philippine marriage rules.",
+                    onStepEnter = {
+                        activeActivityRef?.get()?.findViewById<View>(R.id.btnModeCompare)?.performClick()
+                    }
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.btnModeRadar,
+                    sectionLabel = "TRACE MODES (2 OF 2)",
+                    title = "Mode 2: One to Everyone",
+                    description = "Switch to One to Everyone to pick just one person and see their exact connection, degree, and shared blood % with every relative in the tree.",
+                    proTip = "Tip: Great for family reunions when someone asks 'How am I related to everyone here?'.",
+                    onStepEnter = {
+                        activeActivityRef?.get()?.findViewById<View>(R.id.btnModeRadar)?.performClick()
+                    }
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardSelectPersonA,
+                    sectionLabel = "CHECK A PAIR",
+                    title = "Choose Person A",
+                    description = "Tap here to search and select the first family member you want to trace.",
+                    proTip = "Tip: Search by first name, surname, or birth year.",
+                    onStepEnter = {
+                        activeActivityRef?.get()?.findViewById<View>(R.id.btnModeCompare)?.performClick()
+                    }
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.btnSwapTracePersons,
+                    sectionLabel = "CHECK A PAIR",
+                    title = "Swap Person A & Person B",
+                    description = "Tap this swap button anytime to flip who you are viewing from—for example, looking from aunt to nephew instead of nephew to aunt.",
+                    proTip = "Tip: Helpful when checking symmetrical relationships like Parent-in-Law vs Child-in-Law."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardSelectPersonB,
+                    sectionLabel = "CHECK A PAIR",
+                    title = "Choose Person B",
+                    description = "Tap here to pick the second relative you want to compare against Person A.",
+                    proTip = "Tip: Works for both blood relatives and relatives through marriage."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.btnTrace,
+                    sectionLabel = "CHECK A PAIR",
+                    title = "Run Relationship Trace",
+                    description = "Tap Trace to calculate their plain-English relationship, shared blood percentage, shared ancestor, and whether Philippine law allows marriage.",
+                    proTip = "Tip: You can also open the step-by-step animated path or save a PDF summary."
+                )
+            )
+
+            TutorialFeatureKey.LEARN_HUB -> listOf(
+                SpotlightStep(
+                    targetViewId = R.id.btnGuidedTourLearnHub,
+                    sectionLabel = "LEARN HUB",
+                    title = "Learn & Practice Anytime",
+                    description = "Tap Guide whenever you want a quick explanation of the Shared Blood Chart, Filipino Family Words, Lessons, or KinClash Trivia.",
+                    proTip = "Tip: Every screen inside Learn is written in clear everyday English."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardBloodHalving,
+                    sectionLabel = "SHARED BLOOD",
+                    title = "How Shared Blood Halves",
+                    description = "Each generation divides shared blood in half: 100% with yourself, 50% with parents or siblings, 25% with grandparents or aunts, and 12.5% with first cousins.",
+                    proTip = "Tip: Explains why Philippine law counts steps carefully up to 4th degree relatives."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.layoutLexiconFlipScene,
+                    sectionLabel = "FILIPINO TERMS",
+                    title = "Tap to Flip Family Word Cards",
+                    description = "Tap the card to flip between Filipino terms like Pinsan Buo, Hipag, Bayaw, Balae, or Pamangkin and their everyday meanings—or tap Next Term for another card.",
+                    proTip = "Tip: Shows both blood relatives and relatives joined through marriage."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardOpenKinAcademy,
+                    sectionLabel = "STUDY LIBRARY",
+                    title = "KinAcademy Illustrated Lessons",
+                    description = "Open 10 easy lessons covering how to read family charts, shared blood steps, Philippine marriage rules, and saving old documents.",
+                    proTip = "Tip: Includes a searchable Filipino family dictionary inside."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardOpenDegreeGuide,
+                    sectionLabel = "MARRIAGE RULES",
+                    title = "Philippine Marriage Rules Guide",
+                    description = "See simple side-by-side examples of which family connections are strictly not allowed to marry under Philippine law and which ones are allowed.",
+                    proTip = "Tip: Clearly separates blood steps from in-law ties."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardKinClashHub,
+                    sectionLabel = "FAMILY GAME",
+                    title = "KinClash Live Family Trivia",
+                    description = "Host a live trivia room using questions automatically built from your own tree, or enter a 4-digit PIN to join a game hosted by family.",
+                    proTip = "Tip: A fun way for younger relatives to learn who their elders and ancestors are."
+                )
+            )
+
+            TutorialFeatureKey.MANAGE_VAULT -> listOf(
+                SpotlightStep(
+                    targetViewId = R.id.btnGuidedTourManageVault,
+                    sectionLabel = "MANAGE VAULT",
+                    title = "Your Archive Settings Guide",
+                    description = "Tap Guide anytime to review how tree switching, connecting branches, privacy switches, recovery, and book printing work.",
+                    proTip = "Tip: All settings pages you open from here also have their own Guide pill."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.vaultCrestRing,
+                    sectionLabel = "ACTIVE TREE",
+                    title = "Active Tree & Health Ring",
+                    description = "Shows which family tree you are currently managing, your role in that tree, and how complete your recorded family details are.",
+                    proTip = "Tip: Only tree owners see owner-only controls like deleting the active tree."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardVaultSwitchTree,
+                    sectionLabel = "TREE ACTIONS",
+                    title = "Switch, Create, or Join a Tree",
+                    description = "Change which family tree you are viewing, start a fresh separate family tree, or join a relative's tree using a 6-letter code.",
+                    proTip = "Tip: Switching trees updates Home, Tree, Trace, and Records together automatically."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardVaultMerge,
+                    sectionLabel = "TREE ACTIONS",
+                    title = "Merge Family Branches",
+                    description = "Combine your father's and mother's side into a master tree safely without erasing either original tree, or connect with a relative via link code.",
+                    proTip = "Tip: Both tree owners must agree before shared branches connect."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardVaultPrivacy,
+                    sectionLabel = "PRIVACY & EXPORTS",
+                    title = "Privacy Controls & Invites",
+                    description = "Lock your tree as private, hide exact birthdays of living relatives, send 6-letter invite codes, and manage who can edit or only view.",
+                    proTip = "Tip: Keeping living birth dates hidden helps protect relatives' privacy."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardVaultExport,
+                    sectionLabel = "PRIVACY & EXPORTS",
+                    title = "Save & Print Family Books",
+                    description = "Open the Export Studio to save your tree as a printable PDF book, high-resolution chart image, circular fan chart poster, spreadsheet, or GEDCOM file.",
+                    proTip = "Tip: Everything prepares cleanly on your device for sharing or printing."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardVaultTheme,
+                    sectionLabel = "APPEARANCE & ACCOUNT",
+                    title = "Theme Switch & Vault Security",
+                    description = "Switch between Warm Parchment and Dark Forest right here, or set up a 6-digit Vault Security PIN below for sensitive actions.",
+                    proTip = "Tip: Your theme choice stays saved across all screens automatically."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardVaultAccount,
+                    sectionLabel = "APPEARANCE & ACCOUNT",
+                    title = "Account Profile & Sign Out",
+                    description = "Open your account profile page to check your login email, edit your personal seal, or securely sign out of KinTrace.",
+                    proTip = "Tip: Deleted trees also stay recoverable for 30 days under Recently Deleted."
                 )
             )
 
             TutorialFeatureKey.PRIVACY_CONTROLS -> listOf(
                 SpotlightStep(
                     targetViewId = R.id.switchPrivateTree,
-                    icon = "🛡️",
-                    title = "Make Tree Private or Public",
-                    description = "Turn this on so only relatives with your invite code can see your tree. Keep it private to protect your family's personal memories.",
-                    proTip = "🔒 Tip: We recommend keeping active family trees private."
+                    sectionLabel = "VISIBILITY",
+                    title = "Keep Your Tree Private or Open",
+                    description = "Turn this switch on so only relatives you invite with a 6-letter code can open your family tree.",
+                    proTip = "Tip: Keeping active family trees private protects personal memories."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.switchHideBirthDates,
-                    icon = "🎂",
-                    title = "Hide Birthdays of Living Relatives",
-                    description = "Automatically keeps exact birth dates of living relatives private, so their identity stays safe while still celebrating your heritage.",
-                    proTip = "💡 Tip: Birth dates of passed ancestors stay visible for family history."
+                    sectionLabel = "LIVING SAFETY",
+                    title = "Hide Living Relatives' Birthdays",
+                    description = "Hides exact birth dates for living family members across screens and PDFs while keeping birth dates for passed ancestors visible.",
+                    proTip = "Tip: Recommended whenever sharing your tree with extended relatives."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnInviteMember,
-                    icon = "🔑",
-                    title = "Invite Family Members",
-                    description = "Create a 6-letter invite code to share with relatives. You choose if they can only view the tree or also help add new relatives.",
-                    proTip = "👥 Tip: You can change or cancel anyone's access anytime right here."
+                    sectionLabel = "INVITE CODES",
+                    title = "Invite Family & Choose Roles",
+                    description = "Create a 6-letter invite code for relatives and decide whether they can only view the tree or help add and edit people.",
+                    proTip = "Tip: You can change anyone's permission or remove access anytime here."
                 )
             )
 
             TutorialFeatureKey.MERGE_CLAN_SPACE -> listOf(
                 SpotlightStep(
                     targetViewId = R.id.cardSynthesizeClanHero,
-                    icon = "🧬",
-                    title = "Safe Tree Synthesis",
-                    description = "Combine two separate family trees (like your father's and mother's sides) into a new master clan tree without changing your original trees.",
-                    proTip = "✨ Tip: Both original trees remain 100% untouched and safe in this sandbox."
+                    sectionLabel = "SAFE MERGE",
+                    title = "Combine Two Trees Safely",
+                    description = "Join two separate trees (like your mother's and father's sides) into a new combined family tree while leaving both originals untouched.",
+                    proTip = "Tip: Both original trees remain saved safely just as they were."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.cardMyMergeCode,
-                    icon = "🔑",
-                    title = "Your Tree Link Code",
-                    description = "Share this 6-letter code with a relative when you discover you share common great-grandparents.",
-                    proTip = "📋 Tip: Tap Copy to easily send the code to your relative on chat or message."
+                    sectionLabel = "SHARE CODE",
+                    title = "Your Branch Link Code",
+                    description = "Share this 6-letter code when a relative discovers you share common ancestors and wants to connect your trees.",
+                    proTip = "Tip: Tap Copy to paste your link code cleanly into any chat."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnOpenConnectBranches,
-                    icon = "🔗",
-                    title = "Connect with a Relative's Tree",
-                    description = "Got a link code from a relative? Tap here to propose linking your two branches together across a shared ancestor.",
-                    proTip = "🛡️ Tip: Both tree owners must approve before branches connect."
+                    sectionLabel = "CONNECT BRANCH",
+                    title = "Link With a Relative's Tree",
+                    description = "Have a link code from another family tree? Enter it here to propose joining your branches across a matching relative.",
+                    proTip = "Tip: Both tree owners must approve before any branches connect."
                 )
             )
 
             TutorialFeatureKey.EXPORT_TREE -> listOf(
                 SpotlightStep(
                     targetViewId = R.id.cardPdf,
-                    icon = "📑",
-                    title = "Choose What to Save",
-                    description = "Pick PDF to create a printable family book, a photo image for a poster, or a family data file (GEDCOM) for other genealogy apps.",
-                    proTip = "💡 Tip: The PDF book is perfect for family reunions."
+                    sectionLabel = "SAVE FORMATS",
+                    title = "Choose Your Save Format",
+                    description = "Pick from a printable PDF family book, high-detail PNG tree chart, circular fan chart poster, spreadsheet CSV, or GEDCOM backup.",
+                    proTip = "Tip: The PDF book is ideal for family reunions and printed keepsakes."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnExport,
-                    icon = "📤",
-                    title = "Download & Share",
-                    description = "Creates your family book or file in seconds and lets you send it via email, messaging, or save it directly to your phone.",
-                    proTip = "⚡ Tip: Everything is safely prepared right on your phone."
-                )
-            )
-
-            TutorialFeatureKey.TRACE_BLOODLINE -> listOf(
-                SpotlightStep(
-                    targetViewId = R.id.cardSelectPersonA,
-                    icon = "👤",
-                    title = "Pick First Relative (Person A)",
-                    description = "Tap here to search and pick the first family member you want to compare.",
-                    proTip = "🔍 Tip: Type their first name, surname, or birth year."
-                ),
-                SpotlightStep(
-                    targetViewId = R.id.cardSelectPersonB,
-                    icon = "🎯",
-                    title = "Pick Second Relative (Person B)",
-                    description = "Select the second family member. Tap the swap button (⇅) in the middle anytime to switch them.",
-                    proTip = "🔄 Tip: Works for blood relatives as well as in-laws."
-                ),
-                SpotlightStep(
-                    targetViewId = R.id.btnTrace,
-                    icon = "⚡",
-                    title = "Find Relationship",
-                    description = "Calculates exactly how they are related (like first cousins, aunt and nephew, or in-laws) and explains the connection step by step.",
-                    proTip = "📜 Tip: Shows the shared ancestor who links both relatives together."
+                    sectionLabel = "SAVE & SHARE",
+                    title = "Create & Save Your File",
+                    description = "Generates your book or chart right on your phone so you can save it cleanly or share it with relatives.",
+                    proTip = "Tip: Living relative privacy settings are automatically respected in exports."
                 )
             )
 
             TutorialFeatureKey.FAMILY_TREE_PEDIGREE -> listOf(
                 SpotlightStep(
                     targetViewId = R.id.tvGenLabel,
-                    icon = "🧬",
-                    title = "Family Levels (Generations)",
-                    description = "This list organizes your family from youngest to oldest. Generation 1 is the starting person, Generation 2 is their parents, Generation 3 is grandparents, and so on.",
-                    proTip = "💡 Tip: Scroll down the page to travel further back into your family's history."
+                    sectionLabel = "GENERATIONS",
+                    title = "Family Levels (Oldest to Youngest)",
+                    description = "Organizes your tree in clean generation rows—Generation 1 shows your oldest known founders, Generation 2 their children, and so on downward.",
+                    proTip = "Tip: Scroll down to follow the family forward through each generation."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.layoutMemberCard,
-                    icon = "📇",
-                    title = "Each Ancestor's Card",
-                    description = "Each box shows one ancestor with their birth year, death year, and who they are in the family. Tap any card to see their full profile.",
-                    proTip = "🔒 Tip: For privacy, exact birthdays of living family members are kept private."
+                    sectionLabel = "PERSON CARD",
+                    title = "Blue & Pink Relative Cards",
+                    description = "Each card shows the person's photo, gender color ring (blue for men, pink for women), life years, and family role. Tap any card for their profile.",
+                    proTip = "Tip: Living relatives' exact birthdays remain protected when privacy mode is on."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.tvKinshipPill,
-                    icon = "👑",
-                    title = "Family Relationship Tag",
-                    description = "These gold tags tell you at a glance who is a Grandfather, Grandmother, or original Family Founder.",
-                    proTip = "✨ Tip: It makes it easy to see who is on your father's side versus your mother's side."
+                    sectionLabel = "FAMILY TAG",
+                    title = "Clear Family Role Tag",
+                    description = "Shows at a glance whether someone is a Father, Grandmother, Uncle, Cousin, or Family Founder relative to the root.",
+                    proTip = "Tip: Makes it effortless to tell your father's side from your mother's side."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnFanChart,
-                    icon = "🪭",
-                    title = "360° Family Wheel",
-                    description = "Tap the Fan Chart button to see your family in a circular wheel radiating outward in colorful rings.",
-                    proTip = "🪭 Tip: Perfect for seeing father and mother branches side-by-side."
+                    sectionLabel = "CHART SWITCH",
+                    title = "Switch to Circular Fan Chart",
+                    description = "Tap here to switch cleanly into the colorful 360-degree circular Fan Chart view.",
+                    proTip = "Tip: Both Pedigree and Fan Chart stay synced to the same live tree."
                 )
             )
 
             TutorialFeatureKey.FAN_CHART -> listOf(
                 SpotlightStep(
                     targetViewId = R.id.webViewFan,
-                    icon = "👑",
-                    title = "Clan Roots Hub (The Center)",
-                    description = "The golden semi-circle in the middle shows the Clan Roots (Russell – Bennett). All generations of your family branch outward from this central foundation.",
-                    proTip = "💡 Tip: The inner ring represents your oldest ancestors, and the outer rings represent newer generations.",
+                    sectionLabel = "FAN CHART",
+                    title = "Center Roots Hub",
+                    description = "The center semi-circle holds the person or founders everything branches out from. Each outer ring is one newer generation.",
+                    proTip = "Tip: Great for viewing 5 generations at once without scrolling.",
                     customCutoutProvider = { sv -> getFanChartCutout(sv, FanCutoutType.CENTER_HUB) }
                 ),
                 SpotlightStep(
                     targetViewId = R.id.webViewFan,
-                    icon = "⭕",
-                    title = "Generations Radiating Outward",
-                    description = "Older ancestors sit in the inner green ring (Gen 1). As your family expands, each new tier grows outward: Gen 2 Teal, Gen 3 Steel Blue, and Gen 4 Navy.",
-                    proTip = "🌳 Tip: You can see up to 5 generations of family growth all on one screen.",
+                    sectionLabel = "FAN CHART",
+                    title = "Colored Generation Rings",
+                    description = "Gen 1 starts near the middle, and each newer generation fans outward ring by ring: Gen 2, Gen 3, Gen 4, and Gen 5.",
+                    proTip = "Tip: Colors clearly separate each generation level around the circle.",
                     customCutoutProvider = { sv -> getFanChartCutout(sv, FanCutoutType.GENERATIONS_RINGS) }
                 ),
                 SpotlightStep(
                     targetViewId = R.id.webViewFan,
-                    icon = "👆",
-                    title = "Tap Any Family Wedge",
-                    description = "Tap on any relative's colored block (like Walter Bennett or George Russell) to instantly view their life years, parents, and stories in a quick popup.",
-                    proTip = "✨ Tip: Try tapping on the wheel right now to test the popup card!",
+                    sectionLabel = "FAN CHART",
+                    title = "Tap Any Wedge for Details",
+                    description = "Tap any colored wedge around the fan to see that person's life years, parents, and quick details right away.",
+                    proTip = "Tip: Works smoothly even when zoomed way in on outer rings.",
                     customCutoutProvider = { sv -> getFanChartCutout(sv, FanCutoutType.FAMILY_WEDGE) }
                 ),
                 SpotlightStep(
                     targetViewId = R.id.webViewFan,
-                    icon = "🔄",
-                    title = "Center Fan Chart On Anyone (All Clan ▾)",
-                    description = "Tap the 'All Clan ▾' button at the top to open the Center drawer! You can filter by generation and center the entire fan chart around any specific person, or tap 'All Clan' to return to the full clan overview.",
-                    proTip = "🎯 Tip: Centering on a grandchild reveals their direct ancestral line going all the way back.",
+                    sectionLabel = "FAN CHART",
+                    title = "Center the Wheel on Anyone (All Clan)",
+                    description = "Tap All Clan at the top to focus the entire Fan Chart around one specific relative, or switch back to see everyone.",
+                    proTip = "Tip: Centering on a grandchild highlights their own direct mother and father branches.",
                     customCutoutProvider = { sv -> getFanChartCutout(sv, FanCutoutType.ALL_CLAN_BUTTON) }
                 ),
                 SpotlightStep(
                     targetViewId = R.id.webViewFan,
-                    icon = "🎨",
-                    title = "Generation Legend & Member Counts",
-                    description = "The strip at the bottom shows each generation's color dot and the exact number of relatives in that generation level (for example: Gen 3 has 7 members).",
-                    proTip = "📊 Tip: This helps you see at a glance how balanced each generation of your family is.",
+                    sectionLabel = "FAN CHART",
+                    title = "Generation Legend & Headcounts",
+                    description = "The bottom legend shows each ring's color alongside how many relatives belong to that generation.",
+                    proTip = "Tip: Helps you spot generations where branches are still missing.",
                     customCutoutProvider = { sv -> getFanChartCutout(sv, FanCutoutType.BOTTOM_LEGEND) }
                 ),
                 SpotlightStep(
                     targetViewId = R.id.webViewFan,
-                    icon = "🔍",
-                    title = "Zoom In & Center the Wheel",
-                    description = "Outer rings can get small! Use the plus (+) and minus (-) buttons at the bottom to zoom in close, or tap the reset button (⟲) to jump back to the center.",
-                    proTip = "⚡ Tip: You can also pinch with two fingers on your phone screen to zoom in and out smoothly.",
+                    sectionLabel = "FAN CHART",
+                    title = "Zoom In & Reset View",
+                    description = "Use + and - (or pinch with two fingers) to zoom closely into outer names, and tap Reset to jump cleanly back to center.",
+                    proTip = "Tip: Smooth pinch-to-zoom works anywhere on the wheel.",
                     customCutoutProvider = { sv -> getFanChartCutout(sv, FanCutoutType.ZOOM_HUD) }
                 )
             )
@@ -593,135 +868,131 @@ object KinTraceSpotlightManager {
                     listOf(
                         SpotlightStep(
                             targetViewId = R.id.treeContainer,
-                            icon = "🌳",
-                            title = "Tap Any Family Member",
-                            description = "Everyone in your family has their own card on this screen. Tap any person (or tap Next Step) to open their full profile and story!",
-                            proTip = "💡 Tip: You can pinch to zoom in/out or drag to explore different branches of the tree.",
+                            sectionLabel = "INTERACTIVE TREE",
+                            title = "Tap Any Color-Coded Card",
+                            description = "Men are framed in soft blue and women in soft rose-pink with their live profile photos. Pinch to zoom, drag to explore, or tap any person.",
+                            proTip = "Tip: As a viewer, you can browse every profile, photo, and shared story safely.",
                             passThroughTouches = true
                         ),
                         SpotlightStep(
                             targetViewId = R.id.ivProfilePhoto,
-                            icon = "👤",
-                            title = "Name, Photo & Life Years",
-                            description = "The top card shows their picture, full name, how long they lived, and whether they are still living today.",
-                            proTip = "📖 Tip: Tap 'Full Profile' below to view their complete life timeline and documented stories.",
+                            sectionLabel = "PERSON POPUP",
+                            title = "Name, Photo & Living Status",
+                            description = "Shows their profile photo, full name, birth/death years, and whether they are living or deceased.",
+                            proTip = "Tip: Tap Full Profile below for their life story and photos.",
                             onStepEnter = {
-                                val act = activeActivityRef?.get() as? com.example.btproject2.ui.activities.InteractiveTreeActivity
-                                act?.openTutorialFounderProfile()
+                                (activeActivityRef?.get() as? com.example.btproject2.ui.activities.InteractiveTreeActivity)?.openTutorialFounderProfile()
                             }
                         ),
                         SpotlightStep(
                             targetViewId = R.id.tvProfileKinshipBadge,
-                            icon = "👑",
-                            title = "Their Role in the Family",
-                            description = "KinTrace automatically figures out who this person is in the family—like Grandfather, Mother, Uncle, or Family Founder—based on who they are connected to.",
-                            proTip = "👑 Tip: This helps everyone at family reunions easily understand each relative's place in your lineage."
+                            sectionLabel = "PERSON POPUP",
+                            title = "Automatic Family Role Tag",
+                            description = "Automatically figures out their place in the family—such as Founder, Mother, Grandfather, or Cousin—based on their connections.",
+                            proTip = "Tip: Helpful at reunions when everyone is tracing who connects to whom."
                         ),
                         SpotlightStep(
                             targetViewId = R.id.tvProfileParents,
-                            icon = "🔗",
-                            title = "Parents, Partner & Children",
-                            description = "See who their mom, dad, husband/wife, and children are. Tapping any name jumps right to them on your tree!",
-                            proTip = "🔗 Tip: Tap on any connected relative's name to instantly center and highlight their branch."
+                            sectionLabel = "PERSON POPUP",
+                            title = "Jump to Connected Family",
+                            description = "Lists their parents, husband or wife, and children. Tapping any name centers the tree right on them.",
+                            proTip = "Tip: Great for walking quickly up and down tall family branches."
                         ),
                         SpotlightStep(
                             targetViewId = R.id.layoutProfileDocsContainer,
-                            icon = "📑",
-                            title = "Archival Certificates & Documents",
-                            description = "Browse verified birth certificates, wedding photos, and historical documents preserved for this relative.",
-                            proTip = "📄 Tip: Tap any document card to open and inspect the high-resolution certificate."
+                            sectionLabel = "PERSON POPUP",
+                            title = "Saved Family Documents",
+                            description = "View birth certificates, wedding photos, and preserved family keepsakes attached to this person.",
+                            proTip = "Tip: Tap any document card to inspect it full size."
                         ),
                         SpotlightStep(
                             targetViewId = R.id.btnProfileFullDetail,
-                            icon = "📖",
-                            title = "Full Profile: Stories & Milestones",
-                            description = "Tap 'Full Profile →' to open this family member's complete biographical narrative, life timeline, and shared memories.",
-                            proTip = "✨ Tip: You can read their story anytime or share milestone memories with your clan."
+                            sectionLabel = "PERSON POPUP",
+                            title = "Open Full Profile & Story",
+                            description = "Tap Full Profile to read their full life summary, timeline milestones, saved voice clips, and documents.",
+                            proTip = "Tip: Also available from Family Records."
                         )
                     )
                 } else {
                     listOf(
                         SpotlightStep(
                             targetViewId = R.id.treeContainer,
-                            icon = "🌳",
-                            title = "Tap Any Family Member",
-                            description = "Everyone in your family has their own card on this screen. Tap any person (or tap Next Step) to open their full profile and story!",
-                            proTip = "💡 Tip: You can drag people around with your finger to arrange your family tree however you like.",
+                            sectionLabel = "INTERACTIVE TREE",
+                            title = "Blue & Pink Tree Canvas",
+                            description = "Men appear with blue rings and women with rose-pink rings, showing profile photos when added. Drag to move around, pinch to zoom, or tap any card.",
+                            proTip = "Tip: Tap Next Step to open a sample profile card on screen.",
                             passThroughTouches = true
                         ),
                         SpotlightStep(
                             targetViewId = R.id.ivProfilePhoto,
-                            icon = "👤",
-                            title = "Name, Photo & Life Years",
-                            description = "The top card shows their picture, full name, how long they lived, and whether they are still living today.",
-                            proTip = "📷 Tip: Tap the little camera icon anytime to add a photo of them.",
+                            sectionLabel = "PERSON POPUP",
+                            title = "Photo, Name & Life Years",
+                            description = "Displays their profile photo, full name, birth/death years, and living status badge.",
+                            proTip = "Tip: Tap the camera button anytime to upload a real photo.",
                             onStepEnter = {
-                                val act = activeActivityRef?.get() as? com.example.btproject2.ui.activities.InteractiveTreeActivity
-                                act?.openTutorialFounderProfile()
+                                (activeActivityRef?.get() as? com.example.btproject2.ui.activities.InteractiveTreeActivity)?.openTutorialFounderProfile()
                             }
                         ),
                         SpotlightStep(
                             targetViewId = R.id.tvProfileKinshipBadge,
-                            icon = "👑",
-                            title = "Their Role in the Family",
-                            description = "KinTrace automatically figures out who this person is in the family—like Grandfather, Mother, Uncle, or Family Founder—based on who they are connected to.",
-                            proTip = "👑 Tip: This helps everyone at family reunions easily know who started the family line."
+                            sectionLabel = "PERSON POPUP",
+                            title = "Automatic Family Role Tag",
+                            description = "Automatically labels their role—such as Founder, Grandfather, Mother, or Uncle—from their tree links.",
+                            proTip = "Tip: Updates automatically whenever you add new connections."
                         ),
                         SpotlightStep(
                             targetViewId = R.id.tvProfileParents,
-                            icon = "🔗",
-                            title = "Parents, Partner & Children",
-                            description = "See who their mom, dad, husband/wife, and children are. Tapping any name jumps right to them on your tree!",
-                            proTip = "❤️ Tip: When you connect a parent or spouse, KinTrace links both people together automatically."
+                            sectionLabel = "PERSON POPUP",
+                            title = "Parents, Spouse & Children",
+                            description = "Shows everyone directly connected to this person. Tap any linked name to jump straight to them on the chart.",
+                            proTip = "Tip: Links stay automatically matched on both sides."
                         ),
                         SpotlightStep(
                             targetViewId = R.id.layoutProfileDocsContainer,
-                            icon = "📑",
-                            title = "Keep Certificates & Old Photos",
-                            description = "Save birth certificates, wedding photos, and old letters right here so your family's precious memories never get lost.",
-                            proTip = "📄 Tip: Once saved, your whole family can see and treasure these pictures."
+                            sectionLabel = "PERSON POPUP",
+                            title = "Keep Old Photos & Certificates",
+                            description = "Save birth certificates, marriage papers, and old keepsake photos right with this relative so your family never loses them.",
+                            proTip = "Tip: Visible across your family tree once saved."
                         ),
                         SpotlightStep(
                             targetViewId = R.id.btnProfileToggleVitalStatus,
-                            icon = "🌿",
-                            title = "Update Living / Deceased Status",
-                            description = "Tap this button to switch whether this person is living or deceased. You can record their passing date and resting place to honor their memory.",
-                            proTip = "🕊️ Tip: When marked deceased, an eternal rest badge appears beside their name across your tree."
+                            sectionLabel = "PERSON POPUP",
+                            title = "Mark Living or Deceased",
+                            description = "Switch whether this relative is living or deceased, and record their passing date or resting place cleanly.",
+                            proTip = "Tip: Passed relatives show a respectful memory badge across charts."
                         ),
                         SpotlightStep(
                             targetViewId = R.id.btnProfileAddChild,
-                            icon = "👶",
-                            title = "+ Child: Add Sons & Daughters",
-                            description = "Tap '+ Child' to instantly connect a son or daughter to this person. KinTrace places them on the branch below automatically.",
-                            proTip = "🌱 Tip: KinTrace automatically links them to both parents when you add a child."
+                            sectionLabel = "QUICK ADD",
+                            title = "+ Child (Add Son or Daughter)",
+                            description = "Tap + Child to connect a son or daughter directly underneath this person. Both parents link cleanly automatically.",
+                            proTip = "Tip: Fastest way to grow a tree downward."
                         ),
                         SpotlightStep(
                             targetViewId = R.id.btnProfileAddSpouse,
-                            icon = "💍",
-                            title = "+ Spouse: Add Husband or Wife",
-                            description = "Tap '+ Spouse' to connect a marriage partner and record their wedding anniversary date.",
-                            proTip = "❤️ Tip: Both spouses will be linked together side-by-side with a wedding knot."
+                            sectionLabel = "QUICK ADD",
+                            title = "+ Spouse (Add Husband or Wife)",
+                            description = "Tap + Spouse to link a marriage partner side-by-side and optionally save their wedding date.",
+                            proTip = "Tip: Connected partners appear with a clean marriage link."
                         ),
                         SpotlightStep(
                             targetViewId = R.id.btnProfileEdit,
-                            icon = "✏️",
-                            title = "Edit Details & Full Life Story",
-                            description = "Use 'Edit' to fix misspelled names, birth years, or change photos. Tap 'Full Profile' right beside it to open their complete timeline and family stories!",
-                            proTip = "📖 Tip: The Full Profile screen lets you view their lifetime milestones and write personal stories.",
+                            sectionLabel = "EDIT & FULL STORY",
+                            title = "Edit Details or Open Full Profile",
+                            description = "Tap Edit to update names, dates, or photos, or tap Full Profile right beside it to open their complete biography and timeline.",
+                            proTip = "Tip: Full Profile also lets you record voice memories.",
                             onStepEnter = {
-                                val act = activeActivityRef?.get() as? com.example.btproject2.ui.activities.InteractiveTreeActivity
-                                act?.openTutorialFounderProfile()
+                                (activeActivityRef?.get() as? com.example.btproject2.ui.activities.InteractiveTreeActivity)?.openTutorialFounderProfile()
                             }
                         ),
                         SpotlightStep(
                             targetViewId = R.id.btnToggleOrganizeMode,
-                            icon = "✎",
-                            title = "Free Move & Custom Layout",
-                            description = "Tap this pencil icon to freely drag any person to wherever you want on screen! You can bend connector lines using golden elbow handles, and use ↩ Undo to step backward anytime.",
-                            proTip = "💡 Tip: Your personalized positions are automatically saved to your account in the cloud!",
+                            sectionLabel = "ARRANGE LAYOUT",
+                            title = "Arrange Cards & Bend Lines",
+                            description = "Tap this button to drag cards freely wherever you want, pull the corner handles on connector lines around cards, and Undo anytime.",
+                            proTip = "Tip: Your arranged layout saves cleanly to your cloud tree.",
                             onStepEnter = {
-                                val act = activeActivityRef?.get() as? com.example.btproject2.ui.activities.InteractiveTreeActivity
-                                act?.closeTutorialProfileDialog()
+                                (activeActivityRef?.get() as? com.example.btproject2.ui.activities.InteractiveTreeActivity)?.closeTutorialProfileDialog()
                             }
                         )
                     )
@@ -731,106 +1002,115 @@ object KinTraceSpotlightManager {
             TutorialFeatureKey.TREE_HEALTH -> listOf(
                 SpotlightStep(
                     targetViewId = R.id.tvSummaryHeadline,
-                    icon = "🩺",
-                    title = "Tree Health Checker",
-                    description = "Scans your family tree for accidental mistakes—like someone's child being listed as older than the parent, or duplicate people.",
-                    proTip = "🔍 Tip: Easily see if everything is accurate or if a few details need checking."
+                    sectionLabel = "TREE HEALTH",
+                    title = "Overall Tree Health Check",
+                    description = "Scans your family tree for accidental mistakes—like a child listed older than a parent, duplicate entries, or missing marriage links.",
+                    proTip = "Tip: Green checks mean your records are consistent and clean."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnLaunchConflictWizard,
-                    icon = "🧭",
-                    title = "Guided Family Helper",
-                    description = "A friendly step-by-step assistant that asks you simple questions to fix any mistakes without messing up your family records.",
-                    proTip = "⚡ Tip: Fixes missing marriages and parent links with a single tap."
+                    sectionLabel = "GUIDED FIXES",
+                    title = "Step-by-Step Fix Helper",
+                    description = "Walks you through simple yes-or-no questions to fix missing connections or mismatched dates cleanly without breaking your tree.",
+                    proTip = "Tip: Fixes both sides of the relationship automatically."
                 )
             )
 
             TutorialFeatureKey.ADD_MEMBER -> listOf(
                 SpotlightStep(
                     targetViewId = R.id.etFirstName,
-                    icon = "👤",
+                    sectionLabel = "STEP 1 · DETAILS",
                     title = "Relative's Name & Details",
-                    description = "Enter your relative's first name, last name, and birth date. KinTrace uses these to verify generation age and celebrate your clan history.",
-                    proTip = "💡 Tip: For living relatives, exact birth dates can be kept private."
+                    description = "Enter their first name, middle name, last name, gender (Blue for Male, Pink for Female), and birth details.",
+                    proTip = "Tip: Living relatives' exact birth dates stay private when privacy mode is on.",
+                    onStepEnter = {
+                        (activeActivityRef?.get() as? com.example.btproject2.ui.activities.AddMemberActivity)?.navigateToSpotlightStep(0)
+                    }
                 ),
                 SpotlightStep(
-                    targetViewId = R.id.spinnerFather,
-                    icon = "🔗",
-                    title = "Connect to Parents or Spouse",
-                    description = "Select who their father, mother, or spouse is. KinTrace links both sides of the relationship automatically in your family tree!",
-                    proTip = "🛡️ Tip: If you are adding the clan founder, you can leave parents blank."
+                    targetViewId = R.id.rowFatherSelector,
+                    sectionLabel = "STEP 2 · FAMILY LINKS",
+                    title = "Connect Parents, Spouse & Children",
+                    description = "Pick existing relatives or quick-create their father, mother, spouse, or children. Every connection stays matched automatically.",
+                    proTip = "Tip: You can leave parents blank if you are adding your oldest known founder.",
+                    onStepEnter = {
+                        (activeActivityRef?.get() as? com.example.btproject2.ui.activities.AddMemberActivity)?.navigateToSpotlightStep(1)
+                    }
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnSaveMember,
-                    icon = "🌱",
-                    title = "Plant into Family Tree",
-                    description = "Tap Save to weave this relative into your tree. All connected branches, generation counts, and pedigree views update instantly in real time!",
-                    proTip = "⚡ Tip: You can tap on their node anytime later to add photos or documents."
+                    sectionLabel = "STEP 3 · SAVE",
+                    title = "Save Into Your Live Tree",
+                    description = "Tap Save to place this relative into your tree. Every chart, records list, and insight updates automatically right away.",
+                    proTip = "Tip: You can add photos, documents, and stories anytime later.",
+                    onStepEnter = {
+                        (activeActivityRef?.get() as? com.example.btproject2.ui.activities.AddMemberActivity)?.navigateToSpotlightStep(2)
+                    }
                 )
             )
 
             TutorialFeatureKey.FAMILY_RECORDS -> listOf(
                 SpotlightStep(
                     targetViewId = R.id.etSearch,
-                    icon = "🔍",
-                    title = "Search Family Members",
-                    description = "Type any first name, maiden surname, or birthplace to instantly find a relative in your tree.",
-                    proTip = "⚡ Tip: The directory updates in real-time as you type."
+                    sectionLabel = "SEARCH",
+                    title = "Search Any Relative",
+                    description = "Type a first name, middle name, surname, or birthplace to filter your family directory immediately.",
+                    proTip = "Tip: Filters update as you type."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.rvMembers,
-                    icon = "📋",
-                    title = "Family Member Directory",
-                    description = "Browse all relatives in your family tree. Tap on any relative to view their story, life events, photos, and records.",
-                    proTip = "💡 Tip: Exact birthdays of living relatives are automatically kept private for safety."
+                    sectionLabel = "5 RECORDS TABS",
+                    title = "People, Chronicle, Docs, Voices & Gaps",
+                    description = "Switch between the 5 tabs to browse relatives, life events, saved documents, voice clips, or missing details, and tap anyone to open their profile.",
+                    proTip = "Tip: Blue and pink avatar circles help spot men and women at a glance."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnQuickAssistRecords,
-                    icon = "🎓",
-                    title = "KinAcademy & Quick Help",
-                    description = "Tap here anytime you need a quick reminder on how records work or want to replay this tutorial.",
-                    proTip = "✨ Tip: Quick tips are available on every screen in the app."
+                    sectionLabel = "HELP",
+                    title = "Unified Records Guide",
+                    description = "Tap Guide whenever you want a quick reminder about these 5 tabs or want to jump directly to any step.",
+                    proTip = "Tip: Available at the top right of every records screen."
                 )
             )
 
             TutorialFeatureKey.CREATE_TREE -> listOf(
                 SpotlightStep(
-                    targetViewId = R.id.etTreeName,
-                    icon = "🌱",
-                    title = "Name Your Family Tree",
-                    description = "Type a name for your tree, like 'The Malone Family' or 'Santos Clan'. This is how your family will identify it.",
-                    proTip = "💡 Tip: You can change the tree name later anytime in settings."
+                    targetViewId = R.id.etCreatorFirstName,
+                    sectionLabel = "STEP 1 · YOUR CARD",
+                    title = "Start With Yourself",
+                    description = "Enter your own name and optional birth year first. You become the starting card inside your new family tree.",
+                    proTip = "Tip: You can edit your card or add parents and grandparents right afterward."
                 ),
                 SpotlightStep(
-                    targetViewId = R.id.layoutFounderPills,
-                    icon = "👑",
-                    title = "Choose How You Start",
-                    description = "Pick whether you are starting this tree as the Patriarch, Matriarch, or a Family Member.",
-                    proTip = "✨ Tip: This sets the first person at the root of your family tree."
+                    targetViewId = R.id.layoutGenderTrack,
+                    sectionLabel = "STEP 1 · GENDER",
+                    title = "Pick Male or Female",
+                    description = "Select Male (Blue card) or Female (Pink card) so your starting node uses the right color across all tree charts.",
+                    proTip = "Tip: Keeps visual charts consistent for everyone."
                 ),
                 SpotlightStep(
-                    targetViewId = R.id.btnCreateTree,
-                    icon = "🌳",
-                    title = "Plant Your Tree",
-                    description = "Tap here to save your tree. Once created, you can immediately begin adding parents, children, and spouses!",
-                    proTip = "⚡ Tip: Your tree is saved safely in your private account."
+                    targetViewId = R.id.btnContinueToStep2,
+                    sectionLabel = "STEP 2 · NAME TREE",
+                    title = "Continue & Name Your Tree",
+                    description = "Review your suggested family tree name on the next screen and finish to unlock your full Home dashboard.",
+                    proTip = "Tip: Saved safely inside your cloud account immediately."
                 )
             )
 
             TutorialFeatureKey.JOIN_TREE -> listOf(
                 SpotlightStep(
                     targetViewId = R.id.etInviteCode,
-                    icon = "🔑",
-                    title = "Enter Family Invite Code",
-                    description = "Type the 6-letter invite code given to you by a relative who already created a tree on KinTrace.",
-                    proTip = "💡 Tip: Codes look like M2A4SX. Ask the tree owner for their code."
+                    sectionLabel = "INVITE CODE",
+                    title = "Enter 6-Letter Family Code",
+                    description = "Type the 6-letter invite code shared by a relative who already manages a tree on KinTrace.",
+                    proTip = "Tip: Codes look like M2A4SX—ask your tree owner for theirs."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnRequestAccess,
-                    icon = "🤝",
-                    title = "Request Access",
-                    description = "Tap here to send your join request. Once the tree owner approves, this family tree will appear on your home screen.",
-                    proTip = "🛡️ Tip: Your request is sent securely directly to the tree owner."
+                    sectionLabel = "REQUEST ACCESS",
+                    title = "Send Request to Tree Owner",
+                    description = "Tap here to send your request. As soon as the tree owner approves it, the shared tree opens on your Home tab.",
+                    proTip = "Tip: Safe and private—strangers cannot see a tree without approval."
                 )
             )
 
@@ -841,17 +1121,17 @@ object KinTraceSpotlightManager {
                     listOf(
                         SpotlightStep(
                             targetViewId = R.id.layoutOrganizeModeBar,
-                            icon = "🛠️",
-                            title = "Organize Controls & Single-Step Undo",
-                            description = "You are now in Organize Mode! Freely drag any family card anywhere. Tap ↩ Undo to step backward one move at a time, or ↺ Reset to restore default layout.",
-                            proTip = "💡 Tip: Every card moves 100% independently with no auto-clumping!"
+                            sectionLabel = "ARRANGE MODE",
+                            title = "Drag Any Person & Undo Anytime",
+                            description = "You can now drag any family card anywhere on screen. Tap Undo to step backward one move at a time, or Reset to restore default spacing.",
+                            proTip = "Tip: Cards stay exactly where you place them without clumping together."
                         ),
                         SpotlightStep(
                             targetViewId = R.id.btnDoneOrganize,
-                            icon = "🟡",
-                            title = "Bend Connector Lines & Save",
-                            description = "See those glowing golden dots at the line corners? Drag any dot to bend pipes around obstacles! When you are satisfied, tap Done ✓ to save your custom layout to the cloud.",
-                            proTip = "✨ Tip: Lines stay orthogonal with clean 90° bends and 0° tilt at card borders."
+                            sectionLabel = "LINE HANDLES",
+                            title = "Bend Lines & Save Layout",
+                            description = "Drag the corner dots on connector lines to route lines cleanly around cards, then tap Done to save your arrangement.",
+                            proTip = "Tip: Connector bends stay neat and square automatically."
                         )
                     )
                 }
@@ -860,24 +1140,268 @@ object KinTraceSpotlightManager {
             TutorialFeatureKey.FAMILY_INSIGHTS -> listOf(
                 SpotlightStep(
                     targetViewId = R.id.tvTotalMembers,
-                    icon = "📊",
-                    title = "Family Clan Overview",
-                    description = "See high-level counts of all documented relatives, living family members, and connected branches across generations.",
-                    proTip = "💡 Tip: Data refreshes in real-time as your relatives add new people."
+                    sectionLabel = "OVERVIEW",
+                    title = "Total Relatives & Generations",
+                    description = "See how many relatives are recorded in your tree, how many are living, and how many generations your branches cover.",
+                    proTip = "Tip: Numbers refresh live as anyone adds or updates members."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.cardDataQualityScorecard,
-                    icon = "🩺",
-                    title = "Tree Health & Quality Score",
-                    description = "Measures your family tree's accuracy and documentation completeness, flagging any missing parent links or unlinked spouses.",
-                    proTip = "✨ Tip: Tap 'Audit Tree' anytime to let the guided helper fix mistakes automatically."
+                    sectionLabel = "HEALTH SCORE",
+                    title = "Tree Completeness Score",
+                    description = "Measures how complete your family records are and flags missing birthdays, missing parent links, or possible duplicates.",
+                    proTip = "Tip: Open Tree Health Check anytime to fix flagged items quickly."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnQuickAssistInsights,
-                    icon = "🎓",
-                    title = "KinAcademy Help & Replay",
-                    description = "Tap here whenever you want to learn more about clan statistics or replay this tutorial.",
-                    proTip = "🛡️ Tip: Quick assistance is always available on every screen."
+                    sectionLabel = "HELP",
+                    title = "Insights Guide",
+                    description = "Tap Guide anytime to understand what each insight card measures or replay this walkthrough.",
+                    proTip = "Tip: Every summary card is kept clear and jargon-free."
+                )
+            )
+
+            TutorialFeatureKey.RELATIONSHIP_REPORT -> listOf(
+                SpotlightStep(
+                    targetViewId = R.id.btnQuickAssistReport,
+                    sectionLabel = "REPORT",
+                    title = "Summary Report Guide",
+                    description = "Tap Guide anytime to inspect how shared blood, legal degree, and PDF saving work on this report.",
+                    proTip = "Tip: Explains the legal result in everyday words."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.tvConsanguinityDetails,
+                    sectionLabel = "RESULT",
+                    title = "Plain Relationship & Degree Result",
+                    description = "Shows the exact relationship name, shared blood %, whether it is a blood tie or marriage tie, and whether Philippine law allows marriage.",
+                    proTip = "Tip: Tap View Visual Path below to watch the step-by-step animated connection."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.btnExportPdf,
+                    sectionLabel = "SAVE & SHARE",
+                    title = "Save PDF or Share Summary",
+                    description = "Save a clean PDF summary sheet to your phone or share a plain-text explanation with relatives.",
+                    proTip = "Tip: Useful for saving family research or clearing up cousin questions."
+                )
+            )
+
+            TutorialFeatureKey.RELATIONSHIP_PATH -> listOf(
+                SpotlightStep(
+                    targetViewId = R.id.btnQuickAssistPath,
+                    sectionLabel = "VISUAL PATH",
+                    title = "Path Guide",
+                    description = "Tap Guide anytime for quick controls on playing, zooming, and reading each generation step.",
+                    proTip = "Tip: You can jump straight to the Shared Ancestor node below."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.bloodlineFlowCanvas,
+                    sectionLabel = "ANIMATED TRACE",
+                    title = "Watch the Step-by-Step Path",
+                    description = "Follows the animated link up from Person A to their shared ancestor and back down to Person B so you can count every step visually.",
+                    proTip = "Tip: Pinch with two fingers or use + / - to zoom in close on any card."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.layoutControlCapsule,
+                    sectionLabel = "PLAYBACK BAR",
+                    title = "Play, Pause & Jump to Root",
+                    description = "Use the bottom playback capsule to replay the path, adjust animation speed, or jump directly to Person A, Shared Ancestor, or Person B.",
+                    proTip = "Tip: Tap Highlight on Tree at the top to see the same path on your full canvas."
+                )
+            )
+
+            TutorialFeatureKey.KIN_ACADEMY -> listOf(
+                SpotlightStep(
+                    targetViewId = R.id.btnGuidedTourAcademy,
+                    sectionLabel = "KINACADEMY",
+                    title = "Academy Help & Map",
+                    description = "Tap Guide anytime to see how search, category tabs, lessons, and the Filipino family dictionary work.",
+                    proTip = "Tip: Everything inside is written for everyday readers."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.etSearchAcademy,
+                    sectionLabel = "SEARCH",
+                    title = "Search Topics or Filipino Terms",
+                    description = "Type a word like Cousin, Pinsan, In-Law, Privacy, or Shared Ancestor to filter lessons and dictionary cards right away.",
+                    proTip = "Tip: Works across both illustrated lessons and Filipino terms."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.chipFilterAll,
+                    sectionLabel = "FILTERS",
+                    title = "Browse Lessons or Family Words",
+                    description = "Switch chips across the top to filter lessons by topic or switch straight to Filipino Family Words.",
+                    proTip = "Tip: Tap Filipino Words to browse all cards cleanly in one list."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.rvAcademyModules,
+                    sectionLabel = "LESSONS",
+                    title = "Tap Any Lesson Card to Read",
+                    description = "Opens clear step-by-step explanations with real family examples and zero hard legal jargon.",
+                    proTip = "Tip: Great reference before reading marriage rule checks."
+                )
+            )
+
+            TutorialFeatureKey.RELATIONSHIP_RULES -> listOf(
+                SpotlightStep(
+                    targetViewId = R.id.btnGuidedTourRelTypes,
+                    sectionLabel = "MARRIAGE RULES",
+                    title = "Philippine Rules Guide",
+                    description = "Tap Guide anytime for a quick summary of these 4 easy rule sections.",
+                    proTip = "Tip: Pairs directly with KinTrace's live Trace warnings."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.tvSectionRelDirect,
+                    sectionLabel = "SECTION 1",
+                    title = "Direct Parent-to-Child Line",
+                    description = "Explains direct straight-line relatives (parents, grandparents, children, and grandchildren), where marriage is never allowed at any distance.",
+                    proTip = "Tip: Uses easy everyday examples so anyone can picture it."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.tvSectionRelSide,
+                    sectionLabel = "SECTION 2",
+                    title = "Side Branches (Brothers, Aunts & Cousins)",
+                    description = "Explains side branches sharing a common grandparent or ancestor—showing why siblings, aunts/uncles, nieces/nephews, and first cousins up to 4 steps are blocked.",
+                    proTip = "Tip: Second cousins (6 steps) and beyond are clearly marked as allowed."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.tvSectionRelCounting,
+                    sectionLabel = "SECTION 3",
+                    title = "How KinTrace Counts Steps",
+                    description = "Shows visually how you count steps up from Person A to the shared ancestor and down to Person B so degree numbers always make sense.",
+                    proTip = "Tip: Count up + down = total civil steps."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.tvSectionRelSpecial,
+                    sectionLabel = "SECTION 4",
+                    title = "Step-Family, Adoption & Age Rules",
+                    description = "Covers adoption links, step-relatives, in-law connections, and the strict 18+ minimum age rule built into KinTrace.",
+                    proTip = "Tip: Built to keep family records respectful and accurate."
+                )
+            )
+
+            TutorialFeatureKey.KIN_CLASH_HOST -> listOf(
+                SpotlightStep(
+                    targetViewId = R.id.btnGuidedTourHost,
+                    sectionLabel = "HOST LOBBY",
+                    title = "Host Guide",
+                    description = "Tap Guide anytime for quick tips on sharing the game PIN, adding questions, and starting rounds.",
+                    proTip = "Tip: Players can join from their own phones using the 4-digit PIN."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardHostPin,
+                    sectionLabel = "GAME ROOM",
+                    title = "4-Digit Game Room PIN",
+                    description = "Share this 4-digit PIN with family members at your reunion or in chat so they can join your live trivia lobby.",
+                    proTip = "Tip: Questions are generated safely from your own family tree."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.layoutHostLobbySection,
+                    sectionLabel = "PLAYERS",
+                    title = "Watch Players Join Live",
+                    description = "See each relative appear here as soon as they join, then tap Start Game whenever everyone is ready.",
+                    proTip = "Tip: Great for making family gatherings fun for every generation."
+                )
+            )
+
+            TutorialFeatureKey.KIN_CLASH_PLAYER -> listOf(
+                SpotlightStep(
+                    targetViewId = R.id.btnGuidedTourPlayer,
+                    sectionLabel = "PLAYER VIEW",
+                    title = "Player Guide",
+                    description = "Tap Guide anytime to check how scoring, combos, and live rounds work.",
+                    proTip = "Tip: Faster correct answers build bonus combo points."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.tvPlayerRoomBadge,
+                    sectionLabel = "ROOM & SCORE",
+                    title = "Room PIN & Live Score",
+                    description = "Your connected game room PIN sits on the left while your live trivia points update in real time on the right.",
+                    proTip = "Tip: Answering fast in consecutive rounds increases your streak multiplier."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.layoutPlayerLobby,
+                    sectionLabel = "GAME ARENA",
+                    title = "Wait Here for Host to Start",
+                    description = "Once the host begins a round, each question and 4 choices appear right here. After the podium, you can even claim yourself on the family tree.",
+                    proTip = "Tip: Watch the proof card after each round to learn real family trivia!"
+                )
+            )
+
+            TutorialFeatureKey.VAULT_PIN -> listOf(
+                SpotlightStep(
+                    targetViewId = R.id.btnGuidedTourVaultPin,
+                    sectionLabel = "VAULT LOCK",
+                    title = "Security PIN Guide",
+                    description = "Tap Guide anytime for help setting up or resetting your 6-digit Vault Security PIN.",
+                    proTip = "Tip: Protects sensitive owner actions like deleting a tree."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.tvVaultPinStepBadge,
+                    sectionLabel = "PROGRESS",
+                    title = "PIN Setup Progress",
+                    description = "Shows which step you are on—choosing your 6-digit PIN, confirming it, and saving a personal recovery question.",
+                    proTip = "Tip: Avoid easy numbers like your birth year or 123456."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.layoutPinProgressRail,
+                    sectionLabel = "SECURITY",
+                    title = "Personal Recovery Backup",
+                    description = "Adding a recovery question ensures you can safely reset your PIN later using your account password if you ever forget it.",
+                    proTip = "Tip: Only you know your Vault PIN and recovery answer."
+                )
+            )
+
+            TutorialFeatureKey.DELETED_TREES_RECOVERY -> listOf(
+                SpotlightStep(
+                    targetViewId = R.id.btnGuidedTourRecovery,
+                    sectionLabel = "RECOVERY",
+                    title = "30-Day Tree Recovery Guide",
+                    description = "Tap Guide anytime to see how deleted family trees are held safely before permanent removal.",
+                    proTip = "Tip: Gives tree owners peace of mind against accidental deletes."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.tvRecoveryHeading,
+                    sectionLabel = "SAFETY WINDOW",
+                    title = "30-Day Safety Window",
+                    description = "Deleted family trees stay stored here safely for 30 days instead of vanishing immediately, so nothing is lost by accident.",
+                    proTip = "Tip: Shows the countdown remaining before automatic cleanup."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.containerRecoveryItems,
+                    sectionLabel = "RESTORE",
+                    title = "Restore With One Tap",
+                    description = "Tap Restore beside any deleted tree here to bring all of its people, photos, and connections straight back to Home.",
+                    proTip = "Tip: Restored trees reappear immediately across all connected devices."
+                )
+            )
+
+            TutorialFeatureKey.MEMBER_DETAIL -> listOf(
+                SpotlightStep(
+                    targetViewId = R.id.btnGuidedTourMemberDetail,
+                    sectionLabel = "FULL PROFILE",
+                    title = "Member Profile Guide",
+                    description = "Tap Guide anytime to explore profile photos, family connections, saved documents, voice stories, and biography editing.",
+                    proTip = "Tip: Every family member has their own complete life page here."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.btnDetailChangePhoto,
+                    sectionLabel = "PROFILE HEADER",
+                    title = "Add or Change Profile Photo",
+                    description = "Tap the camera button to pick a portrait photo—their image also updates inside the Interactive Tree and Pedigree right away.",
+                    proTip = "Tip: Male cards wear soft blue accents while female cards wear rose-pink accents."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.tvFullName,
+                    sectionLabel = "DETAILS & STORY",
+                    title = "Complete Details, Relations & Story",
+                    description = "Scroll down to review parents, marriage history, documents, voice clips, and their full written life story and timeline.",
+                    proTip = "Tip: You can tap Auto-Generate Bio for a clear ready-made life summary."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.btnTopEditMember,
+                    sectionLabel = "EDIT DETAILS",
+                    title = "Edit Member Info Anytime",
+                    description = "Tap Edit in the top bar whenever you want to update names, birthdays, parents, or living status.",
+                    proTip = "Tip: Changes sync across your entire family tree automatically."
                 )
             )
         }

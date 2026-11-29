@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/forest_bg"
@@ -7,744 +8,2116 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingTop="36dp"
-        android:paddingStart="20dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="36dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-        <!-- Header Navigation Bar -->
+        <!-- HEADER 01: KINTRAcE PILL BAR + GROWING BRANCH STEPPER -->
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginBottom="16dp">
-
-            <!-- Back Navigation Pill -->
-            <TextView
-                android:id="@+id/btnBack"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:background="@drawable/bg_nav_back_pill"
-                android:gravity="center_vertical"
-                android:paddingStart="12dp"
-                android:paddingEnd="14dp"
-                android:text="← Back"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="@color/primary"
-                android:clickable="true"
-                android:focusable="true" />
-
-            <View
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-
-            <TextView
-                android:id="@+id/btnQuickAssistAddMember"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:gravity="center_vertical"
-                android:drawableStart="@drawable/ic_help_minimal"
-                android:drawablePadding="5dp"
-                android:text="Help"
-                android:textSize="11.5sp"
-                android:textStyle="bold"
-                android:textColor="@color/primary"
-                android:background="@drawable/bg_nav_back_pill"
-                android:paddingStart="10dp"
-                android:paddingEnd="12dp"
-                android:clickable="true"
-                android:focusable="true" />
-        </LinearLayout>
-
-        <!-- Title & Subtitle -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Add Member"
-            android:textSize="26sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_primary"
-            android:layout_marginBottom="4dp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Enter the family member's details."
-            android:textSize="13sp"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="10dp" />
-
-        <TextView
-            android:id="@+id/tvAddMemberQuotaBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/badge_pill_dark"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="6dp"
-            android:text="👥 Clan Capacity: Checking..."
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:textColor="@color/gold_accent"
-            android:layout_marginBottom="16dp" />
-
-        <!-- Parent Context Banner (Shown when presetParentId is provided) -->
-        <LinearLayout
-            android:id="@+id/layoutParentContextBanner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:background="@drawable/badge_pill_dark"
-            android:padding="14dp"
-            android:layout_marginBottom="20dp"
-            android:visibility="gone">
+            android:background="@color/forest_bg"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="6dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="👶 LINEAL RELATIONSHIP (1st DEGREE)"
-                android:textSize="10sp"
-                android:textStyle="bold"
-                android:textColor="@color/gold_accent"
-                android:letterSpacing="0.08" />
-
-            <TextView
-                android:id="@+id/tvParentBannerText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Adding child to parent"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_primary"
-                android:layout_marginTop="3dp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Direct Line Descendant · Within 4th Degree Scope (1° Step)"
-                android:textSize="11sp"
-                android:textColor="@color/text_secondary"
-                android:layout_marginTop="2dp" />
-        </LinearLayout>
-
-        <!-- Section 1: Personal Details -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="PERSONAL DETAILS"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:textColor="@color/gold_accent"
-            android:letterSpacing="0.08"
-            android:layout_marginBottom="10dp" />
-
-        <!-- First Name & Middle Name -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="12dp">
-
-            <EditText
-                android:id="@+id/etFirstName"
-                android:layout_width="0dp"
-                android:layout_height="50dp"
-                android:layout_weight="1"
-                android:hint="First Name *"
-                android:inputType="textPersonName"
-                android:background="@drawable/input_bg"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:textSize="14sp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_hint"
-                android:layout_marginEnd="6dp" />
-
-            <EditText
-                android:id="@+id/etMiddleName"
-                android:layout_width="0dp"
-                android:layout_height="50dp"
-                android:layout_weight="1"
-                android:hint="Middle Name"
-                android:inputType="textPersonName"
-                android:background="@drawable/input_bg"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:textSize="14sp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_hint"
-                android:layout_marginStart="6dp" />
-        </LinearLayout>
-
-        <!-- Last Name & Suffix -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="12dp">
-
-            <EditText
-                android:id="@+id/etLastName"
-                android:layout_width="0dp"
-                android:layout_height="50dp"
-                android:layout_weight="2"
-                android:hint="Last Name *"
-                android:inputType="textPersonName"
-                android:background="@drawable/input_bg"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:textSize="14sp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_hint"
-                android:layout_marginEnd="6dp" />
-
-            <EditText
-                android:id="@+id/etSuffix"
-                android:layout_width="0dp"
-                android:layout_height="50dp"
-                android:layout_weight="1"
-                android:hint="Suffix"
-                android:inputType="textPersonName"
-                android:background="@drawable/input_bg"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:textSize="14sp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_hint"
-                android:layout_marginStart="6dp" />
-        </LinearLayout>
-
-        <!-- Gender + Civil Status side by side -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="12dp">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:layout_marginEnd="6dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Gender"
-                    android:textSize="12sp"
-                    android:textColor="@color/text_secondary"
-                    android:layout_marginBottom="6dp" />
-
-                <Spinner
-                    android:id="@+id/spinnerGender"
-                    android:layout_width="match_parent"
-                    android:layout_height="50dp"
-                    android:background="@drawable/input_bg"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:layout_marginStart="6dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Civil Status"
-                    android:textSize="12sp"
-                    android:textColor="@color/text_secondary"
-                    android:layout_marginBottom="6dp" />
-
-                <Spinner
-                    android:id="@+id/spinnerCivilStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="50dp"
-                    android:background="@drawable/input_bg"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Vital Status (Living vs Deceased) Card -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:background="@drawable/bg_forest_card"
-            android:padding="14dp"
-            android:layout_marginBottom="12dp">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Vital Status"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/text_primary" />
-
-                <TextView
-                    android:id="@+id/tvVitalStatusDesc"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Person is currently living"
-                    android:textSize="12sp"
-                    android:textColor="@color/text_secondary"
-                    android:layout_marginTop="2dp" />
-            </LinearLayout>
-
-            <Switch
-                android:id="@+id/switchIsLiving"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:checked="true" />
-        </LinearLayout>
-
-        <!-- Death Details (Visible if deceased) -->
-        <LinearLayout
-            android:id="@+id/layoutDeathDetails"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone"
-            android:layout_marginBottom="12dp">
-
-            <EditText
-                android:id="@+id/etDeathDate"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:hint="Date of Passing (Optional)"
-                android:background="@drawable/input_bg"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:textSize="14sp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_hint"
-                android:focusable="false"
-                android:clickable="true"
-                android:drawableEnd="@android:drawable/ic_menu_my_calendar" />
-        </LinearLayout>
-
-        <!-- Birthdate -->
-        <EditText
-            android:id="@+id/etBirthDate"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:hint="Birthdate"
-            android:background="@drawable/input_bg"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:textSize="14sp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_hint"
-            android:focusable="false"
-            android:clickable="true"
-            android:drawableEnd="@android:drawable/ic_menu_my_calendar"
-            android:layout_marginBottom="24dp" />
-
-        <!-- Section 2: Relationships -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="RELATIONSHIPS"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:textColor="@color/gold_accent"
-            android:letterSpacing="0.08"
-            android:layout_marginBottom="10dp" />
-
-        <!-- Father -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="6dp">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Father"
-                android:textSize="12sp"
-                android:textColor="@color/text_secondary" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Type"
-                android:textSize="12sp"
-                android:textColor="@color/text_secondary" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="12dp">
-
-            <Spinner
-                android:id="@+id/spinnerFather"
-                android:layout_width="0dp"
-                android:layout_height="50dp"
-                android:layout_weight="1"
-                android:background="@drawable/input_bg"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:layout_marginEnd="8dp" />
-
-            <Spinner
-                android:id="@+id/spinnerFatherType"
-                android:layout_width="120dp"
-                android:layout_height="50dp"
-                android:background="@drawable/input_bg"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp" />
-        </LinearLayout>
-
-        <!-- Mother -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="6dp">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Mother"
-                android:textSize="12sp"
-                android:textColor="@color/text_secondary" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Type"
-                android:textSize="12sp"
-                android:textColor="@color/text_secondary" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="12dp">
-
-            <Spinner
-                android:id="@+id/spinnerMother"
-                android:layout_width="0dp"
-                android:layout_height="50dp"
-                android:layout_weight="1"
-                android:background="@drawable/input_bg"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:layout_marginEnd="8dp" />
-
-            <Spinner
-                android:id="@+id/spinnerMotherType"
-                android:layout_width="120dp"
-                android:layout_height="50dp"
-                android:background="@drawable/input_bg"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp" />
-        </LinearLayout>
-
-        <!-- Smart Co-Parent Assist Banner (Direction 1) -->
-        <LinearLayout
-            android:id="@+id/layoutSmartCoParentBanner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:background="@drawable/input_bg"
-            android:padding="14dp"
-            android:layout_marginBottom="14dp"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/tvSmartCoParentTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="💡 Parent is married to Spouse"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:textColor="@color/gold_accent"
-                android:layout_marginBottom="4dp" />
-
-            <TextView
-                android:id="@+id/tvSmartCoParentSubtitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="How is their spouse related to this member?"
-                android:textSize="12sp"
-                android:textColor="@color/text_secondary"
-                android:layout_marginBottom="10dp" />
-
+            <!-- Top Utility Row -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:layout_marginBottom="6dp">
+                android:gravity="center_vertical">
+
+                <LinearLayout
+                    android:id="@+id/btnBack"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/bg_nav_back_pill"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="14dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:layout_width="15dp"
+                        android:layout_height="15dp"
+                        android:src="@drawable/ic_header_back"
+                        android:contentDescription="Back" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="5dp"
+                        android:text="Back"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
 
                 <TextView
-                    android:id="@+id/chipCoParentBio"
-                    android:layout_width="0dp"
-                    android:layout_height="36dp"
-                    android:layout_weight="1"
+                    android:id="@+id/tvAddMemberQuotaBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
                     android:gravity="center"
-                    android:text="🧬 Biological"
+                    android:text="0 / 50 Members"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="@color/gold_accent"
-                    android:background="@drawable/input_bg"
-                    android:layout_marginEnd="6dp"
-                    android:clickable="true"
-                    android:focusable="true" />
+                    android:background="@drawable/bg_ledger_seg_thumb"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:layout_marginEnd="8dp" />
 
-                <TextView
-                    android:id="@+id/chipCoParentStep"
-                    android:layout_width="0dp"
-                    android:layout_height="36dp"
-                    android:layout_weight="1"
+                <LinearLayout
+                    android:id="@+id/btnQuickAssistAddMember"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:orientation="horizontal"
                     android:gravity="center"
-                    android:text="🤝 Step-Parent"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/text_secondary"
-                    android:background="@drawable/input_bg"
+                    android:background="@drawable/bg_pillar_guide_pill"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="10dp"
                     android:clickable="true"
-                    android:focusable="true" />
+                    android:focusable="true">
+
+                    <ImageView
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:src="@drawable/ic_pillar_compass"
+                        app:tint="@color/pillar_accent"
+                        android:contentDescription="Guide" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:text="Guide"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent" />
+                </LinearLayout>
             </LinearLayout>
 
+            <!-- Editorial Title + Step Badge Row -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="12dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Add Family Member"
+                        android:fontFamily="serif"
+                        android:textSize="20.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary" />
+
+                    <TextView
+                        android:id="@+id/tvAddSubtitleHeader"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Living Branch Record"
+                        android:textSize="12sp"
+                        android:textColor="@color/text_secondary"
+                        android:layout_marginTop="1dp" />
+                </LinearLayout>
 
                 <TextView
-                    android:id="@+id/chipCoParentAdoptive"
-                    android:layout_width="0dp"
-                    android:layout_height="36dp"
-                    android:layout_weight="1"
+                    android:id="@+id/tvStepIndicator"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
                     android:gravity="center"
-                    android:text="💜 Adoptive"
+                    android:text="Step 1 of 3"
                     android:textSize="11sp"
                     android:textStyle="bold"
-                    android:textColor="@color/text_secondary"
-                    android:background="@drawable/input_bg"
-                    android:layout_marginEnd="6dp"
-                    android:clickable="true"
-                    android:focusable="true" />
-
-                <TextView
-                    android:id="@+id/chipCoParentOther"
-                    android:layout_width="0dp"
-                    android:layout_height="36dp"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="🔍 Other / Unlisted"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/text_secondary"
-                    android:background="@drawable/input_bg"
-                    android:clickable="true"
-                    android:focusable="true" />
+                    android:textColor="@color/beacon_chip_text"
+                    android:background="@drawable/bg_passport_chip_active"
+                    android:paddingStart="11dp"
+                    android:paddingEnd="11dp" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/tvSmartCoParentStatusNote"
+            <!-- Growing Branch Stepper -->
+            <com.example.btproject2.ui.views.GrowingBranchStepperView
+                android:id="@+id/branchStepper"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="🧬 Both parents will be connected as Biological parents."
-                android:textSize="11.5sp"
-                android:textColor="@color/text_secondary" />
+                android:layout_height="52dp"
+                android:layout_marginTop="6dp" />
         </LinearLayout>
 
-        <!-- Spouse -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Spouse"
-            android:textSize="12sp"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="6dp" />
-
-        <Spinner
-            android:id="@+id/spinnerSpouse"
+        <View
             android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:background="@drawable/input_bg"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:layout_marginBottom="10dp" />
+            android:layout_height="1dp"
+            android:background="@color/card_border_subtle" />
 
-        <EditText
-            android:id="@+id/etMarriageDate"
+        <!-- SINGLE-ACTIVITY 3-STEP FOLIO VIEWPORT -->
+        <FrameLayout
+            android:id="@+id/frameStepViewport"
             android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:hint="Marriage Date (Optional)"
-            android:background="@drawable/input_bg"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:textSize="14sp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_hint"
-            android:focusable="false"
-            android:clickable="true"
-            android:drawableEnd="@android:drawable/ic_menu_my_calendar"
-            android:layout_marginBottom="16dp" />
+            android:layout_height="0dp"
+            android:layout_weight="1">
 
-        <!-- Children Section (Optional - link existing members as children to this new person) -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Children (Optional)"
-            android:textSize="12sp"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="6dp" />
+            <!-- STEP 0: IDENTITY -->
+            <ScrollView
+                android:id="@+id/paneStepIdentity"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="24dp">
+
+                    <!-- Slim Live Monogram Preview Strip -->
+                    <LinearLayout
+                        android:id="@+id/cardHeritagePassport"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@drawable/bg_forest_card"
+                        android:padding="12dp"
+                        android:layout_marginBottom="12dp">
+
+                        <FrameLayout
+                            android:layout_width="44dp"
+                            android:layout_height="44dp">
+
+                            <TextView
+                                android:id="@+id/tvPassportInitials"
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:gravity="center"
+                                android:text="KT"
+                                android:textSize="15sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/btn_gold_text"
+                                android:background="@drawable/bg_ledger_circle_active" />
+
+                            <ImageView
+                                android:id="@+id/ivPassportAvatar"
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:scaleType="centerCrop"
+                                android:visibility="gone"
+                                android:contentDescription="Member Photo" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="12dp"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvPassportFullName"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="New Family Member"
+                                android:fontFamily="serif"
+                                android:textSize="15.5sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/text_primary" />
+
+                            <TextView
+                                android:id="@+id/tvPassportMeta"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Male · Living · Single"
+                                android:textSize="11.5sp"
+                                android:textColor="@color/text_secondary"
+                                android:layout_marginTop="1dp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvPassportLineagePill"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Unlinked Branch"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/beacon_chip_text"
+                            android:background="@drawable/bg_passport_chip_active"
+                            android:paddingStart="9dp"
+                            android:paddingEnd="9dp"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:maxWidth="168dp"
+                            android:ellipsize="end"
+                            android:maxLines="1" />
+                    </LinearLayout>
+
+                    <!-- Contextual Plain-English Banner when opened from Grow From You (Step 1) -->
+                    <LinearLayout
+                        android:id="@+id/layoutStarterIdentityBanner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@drawable/bg_ledger_editorial_note"
+                        android:padding="12dp"
+                        android:layout_marginBottom="12dp"
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:src="@drawable/ic_kt_branch"
+                            android:contentDescription="Connected Relative" />
+
+                        <TextView
+                            android:id="@+id/tvStarterIdentityBannerText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="10dp"
+                            android:text="Automatically Connected to You"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/beacon_chip_text" />
+                    </LinearLayout>
+
+                    <!-- Identity Ledger Card -->
+                    <LinearLayout
+                        android:id="@+id/cardIdentitySection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_forest_card"
+                        android:padding="16dp"
+                        android:animateLayoutChanges="true">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="IDENTITY &amp; FULL NAME"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.08"
+                            android:textColor="@color/gold_accent"
+                            android:layout_marginBottom="10dp" />
+
+                        <!-- Gender Segmented Control -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:background="@drawable/bg_ledger_seg_track"
+                            android:padding="4dp"
+                            android:layout_marginBottom="14dp">
+
+                            <TextView
+                                android:id="@+id/btnGenderMale"
+                                android:layout_width="0dp"
+                                android:layout_height="36dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:text="Male"
+                                android:textSize="13sp"
+                                android:clickable="true"
+                                android:focusable="true" />
+
+                            <TextView
+                                android:id="@+id/btnGenderFemale"
+                                android:layout_width="0dp"
+                                android:layout_height="36dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:text="Female"
+                                android:textSize="13sp"
+                                android:clickable="true"
+                                android:focusable="true" />
+                        </LinearLayout>
+
+                        <!-- Guardrail 3 (Direction 1 Inline Heritage Shield): Gender Lock Banner -->
+                        <LinearLayout
+                            android:id="@+id/layoutGenderLockBanner"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:background="@drawable/bg_passport_banner_soft"
+                            android:padding="10dp"
+                            android:layout_marginBottom="12dp"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="LOCKED"
+                                android:textSize="9.5sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/gold_accent"
+                                android:background="@drawable/badge_pill_dark"
+                                android:paddingStart="7dp"
+                                android:paddingEnd="7dp"
+                                android:paddingTop="3dp"
+                                android:paddingBottom="3dp"
+                                android:layout_marginEnd="8dp" />
+
+                            <TextView
+                                android:id="@+id/tvGenderLockMessage"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text=""
+                                android:textSize="11.5sp"
+                                android:textColor="@color/text_secondary" />
+                        </LinearLayout>
+
+                        <!-- Optional Surname Preference (when Parents chosen) -->
+                        <!-- Optional Surname Preference (Direction 3 zero-cutoff 4-column strip) -->
+                        <LinearLayout
+                            android:id="@+id/layoutSurnamePreference"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:background="@drawable/bg_ledger_editorial_note"
+                            android:padding="10dp"
+                            android:layout_marginBottom="12dp"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Surname Preference (Optional)"
+                                android:textSize="11sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/text_secondary"
+                                android:layout_marginBottom="6dp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/chipStyleStandardPh"
+                                    android:layout_width="0dp"
+                                    android:layout_weight="1"
+                                    android:layout_height="32dp"
+                                    android:gravity="center"
+                                    android:text="Standard"
+                                    android:maxLines="1"
+                                    android:textSize="11sp"
+                                    android:paddingStart="4dp"
+                                    android:paddingEnd="4dp"
+                                    android:layout_marginEnd="5dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/chipStyleFatherOnly"
+                                    android:layout_width="0dp"
+                                    android:layout_weight="1"
+                                    android:layout_height="32dp"
+                                    android:gravity="center"
+                                    android:text="Father's"
+                                    android:maxLines="1"
+                                    android:textSize="11sp"
+                                    android:paddingStart="4dp"
+                                    android:paddingEnd="4dp"
+                                    android:layout_marginEnd="5dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/chipStyleMotherOnly"
+                                    android:layout_width="0dp"
+                                    android:layout_weight="1"
+                                    android:layout_height="32dp"
+                                    android:gravity="center"
+                                    android:text="Mother's"
+                                    android:maxLines="1"
+                                    android:textSize="11sp"
+                                    android:paddingStart="4dp"
+                                    android:paddingEnd="4dp"
+                                    android:layout_marginEnd="5dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/chipStyleCustom"
+                                    android:layout_width="0dp"
+                                    android:layout_weight="1"
+                                    android:layout_height="32dp"
+                                    android:gravity="center"
+                                    android:text="Custom"
+                                    android:maxLines="1"
+                                    android:textSize="11sp"
+                                    android:paddingStart="4dp"
+                                    android:paddingEnd="4dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvSurnameStyleHint"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Typing manually automatically switches to Custom."
+                                android:textSize="10.5sp"
+                                android:textColor="@color/text_secondary"
+                                android:layout_marginTop="5dp" />
+                        </LinearLayout>
+
+                        <!-- Permanent Field Micro-Labels + Inputs -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="4dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="FIRST NAME *"
+                                android:textSize="10sp"
+                                android:textStyle="bold"
+                                android:letterSpacing="0.06"
+                                android:textColor="@color/text_secondary"
+                                android:layout_marginEnd="6dp" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="MIDDLE NAME (OPT.)"
+                                android:textSize="10sp"
+                                android:textStyle="bold"
+                                android:letterSpacing="0.06"
+                                android:textColor="@color/text_secondary"
+                                android:layout_marginStart="6dp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="12dp">
+
+                            <EditText
+                                android:id="@+id/etFirstName"
+                                android:layout_width="0dp"
+                                android:layout_height="46dp"
+                                android:layout_weight="1"
+                                android:hint="e.g., Leo"
+                                android:inputType="textPersonName|textCapWords"
+                                android:background="@drawable/input_bg"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textSize="14sp"
+                                android:textColor="@color/text_primary"
+                                android:textColorHint="@color/text_hint"
+                                android:layout_marginEnd="6dp" />
+
+                            <EditText
+                                android:id="@+id/etMiddleName"
+                                android:layout_width="0dp"
+                                android:layout_height="46dp"
+                                android:layout_weight="1"
+                                android:hint="e.g., Hayes"
+                                android:inputType="textPersonName|textCapWords"
+                                android:background="@drawable/input_bg"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textSize="14sp"
+                                android:textColor="@color/text_primary"
+                                android:textColorHint="@color/text_hint"
+                                android:layout_marginStart="6dp" />
+                        </LinearLayout>
+
+                        <com.example.btproject2.ui.views.LiveFieldGuardView
+                            android:id="@+id/guardFirstName"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone" />
+
+                        <com.example.btproject2.ui.views.LiveFieldGuardView
+                            android:id="@+id/guardMiddleName"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="4dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1.8"
+                                android:text="LAST NAME *"
+                                android:textSize="10sp"
+                                android:textStyle="bold"
+                                android:letterSpacing="0.06"
+                                android:textColor="@color/text_secondary"
+                                android:layout_marginEnd="6dp" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="SUFFIX"
+                                android:textSize="10sp"
+                                android:textStyle="bold"
+                                android:letterSpacing="0.06"
+                                android:textColor="@color/text_secondary"
+                                android:layout_marginStart="6dp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="12dp">
+
+                            <EditText
+                                android:id="@+id/etLastName"
+                                android:layout_width="0dp"
+                                android:layout_height="46dp"
+                                android:layout_weight="1.8"
+                                android:hint="e.g., Russell"
+                                android:inputType="textPersonName|textCapWords"
+                                android:background="@drawable/input_bg"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textSize="14sp"
+                                android:textColor="@color/text_primary"
+                                android:textColorHint="@color/text_hint"
+                                android:layout_marginEnd="6dp" />
+
+                            <EditText
+                                android:id="@+id/etSuffix"
+                                android:layout_width="0dp"
+                                android:layout_height="46dp"
+                                android:layout_weight="1"
+                                android:hint="Jr., III"
+                                android:inputType="textPersonName"
+                                android:background="@drawable/input_bg"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textSize="14sp"
+                                android:textColor="@color/text_primary"
+                                android:textColorHint="@color/text_hint"
+                                android:layout_marginStart="6dp" />
+                        </LinearLayout>
+
+                        <com.example.btproject2.ui.views.LiveFieldGuardView
+                            android:id="@+id/guardLastName"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone" />
+
+                        <com.example.btproject2.ui.views.LiveFieldGuardView
+                            android:id="@+id/guardSuffix"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone" />
+
+                        <!-- Conditional Birth / Maiden Surname (Female) -->
+                        <LinearLayout
+                            android:id="@+id/layoutMaidenName"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:layout_marginBottom="12dp"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="BIRTH / MAIDEN SURNAME (OPTIONAL)"
+                                android:textSize="10sp"
+                                android:textStyle="bold"
+                                android:letterSpacing="0.06"
+                                android:textColor="@color/text_secondary"
+                                android:layout_marginBottom="4dp" />
+
+                            <EditText
+                                android:id="@+id/etMaidenName"
+                                android:layout_width="match_parent"
+                                android:layout_height="46dp"
+                                android:hint="e.g., Mendoza"
+                                android:inputType="textPersonName|textCapWords"
+                                android:background="@drawable/input_bg"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textSize="14sp"
+                                android:textColor="@color/text_primary"
+                                android:textColorHint="@color/text_hint" />
+
+                            <com.example.btproject2.ui.views.LiveFieldGuardView
+                                android:id="@+id/guardMaidenName"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:visibility="gone" />
+                        </LinearLayout>
+
+                        <!-- Suffix Quick Chips -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Quick Suffix"
+                            android:textSize="11sp"
+                            android:textColor="@color/text_secondary"
+                            android:layout_marginBottom="6dp" />
+
+                        <HorizontalScrollView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:scrollbars="none">
+
+                            <LinearLayout
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/chipSuffixNone"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="32dp"
+                                    android:gravity="center"
+                                    android:text="None"
+                                    android:textSize="11.5sp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/chipSuffixJr"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="32dp"
+                                    android:gravity="center"
+                                    android:text="Jr."
+                                    android:textSize="11.5sp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/chipSuffixSr"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="32dp"
+                                    android:gravity="center"
+                                    android:text="Sr."
+                                    android:textSize="11.5sp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/chipSuffixII"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="32dp"
+                                    android:gravity="center"
+                                    android:text="II"
+                                    android:textSize="11.5sp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/chipSuffixIII"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="32dp"
+                                    android:gravity="center"
+                                    android:text="III"
+                                    android:textSize="11.5sp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/chipSuffixIV"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="32dp"
+                                    android:gravity="center"
+                                    android:text="IV"
+                                    android:textSize="11.5sp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+                            </LinearLayout>
+                        </HorizontalScrollView>
+
+                        <TextView
+                            android:id="@+id/tvSuffixNotice"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/audit_warning_text"
+                            android:background="@drawable/bg_passport_warn_banner"
+                            android:padding="10dp"
+                            android:layout_marginTop="8dp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </LinearLayout>
+            </ScrollView>
+
+            <!-- STEP 1: FAMILY LINKS -->
+            <ScrollView
+                android:id="@+id/paneStepLinks"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="24dp">
+
+                    <!-- Contextual Parent/Branch Banner -->
+                    <LinearLayout
+                        android:id="@+id/layoutParentContextBanner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@drawable/bg_ledger_editorial_note"
+                        android:padding="12dp"
+                        android:layout_marginBottom="12dp"
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:src="@drawable/ic_kt_branch"
+                            android:contentDescription="Branch" />
+
+                        <TextView
+                            android:id="@+id/tvParentBannerText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="10dp"
+                            android:text="Adding relative to branch"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/beacon_chip_text" />
+                    </LinearLayout>
+
+                    <!-- Fresh Account (0 members) Welcome Strip -->
+                    <LinearLayout
+                        android:id="@+id/layoutFreshAccountBanner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_passport_banner_soft"
+                        android:padding="14dp"
+                        android:layout_marginBottom="12dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Starting Your First Family Member"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/beacon_chip_text" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Your tree doesn't have any members yet — create this person first as your clan anchor, or quick-create a parent below."
+                            android:textSize="12sp"
+                            android:textColor="@color/text_secondary"
+                            android:layout_marginTop="4dp"
+                            android:layout_marginBottom="10dp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/btnQuickAddFather"
+                                android:layout_width="0dp"
+                                android:layout_height="38dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:text="+ Quick-Add Father"
+                                android:textSize="12sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/beacon_chip_text"
+                                android:background="@drawable/bg_passport_chip_active"
+                                android:layout_marginEnd="6dp"
+                                android:clickable="true"
+                                android:focusable="true" />
+
+                            <TextView
+                                android:id="@+id/btnQuickAddMother"
+                                android:layout_width="0dp"
+                                android:layout_height="38dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:text="+ Quick-Add Mother"
+                                android:textSize="12sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/beacon_chip_text"
+                                android:background="@drawable/bg_passport_chip_active"
+                                android:layout_marginStart="6dp"
+                                android:clickable="true"
+                                android:focusable="true" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Clean Hairline Links Ledger Card -->
+                    <LinearLayout
+                        android:id="@+id/cardConnectionsSection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_forest_card"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="14dp"
+                        android:paddingBottom="10dp"
+                        android:animateLayoutChanges="true">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:layout_marginBottom="6dp">
+
+                            <TextView
+                                android:id="@+id/tvConnectionsCardTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="PARENTS, SPOUSE &amp; CHILDREN"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold"
+                                android:letterSpacing="0.08"
+                                android:textColor="@color/gold_accent" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Optional"
+                                android:textSize="10.5sp"
+                                android:textColor="@color/text_secondary" />
+                        </LinearLayout>
+
+                        <!-- Parent Selectors Block -->
+                        <LinearLayout
+                            android:id="@+id/layoutParentSelectors"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:animateLayoutChanges="true">
+
+                            <!-- Father Hairline Row -->
+                            <LinearLayout
+                                android:id="@+id/rowFatherSelector"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp"
+                                android:paddingTop="12dp"
+                                android:paddingBottom="12dp"
+                                android:clickable="true"
+                                android:focusable="true">
+
+                                <FrameLayout
+                                    android:layout_width="36dp"
+                                    android:layout_height="36dp"
+                                    android:background="@drawable/bg_ledger_circle_idle">
+
+                                    <ImageView
+                                        android:layout_width="18dp"
+                                        android:layout_height="18dp"
+                                        android:layout_gravity="center"
+                                        android:src="@drawable/ic_kt_user"
+                                        android:contentDescription="Father" />
+                                </FrameLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:layout_marginStart="12dp"
+                                    android:layout_marginEnd="8dp"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="FATHER"
+                                        android:textSize="10sp"
+                                        android:textStyle="bold"
+                                        android:letterSpacing="0.06"
+                                        android:textColor="@color/text_secondary" />
+
+                                    <TextView
+                                        android:id="@+id/tvFatherSelected"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Tap to search or quick-create"
+                                        android:textSize="13.5sp"
+                                        android:textStyle="bold"
+                                        android:textColor="@color/text_primary"
+                                        android:layout_marginTop="2dp" />
+                                </LinearLayout>
+
+                                <TextView
+                                    android:id="@+id/pillFatherRelType"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="28dp"
+                                    android:gravity="center"
+                                    android:text="Biological"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold"
+                                    android:textColor="@color/beacon_chip_text"
+                                    android:background="@drawable/bg_passport_chip_active"
+                                    android:paddingStart="10dp"
+                                    android:paddingEnd="10dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:visibility="gone"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <ImageView
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:src="@drawable/ic_kt_chevron_right"
+                                    android:contentDescription="Select Father" />
+                            </LinearLayout>
+
+                            <com.example.btproject2.ui.views.LiveFieldGuardView
+                                android:id="@+id/guardFatherLink"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:visibility="gone" />
+
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="1dp"
+                                android:background="@color/card_border_subtle" />
+
+                            <!-- Mother Hairline Row -->
+                            <LinearLayout
+                                android:id="@+id/rowMotherSelector"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp"
+                                android:paddingTop="12dp"
+                                android:paddingBottom="12dp"
+                                android:clickable="true"
+                                android:focusable="true">
+
+                                <FrameLayout
+                                    android:layout_width="36dp"
+                                    android:layout_height="36dp"
+                                    android:background="@drawable/bg_ledger_circle_idle">
+
+                                    <ImageView
+                                        android:layout_width="18dp"
+                                        android:layout_height="18dp"
+                                        android:layout_gravity="center"
+                                        android:src="@drawable/ic_kt_user"
+                                        android:contentDescription="Mother" />
+                                </FrameLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:layout_marginStart="12dp"
+                                    android:layout_marginEnd="8dp"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="MOTHER"
+                                        android:textSize="10sp"
+                                        android:textStyle="bold"
+                                        android:letterSpacing="0.06"
+                                        android:textColor="@color/text_secondary" />
+
+                                    <TextView
+                                        android:id="@+id/tvMotherSelected"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Tap to search or quick-create"
+                                        android:textSize="13.5sp"
+                                        android:textStyle="bold"
+                                        android:textColor="@color/text_primary"
+                                        android:layout_marginTop="2dp" />
+                                </LinearLayout>
+
+                                <TextView
+                                    android:id="@+id/pillMotherRelType"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="28dp"
+                                    android:gravity="center"
+                                    android:text="Biological"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold"
+                                    android:textColor="@color/beacon_chip_text"
+                                    android:background="@drawable/bg_passport_chip_active"
+                                    android:paddingStart="10dp"
+                                    android:paddingEnd="10dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:visibility="gone"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <ImageView
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:src="@drawable/ic_kt_chevron_right"
+                                    android:contentDescription="Select Mother" />
+                            </LinearLayout>
+
+                            <com.example.btproject2.ui.views.LiveFieldGuardView
+                                android:id="@+id/guardMotherLink"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:visibility="gone" />
+
+                            <!-- Smart Co-Parent Assist Banner -->
+                            <LinearLayout
+                                android:id="@+id/layoutSmartCoParentBanner"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:background="@drawable/bg_passport_banner_soft"
+                                android:padding="12dp"
+                                android:layout_marginBottom="10dp"
+                                android:visibility="gone">
+
+                                <TextView
+                                    android:id="@+id/tvSmartCoParentTitle"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Parent is married"
+                                    android:textSize="12.5sp"
+                                    android:textStyle="bold"
+                                    android:textColor="@color/beacon_chip_text"
+                                    android:layout_marginBottom="4dp" />
+
+                                <TextView
+                                    android:id="@+id/tvSmartCoParentSubtitle"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="How is their spouse related to this member?"
+                                    android:textSize="11.5sp"
+                                    android:textColor="@color/text_secondary"
+                                    android:layout_marginBottom="8dp" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:layout_marginBottom="6dp">
+
+                                    <TextView
+                                        android:id="@+id/chipCoParentBio"
+                                        android:layout_width="0dp"
+                                        android:layout_height="34dp"
+                                        android:layout_weight="1"
+                                        android:gravity="center"
+                                        android:text="Biological"
+                                        android:textSize="11.5sp"
+                                        android:textStyle="bold"
+                                        android:background="@drawable/bg_passport_chip_idle"
+                                        android:layout_marginEnd="6dp"
+                                        android:clickable="true"
+                                        android:focusable="true" />
+
+                                    <TextView
+                                        android:id="@+id/chipCoParentStep"
+                                        android:layout_width="0dp"
+                                        android:layout_height="34dp"
+                                        android:layout_weight="1"
+                                        android:gravity="center"
+                                        android:text="Step-Parent"
+                                        android:textSize="11.5sp"
+                                        android:textStyle="bold"
+                                        android:background="@drawable/bg_passport_chip_idle"
+                                        android:clickable="true"
+                                        android:focusable="true" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal">
+
+                                    <TextView
+                                        android:id="@+id/chipCoParentAdoptive"
+                                        android:layout_width="0dp"
+                                        android:layout_height="34dp"
+                                        android:layout_weight="1"
+                                        android:gravity="center"
+                                        android:text="Adoptive"
+                                        android:textSize="11.5sp"
+                                        android:textStyle="bold"
+                                        android:background="@drawable/bg_passport_chip_idle"
+                                        android:layout_marginEnd="6dp"
+                                        android:visibility="gone"
+                                        android:clickable="true"
+                                        android:focusable="true" />
+
+                                    <TextView
+                                        android:id="@+id/chipCoParentOther"
+                                        android:layout_width="0dp"
+                                        android:layout_height="34dp"
+                                        android:layout_weight="1"
+                                        android:gravity="center"
+                                        android:text="Other / Unlisted"
+                                        android:textSize="11.5sp"
+                                        android:textStyle="bold"
+                                        android:background="@drawable/bg_passport_chip_idle"
+                                        android:clickable="true"
+                                        android:focusable="true" />
+                                </LinearLayout>
+
+                                <TextView
+                                    android:id="@+id/tvSmartCoParentStatusNote"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:textSize="11.5sp"
+                                    android:textColor="@color/text_secondary" />
+                            </LinearLayout>
+
+                            <!-- Guardrail 2: Dual Legal Adoptive Parents (Optional, max 4 parents total) -->
+                            <LinearLayout
+                                android:id="@+id/layoutAdoptiveParentsSection"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:layout_marginTop="4dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical"
+                                    android:layout_marginBottom="6dp">
+
+                                    <TextView
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:text="Legal Adoptive Parents (Optional)"
+                                        android:textSize="11.5sp"
+                                        android:textStyle="bold"
+                                        android:textColor="@color/gold_accent" />
+
+                                    <TextView
+                                        android:id="@+id/tvParentSlotCounter"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="0 / 4 Parents"
+                                        android:textSize="10.5sp"
+                                        android:textStyle="bold"
+                                        android:textColor="@color/gold_accent"
+                                        android:background="@drawable/badge_pill_dark"
+                                        android:paddingStart="8dp"
+                                        android:paddingEnd="8dp"
+                                        android:paddingTop="3dp"
+                                        android:paddingBottom="3dp" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:id="@+id/rowAdoptiveFatherSelector"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical"
+                                    android:background="@drawable/input_bg"
+                                    android:padding="12dp"
+                                    android:layout_marginBottom="4dp"
+                                    android:clickable="true"
+                                    android:focusable="true">
+
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:orientation="vertical">
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="Adoptive Father"
+                                            android:textSize="11sp"
+                                            android:textColor="@color/text_secondary" />
+
+                                        <TextView
+                                            android:id="@+id/tvAdoptiveFatherSelected"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="None (Optional · Keeps Birth Father)"
+                                            android:textSize="13sp"
+                                            android:textStyle="bold"
+                                            android:textColor="@color/text_secondary" />
+                                    </LinearLayout>
+
+                                    <ImageView
+                                        android:layout_width="16dp"
+                                        android:layout_height="16dp"
+                                        android:src="@drawable/ic_kt_chevron_right"
+                                        android:contentDescription="Select Adoptive Father" />
+                                </LinearLayout>
+
+                                <com.example.btproject2.ui.views.LiveFieldGuardView
+                                    android:id="@+id/guardAdoptiveFatherLink"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:visibility="gone" />
+
+                                <LinearLayout
+                                    android:id="@+id/rowAdoptiveMotherSelector"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical"
+                                    android:background="@drawable/input_bg"
+                                    android:padding="12dp"
+                                    android:layout_marginTop="4dp"
+                                    android:layout_marginBottom="4dp"
+                                    android:clickable="true"
+                                    android:focusable="true">
+
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:orientation="vertical">
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="Adoptive Mother"
+                                            android:textSize="11sp"
+                                            android:textColor="@color/text_secondary" />
+
+                                        <TextView
+                                            android:id="@+id/tvAdoptiveMotherSelected"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="None (Optional · Keeps Birth Mother)"
+                                            android:textSize="13sp"
+                                            android:textStyle="bold"
+                                            android:textColor="@color/text_secondary" />
+                                    </LinearLayout>
+
+                                    <ImageView
+                                        android:layout_width="16dp"
+                                        android:layout_height="16dp"
+                                        android:src="@drawable/ic_kt_chevron_right"
+                                        android:contentDescription="Select Adoptive Mother" />
+                                </LinearLayout>
+
+                                <com.example.btproject2.ui.views.LiveFieldGuardView
+                                    android:id="@+id/guardAdoptiveMotherLink"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:visibility="gone" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="@color/card_border_subtle" />
+
+                        <!-- Spouse Hairline Row -->
+                        <LinearLayout
+                            android:id="@+id/rowSpouseSelector"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:paddingTop="12dp"
+                            android:paddingBottom="12dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <FrameLayout
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:background="@drawable/bg_ledger_circle_idle">
+
+                                <ImageView
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
+                                    android:layout_gravity="center"
+                                    android:src="@drawable/ic_kt_ring"
+                                    android:contentDescription="Spouse" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:layout_marginStart="12dp"
+                                android:layout_marginEnd="8dp"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="SPOUSE"
+                                    android:textSize="10sp"
+                                    android:textStyle="bold"
+                                    android:letterSpacing="0.06"
+                                    android:textColor="@color/text_secondary" />
+
+                                <TextView
+                                    android:id="@+id/tvSpouseSelected"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="None (Tap to search or quick-create)"
+                                    android:textSize="13.5sp"
+                                    android:textStyle="bold"
+                                    android:textColor="@color/text_primary"
+                                    android:layout_marginTop="2dp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:src="@drawable/ic_kt_chevron_right"
+                                android:contentDescription="Select Spouse" />
+                        </LinearLayout>
+
+                        <com.example.btproject2.ui.views.LiveFieldGuardView
+                            android:id="@+id/guardSpouseLink"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone" />
+
+                        <!-- Existing Children Hairline Row -->
+                        <LinearLayout
+                            android:id="@+id/layoutChildrenSection"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="1dp"
+                                android:background="@color/card_border_subtle" />
+
+                            <LinearLayout
+                                android:id="@+id/btnSelectChildren"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
+                                android:paddingTop="12dp"
+                                android:paddingBottom="10dp"
+                                android:clickable="true"
+                                android:focusable="true">
+
+                                <FrameLayout
+                                    android:layout_width="36dp"
+                                    android:layout_height="36dp"
+                                    android:background="@drawable/bg_ledger_circle_idle">
+
+                                    <ImageView
+                                        android:layout_width="18dp"
+                                        android:layout_height="18dp"
+                                        android:layout_gravity="center"
+                                        android:src="@drawable/ic_kt_branch"
+                                        android:contentDescription="Existing Children" />
+                                </FrameLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:layout_marginStart="12dp"
+                                    android:layout_marginEnd="8dp"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="EXISTING CHILDREN"
+                                        android:textSize="10sp"
+                                        android:textStyle="bold"
+                                        android:letterSpacing="0.06"
+                                        android:textColor="@color/text_secondary" />
+
+                                    <TextView
+                                        android:id="@+id/tvSelectedChildren"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="None linked (Optional)"
+                                        android:textSize="13.5sp"
+                                        android:textStyle="bold"
+                                        android:textColor="@color/text_primary"
+                                        android:layout_marginTop="2dp" />
+                                </LinearLayout>
+
+                                <ImageView
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:src="@drawable/ic_kt_chevron_right"
+                                    android:contentDescription="Link Children" />
+                            </LinearLayout>
+
+                            <com.example.btproject2.ui.views.LiveFieldGuardView
+                                android:id="@+id/guardChildrenLink"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:visibility="gone" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </ScrollView>
+
+            <!-- STEP 2: TIMELINE & KEEPSAKES -->
+            <ScrollView
+                android:id="@+id/paneStepTimeline"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="18dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="24dp">
+
+                    <!-- Card 3: Timeline & Civil Status -->
+                    <LinearLayout
+                        android:id="@+id/cardTimelineSection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_forest_card"
+                        android:padding="16dp"
+                        android:layout_marginBottom="14dp"
+                        android:animateLayoutChanges="true">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="DATES &amp; CIVIL STATUS"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.08"
+                            android:textColor="@color/gold_accent"
+                            android:layout_marginBottom="12dp" />
+
+                        <!-- Birthdate & Birthplace strictly ABOVE Vital Status -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="12dp">
+
+                            <EditText
+                                android:id="@+id/etBirthDate"
+                                android:layout_width="0dp"
+                                android:layout_height="46dp"
+                                android:layout_weight="1"
+                                android:hint="Birthdate / Year"
+                                android:background="@drawable/input_bg"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textSize="13.5sp"
+                                android:textColor="@color/text_primary"
+                                android:textColorHint="@color/text_hint"
+                                android:focusable="false"
+                                android:clickable="true"
+                                android:drawableEnd="@drawable/ic_kt_calendar"
+                                android:drawablePadding="6dp"
+                                android:layout_marginEnd="6dp" />
+
+                            <EditText
+                                android:id="@+id/etBirthPlace"
+                                android:layout_width="0dp"
+                                android:layout_height="46dp"
+                                android:layout_weight="1"
+                                android:hint="Birthplace (Opt.)"
+                                android:inputType="textCapWords"
+                                android:background="@drawable/input_bg"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textSize="13.5sp"
+                                android:textColor="@color/text_primary"
+                                android:textColorHint="@color/text_hint"
+                                android:layout_marginStart="6dp" />
+                        </LinearLayout>
+
+                        <com.example.btproject2.ui.views.LiveFieldGuardView
+                            android:id="@+id/guardBirthDate"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone" />
+
+                        <!-- Vital Status Card -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:background="@drawable/bg_passport_chip_idle"
+                            android:padding="12dp"
+                            android:layout_marginBottom="10dp">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Vital Status"
+                                    android:textSize="13.5sp"
+                                    android:textStyle="bold"
+                                    android:textColor="@color/text_primary" />
+
+                                <TextView
+                                    android:id="@+id/tvVitalStatusDesc"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Person is currently living"
+                                    android:textSize="11.5sp"
+                                    android:textColor="@color/text_secondary" />
+                            </LinearLayout>
+
+                            <Switch
+                                android:id="@+id/switchIsLiving"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true" />
+                        </LinearLayout>
+
+                        <!-- Death Details -->
+                        <LinearLayout
+                            android:id="@+id/layoutDeathDetails"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="12dp"
+                            android:visibility="gone">
+
+                            <EditText
+                                android:id="@+id/etDeathDate"
+                                android:layout_width="0dp"
+                                android:layout_height="46dp"
+                                android:layout_weight="1"
+                                android:hint="Date / Year of Passing"
+                                android:background="@drawable/input_bg"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textSize="13.5sp"
+                                android:textColor="@color/text_primary"
+                                android:textColorHint="@color/text_hint"
+                                android:focusable="false"
+                                android:clickable="true"
+                                android:drawableEnd="@drawable/ic_kt_calendar"
+                                android:drawablePadding="6dp"
+                                android:layout_marginEnd="6dp" />
+
+                            <EditText
+                                android:id="@+id/etDeathPlace"
+                                android:layout_width="0dp"
+                                android:layout_height="46dp"
+                                android:layout_weight="1"
+                                android:hint="Place of Passing"
+                                android:inputType="textCapWords"
+                                android:background="@drawable/input_bg"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textSize="13.5sp"
+                                android:textColor="@color/text_primary"
+                                android:textColorHint="@color/text_hint"
+                                android:layout_marginStart="6dp" />
+                        </LinearLayout>
+
+                        <com.example.btproject2.ui.views.LiveFieldGuardView
+                            android:id="@+id/guardDeathDate"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone" />
+
+                        <!-- Civil Status Chips -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Civil Status"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/text_secondary"
+                            android:layout_marginBottom="6dp" />
+
+                        <HorizontalScrollView
+                            android:id="@+id/layoutCivilStatusRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:scrollbars="none"
+                            android:layout_marginBottom="10dp">
+
+                            <LinearLayout
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/chipCivilSingle"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="34dp"
+                                    android:gravity="center"
+                                    android:text="Single"
+                                    android:textSize="12sp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/chipCivilMarried"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="34dp"
+                                    android:gravity="center"
+                                    android:text="Married"
+                                    android:textSize="12sp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/chipCivilWidowed"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="34dp"
+                                    android:gravity="center"
+                                    android:text="Widowed"
+                                    android:textSize="12sp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/chipCivilSeparated"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="34dp"
+                                    android:gravity="center"
+                                    android:text="Separated"
+                                    android:textSize="12sp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/chipCivilAnnulled"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="34dp"
+                                    android:gravity="center"
+                                    android:text="Annulled"
+                                    android:textSize="12sp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/chipCivilDivorced"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="34dp"
+                                    android:gravity="center"
+                                    android:text="Divorced"
+                                    android:textSize="12sp"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+                            </LinearLayout>
+                        </HorizontalScrollView>
+
+                        <com.example.btproject2.ui.views.LiveFieldGuardView
+                            android:id="@+id/guardCivilStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone" />
+
+                        <!-- Art. 63(1) Legal Separation Notice -->
+                        <LinearLayout
+                            android:id="@+id/layoutLegalSeparationNotice"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:background="@drawable/bg_passport_warn_banner"
+                            android:padding="10dp"
+                            android:layout_marginBottom="10dp"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Legal Separation Rule (Family Code Art. 63(1))"
+                                android:textSize="11.5sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/audit_warning_text" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Legal separation does not end the marriage bond. Remarriage requires prior annulment, valid divorce, or passing of a spouse."
+                                android:textSize="11sp"
+                                android:textColor="@color/audit_warning_text"
+                                android:layout_marginTop="2dp" />
+                        </LinearLayout>
+
+                        <EditText
+                            android:id="@+id/etMarriageDate"
+                            android:layout_width="match_parent"
+                            android:layout_height="46dp"
+                            android:hint="Marriage Date / Year (Optional)"
+                            android:background="@drawable/input_bg"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:textSize="13.5sp"
+                            android:textColor="@color/text_primary"
+                            android:textColorHint="@color/text_hint"
+                            android:focusable="false"
+                            android:clickable="true"
+                            android:drawableEnd="@drawable/ic_kt_calendar"
+                            android:drawablePadding="6dp"
+                            android:layout_marginBottom="10dp"
+                            android:visibility="gone" />
+
+                        <com.example.btproject2.ui.views.LiveFieldGuardView
+                            android:id="@+id/guardMarriageDate"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone" />
+
+                        <!-- Expandable Philippine Law Basis -->
+                        <TextView
+                            android:id="@+id/btnToggleLawBasis"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Philippine Law Basis (Show Guide)"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/gold_accent"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:clickable="true"
+                            android:focusable="true" />
+
+                        <TextView
+                            android:id="@+id/tvLawBasisBody"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/text_secondary"
+                            android:background="@drawable/bg_passport_chip_idle"
+                            android:padding="12dp"
+                            android:layout_marginTop="6dp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <!-- Card 4: Keepsakes, Documents & Story -->
+                    <LinearLayout
+                        android:id="@+id/cardExtrasSection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_forest_card"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="KEEPSAKES &amp; BIOGRAPHY"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.08"
+                            android:textColor="@color/gold_accent"
+                            android:layout_marginBottom="6dp" />
+
+                        <!-- Portrait Photo Row -->
+                        <LinearLayout
+                            android:id="@+id/btnAttachPhoto"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <FrameLayout
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:background="@drawable/bg_ledger_circle_idle">
+
+                                <ImageView
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
+                                    android:layout_gravity="center"
+                                    android:src="@drawable/ic_kt_photo"
+                                    android:contentDescription="Attach Photo" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:layout_marginStart="12dp"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="PORTRAIT PHOTO"
+                                    android:textSize="10sp"
+                                    android:textStyle="bold"
+                                    android:letterSpacing="0.06"
+                                    android:textColor="@color/text_secondary" />
+
+                                <TextView
+                                    android:id="@+id/tvAttachedPhotoStatus"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Attach Profile Photo (Optional)"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:textColor="@color/text_primary"
+                                    android:layout_marginTop="2dp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:src="@drawable/ic_kt_chevron_right"
+                                android:contentDescription="Attach Photo" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="@color/card_border_subtle" />
+
+                        <!-- Supporting Document Row -->
+                        <LinearLayout
+                            android:id="@+id/btnAttachDocument"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:layout_marginBottom="10dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <FrameLayout
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:background="@drawable/bg_ledger_circle_idle">
+
+                                <ImageView
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
+                                    android:layout_gravity="center"
+                                    android:src="@drawable/ic_kt_doc"
+                                    android:contentDescription="Attach Supporting Record" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:layout_marginStart="12dp"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="SUPPORTING RECORD"
+                                    android:textSize="10sp"
+                                    android:textStyle="bold"
+                                    android:letterSpacing="0.06"
+                                    android:textColor="@color/text_secondary" />
+
+                                <TextView
+                                    android:id="@+id/tvAttachedDocStatus"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Attach Birth / Family Document (Opt.)"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:textColor="@color/text_primary"
+                                    android:layout_marginTop="2dp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:src="@drawable/ic_kt_chevron_right"
+                                android:contentDescription="Attach Record" />
+                        </LinearLayout>
+
+                        <EditText
+                            android:id="@+id/etBiography"
+                            android:layout_width="match_parent"
+                            android:layout_height="96dp"
+                            android:hint="Personal background, occupation, life story..."
+                            android:gravity="top|start"
+                            android:inputType="textMultiLine"
+                            android:background="@drawable/input_bg"
+                            android:padding="12dp"
+                            android:textSize="13.5sp"
+                            android:textColor="@color/text_primary"
+                            android:textColorHint="@color/text_hint" />
+                    </LinearLayout>
+                </LinearLayout>
+            </ScrollView>
+        </FrameLayout>
+
+        <!-- PINNED STEP FOOTER BAR -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/card_border_subtle" />
 
         <LinearLayout
-            android:id="@+id/btnSelectChildren"
             android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:orientation="horizontal"
-            android:background="@drawable/input_bg"
-            android:gravity="center_vertical"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:layout_marginBottom="28dp">
-
-            <TextView
-                android:id="@+id/tvSelectedChildren"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Tap to select children (optional)"
-                android:textSize="14sp"
-                android:textColor="@color/text_hint" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="›"
-                android:textSize="18sp"
-                android:textColor="@color/gold_accent" />
-        </LinearLayout>
-
-        <!-- Section: Identity Proof & Photo (Optional) -->
-        <TextView
-            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="IDENTITY &amp; VERIFICATION (OPTIONAL)"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:textColor="@color/gold_accent"
-            android:letterSpacing="0.08"
-            android:layout_marginBottom="12dp" />
-
-        <!-- Add Photo Row -->
-        <LinearLayout
-            android:id="@+id/btnAttachPhoto"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
             android:orientation="horizontal"
-            android:background="@drawable/input_bg"
             android:gravity="center_vertical"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:layout_marginBottom="12dp">
+            android:background="@color/forest_bg"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="12dp">
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="📷 "
-                android:textSize="16sp" />
-
-            <TextView
-                android:id="@+id/tvAttachedPhotoStatus"
+                android:id="@+id/btnStepPrev"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="48dp"
                 android:layout_weight="1"
-                android:text="Attach Profile Photo (Optional)"
+                android:gravity="center"
+                android:text="Back"
                 android:textSize="14sp"
-                android:textColor="@color/text_hint" />
+                android:textStyle="bold"
+                android:textColor="@color/text_primary"
+                android:background="@drawable/bg_passport_chip_idle"
+                android:layout_marginEnd="10dp"
+                android:visibility="gone"
+                android:clickable="true"
+                android:focusable="true" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="›"
-                android:textSize="18sp"
-                android:textColor="@color/gold_accent" />
-        </LinearLayout>
-
-        <!-- Add Document / Birth Certificate Row -->
-        <LinearLayout
-            android:id="@+id/btnAttachDocument"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:orientation="horizontal"
-            android:background="@drawable/input_bg"
-            android:gravity="center_vertical"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:layout_marginBottom="28dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="📜 "
-                android:textSize="16sp" />
-
-            <TextView
-                android:id="@+id/tvAttachedDocStatus"
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnStepNext"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Attach Birth Certificate / PDF (Optional)"
+                android:layout_height="48dp"
+                android:layout_weight="2"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="Continue: Family Links"
                 android:textSize="14sp"
-                android:textColor="@color/text_hint" />
+                android:textStyle="bold"
+                android:textColor="@color/btn_gold_text"
+                android:background="@drawable/btn_gold_primary"
+                android:textAllCaps="false" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="›"
-                android:textSize="18sp"
-                android:textColor="@color/gold_accent" />
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnSaveMember"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="2"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="Save Member"
+                android:textSize="14.5sp"
+                android:textStyle="bold"
+                android:textColor="@color/btn_gold_text"
+                android:background="@drawable/btn_gold_primary"
+                android:textAllCaps="false"
+                android:visibility="gone" />
         </LinearLayout>
-
-        <!-- Save Button -->
-        <Button
-            android:id="@+id/btnSaveMember"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:text="Save Member"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            android:textColor="@color/white"
-            android:backgroundTint="@color/gold_accent"
-            android:textAllCaps="false"
-            android:layout_marginBottom="24dp" />
-
     </LinearLayout>
-</ScrollView>
+
+    <com.example.btproject2.ui.views.BranchWaxSealOverlayView
+        android:id="@+id/branchWaxSealOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+        android:elevation="24dp" />
+</FrameLayout>

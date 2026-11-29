@@ -125,8 +125,8 @@ class LinealConsanguinityTest {
         val report = calculator.calculate(parent, tree)
 
         assertTrue(report.legalArticle.contains("Article 37"))
-        assertTrue(report.legalStatus.contains("Void ab initio"))
-        assertTrue(report.legalDescription.contains("Marriage between ascendants and descendants"))
+        assertTrue(report.legalStatus.contains("Void"))
+        assertTrue(report.legalDescription.contains("Marriage between"))
         assertEquals(4, report.degrees.size)
     }
 

@@ -67,7 +67,8 @@ object SyncScopeResolver {
             AffectedScreen.RECORDS_LIST,
             AffectedScreen.INTERACTIVE_TREE,
             AffectedScreen.PEDIGREE_VIEW,
-            AffectedScreen.FAN_CHART
+            AffectedScreen.FAN_CHART,
+            AffectedScreen.RELATIONSHIP_PATH
         )
 
         if (vitalDatesChanged || genderChanged) {
@@ -79,7 +80,7 @@ object SyncScopeResolver {
         // If gender changed, reciprocal spouses and children might have their titles affected
         if (genderChanged) {
             relatedIds.addAll(updatedPerson.allSpouseIds())
-            val children = treeMembers.filter { it.fatherId == updatedPerson.id || it.motherId == updatedPerson.id }
+            val children = treeMembers.filter { it.hasAnyParent(updatedPerson.id) }
             relatedIds.addAll(children.map { it.id })
         }
 
@@ -104,6 +105,8 @@ object SyncScopeResolver {
         val related = mutableSetOf<String>()
         newPerson.fatherId?.let { if (it.isNotBlank()) related.add(it) }
         newPerson.motherId?.let { if (it.isNotBlank()) related.add(it) }
+        newPerson.adoptiveFatherId?.let { if (it.isNotBlank()) related.add(it) }
+        newPerson.adoptiveMotherId?.let { if (it.isNotBlank()) related.add(it) }
         related.addAll(newPerson.allSpouseIds())
 
         return AffectedScope(
@@ -116,6 +119,7 @@ object SyncScopeResolver {
                 AffectedScreen.INTERACTIVE_TREE,
                 AffectedScreen.PEDIGREE_VIEW,
                 AffectedScreen.FAN_CHART,
+                AffectedScreen.RELATIONSHIP_PATH,
                 AffectedScreen.INSIGHTS_DASHBOARD,
                 AffectedScreen.HOME_OVERVIEW,
                 AffectedScreen.TREE_AUDIT
@@ -267,6 +271,7 @@ object SyncScopeResolver {
                 AffectedScreen.INTERACTIVE_TREE,
                 AffectedScreen.PEDIGREE_VIEW,
                 AffectedScreen.FAN_CHART,
+                AffectedScreen.RELATIONSHIP_PATH,
                 AffectedScreen.RECORDS_LIST,
                 AffectedScreen.MEMBER_DETAIL
             ),
@@ -329,7 +334,10 @@ object SyncScopeResolver {
             treeId = treeId,
             primaryPersonId = "",
             relatedPersonIds = emptySet(),
-            affectedScreens = setOf(AffectedScreen.INTERACTIVE_TREE),
+            affectedScreens = setOf(
+                AffectedScreen.INTERACTIVE_TREE,
+                AffectedScreen.RELATIONSHIP_PATH
+            ),
             requiresStructuralRelayout = true,
             requiresKinshipRecomputation = false,
             affectedFields = setOf("treeLayout")

@@ -28,7 +28,21 @@ data class FamilyTree(
     val coOwnerIds: List<String> = emptyList(),
     val founderRole: String = "",
     val founderPersonId: String = "",
-    @get:PropertyName("isPremium") @set:PropertyName("isPremium") var isPremium: Boolean = false
+    @get:PropertyName("isPremium") @set:PropertyName("isPremium") var isPremium: Boolean = false,
+    val connectedSourceTreeIds: List<String> = emptyList(),
+    val connectedSourceNames: List<String> = emptyList(),
+    val bridgeMode: String = "",
+    val bridgePersonAId: String = "",
+    val bridgePersonBId: String = "",
+    val bridgeParentIsTreeB: Boolean = false,
+    val bridgeHistory: List<String> = emptyList(),
+    val updatedAt: Long = 0L,
+    val lastSyncedAt: Long = 0L,
+    @get:PropertyName("isSoftDeleted") @set:PropertyName("isSoftDeleted") var isSoftDeleted: Boolean = false,
+    val deletedAt: Long = 0L,
+    val purgeAfter: Long = 0L,
+    val deletedByUserId: String = "",
+    val deletedByName: String = ""
 ) {
     val isFreeTier: Boolean
         get() = !isPremium
@@ -62,6 +76,15 @@ data class FamilyTree(
         return ownerId.isEmpty() || (userId.isNotBlank() && (ownerId == userId || coOwnerIds.contains(userId)))
     }
 
+    /**
+     * Strict ownership check for destructive actions (delete tree, recovery restore).
+     * Never falls back to true when [ownerId] or [userId] is blank.
+     */
+    @com.google.firebase.firestore.Exclude
+    fun isStrictOwner(userId: String): Boolean {
+        return userId.isNotBlank() && (ownerId == userId || coOwnerIds.contains(userId))
+    }
+
     @com.google.firebase.firestore.Exclude
     fun isMergedClan(): Boolean {
         return treeType.equals(TREE_TYPE_MERGED_CLAN, ignoreCase = true)
@@ -70,6 +93,22 @@ data class FamilyTree(
     @com.google.firebase.firestore.Exclude
     fun switcherDisplayLabel(): String {
         return if (isMergedClan()) "🏛️ $name (Merged Clan)" else name
+    }
+
+    @com.google.firebase.firestore.Exclude
+    fun effectiveSourceTreeIds(): List<String> {
+        return (connectedSourceTreeIds + listOf(sourceTree1Id, sourceTree2Id))
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+
+    @com.google.firebase.firestore.Exclude
+    fun effectiveSourceNames(): List<String> {
+        return connectedSourceNames
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
     }
 
     companion object {

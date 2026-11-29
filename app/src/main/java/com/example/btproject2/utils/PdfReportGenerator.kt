@@ -12,6 +12,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.content.FileProvider
+import com.example.btproject2.models.PrivacySettings
 import com.example.btproject2.models.TraceResult
 import java.io.File
 import java.io.FileOutputStream
@@ -22,12 +23,18 @@ import java.util.Locale
 object PdfReportGenerator {
 
     /**
-     * Generates an official, printable A4 PDF Genealogical & Legal Relationship Report.
-     * Returns a Pair of the generated File and its shareable FileProvider Content Uri.
+     * Generates an official, printable A4 PDF Genealogical & Legal Relationship Report
+     * styled in KinTrace's warm editorial ivory parchment, copper/gold, and sage archival look.
      */
-    fun generateReport(context: Context, result: TraceResult, treeName: String = "Family Tree"): Pair<File, Uri> {
+    fun generateReport(
+        context: Context,
+        result: TraceResult,
+        treeName: String = "Family Tree",
+        privacySettings: PrivacySettings? = null,
+        isViewer: Boolean = false
+    ): Pair<File, Uri> {
         val pdfDocument = PdfDocument()
-        val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create() // Standard A4 (595x842 pt)
+        val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
         val page = pdfDocument.startPage(pageInfo)
         val canvas: Canvas = page.canvas
 
@@ -36,66 +43,82 @@ object PdfReportGenerator {
         val margin = 40f
         val contentWidth = pageWidth - (margin * 2)
 
-        // ── Paints ────────────────────────────────────────────────
+        // Warm Editorial Parchment Palette
+        val paperIvory = Color.parseColor("#FAF7F0")
+        val cardTint = Color.parseColor("#F3ECE0")
+        val inkPrimary = Color.parseColor("#221B15")
+        val inkSecondary = Color.parseColor("#665B4F")
+        val copperAccent = Color.parseColor("#A94D0B")
+        val sageAccent = Color.parseColor("#35664D")
+        val sageFill = Color.parseColor("#E6F1EB")
+        val copperFill = Color.parseColor("#F7E8D2")
+        val borderColor = Color.parseColor("#D5C7B0")
+
+        canvas.drawColor(paperIvory)
+
+        val pKicker = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = copperAccent
+            textSize = 9f
+            typeface = Typeface.DEFAULT_BOLD
+        }
         val pHeader = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0A1B12")
-            textSize = 17f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = inkPrimary
+            textSize = 18.5f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         }
         val pSubHeader = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#64748B")
+            color = inkSecondary
             textSize = 9.5f
         }
-        val pGoldLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#D4A359")
-            strokeWidth = 2.5f
+        val pAccentRule = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = copperAccent
+            strokeWidth = 2.4f
             style = Paint.Style.STROKE
         }
         val pSectionTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#9A6F29")
-            textSize = 10.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = copperAccent
+            textSize = 9.5f
+            typeface = Typeface.DEFAULT_BOLD
         }
         val pLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#475569")
-            textSize = 9.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = inkSecondary
+            textSize = 8.5f
+            typeface = Typeface.DEFAULT_BOLD
         }
         val pValue = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0F172A")
+            color = inkPrimary
             textSize = 10f
         }
         val pCardBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#F8FAFC")
+            color = cardTint
             style = Paint.Style.FILL
         }
         val pCardBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#CBD5E1")
+            color = borderColor
             style = Paint.Style.STROKE
             strokeWidth = 1f
         }
         val pFooter = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#94A3B8")
+            color = inkSecondary
             textSize = 8f
             textAlign = Paint.Align.CENTER
         }
 
+        // Top editorial rule
+        canvas.drawLine(margin, margin - 8f, pageWidth - margin, margin - 8f, pAccentRule)
+
         var curY = margin + 10f
-
-        // 1. Header Banner
-        canvas.drawText("KINTRACE BLOODLINE TRACING & CONSANGUINITY REPORT", margin, curY, pHeader)
-        curY += 15f
-        canvas.drawText("STI College Marikina — Bachelor of Science in Information Technology", margin, curY, pSubHeader)
-        curY += 12f
-        val timestamp = SimpleDateFormat("MMMM dd, yyyy 'at' hh:mm a", Locale.getDefault()).format(Date())
-        canvas.drawText("Tree: $treeName   •   Date Generated: $timestamp", margin, curY, pSubHeader)
+        canvas.drawText("KINTRACE BLOODLINE TRACING & CONSANGUINITY REPORT", margin, curY, pKicker)
+        curY += 18f
+        canvas.drawText(treeName.ifBlank { "Family Tree" }, margin, curY, pHeader)
         curY += 14f
+        val timestamp = SimpleDateFormat("MMMM dd, yyyy 'at' hh:mm a", Locale.getDefault()).format(Date())
+        canvas.drawText("STI College Marikina  ·  Generated $timestamp", margin, curY, pSubHeader)
+        curY += 12f
+        canvas.drawLine(margin, curY, pageWidth - margin, curY, Paint().apply { color = borderColor; strokeWidth = 1f })
+        curY += 18f
 
-        // Gold divider
-        canvas.drawLine(margin, curY, pageWidth - margin, curY, pGoldLine)
-        curY += 22f
-
-        // 2. Subject Summary Box
+        // 2. Subject Summary Card
         val subjectsRect = RectF(margin, curY, pageWidth - margin, curY + 68f)
         canvas.drawRoundRect(subjectsRect, 8f, 8f, pCardBg)
         canvas.drawRoundRect(subjectsRect, 8f, 8f, pCardBorder)
@@ -103,126 +126,195 @@ object PdfReportGenerator {
         val halfCol = contentWidth / 2f
         val col1X = margin + 14f
         val col2X = margin + halfCol + 10f
+        val pPersonName = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkPrimary
+            textSize = 12f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
 
-        // Person A
-        canvas.drawText("PERSON A (REFERENCE):", col1X, curY + 18f, pLabel)
+        val hideBirth = isViewer && (privacySettings?.hideBirthDates == true)
+        val hideDeceased = isViewer && (privacySettings?.hideDeceasedStatus == true)
+        fun formatDetails(p: com.example.btproject2.models.Person): String {
+            val bStr = when {
+                hideBirth && p.isLiving -> "Date Protected"
+                p.birthDate.isNotEmpty() -> "b. ${p.birthDate}"
+                else -> "b. Unknown"
+            }
+            val vStr = when {
+                p.isLiving -> "Living"
+                hideDeceased -> "Archived"
+                else -> "Memorial"
+            }
+            return "${p.gender.ifBlank { "Member" }}  ·  $bStr  ·  $vStr"
+        }
+
+        canvas.drawText("PERSON A (REFERENCE)", col1X, curY + 18f, pLabel)
         val nameA = result.personA.formalFullName.ifBlank { "${result.personA.firstName} ${result.personA.lastName}".trim() }
-        canvas.drawText(nameA, col1X, curY + 34f, pHeader.apply { textSize = 12f })
-        val detailsA = "${result.personA.gender}  •  b. ${result.personA.birthDate.ifEmpty { "Unknown" }}  •  ${if (result.personA.isLiving) "Living" else "Deceased"}"
-        canvas.drawText(detailsA, col1X, curY + 50f, pSubHeader)
+        canvas.drawText(nameA, col1X, curY + 35f, pPersonName)
+        canvas.drawText(formatDetails(result.personA), col1X, curY + 51f, pSubHeader)
 
-        // Person B
-        canvas.drawText("PERSON B (TARGET RELATIVE):", col2X, curY + 18f, pLabel)
+        canvas.drawText("PERSON B (RELATIVE)", col2X, curY + 18f, pLabel)
         val nameB = result.personB.formalFullName.ifBlank { "${result.personB.firstName} ${result.personB.lastName}".trim() }
-        canvas.drawText(nameB, col2X, curY + 34f, pHeader.apply { textSize = 12f })
-        val detailsB = "${result.personB.gender}  •  b. ${result.personB.birthDate.ifEmpty { "Unknown" }}  •  ${if (result.personB.isLiving) "Living" else "Deceased"}"
-        canvas.drawText(detailsB, col2X, curY + 50f, pSubHeader)
+        canvas.drawText(nameB, col2X, curY + 35f, pPersonName)
+        canvas.drawText(formatDetails(result.personB), col2X, curY + 51f, pSubHeader)
 
         curY += 86f
 
-        // 3. Official Consanguinity Classification & Scope Hero Box
+        // 3. Official Consanguinity & Marriage Verdict Box (Aligned with Trace & Report)
         val deg = result.degreeOfConsanguinity
         val ord = getOrdinal(deg)
-        val isWithin4th = result.isRelated && deg in 1..4
-        val verdictBgColor = Color.parseColor("#F0FDF4")
-        val verdictBorderColor = if (isWithin4th) Color.parseColor("#86EFAC") else Color.parseColor("#D4A359")
-        val pVerdictBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = verdictBgColor; style = Paint.Style.FILL }
-        val pVerdictBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = verdictBorderColor; style = Paint.Style.STROKE; strokeWidth = 1.5f }
+        val isWithin4th = result.isBiologicalBloodRelated && deg in 1..4
+        val isDirectLineal5Plus = result.isBiologicalBloodRelated && deg > 4 && result.relationshipCategory.equals("Lineal", ignoreCase = true)
+        val isBeyond4thPermitted = result.isBiologicalBloodRelated && deg > 4 && !isDirectLineal5Plus && !result.isMarriageProhibited
+        val isActiveMarriage = result.legalStatus == "Active Legal Marriage"
 
-        val verdictRect = RectF(margin, curY, pageWidth - margin, curY + 88f)
-        canvas.drawRoundRect(verdictRect, 10f, 10f, pVerdictBg)
-        canvas.drawRoundRect(verdictRect, 10f, 10f, pVerdictBorder)
+        val dangerAccent = Color.parseColor("#B42318")
+        val dangerFill = Color.parseColor("#FBEAE8")
+        val useDangerPalette = isWithin4th || isDirectLineal5Plus || (result.isMarriageProhibited && !isActiveMarriage)
+        val useSagePalette = isBeyond4thPermitted || (result.isRelated && !result.isMarriageProhibited)
 
-        // Title line
-        canvas.drawText("CONSANGUINITY CLASSIFICATION & DEGREE SCOPE", margin + 14f, curY + 20f, pSectionTitle)
+        val pVerdictBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = when {
+                useDangerPalette -> dangerFill
+                useSagePalette -> sageFill
+                else -> copperFill
+            }
+            style = Paint.Style.FILL
+        }
+        val pVerdictBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = when {
+                useDangerPalette -> dangerAccent
+                useSagePalette -> sageAccent
+                else -> copperAccent
+            }
+            style = Paint.Style.STROKE
+            strokeWidth = 1.4f
+        }
 
-        // Degree and Relationship Type
-        val degreeLabel = if (deg > 0) {
+        val verdictRect = RectF(margin, curY, pageWidth - margin, curY + 94f)
+        canvas.drawRoundRect(verdictRect, 9f, 9f, pVerdictBg)
+        canvas.drawRoundRect(verdictRect, 9f, 9f, pVerdictBorder)
+
+        canvas.drawText("CONSANGUINITY & MARRIAGE ELIGIBILITY VERDICT", margin + 14f, curY + 20f, pSectionTitle)
+
+        val degreeLabel = if (result.isBiologicalBloodRelated && deg > 0) {
             "${result.relationshipType} ($deg$ord Civil Degree)"
         } else {
             result.relationshipType
         }
         val pDegreeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0A1B12")
+            color = inkPrimary
             textSize = when {
                 degreeLabel.length > 44 -> 11f
                 degreeLabel.length > 32 -> 12.5f
                 else -> 15f
             }
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         }
         canvas.drawText(degreeLabel, margin + 14f, curY + 42f, pDegreeText)
 
-        // Line category
-        val categoryText = "Line of Consanguinity: ${result.relationshipCategory} Line (Roman Civil Method — Art. 963 NCC)"
-        canvas.drawText(categoryText, margin + 14f, curY + 58f, pSubHeader)
+        val bloodPct = String.format(Locale.US, "%.2f%%", result.sharedBloodPercentage)
+            .replace(".00%", "%")
+            .replace(Regex("(\\.\\d)0%"), "$1%")
+        val bioNotMarriedPdf = if (result.personA.isVerifiedConsanguineousBirth || result.personB.isVerifiedConsanguineousBirth ||
+            result.inspectedNodes.any { it.person.isVerifiedConsanguineousBirth }
+        ) " · Verified Biological (Not Married)" else ""
+        val categoryText = "Line: ${result.relationshipCategory} · Shared Blood: $bloodPct · Confidence: ${result.confidenceScore}%$bioNotMarriedPdf"
+        canvas.drawText(categoryText, margin + 14f, curY + 60f, pSubHeader)
 
-        // Scope Badge
         val statusText = when {
-            result.isRelated && deg in 1..4 -> "WITHIN 4TH DEGREE ($deg°)"
-            result.isRelated && deg > 4 -> "BEYOND 4TH DEGREE ($deg°)"
-            result.isRelated -> "DIRECT / AFFINITY"
+            isWithin4th -> "MARRIAGE NOT ALLOWED ($deg°)"
+            isDirectLineal5Plus -> "DIRECT LINE · NOT ALLOWED ($deg°)"
+            result.isMarriageProhibited && !isActiveMarriage -> "MARRIAGE NOT ALLOWED"
+            isActiveMarriage -> "ACTIVE MARRIAGE (0% BLOOD)"
+            isBeyond4thPermitted -> "BEYOND 4TH DEGREE ($deg°)"
+            result.isRelated -> "NON-BLOOD (0% BLOOD)"
             else -> "UNCONNECTED"
         }
-        val statusColor = if (isWithin4th) Color.parseColor("#16A34A") else Color.parseColor("#9A6F29")
         val pStatus = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = statusColor
-            textSize = 11f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = when {
+                useDangerPalette -> dangerAccent
+                useSagePalette -> sageAccent
+                else -> copperAccent
+            }
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
             textAlign = Paint.Align.RIGHT
         }
-        canvas.drawText(statusText, pageWidth - margin - 16f, curY + 38f, pStatus)
+        canvas.drawText(statusText, pageWidth - margin - 14f, curY + 38f, pStatus)
 
         val pArticle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#475569")
-            textSize = 9f
+            color = inkSecondary
+            textSize = 8.5f
             textAlign = Paint.Align.RIGHT
         }
         val scopeSubLabel = when {
-            result.isRelated && deg in 1..4 -> "1st–4th Degree Core Consanguinity Scope"
-            result.isRelated && deg > 4 -> "Extended Clan Lineage (5th+ Degree)"
-            result.isRelated -> "${result.relationshipCategory} Family Tie"
-            else -> "No Shared Biological Ancestor"
+            isWithin4th -> "Marriage Not Allowed (Family Code Arts. 37–38)"
+            isDirectLineal5Plus -> "Direct Lineal Bar at Any Degree (Art. 37(1))"
+            isActiveMarriage -> "Already Legally Married to Each Other"
+            result.isMarriageProhibited -> "Legal / Public Policy Bar (${result.legalArticle})"
+            isBeyond4thPermitted -> "Outside 4th-Degree Close-Blood Limit"
+            result.isRelated -> "${result.relationshipCategory} Family Tie (0% Blood)"
+            else -> "No Shared Ancestor or Marriage Link"
         }
-        canvas.drawText("Articles 963–966, Civil Code of the Philippines", pageWidth - margin - 16f, curY + 54f, pArticle)
-        canvas.drawText(scopeSubLabel, pageWidth - margin - 16f, curY + 68f, pArticle)
+        canvas.drawText(
+            if (result.legalArticle.isNotBlank() && result.legalArticle != "N/A") result.legalArticle else "Articles 963–966, Civil Code",
+            pageWidth - margin - 14f,
+            curY + 54f,
+            pArticle
+        )
+        canvas.drawText(scopeSubLabel, pageWidth - margin - 14f, curY + 68f, pArticle)
 
-        curY += 106f
+        curY += 110f
 
-        // 4. Closest Shared Biological Ancestor (MRCA)
+        // 4. Closest Shared Biological Ancestor
         val mrcaRect = RectF(margin, curY, pageWidth - margin, curY + 58f)
         canvas.drawRoundRect(mrcaRect, 8f, 8f, pCardBg)
         canvas.drawRoundRect(mrcaRect, 8f, 8f, pCardBorder)
 
-        canvas.drawText("CLOSEST COMMON ANCESTOR (MRCA):", margin + 14f, curY + 18f, pSectionTitle)
-        if (result.commonAncestor != null) {
+        canvas.drawText("CLOSEST SHARED BIOLOGICAL ANCESTOR", margin + 14f, curY + 18f, pSectionTitle)
+        if (result.isBiologicalBloodRelated && result.commonAncestor != null) {
             val caName = result.commonAncestorDisplayName
-            val subtypeSuffix = if (result.bloodlineSubtype.isNotBlank()) "  •  ${result.bloodlineSubtype}" else ""
-            val caInfo = "★ $caName$subtypeSuffix"
-            canvas.drawText(caInfo, margin + 14f, curY + 35f, pValue.apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) })
+            val subtypeSuffix = if (result.bloodlineSubtype.isNotBlank()) "  ·  ${result.bloodlineSubtype}" else ""
+            val caInfo = "$caName$subtypeSuffix"
+            canvas.drawText(caInfo, margin + 14f, curY + 35f, Paint(pValue).apply { typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD) })
             canvas.drawText(
-                "Generational Distance: ${result.distanceA} gen(s) from Person A, ${result.distanceB} gen(s) from Person B  •  Total: ${result.distanceA + result.distanceB} step(s)",
+                "Generational Distance: ${result.distanceA} gen(s) from ${result.personA.firstName}, ${result.distanceB} gen(s) from ${result.personB.firstName}  ·  Total: ${result.distanceA + result.distanceB} steps",
                 margin + 14f,
                 curY + 50f,
                 pSubHeader
             )
         } else {
-            canvas.drawText("No common ancestor recorded in this lineage branch.", margin + 14f, curY + 36f, pValue)
+            canvas.drawText("No shared biological common ancestor (0% bloodline transfer).", margin + 14f, curY + 36f, pValue)
         }
 
         curY += 76f
 
-        // 5. Natural Language Narrative & Step-by-Step Path
+        // 5. Natural Language Explanation
         canvas.drawText("STEP-BY-STEP RELATIONSHIP EXPLANATION", margin, curY, pSectionTitle)
         curY += 12f
 
         val textPaint = TextPaint().apply {
-            color = Color.parseColor("#1E293B")
+            color = inkPrimary
             textSize = 10f
             isAntiAlias = true
         }
 
-        val narrative = result.explanation
+        val narrative = buildString {
+            append(result.explanation)
+            if (result.compoundRoles.isNotEmpty()) {
+                append("\nCombined Family Paths: ${result.compoundRoles.joinToString(" + ")}")
+            }
+            if (result.secondaryRelationships.isNotEmpty()) {
+                append("\nLegal / Civil Roles: ${result.secondaryRelationships.joinToString("; ") { "${it.relationshipLabel} (${it.legalArticle})" }}")
+            }
+            if (result.confidenceSummary.isNotBlank()) {
+                append("\nRecord Confidence (${result.confidenceScore}%): ${result.confidenceSummary}")
+            }
+            if (bioNotMarriedPdf.isNotBlank()) {
+                append("\nNote: Verified biological parent link recorded without an active marriage entry.")
+            }
+        }
         val staticLayout = StaticLayout.Builder.obtain(narrative, 0, narrative.length, textPaint, contentWidth.toInt())
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(3f, 1f)
@@ -235,16 +327,19 @@ object PdfReportGenerator {
 
         curY += staticLayout.height + 20f
 
-        // 6. Consanguinity Degree Computation Basis Box
-        val lawRect = RectF(margin, curY, pageWidth - margin, curY + 70f)
+        // 6. Legal Computation Summary Box
+        val lawRect = RectF(margin, curY, pageWidth - margin, curY + 72f)
         canvas.drawRoundRect(lawRect, 8f, 8f, pCardBg)
         canvas.drawRoundRect(lawRect, 8f, 8f, pCardBorder)
 
-        canvas.drawText("CONSANGUINITY DEGREE COMPUTATION (ROMAN CIVIL METHOD)", margin + 14f, curY + 18f, pSectionTitle)
+        canvas.drawText("CIVIL DEGREE COMPUTATION (ROMAN CIVIL METHOD)", margin + 14f, curY + 18f, pSectionTitle)
         val lawDetails = when {
-            result.isRelated && deg in 1..4 -> "Articles 963–966 (Civil Code): Computed at the $deg$ord Civil Degree (${result.distanceA} generational step(s) from ${result.personA.firstName} and ${result.distanceB} step(s) from ${result.personB.firstName}), falling within the 1st–4th Degree Consanguinity scope."
-            result.isRelated && deg > 4 -> "Articles 963–966 (Civil Code): Computed at the $deg$ord Civil Degree (${result.distanceA} step(s) up to the shared ancestor + ${result.distanceB} step(s) down), which is beyond the 4th Degree of Consanguinity."
-            else -> "Direct or non-consanguineous family record connection (${result.relationshipType})."
+            isWithin4th -> "Articles 963–966 (Civil Code) & Arts. 37–38 (Family Code): Counted at the $deg$ord Civil Degree (${result.distanceA} step(s) up from ${result.personA.firstName} plus ${result.distanceB} step(s) down to ${result.personB.firstName}). Marriage within this close-blood circle is not allowed."
+            isDirectLineal5Plus -> "Article 37(1) (Family Code): Direct ancestors and descendants at the $deg$ord Civil Degree cannot marry at any degree under Philippine law."
+            isActiveMarriage -> "Articles 35(4) & 41 (Family Code): ${result.personA.firstName} and ${result.personB.firstName} are already legally married to each other (0% biological blood)."
+            result.isMarriageProhibited -> "${result.legalArticle}: ${result.legalDescription}"
+            isBeyond4thPermitted -> "Articles 963–966 (Civil Code): Counted at the $deg$ord Civil Degree (${result.distanceA} step(s) up plus ${result.distanceB} step(s) down), beyond the 4th-degree close-blood marriage limit."
+            else -> "Non-biological or unlinked family record (${result.relationshipType} — 0% shared blood)."
         }
         val lawLayout = StaticLayout.Builder.obtain(lawDetails, 0, lawDetails.length, textPaint, (contentWidth - 28f).toInt())
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
@@ -256,9 +351,9 @@ object PdfReportGenerator {
         lawLayout.draw(canvas)
         canvas.restore()
 
-        curY += 88f
+        curY += 90f
 
-        // 7. Visual Path Ladder Summary
+        // 7. Descent Ladder Summary
         if (result.pathFromA.isNotEmpty() || result.pathFromB.isNotEmpty()) {
             canvas.drawText("GENEALOGICAL DESCENT PATH", margin, curY, pSectionTitle)
             curY += 14f
@@ -271,7 +366,7 @@ object PdfReportGenerator {
                 result.commonAncestor?.firstName ?: "Root"
             }
 
-            val ladderStr = "Person A Path: $pathAString\nMRCA Junction: ★ $mrcaName\nPerson B Path: $pathBString"
+            val ladderStr = "Person A Path: $pathAString\nShared Ancestor: $mrcaName\nPerson B Path: $pathBString"
             val ladderLayout = StaticLayout.Builder.obtain(ladderStr, 0, ladderStr.length, textPaint, contentWidth.toInt())
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                 .setLineSpacing(2f, 1f)
@@ -281,20 +376,17 @@ object PdfReportGenerator {
             canvas.translate(margin, curY)
             ladderLayout.draw(canvas)
             canvas.restore()
-
-            curY += ladderLayout.height + 16f
         }
 
-        // 8. Footer & Verification Watermark
+        // 8. Archival Attribution Footer
         val footerY = pageHeight - margin - 15f
         canvas.drawLine(margin, footerY - 14f, pageWidth - margin, footerY - 14f, pCardBorder)
-        canvas.drawText("KinTrace: Mobile-Based Genealogical Bloodline Tracing System  •  STI College Marikina", pageWidth / 2f, footerY, pFooter)
-        canvas.drawText("Proponents: Renzy A. Bugarin & Ackerley Gabriel C. Doromal  •  Adviser: Dr. Frederic Yulo", pageWidth / 2f, footerY + 11f, pFooter)
-        canvas.drawText("Computed via Breadth-First Search (BFS) and Roman Civil Method (Article 963, Civil Code of the Philippines)", pageWidth / 2f, footerY + 22f, pFooter)
+        canvas.drawText("KinTrace: Mobile-Based Genealogical Bloodline Tracing System  ·  STI College Marikina", pageWidth / 2f, footerY, pFooter)
+        canvas.drawText("Proponents: Renzy A. Bugarin & Ackerley Gabriel C. Doromal  ·  Adviser: Dr. Frederic Yulo", pageWidth / 2f, footerY + 11f, pFooter)
+        canvas.drawText("KinTrace Lineage Tracing Engine  ·  Roman Civil Method (Articles 963–966, Civil Code of the Philippines)", pageWidth / 2f, footerY + 22f, pFooter)
 
         pdfDocument.finishPage(page)
 
-        // ── Save to File ──────────────────────────────────────────
         val reportsDir = File(context.cacheDir, "reports").apply { if (!exists()) mkdirs() }
         val timeStampSlug = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
         val pdfFile = File(reportsDir, "KinTrace_Report_${timeStampSlug}.pdf")
@@ -323,4 +415,3 @@ object PdfReportGenerator {
         }
     }
 }
-

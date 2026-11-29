@@ -11,7 +11,8 @@ class RelationshipExplainer {
         commonAncestor: Person?,
         distanceA: Int,
         distanceB: Int,
-        commonAncestors: List<Person> = listOfNotNull(commonAncestor)
+        commonAncestors: List<Person> = listOfNotNull(commonAncestor),
+        hasConfirmedDifferentOtherParents: Boolean = false
     ): String {
         val nameA = "${personA.firstName} ${personA.lastName}".trim()
         val nameB = "${personB.firstName} ${personB.lastName}".trim()
@@ -55,6 +56,9 @@ class RelationshipExplainer {
                     "$nameA and $nameB are half-siblings because they share biological parent $ancestorName, separated by 2 civil degrees."
                 }
 
+            "Three-Quarter Siblings" ->
+                "$nameA and $nameB are three-quarter siblings: they share one biological parent ($ancestorName) AND their unshared biological parents are siblings, combining sibling and first-cousin bloodlines (2nd Civil Degree)."
+
             "Uncle/Aunt and Niece/Nephew" -> {
                 val aIsElderGen = distanceA < distanceB
                 val elderGen = if (aIsElderGen) personA else personB
@@ -82,10 +86,10 @@ class RelationshipExplainer {
             }
 
             "First Cousins" ->
-                if (isDualAncestors) {
-                    "$nameA and $nameB are full first cousins (4th Civil Degree, Collateral). They share both common grandparents ($ancestorName), with each being 2 generational steps away."
-                } else {
-                    "$nameA and $nameB are half-first cousins (4th Civil Degree, Collateral). They share common grandparent $ancestorName, with each being 2 generational steps away."
+                when {
+                    isDualAncestors -> "$nameA and $nameB are full first cousins (4th Civil Degree, Collateral). They share both common grandparents ($ancestorName), with each being 2 generational steps away."
+                    hasConfirmedDifferentOtherParents -> "$nameA and $nameB are half-first cousins (4th Civil Degree, Collateral). They share common grandparent $ancestorName, with each being 2 generational steps away."
+                    else -> "$nameA and $nameB are first cousins (4th Civil Degree, Collateral) through common grandparent $ancestorName (2nd grandparent unrecorded yet)."
                 }
 
             "Double First Cousins" ->

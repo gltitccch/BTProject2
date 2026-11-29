@@ -54,6 +54,7 @@ class ClanProfileBottomSheet : BottomSheetDialogFragment() {
 
     private var userPhotoUri: String = ""
     private var userPhotoBase64: String = ""
+    private var loadedUserProfile: UserProfile? = null
 
     private val photoCropperLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -213,11 +214,12 @@ class ClanProfileBottomSheet : BottomSheetDialogFragment() {
         btnChangePhotoBadge?.setOnClickListener { openPhotoStudio() }
         btnChangePhotoPill?.setOnClickListener { openPhotoStudio() }
 
-        // Fetch User Profile from Firestore to load existing avatar photo
+        // Fetch User Profile from Firestore to load existing avatar photo & preserve structured names
         firestoreHelper.getUserProfile(
             userId = user.uid,
             onSuccess = { profile ->
                 if (profile != null) {
+                    loadedUserProfile = profile
                     userPhotoUri = profile.photoUri
                     userPhotoBase64 = profile.photoBase64
                     if (profile.photoBase64.isNotBlank()) {
@@ -244,7 +246,7 @@ class ClanProfileBottomSheet : BottomSheetDialogFragment() {
             firestoreHelper.getTree(
                 treeId = effectiveTreeId,
                 onSuccess = { tree ->
-                    val isTreeOwner = tree != null && (tree.ownerId.isEmpty() || tree.ownerId == user.uid)
+                    val isTreeOwner = tree != null && tree.isOwnedBy(user.uid)
                     if (isTreeOwner) {
                         if (tree != null) {
                             bindClanCapacityCard(view, tree)
@@ -305,14 +307,35 @@ class ClanProfileBottomSheet : BottomSheetDialogFragment() {
 
             authHelper.updateDisplayName(newName,
                 onSuccess = {
-                    val profile = UserProfile(
-                        id = user.uid,
-                        displayName = newName,
-                        email = user.email ?: "",
-                        currentTreeId = treeId,
-                        photoUri = userPhotoUri,
-                        photoBase64 = userPhotoBase64
-                    )
+                    val base = loadedUserProfile
+                    val profile = if (base != null) {
+                        base.copy(
+                            displayName = newName,
+                            email = user.email ?: base.email,
+                            currentTreeId = treeId.ifBlank { base.currentTreeId },
+                            photoUri = userPhotoUri.ifBlank { base.photoUri },
+                            photoBase64 = userPhotoBase64.ifBlank { base.photoBase64 }
+                        )
+                    } else {
+                        val tokens = newName.split(" ").filter { it.isNotBlank() }
+                        val parsedSuffix = tokens.lastOrNull()?.let {
+                            com.example.btproject2.utils.PhilippineNameRules.normalizeSuffix(it)
+                        }.takeIf { !it.isNullOrEmpty() } ?: ""
+                        val core = if (parsedSuffix.isNotEmpty()) tokens.dropLast(1) else tokens
+                        UserProfile(
+                            id = user.uid,
+                            displayName = newName,
+                            firstName = core.firstOrNull().orEmpty(),
+                            middleName = if (core.size >= 3) core.subList(1, core.lastIndex).joinToString(" ") else "",
+                            lastName = if (core.size >= 2) core.last() else "",
+                            suffix = parsedSuffix,
+                            email = user.email ?: "",
+                            currentTreeId = treeId,
+                            photoUri = userPhotoUri,
+                            photoBase64 = userPhotoBase64
+                        )
+                    }
+                    loadedUserProfile = profile
                     firestoreHelper.saveUserProfile(profile, onSuccess = {}, onFailure = {})
                     
                     tvAvatar.text = newName.first().uppercase()

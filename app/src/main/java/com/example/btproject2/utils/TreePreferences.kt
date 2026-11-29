@@ -155,6 +155,44 @@ object TreePreferences {
     }
 
     /**
+     * Removes [removedTreeId] from the user's cached tree list and clears or switches the active
+     * selection cleanly when a tree is soft-deleted or left by a collaborator.
+     */
+    fun removeRememberedTree(context: Context, userId: String, removedTreeId: String) {
+        if (removedTreeId.isBlank()) return
+        val prefs = getPrefs(context)
+        val remaining = if (userId.isNotBlank()) {
+            getRememberedTreesForUser(context, userId).filter { it.id != removedTreeId }
+        } else {
+            emptyList()
+        }
+        if (userId.isNotBlank()) {
+            saveUserTreesList(context, userId, remaining)
+        }
+        val fallback = remaining.firstOrNull()
+        val editor = prefs.edit()
+        if (getActiveTreeId(context) == removedTreeId) {
+            if (fallback != null) {
+                editor.putString(KEY_ACTIVE_TREE_ID, fallback.id)
+                    .putString(KEY_ACTIVE_TREE_NAME, fallback.name)
+            } else {
+                editor.remove(KEY_ACTIVE_TREE_ID)
+                    .remove(KEY_ACTIVE_TREE_NAME)
+            }
+        }
+        if (userId.isNotBlank() && getRememberedTreeIdForUser(context, userId) == removedTreeId) {
+            if (fallback != null) {
+                editor.putString(PREFIX_USER_TREE_ID + userId, fallback.id)
+                    .putString(PREFIX_USER_TREE_NAME + userId, fallback.name)
+            } else {
+                editor.remove(PREFIX_USER_TREE_ID + userId)
+                    .remove(PREFIX_USER_TREE_NAME + userId)
+            }
+        }
+        editor.apply()
+    }
+
+    /**
      * Clears the current session's active tree selection upon user logout or account switch,
      * while preserving per-user remembered tree mappings keyed by userId.
      */

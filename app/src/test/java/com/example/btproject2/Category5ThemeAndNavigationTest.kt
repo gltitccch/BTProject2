@@ -172,18 +172,18 @@ class Category5ThemeAndNavigationTest {
         val tracePayload = repo.getQuickAssistPayload(
             com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.TRACE
         )
-        assertTrue(tracePayload.proTips.any { it.contains("Spotlight", ignoreCase = true) })
+        assertTrue(tracePayload.proTips.any { it.contains("Check a Pair", ignoreCase = true) })
 
         val addPayload = repo.getQuickAssistPayload(
             com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.ADD_MEMBER
         )
-        assertTrue(addPayload.proTips.any { it.contains("Co-Parent", ignoreCase = true) })
+        assertTrue(addPayload.proTips.any { it.contains("birth parents", ignoreCase = true) })
 
         val insightsPayload = repo.getQuickAssistPayload(
             com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.INSIGHTS
         )
         assertEquals(9, insightsPayload.targetAcademyModuleId)
-        assertTrue(insightsPayload.proTips.any { it.contains("Profile Completeness", ignoreCase = true) })
+        assertTrue(insightsPayload.proTips.any { it.contains("Tree Completeness", ignoreCase = true) })
     }
 
     @Test
@@ -197,8 +197,8 @@ class Category5ThemeAndNavigationTest {
         val searchCoParent = com.example.btproject2.education.EducationalContentRepository.searchModules("Co-Parent")
         assertTrue(searchCoParent.any { it.id == 4 })
 
-        val searchSpotlight = com.example.btproject2.education.EducationalContentRepository.searchModules("Spotlight")
-        assertTrue(searchSpotlight.any { it.id == 3 })
+        val searchSharedAncestor = com.example.btproject2.education.EducationalContentRepository.searchModules("shared ancestor")
+        assertTrue(searchSharedAncestor.any { it.id == 3 })
     }
     @Test
     fun `spotlight adaptive scrim maintains high contrast against highlighted targets in both light and dark modes`() {

@@ -162,6 +162,10 @@ object BotanicalRoleFlashManager {
             val tvCapIcon2 = rootView.findViewById<TextView?>(R.id.tvCapIcon2)
             val tvCapIcon3 = rootView.findViewById<TextView?>(R.id.tvCapIcon3)
             val tvCapIcon4 = rootView.findViewById<TextView?>(R.id.tvCapIcon4)
+            val tvCapLabel1 = rootView.findViewById<TextView?>(R.id.tvCapLabel1)
+            val tvCapLabel2 = rootView.findViewById<TextView?>(R.id.tvCapLabel2)
+            val tvCapLabel3 = rootView.findViewById<TextView?>(R.id.tvCapLabel3)
+            val tvCapLabel4 = rootView.findViewById<TextView?>(R.id.tvCapLabel4)
             val rowCap1 = rootView.findViewById<View?>(R.id.rowCap1)
             val rowCap2 = rootView.findViewById<View?>(R.id.rowCap2)
             val rowCap3 = rootView.findViewById<View?>(R.id.rowCap3)
@@ -197,10 +201,13 @@ object BotanicalRoleFlashManager {
                 }
             }
 
-            // Populate capability statuses
+            // Populate capability labels & statuses
             val checklist = BotanicalRolePolicy.buildCapabilitiesChecklist(userTier)
+            val capLabels = listOf(tvCapLabel1, tvCapLabel2, tvCapLabel3, tvCapLabel4)
             val statusViews = listOf(tvCapStatus1, tvCapStatus2, tvCapStatus3, tvCapStatus4)
             checklist.forEachIndexed { idx, item ->
+                capIcons.getOrNull(idx)?.text = item.icon
+                capLabels.getOrNull(idx)?.text = item.label
                 val tv = statusViews.getOrNull(idx) ?: return@forEachIndexed
                 tv.text = item.statusText
                 tv.setTextColor(
@@ -208,7 +215,7 @@ object BotanicalRoleFlashManager {
                 )
             }
 
-            tvCapHeader?.text = "🌿 WHAT YOUR ${userTier.symbol} ${userTier.displayRoleName.uppercase()} BADGE CAN DO"
+            tvCapHeader?.text = "WHAT YOUR ${userTier.displayRoleName.uppercase()} ROLE CAN DO"
 
             var dismissCallbackFired = false
             val invokeOnDismissOnce: () -> Unit = {
@@ -219,7 +226,7 @@ object BotanicalRoleFlashManager {
             }
 
             if (isCeremony) {
-                tvBadgePill?.text = "🍃 ${userTier.botanicalTitle.uppercase()}"
+                tvBadgePill?.text = userTier.botanicalTitle.uppercase()
                 tvBadgePill?.setTextColor(userTier.primaryColorHex)
                 tvTitle?.text = when (userTier) {
                     BotanicalRolePolicy.BotanicalTier.CANOPY_OWNER -> "You Are the Tree Owner"
@@ -228,32 +235,31 @@ object BotanicalRoleFlashManager {
                 }
                 tvSubtitle?.text = userTier.summary
                 tvHint?.visibility = View.GONE
-                btnPrimary?.text = "🌿 Enter the Family Grove"
+                btnPrimary?.text = "Continue to Family Tree"
                 btnSecondary?.visibility = View.GONE
 
                 btnPrimary?.setOnClickListener {
                     dismissDialogSafely(dialog, stageView, fxView, invokeOnDismissOnce)
                 }
             } else {
-                val sproutOrBranch = if (userTier == BotanicalRolePolicy.BotanicalTier.SPROUT_VIEWER) "SPROUT" else "BRANCH"
-                tvBadgePill?.text = "${userTier.symbol} YOU'RE CURRENTLY A ${userTier.displayRoleName.uppercase()} ($sproutOrBranch)"
+                tvBadgePill?.text = "CURRENT ROLE: ${userTier.displayRoleName.uppercase()}"
                 tvBadgePill?.setTextColor(userTier.primaryColorHex)
-                tvTitle?.text = featureTitle.ifBlank { "Deep Roots Privacy & Access" }
+                tvTitle?.text = featureTitle.ifBlank { "Privacy & Access Controls" }
 
-                val subtitleHtml = "This part of the grove requires the <b><font color=\"$mainTextHex\">${requiredTier.symbol} ${requiredTier.botanicalTitle}</font></b> badge."
+                val subtitleHtml = "This action requires the <b><font color=\"$mainTextHex\">${requiredTier.botanicalTitle}</font></b> role."
                 tvSubtitle?.text = HtmlCompat.fromHtml(subtitleHtml, HtmlCompat.FROM_HTML_MODE_LEGACY)
 
                 tvHint?.visibility = View.VISIBLE
-                val hintHtml = "🌱 <b><font color=\"$mainTextHex\">Want your role to grow?</font></b> Ask the owner of this family tree to nurture &amp; upgrade your role so you can access this feature!"
+                val hintHtml = "<b><font color=\"$mainTextHex\">Need permission?</font></b> Ask the owner of this family tree to update your role to ${requiredTier.displayRoleName}."
                 tvHint?.text = HtmlCompat.fromHtml(hintHtml, HtmlCompat.FROM_HTML_MODE_LEGACY)
 
-                btnPrimary?.text = "🍃 Send Golden Leaf Request to Tree Owner"
+                btnPrimary?.text = "Request ${requiredTier.displayRoleName} Access from Owner"
                 btnSecondary?.visibility = View.VISIBLE
                 btnSecondary?.text = "Return to Family Tree"
 
                 btnPrimary?.setOnClickListener { btnView ->
                     btnPrimary.isEnabled = false
-                    btnPrimary.text = "🍃 Floating Golden Leaf to Tree Owner..."
+                    btnPrimary.text = "Sending request to Tree Owner..."
 
                     val startX = (rootView.width / 2f).coerceAtLeast(180f)
                     val startY = (btnView.top + (cardModal?.top ?: 300)).toFloat().coerceAtLeast(450f)
@@ -293,7 +299,7 @@ object BotanicalRoleFlashManager {
                         endY = endY
                     ) {
                         if (!activity.isFinishing && !activity.isDestroyed && dialog.isShowing) {
-                            btnPrimary.text = "🌳 Request Reached the Tree Owner!"
+                            btnPrimary.text = "Request Sent to Tree Owner"
                             btnView.postDelayed({
                                 dismissDialogSafely(dialog, stageView, fxView, invokeOnDismissOnce)
                             }, 850L)

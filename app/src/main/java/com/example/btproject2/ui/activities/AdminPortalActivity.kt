@@ -1312,6 +1312,67 @@ class AdminPortalActivity : AppCompatActivity() {
             layoutDeletedMembersList.visibility = View.VISIBLE
             layoutRestoredHistoryList.visibility = View.GONE
 
+            // Also surface soft-deleted clans so Super Admin can assist owners with 1-tap restore
+            firestoreHelper.getAllSoftDeletedTrees(
+                onSuccess = { softDeletedTrees ->
+                    if (isFinishing || isDestroyed || softDeletedTrees.isEmpty()) return@getAllSoftDeletedTrees
+                    val matchingTrees = if (q.isBlank()) softDeletedTrees
+                    else softDeletedTrees.filter {
+                        it.name.lowercase().contains(q) || it.deletedByName.lowercase().contains(q)
+                    }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || matchingTrees.isEmpty()) return@runOnUiThread
+                        tvNoDeletedMembers.visibility = View.GONE
+                        scrollDeletedRecoveryVault.visibility = View.VISIBLE
+                        val adminUid = authHelper.getCurrentUserId().orEmpty().ifBlank { "super_admin" }
+                        val adminName = authHelper.getCurrentUser()?.displayName?.ifBlank { "Super Admin" } ?: "Super Admin"
+                        for (deletedTree in matchingTrees) {
+                            val itemView = layoutInflater.inflate(R.layout.item_deleted_member_recovery, layoutDeletedMembersList, false)
+                            val tvName = itemView.findViewById<TextView>(R.id.tvDeletedMemberName)
+                            val tvTree = itemView.findViewById<TextView>(R.id.tvDeletedMemberTree)
+                            val tvTimeAgo = itemView.findViewById<TextView>(R.id.tvDeletedTimeAgo)
+                            val tvDetails = itemView.findViewById<TextView>(R.id.tvDeletedMemberDetails)
+                            val btnRestore = itemView.findViewById<Button>(R.id.btnRestoreMemberItem)
+                            val btnPurge = itemView.findViewById<TextView>(R.id.btnPurgeMemberItem)
+                            val tvBadge = itemView.findViewById<TextView>(R.id.tvRestorationRequestBadge)
+
+                            tvName.text = "${deletedTree.name} (Soft-Deleted Clan)"
+                            tvTree.text = "${deletedTree.memberCount} member(s) · 30-Day Recovery Vault"
+                            val daysLeft = com.example.btproject2.utils.ClanVaultPinManager.daysRemainingInRecovery(deletedTree.purgeAfter)
+                            tvTimeAgo.text = "${daysLeft}d left"
+                            tvDetails.text = "Deleted by ${deletedTree.deletedByName.ifBlank { "Owner" }}"
+                            tvBadge?.visibility = View.GONE
+                            btnPurge?.visibility = View.GONE // Strict 30-day anti-hacker lock
+
+                            btnRestore.isEnabled = true
+                            btnRestore.text = "Restore Clan"
+                            btnRestore.setOnClickListener {
+                                btnRestore.isEnabled = false
+                                btnRestore.text = "⏳..."
+                                firestoreHelper.restoreSoftDeletedTree(
+                                    treeId = deletedTree.id,
+                                    actorUserId = adminUid,
+                                    actorName = adminName,
+                                    isAdmin = true,
+                                    context = null,
+                                    onSuccess = {
+                                        KinTraceAlert.show(this, "✓ Restored ${deletedTree.name}!")
+                                        loadArchivedDeletedMembers()
+                                    },
+                                    onFailure = { err ->
+                                        btnRestore.isEnabled = true
+                                        btnRestore.text = "Restore Clan"
+                                        KinTraceAlert.show(this, err.message ?: "Restore failed.")
+                                    }
+                                )
+                            }
+                            layoutDeletedMembersList.addView(itemView, 0)
+                        }
+                    }
+                },
+                onFailure = {}
+            )
+
             for (rec in filteredPending) {
                 val itemView = layoutInflater.inflate(R.layout.item_deleted_member_recovery, layoutDeletedMembersList, false)
                 val tvName = itemView.findViewById<TextView>(R.id.tvDeletedMemberName)

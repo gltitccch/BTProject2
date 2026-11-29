@@ -1,0 +1,398 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/pillar_bg"
+    android:fitsSystemWindows="true">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:scrollbars="none"
+        android:overScrollMode="never">
+
+        <LinearLayout
+            android:id="@+id/layoutDeleteClanRoot"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="28dp">
+
+            <!-- Direction 1 Editorial Top Bar -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="12dp">
+
+                <LinearLayout
+                    android:id="@+id/btnBackDeleteClan"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:background="@drawable/bg_pillar_chip"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="14dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="← Back"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/tvDeleteStepBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:gravity="center"
+                    android:text="STEP 1 OF 2"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08"
+                    android:textColor="@color/pillar_accent"
+                    android:background="@drawable/bg_pillar_tools_pill"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp" />
+            </LinearLayout>
+
+            <!-- Thin 2-Step Copper Progress Rail -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:orientation="horizontal"
+                android:layout_marginBottom="20dp">
+
+                <View
+                    android:id="@+id/railDelete1"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_pillar_rail_on"
+                    android:layout_marginEnd="6dp" />
+
+                <View
+                    android:id="@+id/railDelete2"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_pillar_rail_off" />
+            </LinearLayout>
+
+            <!-- STEP 1: Impact Review + Account Password Verification -->
+            <LinearLayout
+                android:id="@+id/layoutDeleteStep1"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:visibility="visible">
+
+                <com.example.btproject2.ui.views.HeritageSerifTextView
+                    android:id="@+id/tvDeleteStep1Title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Confirm it’s you"
+                    android:textSize="25sp"
+                    android:textStyle="bold"
+                    android:typeface="serif"
+                    android:fontFamily="serif"
+                    android:textColor="@color/pillar_ink" />
+
+                <TextView
+                    android:id="@+id/tvDeleteStep1Sub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Verify your KinTrace login password before moving this clan to 30-day recovery."
+                    android:textSize="13sp"
+                    android:textColor="@color/pillar_ink_2"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="16dp" />
+
+                <!-- Quiet Hairline Ledger Summary -->
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/pillar_border_hair" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Family tree" android:textSize="12.5sp" android:textColor="@color/pillar_ink_2" />
+                    <TextView android:id="@+id/tvDeleteLedgerClan" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Family Tree" android:textSize="12.5sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/pillar_border_hair" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Safety window" android:textSize="12.5sp" android:textColor="@color/pillar_ink_2" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="30 days before removal" android:textSize="12.5sp" android:textStyle="bold" android:textColor="@color/pillar_sage" />
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/pillar_border_hair" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Security alert" android:textSize="12.5sp" android:textColor="@color/pillar_ink_2" />
+                    <TextView android:id="@+id/tvDeleteLedgerAlert" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Phone &amp; Bell inbox" android:textSize="12.5sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/pillar_border_hair" android:layout_marginBottom="14dp" />
+
+                <!-- Calm Shared Clan Notice (only visible if collaborators > 0) -->
+                <LinearLayout
+                    android:id="@+id/cardSharedClanNotice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_pillar_card_20"
+                    android:padding="14dp"
+                    android:layout_marginBottom="14dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Shared clan notification"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink" />
+
+                    <TextView
+                        android:id="@+id/tvSharedClanNoticeBody"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="All relatives in this clan will receive an urgent security notice."
+                        android:textSize="11.5sp"
+                        android:textColor="@color/pillar_ink_2"
+                        android:layout_marginTop="3dp" />
+
+                    <TextView
+                        android:id="@+id/btnTransferInsteadLink"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Transfer ownership in Privacy &amp; Access instead ›"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent"
+                        android:paddingTop="6dp"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
+
+                <!-- Account Password Field Card -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_pillar_card_20"
+                    android:padding="16dp"
+                    android:elevation="1dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Account password"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_2"
+                        android:layout_marginBottom="6dp" />
+
+                    <EditText
+                        android:id="@+id/etDeleteAccountPassword"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:background="@drawable/bg_pillar_input"
+                        android:hint="Enter your login password"
+                        android:inputType="textPassword"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:textSize="14sp"
+                        android:textColor="@color/pillar_ink"
+                        android:textColorHint="@color/pillar_ink_3" />
+
+                    <TextView
+                        android:id="@+id/tvDeletePasswordHint"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Protects your family archive if your phone is left unlocked."
+                        android:textSize="11.5sp"
+                        android:textColor="@color/pillar_ink_3"
+                        android:layout_marginTop="7dp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <Button
+                    android:id="@+id/btnVerifyDeletePassword"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_pillar_btn_primary"
+                    app:backgroundTint="@null"
+                    android:text="Continue"
+                    android:textAllCaps="false"
+                    android:textSize="14.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_accent_fg" />
+            </LinearLayout>
+
+            <!-- STEP 2: Animated 4-Digit Security PIN Dial -> Deliberate Final Confirm -->
+            <LinearLayout
+                android:id="@+id/layoutDeleteStep2"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center_horizontal"
+                android:visibility="gone">
+
+                <com.example.btproject2.ui.views.VaultLockDialView
+                    android:id="@+id/deleteVaultDial"
+                    android:layout_width="96dp"
+                    android:layout_height="96dp"
+                    android:layout_marginBottom="10dp" />
+
+                <com.example.btproject2.ui.views.HeritageSerifTextView
+                    android:id="@+id/tvDeleteStep2Title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Enter Security PIN"
+                    android:textSize="23sp"
+                    android:textStyle="bold"
+                    android:typeface="serif"
+                    android:fontFamily="serif"
+                    android:gravity="center"
+                    android:textColor="@color/pillar_ink" />
+
+                <TextView
+                    android:id="@+id/tvDeleteStep2Sub"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Your 4-digit security code unlocks the 30-day recovery move."
+                    android:textSize="12.5sp"
+                    android:gravity="center"
+                    android:textColor="@color/pillar_ink_2"
+                    android:layout_marginTop="4dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp" />
+
+                <!-- 4 Editorial PIN Circles -->
+                <LinearLayout
+                    android:id="@+id/layoutDeletePinDots"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="8dp">
+
+                    <View android:id="@+id/dotDelPin1" android:layout_width="13dp" android:layout_height="13dp" android:background="@drawable/bg_pillar_pin_dot_off" android:layout_marginEnd="18dp" />
+                    <View android:id="@+id/dotDelPin2" android:layout_width="13dp" android:layout_height="13dp" android:background="@drawable/bg_pillar_pin_dot_off" android:layout_marginEnd="18dp" />
+                    <View android:id="@+id/dotDelPin3" android:layout_width="13dp" android:layout_height="13dp" android:background="@drawable/bg_pillar_pin_dot_off" android:layout_marginEnd="18dp" />
+                    <View android:id="@+id/dotDelPin4" android:layout_width="13dp" android:layout_height="13dp" android:background="@drawable/bg_pillar_pin_dot_off" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvDeletePinError"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="20dp"
+                    android:gravity="center"
+                    android:text=""
+                    android:textSize="12sp"
+                    android:textColor="@color/folio_danger"
+                    android:layout_marginBottom="8dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <!-- Borderless Keypad (visible until PIN unlocked) -->
+                <GridLayout
+                    android:id="@+id/gridDeleteKeypad"
+                    android:layout_width="292dp"
+                    android:layout_height="wrap_content"
+                    android:columnCount="3"
+                    android:rowCount="4"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginBottom="6dp">
+
+                    <TextView android:id="@+id/delKey1" android:text="1" style="@style/Widget.AppCompat.Button.Borderless" android:layout_width="86dp" android:layout_height="54dp" android:layout_margin="4dp" android:background="@drawable/bg_pillar_keypad_key" android:textSize="22sp" android:textColor="@color/pillar_ink" android:fontFamily="sans-serif-medium" />
+                    <TextView android:id="@+id/delKey2" android:text="2" style="@style/Widget.AppCompat.Button.Borderless" android:layout_width="86dp" android:layout_height="54dp" android:layout_margin="4dp" android:background="@drawable/bg_pillar_keypad_key" android:textSize="22sp" android:textColor="@color/pillar_ink" android:fontFamily="sans-serif-medium" />
+                    <TextView android:id="@+id/delKey3" android:text="3" style="@style/Widget.AppCompat.Button.Borderless" android:layout_width="86dp" android:layout_height="54dp" android:layout_margin="4dp" android:background="@drawable/bg_pillar_keypad_key" android:textSize="22sp" android:textColor="@color/pillar_ink" android:fontFamily="sans-serif-medium" />
+
+                    <TextView android:id="@+id/delKey4" android:text="4" style="@style/Widget.AppCompat.Button.Borderless" android:layout_width="86dp" android:layout_height="54dp" android:layout_margin="4dp" android:background="@drawable/bg_pillar_keypad_key" android:textSize="22sp" android:textColor="@color/pillar_ink" android:fontFamily="sans-serif-medium" />
+                    <TextView android:id="@+id/delKey5" android:text="5" style="@style/Widget.AppCompat.Button.Borderless" android:layout_width="86dp" android:layout_height="54dp" android:layout_margin="4dp" android:background="@drawable/bg_pillar_keypad_key" android:textSize="22sp" android:textColor="@color/pillar_ink" android:fontFamily="sans-serif-medium" />
+                    <TextView android:id="@+id/delKey6" android:text="6" style="@style/Widget.AppCompat.Button.Borderless" android:layout_width="86dp" android:layout_height="54dp" android:layout_margin="4dp" android:background="@drawable/bg_pillar_keypad_key" android:textSize="22sp" android:textColor="@color/pillar_ink" android:fontFamily="sans-serif-medium" />
+
+                    <TextView android:id="@+id/delKey7" android:text="7" style="@style/Widget.AppCompat.Button.Borderless" android:layout_width="86dp" android:layout_height="54dp" android:layout_margin="4dp" android:background="@drawable/bg_pillar_keypad_key" android:textSize="22sp" android:textColor="@color/pillar_ink" android:fontFamily="sans-serif-medium" />
+                    <TextView android:id="@+id/delKey8" android:text="8" style="@style/Widget.AppCompat.Button.Borderless" android:layout_width="86dp" android:layout_height="54dp" android:layout_margin="4dp" android:background="@drawable/bg_pillar_keypad_key" android:textSize="22sp" android:textColor="@color/pillar_ink" android:fontFamily="sans-serif-medium" />
+                    <TextView android:id="@+id/delKey9" android:text="9" style="@style/Widget.AppCompat.Button.Borderless" android:layout_width="86dp" android:layout_height="54dp" android:layout_margin="4dp" android:background="@drawable/bg_pillar_keypad_key" android:textSize="22sp" android:textColor="@color/pillar_ink" android:fontFamily="sans-serif-medium" />
+
+                    <TextView android:id="@+id/delKeyForgot" android:text="Forgot PIN" android:gravity="center" android:layout_width="86dp" android:layout_height="54dp" android:layout_margin="4dp" android:background="@drawable/bg_pillar_keypad_key" android:textSize="12sp" android:textStyle="bold" android:textColor="@color/pillar_accent" android:clickable="true" android:focusable="true" />
+                    <TextView android:id="@+id/delKey0" android:text="0" style="@style/Widget.AppCompat.Button.Borderless" android:layout_width="86dp" android:layout_height="54dp" android:layout_margin="4dp" android:background="@drawable/bg_pillar_keypad_key" android:textSize="22sp" android:textColor="@color/pillar_ink" android:fontFamily="sans-serif-medium" />
+                    <FrameLayout android:id="@+id/delKeyBackspace" android:layout_width="86dp" android:layout_height="54dp" android:layout_margin="4dp" android:background="@drawable/bg_pillar_keypad_key" android:clickable="true" android:focusable="true">
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_backspace"
+                            app:tint="@color/pillar_ink_3"
+                            android:contentDescription="Backspace" />
+                    </FrameLayout>
+                </GridLayout>
+
+                <!-- Deliberate Final Confirmation Area (Shown only after PIN verifies cleanly) -->
+                <LinearLayout
+                    android:id="@+id/layoutFinalConfirmAction"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <Button
+                        android:id="@+id/btnConfirmMoveToRecovery"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:background="@drawable/bg_pillar_btn_danger"
+                        app:backgroundTint="@null"
+                        android:text="Move Family Tree to 30-Day Recovery"
+                        android:textAllCaps="false"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:textColor="#FFFFFF"
+                        android:layout_marginBottom="10dp" />
+
+                    <Button
+                        android:id="@+id/btnCancelDeleteFinal"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:background="@drawable/bg_pillar_btn_secondary"
+                        app:backgroundTint="@null"
+                        android:text="Cancel"
+                        android:textAllCaps="false"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink" />
+                </LinearLayout>
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

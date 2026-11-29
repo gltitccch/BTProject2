@@ -4,10 +4,10 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:gravity="center_horizontal"
-    android:paddingStart="16dp"
-    android:paddingEnd="16dp"
-    android:paddingBottom="14dp"
-    android:paddingTop="14dp"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="12dp"
+    android:paddingTop="4dp"
     android:clipChildren="false"
     android:clipToPadding="false">
 
@@ -23,7 +23,7 @@
         android:paddingTop="5dp"
         android:paddingBottom="5dp"
         android:layout_marginBottom="8dp"
-        android:elevation="16dp"
+        android:elevation="18dp"
         android:visibility="gone"
         android:background="@drawable/bg_network_dock_offline">
 
@@ -62,215 +62,226 @@
             android:focusable="true" />
     </LinearLayout>
 
-    <LinearLayout
-        android:id="@+id/islandNavBar"
+    <!-- Sibling FrameLayout: Island Nav Bar (Bottom) + Protective Collar + Elevated Center TRACE Medallion (Top) -->
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:orientation="horizontal"
-        android:background="@drawable/bg_nav_floating_island"
-        android:gravity="center_vertical"
-        android:elevation="14dp"
+        android:layout_height="84dp"
         android:clipChildren="false"
-        android:clipToPadding="false"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp">
+        android:clipToPadding="false">
 
-        <!-- Tab 1: Home -->
+        <!-- Soft backdrop gradient fade so scrolled content never cuts behind the floating island -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="68dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/bg_pillar_nav_backdrop_fade" />
+
+        <!-- Five-Pillar Floating Heritage Island Bar -->
         <LinearLayout
-            android:id="@+id/navHome"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:layout_marginTop="5dp"
-            android:layout_marginBottom="5dp"
-            android:layout_marginStart="2dp"
-            android:layout_marginEnd="2dp"
-            android:clickable="true"
-            android:focusable="true">
-
-            <ImageView
-                android:id="@+id/ivNavHome"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:src="@drawable/ic_nav_home_vector"
-                android:contentDescription="Home Tab" />
-
-            <TextView
-                android:id="@+id/tvNavHome"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Home"
-                android:textSize="9.5sp"
-                android:textStyle="bold"
-                android:fontFamily="@font/font_display_sora"
-                android:textColor="@color/dark_nav_inactive"
-                android:layout_marginTop="2dp" />
-        </LinearLayout>
-
-        <!-- Tab 2: Tree -->
-        <LinearLayout
-            android:id="@+id/navTree"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:layout_marginTop="5dp"
-            android:layout_marginBottom="5dp"
-            android:layout_marginStart="2dp"
-            android:layout_marginEnd="2dp"
-            android:clickable="true"
-            android:focusable="true">
-
-            <ImageView
-                android:id="@+id/ivNavTree"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:src="@drawable/ic_nav_tree_vector"
-                android:contentDescription="Tree Tab" />
-
-            <TextView
-                android:id="@+id/tvNavTree"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Tree"
-                android:textSize="9.5sp"
-                android:textStyle="bold"
-                android:fontFamily="@font/font_display_sora"
-                android:textColor="@color/dark_nav_inactive"
-                android:layout_marginTop="2dp" />
-        </LinearLayout>
-
-        <!-- Center Docked Heritage Guide Crest (Zenith Sparkle) -->
-        <FrameLayout
-            android:id="@+id/layoutNavGuideCrest"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
+            android:id="@+id/islandNavBar"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:orientation="horizontal"
+            android:background="@drawable/bg_pillar_nav_island"
+            android:gravity="center_vertical"
+            android:elevation="12dp"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:layout_marginStart="4dp"
-            android:layout_marginEnd="4dp">
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp">
 
+            <!-- Pillar 1: Home -->
             <LinearLayout
-                android:id="@+id/btnNavGuideCrest"
-                android:layout_width="48dp"
+                android:id="@+id/navHome"
+                android:layout_width="0dp"
                 android:layout_height="48dp"
-                android:layout_gravity="center"
-                android:layout_marginTop="-10dp"
-                android:background="@drawable/bg_nav_guide_crest"
-                android:elevation="6dp"
-                android:gravity="center"
+                android:layout_weight="1"
                 android:orientation="vertical"
+                android:gravity="center"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
                 android:clickable="true"
                 android:focusable="true">
 
                 <ImageView
-                    android:id="@+id/ivNavGuideCrestIcon"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:src="@drawable/ic_zenith_sparkle_vector"
-                    android:contentDescription="Guide Crest" />
+                    android:id="@+id/ivNavHome"
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
+                    android:src="@drawable/ic_pillar_home"
+                    android:contentDescription="Home Tab" />
 
                 <TextView
-                    android:id="@+id/tvNavGuideCrestLabel"
+                    android:id="@+id/tvNavHome"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="GUIDE"
-                    android:textSize="7sp"
+                    android:text="Home"
+                    android:textSize="9.5sp"
                     android:textStyle="bold"
-                    android:textColor="@color/gold_accent"
-                    android:letterSpacing="0.06"
-                    android:layout_marginTop="1dp" />
+                    android:textColor="@color/pillar_ink_3"
+                    android:layout_marginTop="2dp"
+                    android:singleLine="true" />
             </LinearLayout>
 
-            <!-- Guide Crest Discovery Beacon (Direction 1) -->
-            <TextView
-                android:id="@+id/tvGuideCrestBeacon"
-                android:layout_width="wrap_content"
-                android:layout_height="14dp"
-                android:layout_gravity="top|end"
-                android:layout_marginTop="-12dp"
-                android:layout_marginEnd="-2dp"
-                android:background="@drawable/badge_pill_gold"
+            <!-- Pillar 2: Tree -->
+            <LinearLayout
+                android:id="@+id/navTree"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
                 android:gravity="center"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:text="TIP"
-                android:textColor="@color/btn_gold_text"
-                android:textSize="8sp"
-                android:textStyle="bold"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/ivNavTree"
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
+                    android:src="@drawable/ic_pillar_tree"
+                    android:contentDescription="Tree Tab" />
+
+                <TextView
+                    android:id="@+id/tvNavTree"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Tree"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink_3"
+                    android:layout_marginTop="2dp"
+                    android:singleLine="true" />
+            </LinearLayout>
+
+            <!-- Center Spacer reserved cleanly under elevated TRACE Medallion -->
+            <View
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+
+            <!-- Pillar 4: Learn -->
+            <LinearLayout
+                android:id="@+id/navLearn"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/ivNavLearn"
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
+                    android:src="@drawable/ic_pillar_learn"
+                    android:contentDescription="Learn Tab" />
+
+                <TextView
+                    android:id="@+id/tvNavLearn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Learn"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink_3"
+                    android:layout_marginTop="2dp"
+                    android:singleLine="true" />
+            </LinearLayout>
+
+            <!-- Pillar 5: Manage -->
+            <LinearLayout
+                android:id="@+id/navManage"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/ivNavManage"
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
+                    android:src="@drawable/ic_pillar_manage"
+                    android:contentDescription="Manage Tab" />
+
+                <TextView
+                    android:id="@+id/tvNavManage"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Manage"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink_3"
+                    android:layout_marginTop="2dp"
+                    android:singleLine="true" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Pillar 3: Elevated Center TRACE Medallion + Protective Background Collar (Zero Line Cut-Through!) -->
+        <FrameLayout
+            android:id="@+id/layoutNavTraceCenter"
+            android:layout_width="68dp"
+            android:layout_height="68dp"
+            android:layout_gravity="top|center_horizontal"
+            android:elevation="16dp"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+            <View
+                android:id="@+id/viewNavTraceHalo"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_pillar_nav_center_halo"
                 android:visibility="gone" />
+
+            <View
+                android:layout_width="62dp"
+                android:layout_height="62dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_pillar_nav_center_collar" />
+
+            <LinearLayout
+                android:id="@+id/navTrace"
+                android:layout_width="54dp"
+                android:layout_height="54dp"
+                android:layout_gravity="center"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:background="@drawable/bg_pillar_nav_center_inactive"
+                android:elevation="2dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/ivNavTrace"
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
+                    android:src="@drawable/ic_pillar_trace"
+                    android:contentDescription="Trace Tab" />
+
+                <TextView
+                    android:id="@+id/tvNavTrace"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="TRACE"
+                    android:textSize="8sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.05"
+                    android:textColor="@color/pillar_accent"
+                    android:layout_marginTop="1dp"
+                    android:singleLine="true" />
+            </LinearLayout>
         </FrameLayout>
 
-        <!-- Tab 3: Trace -->
-        <LinearLayout
-            android:id="@+id/navTrace"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:layout_marginTop="5dp"
-            android:layout_marginBottom="5dp"
-            android:layout_marginStart="2dp"
-            android:layout_marginEnd="2dp"
-            android:clickable="true"
-            android:focusable="true">
-
-            <ImageView
-                android:id="@+id/ivNavTrace"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:src="@drawable/ic_nav_trace_vector"
-                android:contentDescription="Trace Tab" />
-
-            <TextView
-                android:id="@+id/tvNavTrace"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Trace"
-                android:textSize="9.5sp"
-                android:textStyle="bold"
-                android:fontFamily="@font/font_display_sora"
-                android:textColor="@color/dark_nav_inactive"
-                android:layout_marginTop="2dp" />
-        </LinearLayout>
-
-        <!-- Tab 4: Profile -->
-        <LinearLayout
-            android:id="@+id/navProfile"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:layout_marginTop="5dp"
-            android:layout_marginBottom="5dp"
-            android:layout_marginStart="2dp"
-            android:layout_marginEnd="2dp"
-            android:clickable="true"
-            android:focusable="true">
-
-            <ImageView
-                android:id="@+id/ivNavProfile"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:src="@drawable/ic_nav_profile_vector"
-                android:contentDescription="Profile Tab" />
-
-            <TextView
-                android:id="@+id/tvNavProfile"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Profile"
-                android:textSize="9.5sp"
-                android:textStyle="bold"
-                android:fontFamily="@font/font_display_sora"
-                android:textColor="@color/dark_nav_inactive"
-                android:layout_marginTop="2dp" />
-        </LinearLayout>
-
-    </LinearLayout>
+    </FrameLayout>
 </LinearLayout>

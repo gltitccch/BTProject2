@@ -96,6 +96,7 @@
                 android:layout_marginBottom="10dp">
 
                 <View
+                    android:id="@+id/viewLegendMaleSample"
                     android:layout_width="26dp"
                     android:layout_height="26dp"
                     android:background="@drawable/node_male_sample" />
@@ -118,7 +119,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Emerald teal circle with white initials"
+                        android:text="Heritage slate-blue ring &amp; medallion (frames photo if uploaded)"
                         android:textSize="11sp"
                         android:textColor="@color/text_secondary" />
                 </LinearLayout>
@@ -133,6 +134,7 @@
                 android:layout_marginBottom="10dp">
 
                 <View
+                    android:id="@+id/viewLegendFemaleSample"
                     android:layout_width="26dp"
                     android:layout_height="26dp"
                     android:background="@drawable/node_female_sample" />
@@ -155,7 +157,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Rose berry circle with white initials"
+                        android:text="Heritage rose-pink ring &amp; medallion (frames photo if uploaded)"
                         android:textSize="11sp"
                         android:textColor="@color/text_secondary" />
                 </LinearLayout>
@@ -170,6 +172,7 @@
                 android:layout_marginBottom="10dp">
 
                 <View
+                    android:id="@+id/viewLegendDeceasedSample"
                     android:layout_width="26dp"
                     android:layout_height="26dp"
                     android:background="@drawable/node_deceased_sample" />
@@ -192,7 +195,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Slate gray memorial badge with cross symbol (†) &amp; lifespan"
+                        android:text="Memorial portrait or slate center with cross badge (†) &amp; soft gender ring"
                         android:textSize="11sp"
                         android:textColor="@color/text_secondary" />
                 </LinearLayout>
@@ -207,6 +210,7 @@
                 android:layout_marginBottom="10dp">
 
                 <View
+                    android:id="@+id/viewLegendFocalSample"
                     android:layout_width="26dp"
                     android:layout_height="26dp"
                     android:background="@drawable/node_mrca_sample" />
@@ -221,7 +225,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Common Ancestor / Focal Person (MRCA)"
+                        android:text="Focus Person / Shared Ancestor"
                         android:textSize="13sp"
                         android:textStyle="bold"
                         android:textColor="@color/gold_accent" />
@@ -229,7 +233,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Warm gold border &amp; star badge highlighting genealogical pivot"
+                        android:text="Warm gold outer halo framing the person’s blue or pink circle"
                         android:textSize="11sp"
                         android:textColor="@color/text_secondary" />
                 </LinearLayout>
@@ -314,7 +318,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="PSA birth, marriage, or death certificate attached"
+                        android:text="Birth, marriage, or death certificate attached"
                         android:textSize="11sp"
                         android:textColor="@color/text_secondary" />
                 </LinearLayout>
@@ -414,7 +418,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Spousal Line with Ring Pill -->
+            <!-- Active Marital Line with Ring Pill -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -425,26 +429,24 @@
                 <LinearLayout
                     android:layout_width="36dp"
                     android:layout_height="22dp"
-                    android:gravity="center_vertical"
+                    android:gravity="center"
                     android:orientation="horizontal">
                     <View
                         android:id="@+id/viewLegendMaritalDashLeft"
-                        android:layout_width="4dp"
+                        android:layout_width="6dp"
                         android:layout_height="2.5dp"
                         android:background="@color/tree_marital_dash" />
-                    <View android:layout_width="2dp" android:layout_height="2.5dp" />
                     <TextView
                         android:id="@+id/tvLegendMaritalPill"
                         android:layout_width="22dp"
                         android:layout_height="18dp"
                         android:background="@drawable/badge_marital_ring_sample"
                         android:gravity="center"
-                        android:text="💍"
-                        android:textSize="9sp" />
-                    <View android:layout_width="2dp" android:layout_height="2.5dp" />
+                        android:text="♥"
+                        android:textSize="10sp" />
                     <View
                         android:id="@+id/viewLegendMaritalDashRight"
-                        android:layout_width="4dp"
+                        android:layout_width="6dp"
                         android:layout_height="2.5dp"
                         android:background="@color/tree_marital_dash" />
                 </LinearLayout>
@@ -460,7 +462,7 @@
                         android:id="@+id/tvLegendMaritalTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Dashed Warm Amber Line + [ 💍 ] Pill"
+                        android:text="Solid Warm Amber Line + [ ♥ ] Badge"
                         android:textSize="13sp"
                         android:textStyle="bold"
                         android:textColor="@color/text_primary" />
@@ -468,7 +470,117 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Spousal / Marital union with centered alliance ring badge"
+                        android:text="Active marriage / spousal union"
+                        android:textSize="11sp"
+                        android:textColor="@color/text_secondary" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Late / Widowed Marriage Line -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="10dp">
+
+                <LinearLayout
+                    android:layout_width="36dp"
+                    android:layout_height="22dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+                    <View
+                        android:layout_width="6dp"
+                        android:layout_height="2.5dp"
+                        android:background="#78716C" />
+                    <TextView
+                        android:layout_width="22dp"
+                        android:layout_height="18dp"
+                        android:background="@drawable/bg_passport_chip_idle"
+                        android:gravity="center"
+                        android:text="†"
+                        android:textSize="10sp" />
+                    <View
+                        android:layout_width="6dp"
+                        android:layout_height="2.5dp"
+                        android:background="#78716C" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Soft Muted Line + [ † ] Badge"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Late / Widowed marriage union"
+                        android:textSize="11sp"
+                        android:textColor="@color/text_secondary" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Annulled / Divorced Marriage Line -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="10dp">
+
+                <LinearLayout
+                    android:layout_width="36dp"
+                    android:layout_height="22dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+                    <View
+                        android:layout_width="3dp"
+                        android:layout_height="2.5dp"
+                        android:background="#94A3B8" />
+                    <View android:layout_width="2dp" android:layout_height="2dp" />
+                    <TextView
+                        android:layout_width="22dp"
+                        android:layout_height="18dp"
+                        android:background="@drawable/bg_passport_chip_idle"
+                        android:gravity="center"
+                        android:text="×"
+                        android:textSize="10sp" />
+                    <View android:layout_width="2dp" android:layout_height="2dp" />
+                    <View
+                        android:layout_width="3dp"
+                        android:layout_height="2.5dp"
+                        android:background="#94A3B8" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Dashed Muted Line + [ × ] Badge"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Annulled or legally dissolved union"
                         android:textSize="11sp"
                         android:textColor="@color/text_secondary" />
                 </LinearLayout>
@@ -567,7 +679,7 @@
                 android:id="@+id/tvLegendGesturesSummary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="• Pinch to Zoom: Two fingers to zoom between 0.25x and 3.5x.\n• Drag to Pan: One finger to navigate around generations.\n• Tap Member Card: Inspect personal timeline, dates, and biography.\n• Tap '+' under Member: Quick-add a child to that parent."
+                android:text="• Pinch to Zoom: Two fingers to zoom between 0.15x and 3.5x.\n• Drag to Pan: One finger to navigate across generations; tap GEN pills on the left or top bar to jump straight to any generation.\n• Inline Clan Pills (↗ Surname Clan): Tap to unfold or fold a married-in family directly on matching generation rows.\n• Branch Collapse (+N / −): Tap under any union badge to tuck or expand descendant branches.\n• Tap Member Medallion: Inspect personal timeline, dates, and biography, or tap '+' below to add a child."
                 android:textSize="12sp"
                 android:textColor="@color/text_secondary"
                 android:lineSpacingExtra="3dp"

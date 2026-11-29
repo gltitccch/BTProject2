@@ -148,8 +148,8 @@ class TermsOfServiceBottomSheet : BottomSheetDialogFragment() {
             } else {
                 if (!hasScrolledToBottom) {
                     val readCount = ((percent / 100f) * TOTAL_CLAUSES).toInt().coerceIn(1, TOTAL_CLAUSES)
-                    tvScrollBadge.text = "⬇ Please scroll through all 16 sections to accept ($percent% • $readCount/$TOTAL_CLAUSES)"
-                    btnAcceptTerms.text = "🔒 Scroll To The Bottom To Accept ($readCount/$TOTAL_CLAUSES)"
+                    tvScrollBadge.text = "Please scroll through all 16 sections to accept ($percent% • $readCount/$TOTAL_CLAUSES)"
+                    btnAcceptTerms.text = "Scroll To The Bottom To Accept ($readCount/$TOTAL_CLAUSES)"
                 }
             }
         })

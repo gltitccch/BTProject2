@@ -1,0 +1,703 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/pillar_bg"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:fitsSystemWindows="true">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:scrollbars="none"
+        android:overScrollMode="never">
+
+        <LinearLayout
+            android:id="@+id/layoutLearnHubContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="18dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="top"
+                android:layout_marginBottom="13dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginEnd="10dp">
+
+                    <com.example.btproject2.ui.views.HeritageSerifTextView
+                        android:id="@+id/tvLearnHubTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Learn &amp; Gather"
+                        android:textSize="23sp"
+                        android:textStyle="bold"
+                        android:typeface="serif"
+                        android:fontFamily="serif"
+                        app:fontFamily="serif"
+                        android:textColor="@color/pillar_ink" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Easy family lessons, Filipino terms &amp; live family games."
+                        android:textSize="12sp"
+                        android:textColor="@color/pillar_ink_2"
+                        android:layout_marginTop="3dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/btnGuidedTourLearnHub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:background="@drawable/bg_pillar_guide_pill"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="11dp"
+                    android:layout_marginTop="2dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:contentDescription="Learn Guide">
+
+                    <ImageView
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:src="@drawable/ic_pillar_compass"
+                        app:tint="@color/pillar_accent"
+                        android:layout_marginEnd="5dp"
+                        android:contentDescription="@null" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Guide"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent"
+                        android:singleLine="true" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- How Shared Blood Halves Card -->
+            <LinearLayout
+                android:id="@+id/cardBloodHalving"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_pillar_card_22"
+                android:paddingStart="13dp"
+                android:paddingEnd="13dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
+                android:elevation="1dp"
+                android:layout_marginBottom="9dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="6dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="HOW SHARED BLOOD HALVES"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.08"
+                        android:textColor="@color/pillar_accent" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Each step cuts blood in half"
+                        android:textSize="10sp"
+                        android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:gravity="center"
+                        android:background="@drawable/bg_pillar_cascade_cell"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp"
+                        android:layout_marginEnd="3dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="100%" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/pillar_accent" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Self" android:textSize="8.5sp" android:textColor="@color/pillar_ink_3" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:gravity="center"
+                        android:background="@drawable/bg_pillar_cascade_cell"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp"
+                        android:layout_marginEnd="3dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/pillar_accent" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Parent" android:textSize="8.5sp" android:textColor="@color/pillar_ink_3" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:gravity="center"
+                        android:background="@drawable/bg_pillar_cascade_cell"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp"
+                        android:layout_marginEnd="3dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="25%" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/pillar_accent" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Lolo" android:textSize="8.5sp" android:textColor="@color/pillar_ink_3" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:gravity="center"
+                        android:background="@drawable/bg_pillar_cascade_cell_accent"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp"
+                        android:layout_marginEnd="3dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12.5%" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/pillar_accent" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1st Csn" android:textSize="8.5sp" android:textColor="@color/pillar_ink_3" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:gravity="center"
+                        android:background="@drawable/bg_pillar_cascade_cell"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="6.25%" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/pillar_slate" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ext" android:textSize="8.5sp" android:textColor="@color/pillar_ink_3" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Filipino Kamag-anak Lexicon Header -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:layout_marginBottom="5dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="FILIPINO FAMILY WORDS (KAMAG-ANAK)"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.10"
+                    android:textColor="@color/pillar_ink_3" />
+
+                <TextView
+                    android:id="@+id/btnNextLexiconTerm"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Next Term ›"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_accent"
+                    android:clickable="true"
+                    android:focusable="true" />
+            </LinearLayout>
+
+            <!-- 3D-Flipping Kamag-anak Lexicon Card -->
+            <FrameLayout
+                android:id="@+id/layoutLexiconFlipScene"
+                android:layout_width="match_parent"
+                android:layout_height="146dp"
+                android:layout_marginBottom="13dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <!-- Front Face -->
+                <LinearLayout
+                    android:id="@+id/cardLexiconFront"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_pillar_card_20"
+                    android:padding="15dp"
+                    android:elevation="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:id="@+id/tvLexFrontCount"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="WORD 1 OF 13 · TAP TO FLIP"
+                            android:textSize="9.5sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.09"
+                            android:textColor="@color/pillar_accent" />
+
+                        <ImageView
+                            android:layout_width="14dp"
+                            android:layout_height="14dp"
+                            android:src="@drawable/ic_pillar_flip"
+                            app:tint="@color/pillar_accent"
+                            android:contentDescription="Flip card" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:gravity="center_vertical">
+
+                        <com.example.btproject2.ui.views.HeritageSerifTextView
+                            android:id="@+id/tvLexFrontTerm"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Pinsan Buo"
+                            android:textSize="23sp"
+                            android:textStyle="bold"
+                            android:typeface="serif"
+                            android:fontFamily="serif"
+                            app:fontFamily="serif"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:id="@+id/tvLexFrontSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="First Cousin · 4 steps away (Blood)"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="3dp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="From your KinAcademy Word List"
+                            android:textSize="11sp"
+                            android:textColor="@color/pillar_ink_3" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Flip for meaning →"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_accent" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Back Face -->
+                <LinearLayout
+                    android:id="@+id/cardLexiconBack"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_pillar_card_flip_back"
+                    android:padding="15dp"
+                    android:elevation="1dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:id="@+id/tvLexBackHeader"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="PINSAN BUO · EXPLAINED"
+                            android:textSize="9.5sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.09"
+                            android:textColor="@color/pillar_accent" />
+
+                        <ImageView
+                            android:layout_width="14dp"
+                            android:layout_height="14dp"
+                            android:src="@drawable/ic_pillar_flip"
+                            app:tint="@color/pillar_accent"
+                            android:contentDescription="Flip back" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvLexBackDef"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:gravity="center_vertical"
+                        android:text="The child of one's aunt or uncle."
+                        android:textSize="11.5sp"
+                        android:lineSpacingExtra="2dp"
+                        android:textColor="@color/pillar_ink"
+                        android:maxLines="4"
+                        android:ellipsize="end" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Tap to flip back"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_accent" />
+
+                        <TextView
+                            android:id="@+id/btnLexBackNext"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Next Term ›"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink"
+                            android:clickable="true"
+                            android:focusable="true" />
+                    </LinearLayout>
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- KinAcademy Lessons -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="KINACADEMY LESSONS"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.10"
+                android:textColor="@color/pillar_ink_3"
+                android:layout_marginStart="2dp"
+                android:layout_marginBottom="7dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_pillar_card_20"
+                android:elevation="1dp"
+                android:layout_marginBottom="13dp">
+
+                <LinearLayout
+                    android:id="@+id/cardOpenKinAcademy"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <FrameLayout
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_pillar_ic_copper"
+                        android:layout_marginEnd="11dp">
+
+                        <ImageView
+                            android:layout_width="17dp"
+                            android:layout_height="17dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_learn"
+                            app:tint="@color/pillar_accent"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="KinAcademy Lessons"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="10 easy lessons · Family trees to Philippine rules"
+                            android:textSize="11sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="1dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair" />
+
+                <LinearLayout
+                    android:id="@+id/cardOpenDegreeGuide"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <FrameLayout
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_pillar_ic_slate"
+                        android:layout_marginEnd="11dp">
+
+                        <ImageView
+                            android:layout_width="17dp"
+                            android:layout_height="17dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_book"
+                            app:tint="@color/pillar_slate"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Philippine Marriage Rules Guide"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Who can and cannot marry, explained simply"
+                            android:textSize="11sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="1dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Gather & Play Live: KinClash -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="GATHER &amp; PLAY LIVE"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.10"
+                android:textColor="@color/pillar_ink_3"
+                android:layout_marginStart="2dp"
+                android:layout_marginBottom="7dp" />
+
+            <LinearLayout
+                android:id="@+id/cardKinClashHub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_pillar_card_tint_22"
+                android:padding="15dp"
+                android:elevation="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="10dp">
+
+                    <FrameLayout
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_pillar_ic_sage"
+                        android:layout_marginEnd="10dp">
+
+                        <ImageView
+                            android:layout_width="17dp"
+                            android:layout_height="17dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_game"
+                            app:tint="@color/pillar_sage"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="KinClash Reunion Trivia"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:id="@+id/tvKinClashTreeSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Auto-generated from your family tree"
+                            android:textSize="11sp"
+                            android:textColor="@color/pillar_ink_2" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@drawable/bg_pillar_live_pill"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="9dp"
+                        android:paddingTop="3dp"
+                        android:paddingBottom="3dp">
+
+                        <View
+                            android:id="@+id/viewLearnLiveDot"
+                            android:layout_width="7dp"
+                            android:layout_height="7dp"
+                            android:background="@drawable/bg_pillar_pulse_dot"
+                            android:layout_marginEnd="5dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Live"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_sage" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnHostKinClash"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1.15"
+                        android:gravity="center"
+                        android:text="Host a Room"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent_fg"
+                        android:background="@drawable/bg_pillar_btn_primary"
+                        android:layout_marginEnd="4dp"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <TextView
+                        android:id="@+id/btnJoinKinClash"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="Join w/ PIN"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink"
+                        android:background="@drawable/bg_pillar_btn_secondary"
+                        android:layout_marginStart="4dp"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+
+    <include layout="@layout/layout_floating_nav_island" />
+</LinearLayout>

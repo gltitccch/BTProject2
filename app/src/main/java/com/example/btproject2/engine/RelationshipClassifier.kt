@@ -12,6 +12,17 @@ class RelationshipClassifier {
         val legalDescription: String
     )
 
+    private fun formatOrdinal(n: Int): String {
+        val rem100 = n % 100
+        if (rem100 in 11..13) return "${n}th"
+        return when (n % 10) {
+            1 -> "${n}st"
+            2 -> "${n}nd"
+            3 -> "${n}rd"
+            else -> "${n}th"
+        }
+    }
+
     fun classify(d1: Int, d2: Int, isLineal: Boolean): Classification {
         if (isLineal) {
             val distance = maxOf(d1, d2)
@@ -20,16 +31,16 @@ class RelationshipClassifier {
                 2 -> "Grandparent / Grandchild"
                 3 -> "Great-Grandparent / Great-Grandchild"
                 4 -> "Great-Great-Grandparent / Great-Great-Grandchild"
-                else -> "Distant Lineal Relative (${distance}th Degree)"
+                else -> "Distant Lineal Relative (${formatOrdinal(distance)} Degree)"
             }
             return Classification(
                 label = label,
                 category = "Lineal",
                 degree = distance,
-                legalStatus = "Void ab initio (Incestuous)",
+                legalStatus = "Void from the Beginning (Incestuous)",
                 legalArticle = "Article 37 (1), Family Code of the Philippines",
                 isMarriageProhibited = true,
-                legalDescription = "Marriage between ascendants and descendants of any degree is incestuous and void from the beginning under Philippine law."
+                legalDescription = "Marriage between direct ancestors and descendants of any degree is strictly not allowed and legally void from the start under Philippine law."
             )
         }
 
@@ -43,10 +54,10 @@ class RelationshipClassifier {
                 label = "Siblings",
                 category = "Collateral",
                 degree = 2,
-                legalStatus = "Void ab initio (Incestuous)",
+                legalStatus = "Void from the Beginning (Incestuous)",
                 legalArticle = "Article 37 (2), Family Code of the Philippines",
                 isMarriageProhibited = true,
-                legalDescription = "Marriage between brothers and sisters, whether of full or half blood, is incestuous and void from the beginning."
+                legalDescription = "Marriage between brothers and sisters, whether full or half-siblings, is strictly not allowed and legally void from the start."
             )
 
             // Uncle/Aunt & Niece/Nephew: 1 + 2 = 3
@@ -150,7 +161,7 @@ class RelationshipClassifier {
 
             // Distant collateral relatives
             else -> Classification(
-                label = "Distant Blood Relative (${degree}th Degree)",
+                label = "Distant Blood Relative (${formatOrdinal(degree)} Degree)",
                 category = "Collateral",
                 degree = degree,
                 legalStatus = if (degree <= 4) "Void (Public Policy)" else "Permissible under Philippine Law",
@@ -159,7 +170,7 @@ class RelationshipClassifier {
                 legalDescription = if (degree <= 4)
                     "Collateral relations within the 4th civil degree are prohibited from marrying under Article 38."
                 else
-                    "At the ${degree}th civil degree, this connection is beyond the 4th civil degree prohibition of Article 38."
+                    "At the ${formatOrdinal(degree)} civil degree, this connection is beyond the 4th civil degree prohibition of Article 38."
             )
         }
     }

@@ -21,7 +21,7 @@ class RelationshipAndLegalTest {
         assertEquals(1, result.degreeOfConsanguinity)
         assertEquals("Lineal", result.relationshipCategory)
         assertTrue(result.isMarriageProhibited)
-        assertEquals("Void ab initio (Incestuous)", result.legalStatus)
+        assertEquals("Void from the Beginning (Incestuous)", result.legalStatus)
         assertTrue(result.legalArticle.contains("37"))
     }
 
@@ -38,7 +38,7 @@ class RelationshipAndLegalTest {
         assertEquals(2, result.degreeOfConsanguinity)
         assertEquals("Collateral", result.relationshipCategory)
         assertTrue(result.isMarriageProhibited)
-        assertEquals("Void ab initio (Incestuous)", result.legalStatus)
+        assertEquals("Void from the Beginning (Incestuous)", result.legalStatus)
         assertTrue(result.legalArticle.contains("37"))
     }
 
@@ -112,7 +112,7 @@ class RelationshipAndLegalTest {
         assertTrue(result.isMarriageProhibited)
         assertEquals("Void (Public Policy)", result.legalStatus)
         assertTrue(result.legalArticle.contains("38"))
-        assertTrue(result.legalDescription.contains("adopting parent and the adopted child"))
+        assertTrue(result.legalDescription.contains("adopting parent") && result.legalDescription.contains("adopted child"))
     }
 
     @Test
@@ -158,7 +158,7 @@ class RelationshipAndLegalTest {
 
         assertTrue(result.isRelated)
         assertTrue(result.isMarriageProhibited)
-        assertEquals("Void (Existing Marriage)", result.legalStatus)
+        assertEquals("Active Legal Marriage", result.legalStatus)
         assertTrue(result.legalArticle.contains("35"))
     }
 

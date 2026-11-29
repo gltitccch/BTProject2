@@ -1,31 +1,75 @@
 package com.example.btproject2.ui.activities
 
-import com.example.btproject2.utils.KinTraceAlert
-
+import android.animation.ObjectAnimator
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.transition.AutoTransition
+import android.transition.TransitionManager
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.btproject2.R
-import com.example.btproject2.firebase.FirestoreHelper
-import androidx.activity.result.contract.ActivityResultContracts
-import com.example.btproject2.models.Person
-import com.example.btproject2.ui.adapters.MemberAdapter
-
-import android.view.View
-import android.widget.ProgressBar
+import com.example.btproject2.education.EducationalContentRepository
+import com.example.btproject2.engine.FamilyLinkValidator
+import com.example.btproject2.engine.GenerationHierarchyEngine
+import com.example.btproject2.engine.KinshipTitleHelper
 import com.example.btproject2.firebase.AuthHelper
+import com.example.btproject2.firebase.FirestoreHelper
+import com.example.btproject2.models.Person
 import com.example.btproject2.models.PrivacySettings
 import com.example.btproject2.sync.RecordsSyncCoordinator
+import com.example.btproject2.ui.adapters.ArchiveDocumentAdapter
+import com.example.btproject2.ui.adapters.ArchiveGapAdapter
+import com.example.btproject2.ui.adapters.ArchiveVoiceAdapter
+import com.example.btproject2.ui.adapters.ClanChronicleAdapter
+import com.example.btproject2.ui.adapters.MemberAdapter
+import com.example.btproject2.ui.adapters.SimpleMemberPickAdapter
+import com.example.btproject2.ui.adapters.UpcomingMilestoneAdapter
 import com.example.btproject2.ui.dialogs.ActionRestrictedDialog
+import com.example.btproject2.ui.dialogs.HeritageMilestoneDialog
+import com.example.btproject2.ui.dialogs.KinTraceQuickAssistBottomSheet
+import com.example.btproject2.ui.navigation.FloatingNavigationCoordinator
+import com.example.btproject2.utils.AdaptiveLayoutHelper
+import com.example.btproject2.utils.AddChildBiologicalParentDialogHelper
+import com.example.btproject2.utils.AudioTimeCapsuleEngine
+import com.example.btproject2.utils.DocumentHelper
+import com.example.btproject2.utils.FamilyRecordsArchiveEngine
+import com.example.btproject2.utils.FamilyRecordsArchiveEngine.ArchivedDocumentItem
+import com.example.btproject2.utils.KinTraceAlert
+import com.example.btproject2.utils.KinTraceModalDialog
+import com.example.btproject2.utils.KinTraceSpotlightManager
+import com.example.btproject2.utils.NetworkStateMonitor
+import com.example.btproject2.utils.OnboardingPreferences
+import com.example.btproject2.utils.TreePreferences
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 class FamilyRecordsActivity : AppCompatActivity() {
+
+    enum class ArchiveTab(val index: Int) {
+        PEOPLE(0),
+        CHRONICLE(1),
+        DOCS(2),
+        VOICES(3),
+        GAPS(4)
+    }
 
     private val firestoreHelper = FirestoreHelper()
     private val authHelper = AuthHelper()
@@ -37,24 +81,77 @@ class FamilyRecordsActivity : AppCompatActivity() {
     private var currentTreeName: String = "Family Tree"
     private var treePrivacy: PrivacySettings = PrivacySettings()
 
+    private var activeTab: ArchiveTab = ArchiveTab.PEOPLE
+    private var activeFilterMode: String = "ALL" // ALL, LIVING, DECEASED, MISSING_PARENTS, HAS_DOCS
+    private var activeSortMode: String = "AZ" // AZ, OLDEST, YOUNGEST
+    private var activeEraFilter: String = "ALL"
+    private var activeDocCategory: String = "ALL"
+    private var isFirstLaunch = true
+    private var pendingAttachPersonId: String? = null
+
     private lateinit var adapter: MemberAdapter
+    private lateinit var upcomingAdapter: UpcomingMilestoneAdapter
+    private lateinit var chronicleAdapter: ClanChronicleAdapter
+    private lateinit var docsAdapter: ArchiveDocumentAdapter
+    private lateinit var voicesAdapter: ArchiveVoiceAdapter
+    private lateinit var gapsAdapter: ArchiveGapAdapter
+
     private lateinit var tvMemberCount: TextView
+    private lateinit var tvRecordsHeading: TextView
+    private lateinit var btnReadinessPill: TextView
+    private lateinit var layoutAnnivRibbon: View
+    private lateinit var tvAnnivMonth: TextView
+    private lateinit var tvAnnivDay: TextView
+    private lateinit var tvAnnivKicker: TextView
+    private lateinit var tvAnnivTitle: TextView
+
     private lateinit var etSearch: EditText
+    private lateinit var btnClearSearch: View
+    private lateinit var layoutRecordsRail: ViewGroup
+    private lateinit var viewRecordsRailThumb: View
+    private lateinit var tabSpecs: List<Triple<ArchiveTab, ImageView, TextView>>
+    private lateinit var tvGapsBadge: TextView
+
+    private lateinit var scrollFilterChips: View
+    private lateinit var layoutDynamicChips: LinearLayout
+    private lateinit var layoutTabStage: ViewGroup
+
     private lateinit var rvMembers: RecyclerView
+    private lateinit var layoutChronicleContainer: View
+    private lateinit var tvUpcomingShelfHeader: TextView
+    private lateinit var rvUpcoming: RecyclerView
+    private lateinit var rvChronicle: RecyclerView
+    private lateinit var rvDocs: RecyclerView
+    private lateinit var rvVoices: RecyclerView
+    private lateinit var layoutGapsContainer: View
+    private lateinit var tvGapsReadinessPct: TextView
+    private lateinit var viewReadinessFill: View
+    private lateinit var tvGapsSummaryStats: TextView
+    private lateinit var rvGaps: RecyclerView
+
     private lateinit var progressBar: ProgressBar
     private lateinit var layoutEmptyRecords: View
+    private lateinit var ivEmptyIcon: ImageView
+    private lateinit var tvEmptyTitle: TextView
     private lateinit var tvEmptySubtitle: TextView
     private lateinit var btnEmptyAddMember: TextView
-    private var chipFilterAll: TextView? = null
-    private var chipFilterLiving: TextView? = null
-    private var chipFilterDeceased: TextView? = null
-    private var chipFilterMissingParents: TextView? = null
-    private var chipSortAZ: TextView? = null
-    private var chipSortOldest: TextView? = null
-    private var chipSortYoungest: TextView? = null
-    private var activeFilterMode: String = "ALL"
-    private var activeSortMode: String = "AZ"
-    private var isFirstLaunch = true
+
+    private lateinit var layoutStickyCta: View
+    private lateinit var btnStickyCta: View
+    private lateinit var tvStickyCtaText: TextView
+
+    private var cachedChronicleEntries: List<FamilyRecordsArchiveEngine.ChronicleEntry> = emptyList()
+    private var cachedUpcomingItems: List<FamilyRecordsArchiveEngine.UpcomingMilestoneItem> = emptyList()
+    private var cachedGapsSummary = FamilyRecordsArchiveEngine.ArchiveGapsSummary(
+        emptyList(), emptyList(), emptyList(), 0, 0
+    )
+    private var cachedGenMap: Map<String, Int> = emptyMap()
+    private var cachedFocalSelf: Person? = null
+    private var cachedKinshipTitles: Map<String, String> = emptyMap()
+    private var lastAppliedRolePrivacySig: String = ""
+    private var lastComputedDataSig: String = ""
+    private val archiveExecutor = Executors.newSingleThreadExecutor()
+    private val archiveComputeSeq = AtomicInteger(0)
 
     internal val syncCoordinator by lazy {
         RecordsSyncCoordinator(
@@ -65,7 +162,7 @@ class FamilyRecordsActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     allMembers = updatedList
-                    applyFilter(etSearch.text?.toString().orEmpty())
+                    refreshArchiveDataAndViews()
                 }
             },
             onMemberDeleted = { deletedId ->
@@ -74,8 +171,8 @@ class FamilyRecordsActivity : AppCompatActivity() {
         )
     }
 
-    private val networkListener: (com.example.btproject2.utils.NetworkStateMonitor.NetworkState) -> Unit = { state ->
-        com.example.btproject2.ui.navigation.FloatingNavigationCoordinator.updateNetworkState(this, state) {
+    private val networkListener: (NetworkStateMonitor.NetworkState) -> Unit = { state ->
+        FloatingNavigationCoordinator.updateNetworkState(this, state) {
             loadMembers()
         }
     }
@@ -83,14 +180,24 @@ class FamilyRecordsActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         syncCoordinator.register()
-        com.example.btproject2.utils.NetworkStateMonitor.startMonitoring(this)
-        com.example.btproject2.utils.NetworkStateMonitor.addListener(networkListener)
+        NetworkStateMonitor.startMonitoring(this)
+        NetworkStateMonitor.addListener(networkListener)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (AudioTimeCapsuleEngine.isCurrentlyPlaying) {
+            AudioTimeCapsuleEngine.stopAudio()
+            if (::voicesAdapter.isInitialized) voicesAdapter.clearActivePlaybackUi()
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        archiveExecutor.shutdownNow()
+        AudioTimeCapsuleEngine.stopAudio()
         syncCoordinator.unregister()
-        com.example.btproject2.utils.NetworkStateMonitor.removeListener(networkListener)
+        NetworkStateMonitor.removeListener(networkListener)
     }
 
     private val memberDetailLauncher = registerForActivityResult(
@@ -102,7 +209,7 @@ class FamilyRecordsActivity : AppCompatActivity() {
                 recentlyDeletedIds.add(deletedId)
                 allMembers = allMembers.filter { it.id != deletedId }
                 syncCoordinator.allMembersList = allMembers
-                applyFilter(etSearch.text?.toString().orEmpty())
+                refreshArchiveDataAndViews()
             } else {
                 loadMembers(showLoading = false)
             }
@@ -125,186 +232,318 @@ class FamilyRecordsActivity : AppCompatActivity() {
         }
     }
 
+    private val pickProofDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        val targetId = pendingAttachPersonId
+        pendingAttachPersonId = null
+        if (uri == null || targetId.isNullOrBlank()) return@registerForActivityResult
+        attachDocumentToPerson(targetId, uri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_family_records)
 
         val passedTreeId = intent.getStringExtra("TREE_ID")
             ?: intent.getStringExtra("treeId")
-            ?: com.example.btproject2.utils.TreePreferences.getActiveTreeId(this)
+            ?: TreePreferences.getActiveTreeId(this)
         if (!passedTreeId.isNullOrEmpty()) {
             treeId = passedTreeId
         }
+        currentTreeName = TreePreferences.getActiveTreeName(this).ifBlank { "Family Tree" }
 
-        val btnBack = findViewById<TextView>(R.id.btnBack)
-        etSearch = findViewById(R.id.etSearch)
-        tvMemberCount = findViewById(R.id.tvMemberCount)
-        rvMembers = findViewById(R.id.rvMembers)
-        progressBar = findViewById(R.id.progressBar)
-        layoutEmptyRecords = findViewById(R.id.layoutEmptyRecords)
-        tvEmptySubtitle = findViewById(R.id.tvEmptySubtitle)
-        btnEmptyAddMember = findViewById(R.id.btnEmptyAddMember)
-        chipFilterAll = findViewById(R.id.chipFilterAll)
-        chipFilterLiving = findViewById(R.id.chipFilterLiving)
-        chipFilterDeceased = findViewById(R.id.chipFilterDeceased)
-        chipFilterMissingParents = findViewById(R.id.chipFilterMissingParents)
-        chipSortAZ = findViewById(R.id.chipSortAZ)
-        chipSortOldest = findViewById(R.id.chipSortOldest)
-        chipSortYoungest = findViewById(R.id.chipSortYoungest)
+        bindViews()
+        setupAdapters()
+        setupListeners()
 
         val initialFilter = intent.getStringExtra("INITIAL_FILTER")?.uppercase().orEmpty()
-        if (initialFilter in listOf("ALL", "LIVING", "DECEASED", "MISSING_PARENTS")) {
+        val initialTabExtra = intent.getStringExtra("INITIAL_TAB")?.uppercase().orEmpty()
+        if (initialFilter == "MISSING_PARENTS") {
+            activeFilterMode = "MISSING_PARENTS"
+            activeTab = ArchiveTab.GAPS
+        } else if (initialFilter in listOf("ALL", "LIVING", "DECEASED", "HAS_DOCS")) {
             activeFilterMode = initialFilter
         }
+        if (initialTabExtra in ArchiveTab.entries.map { it.name }) {
+            activeTab = ArchiveTab.valueOf(initialTabExtra)
+        }
+
         val initialSort = intent.getStringExtra("INITIAL_SORT")?.uppercase().orEmpty()
         if (initialSort in listOf("AZ", "OLDEST", "YOUNGEST")) {
             activeSortMode = initialSort
         }
-        setupFilterChips()
-
-        // FIX: back button now calls finish() to return to the previous screen
-        btnBack.setOnClickListener { finish() }
-
-        findViewById<TextView>(R.id.btnQuickAssistRecords)?.setOnClickListener {
-            com.example.btproject2.ui.dialogs.KinTraceQuickAssistBottomSheet.show(
-                this,
-                com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.RECORDS
-            )
-        }
-
-
-        btnEmptyAddMember.setOnClickListener {
-            if (isViewer) {
-                ActionRestrictedDialog.newInstance(
-                    treeId = treeId,
-                    treeName = currentTreeName,
-                    actionAttempted = "Add Family Member"
-                ).show(supportFragmentManager, ActionRestrictedDialog.TAG)
-                return@setOnClickListener
-            }
-            val intent = Intent(this, AddMemberActivity::class.java).apply {
-                putExtra("TREE_ID", treeId)
-                putExtra("treeId", treeId)
-            }
-            addMemberLauncher.launch(intent)
-        }
-
-        adapter = MemberAdapter(
-            members = emptyList(),
-            isViewer = isViewer,
-            treePrivacy = treePrivacy,
-            onItemClick = { person ->
-                val intent = Intent(this, MemberDetailActivity::class.java).apply {
-                    putExtra("personId", person.id)
-                    putExtra("TREE_ID", treeId)
-                    putExtra("treeId", treeId)
-                    putExtra("isViewer", isViewer)
-                }
-                memberDetailLauncher.launch(intent)
-            },
-            onEditClick = { person ->
-                if (isViewer) {
-                    ActionRestrictedDialog.newInstance(
-                        treeId = treeId,
-                        treeName = currentTreeName,
-                        actionAttempted = "Edit Member Record"
-                    ).show(supportFragmentManager, ActionRestrictedDialog.TAG)
-                } else {
-                    val intent = Intent(this, EditMemberActivity::class.java).apply {
-                        putExtra("personId", person.id)
-                        putExtra("TREE_ID", treeId)
-                        putExtra("treeId", treeId)
-                        putExtra("isViewer", isViewer)
-                    }
-                    editMemberLauncher.launch(intent)
-                }
-            },
-            onDeleteClick = { person ->
-                if (isViewer) {
-                    ActionRestrictedDialog.newInstance(
-                        treeId = treeId,
-                        treeName = currentTreeName,
-                        actionAttempted = "Delete Member Record"
-                    ).show(supportFragmentManager, ActionRestrictedDialog.TAG)
-                } else {
-                    confirmDeletePerson(person)
-                }
-            },
-            onAddChildClick = { person ->
-                if (isViewer) {
-                    ActionRestrictedDialog.newInstance(
-                        treeId = treeId,
-                        treeName = currentTreeName,
-                        actionAttempted = "Add Child Connection"
-                    ).show(supportFragmentManager, ActionRestrictedDialog.TAG)
-                } else if (!person.spouseId.isNullOrBlank()) {
-                    com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.showIdentifyOtherParentDialog(
-                        context = this,
-                        parent = person,
-                        allMembers = allMembers,
-                        onResult = { result ->
-                            com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.startAddMemberActivity(
-                                context = this,
-                                result = result,
-                                treeId = treeId,
-                                launcher = addMemberLauncher
-                            )
-                        }
-                    )
-                } else {
-                    val intent = Intent(this, AddMemberActivity::class.java).apply {
-                        putExtra("presetParentId", person.id)
-                        putExtra("parentId", person.id)
-                        putExtra("TREE_ID", treeId)
-                        putExtra("treeId", treeId)
-                    }
-                    addMemberLauncher.launch(intent)
-                }
-            }
-        )
-        rvMembers.layoutManager = LinearLayoutManager(this)
-        rvMembers.setHasFixedSize(true)
-        rvMembers.setItemViewCacheSize(25)
-        rvMembers.adapter = adapter
 
         loadTreeRoleAndPrivacy()
 
-        // 0ms instant render from memory cache if available
         val cached = FirestoreHelper.getCachedPersons(treeId)
         if (!cached.isNullOrEmpty()) {
             val active = cached.filter { it.id !in recentlyDeletedIds }
             allMembers = active.sortedBy { "${it.firstName} ${it.lastName}" }
-            applyFilter("")
+            syncCoordinator.allMembersList = allMembers
             progressBar.visibility = View.GONE
         } else {
             progressBar.visibility = View.VISIBLE
         }
 
+        layoutRecordsRail.post { positionRailThumb(activeTab, animate = false) }
+        updateTabUiState()
+        refreshArchiveDataAndViews()
         loadMembers(showLoading = allMembers.isEmpty())
-
-        etSearch.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                applyFilter(s?.toString().orEmpty())
-            }
-        })
     }
 
     override fun onResume() {
         super.onResume()
         loadTreeRoleAndPrivacy()
-        com.example.btproject2.utils.KinTraceSpotlightManager.showTutorialIfNotSeen(
+        KinTraceSpotlightManager.showTutorialIfNotSeen(
             this,
-            com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.FAMILY_RECORDS,
+            KinTraceSpotlightManager.TutorialFeatureKey.FAMILY_RECORDS,
             treeId = treeId
         )
         if (isFirstLaunch) {
             isFirstLaunch = false
             return
         }
-        // Background refresh without blanking UI
         loadMembers(showLoading = false)
+    }
+
+    private fun bindViews() {
+        tvMemberCount = findViewById(R.id.tvMemberCount)
+        tvRecordsHeading = findViewById(R.id.tvRecordsHeading)
+        AdaptiveLayoutHelper.applySerifHeading(tvRecordsHeading)
+        btnReadinessPill = findViewById(R.id.btnReadinessPill)
+
+        layoutAnnivRibbon = findViewById(R.id.layoutAnnivRibbon)
+        tvAnnivMonth = findViewById(R.id.tvAnnivMonth)
+        tvAnnivDay = findViewById(R.id.tvAnnivDay)
+        tvAnnivKicker = findViewById(R.id.tvAnnivKicker)
+        tvAnnivTitle = findViewById(R.id.tvAnnivTitle)
+
+        etSearch = findViewById(R.id.etSearch)
+        btnClearSearch = findViewById(R.id.btnClearSearch)
+        layoutRecordsRail = findViewById(R.id.layoutRecordsRail)
+        viewRecordsRailThumb = findViewById(R.id.viewRecordsRailThumb)
+        tvGapsBadge = findViewById(R.id.tvGapsBadge)
+        tabSpecs = listOf(
+            Triple(ArchiveTab.PEOPLE, findViewById(R.id.ivTabPeople), findViewById(R.id.tvTabPeople)),
+            Triple(ArchiveTab.CHRONICLE, findViewById(R.id.ivTabChronicle), findViewById(R.id.tvTabChronicle)),
+            Triple(ArchiveTab.DOCS, findViewById(R.id.ivTabDocs), findViewById(R.id.tvTabDocs)),
+            Triple(ArchiveTab.VOICES, findViewById(R.id.ivTabVoices), findViewById(R.id.tvTabVoices)),
+            Triple(ArchiveTab.GAPS, findViewById(R.id.ivTabGaps), findViewById(R.id.tvTabGaps))
+        )
+
+        scrollFilterChips = findViewById(R.id.scrollFilterChips)
+        layoutDynamicChips = findViewById(R.id.layoutDynamicChips)
+        layoutTabStage = findViewById(R.id.layoutTabStage)
+
+        rvMembers = findViewById(R.id.rvMembers)
+        layoutChronicleContainer = findViewById(R.id.layoutChronicleContainer)
+        tvUpcomingShelfHeader = findViewById(R.id.tvUpcomingShelfHeader)
+        rvUpcoming = findViewById(R.id.rvUpcoming)
+        rvChronicle = findViewById(R.id.rvChronicle)
+        rvDocs = findViewById(R.id.rvDocs)
+        rvVoices = findViewById(R.id.rvVoices)
+        layoutGapsContainer = findViewById(R.id.layoutGapsContainer)
+        tvGapsReadinessPct = findViewById(R.id.tvGapsReadinessPct)
+        viewReadinessFill = findViewById(R.id.viewReadinessFill)
+        tvGapsSummaryStats = findViewById(R.id.tvGapsSummaryStats)
+        rvGaps = findViewById(R.id.rvGaps)
+
+        progressBar = findViewById(R.id.progressBar)
+        layoutEmptyRecords = findViewById(R.id.layoutEmptyRecords)
+        ivEmptyIcon = findViewById(R.id.ivEmptyIcon)
+        tvEmptyTitle = findViewById(R.id.tvEmptyTitle)
+        tvEmptySubtitle = findViewById(R.id.tvEmptySubtitle)
+        btnEmptyAddMember = findViewById(R.id.btnEmptyAddMember)
+
+        layoutStickyCta = findViewById(R.id.layoutStickyCta)
+        btnStickyCta = findViewById(R.id.btnStickyCta)
+        tvStickyCtaText = findViewById(R.id.tvStickyCtaText)
+    }
+
+    private fun setupAdapters() {
+        adapter = MemberAdapter(
+            members = emptyList(),
+            isViewer = isViewer,
+            treePrivacy = treePrivacy,
+            onItemClick = { person -> openPersonQuickActionsSheet(person) },
+            onEditClick = { person -> launchEditMember(person) },
+            onDeleteClick = { person -> confirmDeletePerson(person) },
+            onAddChildClick = { person -> launchAddChild(person) },
+            onMoreClick = { person -> openPersonQuickActionsSheet(person) }
+        )
+        rvMembers.layoutManager = LinearLayoutManager(this)
+        rvMembers.setItemViewCacheSize(25)
+        rvMembers.adapter = adapter
+
+        upcomingAdapter = UpcomingMilestoneAdapter(emptyList()) { item ->
+            val targetPerson = allMembers.firstOrNull { FamilyLinkValidator.isSameId(it.id, item.milestone.personId) }
+            if (item.milestone.daysUntil == 0) {
+                HeritageMilestoneDialog.show(this, item.milestone, treeId)
+            } else if (targetPerson != null) {
+                openPersonQuickActionsSheet(targetPerson)
+            }
+        }
+        rvUpcoming.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        rvUpcoming.adapter = upcomingAdapter
+
+        chronicleAdapter = ClanChronicleAdapter { entry ->
+            val targetPerson = allMembers.firstOrNull { FamilyLinkValidator.isSameId(it.id, entry.primaryPersonId) }
+            if (targetPerson != null) openPersonQuickActionsSheet(targetPerson)
+        }
+        rvChronicle.layoutManager = LinearLayoutManager(this)
+        rvChronicle.adapter = chronicleAdapter
+
+        docsAdapter = ArchiveDocumentAdapter(emptyList()) { item ->
+            openDocumentLightboxSheet(item)
+        }
+        rvDocs.layoutManager = GridLayoutManager(this, 2)
+        rvDocs.adapter = docsAdapter
+
+        voicesAdapter = ArchiveVoiceAdapter(emptyList()) { speaker ->
+            openPersonDetail(speaker)
+        }
+        rvVoices.layoutManager = LinearLayoutManager(this)
+        rvVoices.adapter = voicesAdapter
+
+        gapsAdapter = ArchiveGapAdapter { person, kind ->
+            if (isViewer) {
+                showViewerRestricted("Update Archive Record")
+                return@ArchiveGapAdapter
+            }
+            when (kind) {
+                ArchiveGapAdapter.GapBucketKind.MISSING_PARENTS,
+                ArchiveGapAdapter.GapBucketKind.MISSING_DATES -> launchEditMember(person)
+                ArchiveGapAdapter.GapBucketKind.MISSING_DOCS -> startDocumentPickerFor(person.id)
+            }
+        }
+        rvGaps.layoutManager = LinearLayoutManager(this)
+        rvGaps.adapter = gapsAdapter
+    }
+
+    private fun setupListeners() {
+        findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
+        findViewById<View>(R.id.btnQuickAssistRecords)?.setOnClickListener {
+            KinTraceQuickAssistBottomSheet.show(this, EducationalContentRepository.QuickAssistContext.RECORDS)
+        }
+        btnReadinessPill.setOnClickListener { selectTab(ArchiveTab.GAPS) }
+        layoutAnnivRibbon.setOnClickListener { selectTab(ArchiveTab.CHRONICLE) }
+
+        findViewById<View>(R.id.tabPeople).setOnClickListener { selectTab(ArchiveTab.PEOPLE) }
+        findViewById<View>(R.id.tabChronicle).setOnClickListener { selectTab(ArchiveTab.CHRONICLE) }
+        findViewById<View>(R.id.tabDocs).setOnClickListener { selectTab(ArchiveTab.DOCS) }
+        findViewById<View>(R.id.tabVoices).setOnClickListener { selectTab(ArchiveTab.VOICES) }
+        findViewById<View>(R.id.tabGaps).setOnClickListener { selectTab(ArchiveTab.GAPS) }
+
+        btnClearSearch.setOnClickListener {
+            etSearch.setText("")
+        }
+
+        etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                btnClearSearch.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+                applyActiveTabFilter(s?.toString().orEmpty())
+            }
+        })
+
+        btnEmptyAddMember.setOnClickListener {
+            handleContextualPrimaryCta()
+        }
+        btnStickyCta.setOnClickListener {
+            handleContextualPrimaryCta()
+        }
+    }
+
+    private fun selectTab(tab: ArchiveTab) {
+        if (activeTab == tab) return
+        if (activeTab == ArchiveTab.VOICES && AudioTimeCapsuleEngine.isCurrentlyPlaying) {
+            AudioTimeCapsuleEngine.stopAudio()
+            voicesAdapter.clearActivePlaybackUi()
+        }
+        activeTab = tab
+        positionRailThumb(tab, animate = true)
+        TransitionManager.beginDelayedTransition(layoutTabStage, AutoTransition().apply { duration = 180L })
+        updateTabUiState()
+        rebuildDynamicChips()
+        applyActiveTabFilter(etSearch.text?.toString().orEmpty())
+    }
+
+    private fun positionRailThumb(tab: ArchiveTab, animate: Boolean) {
+        val innerW = layoutRecordsRail.width - layoutRecordsRail.paddingStart - layoutRecordsRail.paddingEnd
+        if (innerW <= 0) return
+        val tabW = innerW / ArchiveTab.entries.size.toFloat()
+        val lp = viewRecordsRailThumb.layoutParams
+        if (lp.width != tabW.toInt()) {
+            lp.width = tabW.toInt()
+            viewRecordsRailThumb.layoutParams = lp
+        }
+        val targetX = tab.index * tabW
+        if (animate) {
+            ObjectAnimator.ofFloat(viewRecordsRailThumb, "translationX", targetX).apply {
+                duration = 240L
+                interpolator = DecelerateInterpolator()
+                start()
+            }
+        } else {
+            viewRecordsRailThumb.translationX = targetX
+        }
+    }
+
+    private fun updateTabUiState() {
+        val activeColor = ContextCompat.getColor(this, R.color.pillar_accent)
+        val idleColor = ContextCompat.getColor(this, R.color.pillar_ink_3)
+
+        tabSpecs.forEach { (tab, icon, label) ->
+            val selected = (tab == activeTab)
+            val color = if (selected) activeColor else idleColor
+            icon.setColorFilter(color)
+            label.setTextColor(color)
+        }
+
+        tvStickyCtaText.text = when (activeTab) {
+            ArchiveTab.PEOPLE -> "Add Family Member"
+            ArchiveTab.CHRONICLE -> "Add Milestone or Relative"
+            ArchiveTab.DOCS -> "Attach Certificate or ID"
+            ArchiveTab.VOICES -> "Record Elder Voice Story"
+            ArchiveTab.GAPS -> "Review Next Incomplete Record"
+        }
+        layoutStickyCta.visibility = if (isViewer) View.GONE else View.VISIBLE
+    }
+
+    private fun handleContextualPrimaryCta() {
+        if (isViewer) {
+            showViewerRestricted("Add or Update Archive Records")
+            return
+        }
+        when (activeTab) {
+            ArchiveTab.PEOPLE, ArchiveTab.CHRONICLE -> launchAddMember()
+            ArchiveTab.DOCS -> openPickMemberSheet(
+                title = "Attach Certificate or ID",
+                subtitle = "Choose which family member owns this scan.",
+                livingOnly = false
+            ) { picked ->
+                startDocumentPickerFor(picked.id)
+            }
+            ArchiveTab.VOICES -> openPickMemberSheet(
+                title = "Record Elder Voice Story",
+                subtitle = "Choose a living relative to record a 60-second memory.",
+                livingOnly = true
+            ) { picked ->
+                openPersonDetail(picked)
+            }
+            ArchiveTab.GAPS -> {
+                val target = cachedGapsSummary.missingParents.firstOrNull()
+                    ?: cachedGapsSummary.missingDatesOrConflicts.firstOrNull()
+                    ?: cachedGapsSummary.missingProofDocs.firstOrNull()
+                if (target != null) {
+                    launchEditMember(target)
+                } else {
+                    KinTraceAlert.show(this, "Every record looks complete!")
+                }
+            }
+        }
     }
 
     private fun loadTreeRoleAndPrivacy() {
@@ -312,7 +551,7 @@ class FamilyRecordsActivity : AppCompatActivity() {
         val currentUserId = authHelper.getCurrentUserId().orEmpty()
         firestoreHelper.getTree(treeId,
             onSuccess = { tree ->
-                currentTreeName = tree?.name ?: "Family Tree"
+                currentTreeName = tree?.name?.ifBlank { currentTreeName } ?: currentTreeName
                 val ownerMatch = tree == null || tree.isOwnedBy(currentUserId)
                 if (ownerMatch) {
                     isOwner = true
@@ -333,9 +572,7 @@ class FamilyRecordsActivity : AppCompatActivity() {
                     )
                 }
             },
-            onFailure = {
-                applyRoleGating()
-            }
+            onFailure = { applyRoleGating() }
         )
 
         firestoreHelper.getPrivacySettings(treeId,
@@ -351,118 +588,711 @@ class FamilyRecordsActivity : AppCompatActivity() {
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
             btnEmptyAddMember.visibility = if (isViewer) View.GONE else View.VISIBLE
+            layoutStickyCta.visibility = if (isViewer) View.GONE else View.VISIBLE
             adapter.isViewer = isViewer
             adapter.treePrivacy = treePrivacy
-            applyFilter(etSearch.text?.toString().orEmpty())
-        }
-    }
-
-    private fun setupFilterChips() {
-        val filterChips = listOf(
-            "ALL" to chipFilterAll,
-            "LIVING" to chipFilterLiving,
-            "DECEASED" to chipFilterDeceased,
-            "MISSING_PARENTS" to chipFilterMissingParents
-        )
-        val sortChips = listOf(
-            "AZ" to chipSortAZ,
-            "OLDEST" to chipSortOldest,
-            "YOUNGEST" to chipSortYoungest
-        )
-        fun updateChipVisuals() {
-            val activeTextColor = androidx.core.content.ContextCompat.getColor(this, R.color.btn_gold_text)
-            val inactiveTextColor = androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary)
-            filterChips.forEach { (mode, view) ->
-                if (view != null) {
-                    if (mode == activeFilterMode) {
-                        view.setBackgroundResource(R.drawable.badge_pill_gold)
-                        view.setTextColor(activeTextColor)
-                    } else {
-                        view.setBackgroundResource(R.drawable.badge_pill_dark)
-                        view.setTextColor(inactiveTextColor)
-                    }
-                }
-            }
-            sortChips.forEach { (sortMode, view) ->
-                if (view != null) {
-                    if (sortMode == activeSortMode) {
-                        view.setBackgroundResource(R.drawable.badge_pill_gold)
-                        view.setTextColor(activeTextColor)
-                    } else {
-                        view.setBackgroundResource(R.drawable.badge_pill_dark)
-                        view.setTextColor(inactiveTextColor)
-                    }
-                }
-            }
-        }
-        updateChipVisuals()
-        filterChips.forEach { (mode, view) ->
-            view?.setOnClickListener {
-                activeFilterMode = mode
-                updateChipVisuals()
-                applyFilter(etSearch.text?.toString().orEmpty())
-            }
-        }
-        sortChips.forEach { (sortMode, view) ->
-            view?.setOnClickListener {
-                activeSortMode = sortMode
-                updateChipVisuals()
-                applyFilter(etSearch.text?.toString().orEmpty())
+            val visibleCount = allMembers.count { it.id !in recentlyDeletedIds }
+            tvMemberCount.text = "$currentTreeName · $visibleCount"
+            val sig = "$isOwner|$isViewer|$currentTreeName|$treePrivacy"
+            if (sig != lastAppliedRolePrivacySig) {
+                lastAppliedRolePrivacySig = sig
+                refreshArchiveDataAndViews()
             }
         }
     }
 
-    private fun updateFilterChipCounts(visibleMembers: List<Person>) {
-        val total = visibleMembers.size
-        val livingCount = visibleMembers.count { it.isLiving }
-        val deceasedCount = visibleMembers.count { !it.isLiving }
-        val validIds = visibleMembers.mapNotNull { it.id.trim().takeIf(String::isNotEmpty)?.lowercase() }.toSet()
-        val missingParentsCount = visibleMembers.count { isMissingParents(it, validIds) }
-
-        chipFilterAll?.text = "All ($total)"
-        chipFilterLiving?.text = "Living ($livingCount)"
-        chipFilterDeceased?.text = "Deceased ($deceasedCount)"
-        chipFilterMissingParents?.text = "Missing Parents ($missingParentsCount)"
-    }
-
-    private fun applyFilter(rawQuery: String) {
-        val query = rawQuery.lowercase().trim()
+    private fun refreshArchiveDataAndViews() {
         val visibleMembers = allMembers.filter { it.id !in recentlyDeletedIds }
-        updateFilterChipCounts(visibleMembers)
-        val filtered = filterAndSortMembers(visibleMembers, activeFilterMode, query, activeSortMode)
+        val hideLivingDates = isViewer && treePrivacy.hideBirthDates
+        val hideDeceasedStatus = isViewer && treePrivacy.hideDeceasedStatus
 
-        if (query.isEmpty() && activeFilterMode == "ALL") {
-            tvMemberCount.text = "${visibleMembers.size} members"
-        } else {
-            tvMemberCount.text = "${filtered.size} of ${visibleMembers.size} members"
+        tvMemberCount.text = "$currentTreeName · ${visibleMembers.size}"
+
+        val savedSelfId = OnboardingPreferences.getStarterGuideSelfPersonId(this, treeId, authHelper.getCurrentUserId())
+        val userName = authHelper.getCurrentUser()?.displayName
+        val seq = archiveComputeSeq.incrementAndGet()
+        lastComputedDataSig = "${visibleMembers.size}|${visibleMembers.hashCode()}|$hideLivingDates|$hideDeceasedStatus|$savedSelfId|$userName"
+
+        if (visibleMembers.isEmpty()) {
+            cachedGapsSummary = FamilyRecordsArchiveEngine.ArchiveGapsSummary(emptyList(), emptyList(), emptyList(), 0, 0)
+            cachedUpcomingItems = emptyList()
+            cachedChronicleEntries = emptyList()
+            cachedGenMap = emptyMap()
+            cachedFocalSelf = null
+            cachedKinshipTitles = emptyMap()
+            applyComputedArchiveToUi()
+            return
         }
 
-        adapter.updateList(filtered, all = allMembers, viewerMode = isViewer, privacy = treePrivacy)
-
-        if (filtered.isEmpty()) {
-            rvMembers.visibility = View.GONE
-            layoutEmptyRecords.visibility = View.VISIBLE
-            if (query.isNotEmpty()) {
-                tvEmptySubtitle.text = "No family members matching \"$rawQuery\""
-            } else if (activeFilterMode == "MISSING_PARENTS") {
-                tvEmptySubtitle.text = "Great job! Every member in this tree already has at least one parent linked."
-            } else if (activeFilterMode != "ALL") {
-                tvEmptySubtitle.text = "No members match the selected filter."
+        archiveExecutor.execute {
+            val gaps = FamilyRecordsArchiveEngine.computeArchiveGaps(visibleMembers)
+            val upcoming = FamilyRecordsArchiveEngine.buildUpcomingFeed(
+                persons = visibleMembers,
+                withinDays = 60,
+                hideLivingDates = hideLivingDates,
+                hideDeceasedStatus = hideDeceasedStatus
+            )
+            val chronicle = FamilyRecordsArchiveEngine.buildClanChronicle(
+                persons = visibleMembers,
+                hideLivingDates = hideLivingDates,
+                hideDeceasedStatus = hideDeceasedStatus
+            )
+            val genMap = GenerationHierarchyEngine.computeGenerations1Based(visibleMembers)
+            val focalSelf = FamilyRecordsArchiveEngine.resolveFocalSelfPerson(visibleMembers, savedSelfId, userName)
+            val kinshipMap = if (focalSelf != null) {
+                KinshipTitleHelper.resolveAllTitles(visibleMembers, focalSelf)
             } else {
-                tvEmptySubtitle.text = "Start by adding the first member of your family tree."
+                emptyMap()
             }
-        } else {
-            rvMembers.visibility = View.VISIBLE
-            layoutEmptyRecords.visibility = View.GONE
+
+            runOnUiThread {
+                if (isFinishing || isDestroyed || seq != archiveComputeSeq.get()) return@runOnUiThread
+                cachedGapsSummary = gaps
+                cachedUpcomingItems = upcoming
+                cachedChronicleEntries = chronicle
+                cachedGenMap = genMap
+                cachedFocalSelf = focalSelf
+                cachedKinshipTitles = kinshipMap
+                applyComputedArchiveToUi()
+            }
         }
+    }
+
+    private fun applyComputedArchiveToUi() {
+        btnReadinessPill.text = "${cachedGapsSummary.readinessPercent}% Ready ›"
+        if (cachedGapsSummary.totalActionCount > 0) {
+            tvGapsBadge.text = cachedGapsSummary.totalActionCount.toString()
+            tvGapsBadge.visibility = View.VISIBLE
+        } else {
+            tvGapsBadge.visibility = View.GONE
+        }
+
+        // Update Top Upcoming Anniversary Ribbon
+        val topUpcoming = cachedUpcomingItems.firstOrNull()
+        if (topUpcoming != null) {
+            tvAnnivMonth.text = topUpcoming.monthShort
+            tvAnnivDay.text = topUpcoming.dayOfMonth
+            tvAnnivKicker.text = "${topUpcoming.kindLabel.uppercase(Locale.US)} · TAP FOR CHRONICLE"
+            tvAnnivTitle.text = topUpcoming.milestone.personName
+            layoutAnnivRibbon.visibility = View.VISIBLE
+        } else {
+            layoutAnnivRibbon.visibility = View.GONE
+        }
+
+        updateTabUiState()
+        rebuildDynamicChips()
+        applyActiveTabFilter(etSearch.text?.toString().orEmpty())
+    }
+
+    private fun rebuildDynamicChips() {
+        layoutDynamicChips.removeAllViews()
+        val visibleMembers = allMembers.filter { it.id !in recentlyDeletedIds }
+
+        when (activeTab) {
+            ArchiveTab.PEOPLE -> {
+                scrollFilterChips.visibility = View.VISIBLE
+                val validIds = visibleMembers.mapNotNull { it.id.trim().takeIf(String::isNotEmpty)?.lowercase() }.toSet()
+                val livingCount = visibleMembers.count { it.isLiving }
+                val memCount = visibleMembers.count { !it.isLiving }
+                val docsCount = visibleMembers.count { it.documents.isNotEmpty() }
+                val missParentsCount = visibleMembers.count { isMissingParents(it, validIds) }
+
+                val filterSpecs = listOf(
+                    "ALL" to "All (${visibleMembers.size})",
+                    "LIVING" to "Living ($livingCount)",
+                    "DECEASED" to "Memorial ($memCount)",
+                    "HAS_DOCS" to "Has Docs ($docsCount)",
+                    "MISSING_PARENTS" to "No Parents ($missParentsCount)"
+                )
+                for ((mode, label) in filterSpecs) {
+                    addFilterChip(label, activeFilterMode == mode) {
+                        activeFilterMode = mode
+                        rebuildDynamicChips()
+                        applyActiveTabFilter(etSearch.text?.toString().orEmpty())
+                    }
+                }
+
+                // Divider between filter & sort
+                val div = View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(2, 34).apply {
+                        marginStart = 4
+                        marginEnd = 12
+                    }
+                    setBackgroundColor(ContextCompat.getColor(this@FamilyRecordsActivity, R.color.pillar_border))
+                }
+                layoutDynamicChips.addView(div)
+
+                val sortSpecs = listOf("AZ" to "A–Z", "OLDEST" to "Oldest", "YOUNGEST" to "Youngest")
+                for ((sMode, sLabel) in sortSpecs) {
+                    addFilterChip(sLabel, activeSortMode == sMode) {
+                        activeSortMode = sMode
+                        rebuildDynamicChips()
+                        applyActiveTabFilter(etSearch.text?.toString().orEmpty())
+                    }
+                }
+            }
+
+            ArchiveTab.CHRONICLE -> {
+                scrollFilterChips.visibility = View.VISIBLE
+                val eras = listOf("ALL") + cachedChronicleEntries.map { it.decadeLabel }.distinct()
+                for (era in eras) {
+                    val label = if (era == "ALL") "All Eras" else era
+                    addFilterChip(label, activeEraFilter == era) {
+                        activeEraFilter = era
+                        rebuildDynamicChips()
+                        applyActiveTabFilter(etSearch.text?.toString().orEmpty())
+                    }
+                }
+            }
+
+            ArchiveTab.DOCS -> {
+                scrollFilterChips.visibility = View.VISIBLE
+                val docCount = visibleMembers.sumOf { it.documents.size }
+                val cats = listOf(
+                    "ALL" to "All Docs ($docCount)",
+                    "Birth Certificate" to "Birth Cert",
+                    "Marriage Certificate" to "Marriage Cert",
+                    "Government ID" to "Gov ID",
+                    "Other" to "Other"
+                )
+                for ((cat, label) in cats) {
+                    addFilterChip(label, activeDocCategory == cat) {
+                        activeDocCategory = cat
+                        rebuildDynamicChips()
+                        applyActiveTabFilter(etSearch.text?.toString().orEmpty())
+                    }
+                }
+            }
+
+            ArchiveTab.VOICES, ArchiveTab.GAPS -> {
+                scrollFilterChips.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun addFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+        val chip = TextView(this).apply {
+            text = label
+            textSize = 11.5f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(
+                ContextCompat.getColor(
+                    this@FamilyRecordsActivity,
+                    if (selected) R.color.pillar_accent else R.color.pillar_ink_2
+                )
+            )
+            setBackgroundResource(if (selected) R.drawable.bg_export_chip_on else R.drawable.bg_export_chip_off)
+            setPadding(28, 12, 28, 12)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = 10 }
+            setOnClickListener { onClick() }
+        }
+        layoutDynamicChips.addView(chip)
+    }
+
+    private fun applyActiveTabFilter(rawQuery: String) {
+        val visibleMembers = allMembers.filter { it.id !in recentlyDeletedIds }
+        val q = rawQuery.trim()
+        val savedSelfId = OnboardingPreferences.getStarterGuideSelfPersonId(this, treeId, authHelper.getCurrentUserId())
+        val userName = authHelper.getCurrentUser()?.displayName
+        val focalSelf = cachedFocalSelf ?: FamilyRecordsArchiveEngine.resolveFocalSelfPerson(visibleMembers, savedSelfId, userName)
+        val genMap = when {
+            cachedGenMap.isNotEmpty() || visibleMembers.isEmpty() -> cachedGenMap
+            else -> GenerationHierarchyEngine.computeGenerations1Based(visibleMembers)
+        }
+        val kinshipMap = if (cachedGenMap.isNotEmpty() || visibleMembers.isEmpty()) cachedKinshipTitles else null
+
+        // Hide all tab panes first
+        rvMembers.visibility = View.GONE
+        layoutChronicleContainer.visibility = View.GONE
+        rvDocs.visibility = View.GONE
+        rvVoices.visibility = View.GONE
+        layoutGapsContainer.visibility = View.GONE
+        layoutEmptyRecords.visibility = View.GONE
+
+        when (activeTab) {
+            ArchiveTab.PEOPLE -> {
+                val baseFiltered = if (activeFilterMode == "HAS_DOCS") {
+                    filterMembers(visibleMembers, "ALL", q).filter { it.documents.isNotEmpty() }
+                        .let { sortMembers(it, activeSortMode) }
+                } else {
+                    filterAndSortMembers(visibleMembers, activeFilterMode, q, activeSortMode)
+                }
+                adapter.updateList(
+                    newMembers = baseFiltered,
+                    all = visibleMembers,
+                    focal = focalSelf,
+                    viewerMode = isViewer,
+                    privacy = treePrivacy,
+                    precomputedGenMap = genMap,
+                    precomputedKinshipTitles = kinshipMap
+                )
+                if (baseFiltered.isEmpty()) {
+                    showEmptyState(
+                        iconRes = R.drawable.ic_rec_people,
+                        title = "No Family Members Match",
+                        subtitle = if (q.isNotEmpty()) "No relatives match \"$rawQuery\"." else "Add a member or try a different filter.",
+                        ctaLabel = "Add Family Member"
+                    )
+                } else {
+                    rvMembers.visibility = View.VISIBLE
+                }
+            }
+
+            ArchiveTab.CHRONICLE -> {
+                val ql = q.lowercase(Locale.US)
+                val filteredTimeline = cachedChronicleEntries.filter { entry ->
+                    val eraOk = activeEraFilter == "ALL" || entry.decadeLabel == activeEraFilter
+                    val qOk = ql.isEmpty() ||
+                        entry.title.lowercase(Locale.US).contains(ql) ||
+                        entry.detail.lowercase(Locale.US).contains(ql) ||
+                        entry.year.contains(ql) ||
+                        entry.type.label.lowercase(Locale.US).contains(ql)
+                    eraOk && qOk
+                }
+
+                if (cachedUpcomingItems.isNotEmpty() && q.isEmpty() && activeEraFilter == "ALL") {
+                    tvUpcomingShelfHeader.visibility = View.VISIBLE
+                    rvUpcoming.visibility = View.VISIBLE
+                    upcomingAdapter.submit(cachedUpcomingItems)
+                } else {
+                    tvUpcomingShelfHeader.visibility = View.GONE
+                    rvUpcoming.visibility = View.GONE
+                }
+
+                chronicleAdapter.submitEntries(filteredTimeline)
+                if (filteredTimeline.isEmpty() && cachedUpcomingItems.isEmpty()) {
+                    showEmptyState(
+                        iconRes = R.drawable.ic_rec_chronicle,
+                        title = "No Chronicle Events Yet",
+                        subtitle = "Birth dates, marriages, and memorial dates will build your clan's decade timeline here.",
+                        ctaLabel = "Add Milestone or Relative"
+                    )
+                } else {
+                    layoutChronicleContainer.visibility = View.VISIBLE
+                }
+            }
+
+            ArchiveTab.DOCS -> {
+                val docItems = FamilyRecordsArchiveEngine.flattenDocuments(
+                    persons = visibleMembers,
+                    genMap = genMap,
+                    categoryFilter = activeDocCategory,
+                    rawQuery = q
+                )
+                docsAdapter.submit(docItems)
+                if (docItems.isEmpty()) {
+                    showEmptyState(
+                        iconRes = R.drawable.ic_rec_docs,
+                        title = "No Certificates Uploaded Yet",
+                        subtitle = "Attach PSA birth certificates, marriage contracts, or IDs to keep proof organized across the whole tree.",
+                        ctaLabel = "Attach Certificate or ID"
+                    )
+                } else {
+                    rvDocs.visibility = View.VISIBLE
+                }
+            }
+
+            ArchiveTab.VOICES -> {
+                val voiceItems = FamilyRecordsArchiveEngine.flattenVoiceCapsules(
+                    persons = visibleMembers,
+                    genMap = genMap,
+                    rawQuery = q
+                )
+                voicesAdapter.submit(voiceItems)
+                if (voiceItems.isEmpty()) {
+                    showEmptyState(
+                        iconRes = R.drawable.ic_rec_voices,
+                        title = "No Voice Stories Recorded Yet",
+                        subtitle = "Record 60-second oral history clips with elders so future generations can hear their voices here.",
+                        ctaLabel = "Record Elder Voice Story"
+                    )
+                } else {
+                    rvVoices.visibility = View.VISIBLE
+                }
+            }
+
+            ArchiveTab.GAPS -> {
+                val gapsSummary = if (q.isEmpty()) {
+                    cachedGapsSummary
+                } else {
+                    val ql = q.lowercase(Locale.US)
+                    cachedGapsSummary.copy(
+                        missingParents = cachedGapsSummary.missingParents.filter {
+                            "${it.firstName} ${it.lastName}".lowercase(Locale.US).contains(ql)
+                        },
+                        missingDatesOrConflicts = cachedGapsSummary.missingDatesOrConflicts.filter {
+                            "${it.firstName} ${it.lastName}".lowercase(Locale.US).contains(ql)
+                        },
+                        missingProofDocs = cachedGapsSummary.missingProofDocs.filter {
+                            "${it.firstName} ${it.lastName}".lowercase(Locale.US).contains(ql)
+                        }
+                    )
+                }
+
+                tvGapsReadinessPct.text = "${gapsSummary.readinessPercent}% Ready"
+                val docTotal = visibleMembers.sumOf { it.documents.size }
+                val voiceTotal = visibleMembers.sumOf { it.voiceCapsules.size }
+                tvGapsSummaryStats.text = "${visibleMembers.size} People · $docTotal Docs · $voiceTotal Voices · ${gapsSummary.totalActionCount} Priority Gaps"
+
+                // Scale progress bar fill cleanly on next layout pass
+                (viewReadinessFill.parent as? View)?.post {
+                    val parentW = (viewReadinessFill.parent as View).width
+                    if (parentW > 0) {
+                        val lp = viewReadinessFill.layoutParams
+                        lp.width = ((parentW * gapsSummary.readinessPercent) / 100f).toInt().coerceAtLeast(16)
+                        viewReadinessFill.layoutParams = lp
+                    }
+                }
+
+                gapsAdapter.submit(gapsSummary, isViewer)
+                layoutGapsContainer.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    private fun showEmptyState(iconRes: Int, title: String, subtitle: String, ctaLabel: String) {
+        ivEmptyIcon.setImageResource(iconRes)
+        tvEmptyTitle.text = title
+        tvEmptySubtitle.text = subtitle
+        btnEmptyAddMember.text = ctaLabel
+        btnEmptyAddMember.visibility = if (isViewer) View.GONE else View.VISIBLE
+        layoutEmptyRecords.visibility = View.VISIBLE
+    }
+
+    /* ── Quick Actions, Document Lightbox & Member Picker Sheets ────────── */
+
+    private fun openPersonQuickActionsSheet(person: Person) {
+        val visibleMembers = allMembers.filter { it.id !in recentlyDeletedIds }
+        val genMap = GenerationHierarchyEngine.computeGenerations1Based(visibleMembers)
+        val gen = GenerationHierarchyEngine.getGeneration(genMap, person.id) ?: 1
+        val shouldHideBirth = isViewer && treePrivacy.hideBirthDates
+        val shouldHideDeceased = isViewer && treePrivacy.hideDeceasedStatus
+
+        val sheetDialog = BottomSheetDialog(this)
+        val view = LayoutInflater.from(this).inflate(R.layout.sheet_record_quick_actions, null)
+
+        val displayName = person.standardDisplayName.ifBlank { "${person.firstName} ${person.lastName}".trim() }
+        val byId = visibleMembers.associateBy { it.id }
+        val fatherName = person.fatherId?.let { byId[it]?.firstName }
+        val motherName = person.motherId?.let { byId[it]?.firstName }
+        val parentsSummary = listOfNotNull(fatherName, motherName).joinToString(" & ").ifBlank { "Unlinked" }
+        val spouseName = person.spouseId?.let { byId[it]?.standardDisplayName } ?: person.maritalStatus.ifBlank { "Single" }
+        val lifeSummary = when {
+            !person.isLiving && !shouldHideDeceased -> if (shouldHideBirth) "Memorial" else "Memorial · ${person.deathDate.ifBlank { "Ancestor" }}"
+            else -> "Living"
+        }
+
+        view.findViewById<TextView>(R.id.tvSheetAvatar).text = person.avatarMonogram
+        view.findViewById<TextView>(R.id.tvSheetName).text = displayName
+        view.findViewById<TextView>(R.id.tvSheetSub).text = "Generation $gen · $lifeSummary"
+        view.findViewById<TextView>(R.id.tvSheetParents).text = "Parents: $parentsSummary"
+        view.findViewById<TextView>(R.id.tvSheetSpouse).text = "Spouse: $spouseName"
+        view.findViewById<TextView>(R.id.tvSheetDocs).text = "Docs: ${person.documents.size} archived"
+        view.findViewById<TextView>(R.id.tvSheetVoices).text = "Voices: ${person.voiceCapsules.size} recorded"
+
+        view.findViewById<View>(R.id.btnSheetOpenProfile).setOnClickListener {
+            sheetDialog.dismiss()
+            openPersonDetail(person)
+        }
+        view.findViewById<View>(R.id.btnSheetLocateOnTree).setOnClickListener {
+            sheetDialog.dismiss()
+            val intent = Intent(this, InteractiveTreeActivity::class.java).apply {
+                putExtra("TREE_ID", treeId)
+                putExtra("treeId", treeId)
+                putExtra("FOCUS_MEMBER_ID", person.id)
+            }
+            startActivity(intent)
+        }
+
+        val editorBox = view.findViewById<View>(R.id.layoutSheetEditorActions)
+        editorBox.visibility = if (isViewer) View.GONE else View.VISIBLE
+        if (!isViewer) {
+            view.findViewById<View>(R.id.btnSheetEditRecord).setOnClickListener {
+                sheetDialog.dismiss()
+                launchEditMember(person)
+            }
+            view.findViewById<View>(R.id.btnSheetAttachDoc).setOnClickListener {
+                sheetDialog.dismiss()
+                startDocumentPickerFor(person.id)
+            }
+            view.findViewById<View>(R.id.btnSheetAddChild).setOnClickListener {
+                sheetDialog.dismiss()
+                launchAddChild(person)
+            }
+            view.findViewById<View>(R.id.btnSheetDeleteMember).setOnClickListener {
+                sheetDialog.dismiss()
+                confirmDeletePerson(person)
+            }
+        }
+
+        sheetDialog.setContentView(view)
+        sheetDialog.show()
+    }
+
+    private fun openDocumentLightboxSheet(item: ArchivedDocumentItem) {
+        val doc = item.document
+        val ownerName = item.person.standardDisplayName.ifBlank {
+            "${item.person.firstName} ${item.person.lastName}".trim()
+        }
+
+        val sheetDialog = BottomSheetDialog(this)
+        val view = LayoutInflater.from(this).inflate(R.layout.sheet_doc_lightbox, null)
+
+        val isSage = doc.category.contains("Marriage", ignoreCase = true) ||
+            doc.category.contains("Government", ignoreCase = true)
+        val tintColor = ContextCompat.getColor(this, if (isSage) R.color.pillar_sage else R.color.pillar_accent)
+
+        view.findViewById<View>(R.id.viewLightboxSpine).setBackgroundColor(tintColor)
+        val tvCat = view.findViewById<TextView>(R.id.tvLightboxCategory)
+        tvCat.text = doc.category.ifBlank { "ARCHIVE DOCUMENT" }.uppercase(Locale.US)
+        tvCat.setTextColor(tintColor)
+
+        view.findViewById<TextView>(R.id.tvLightboxBadge).text =
+            "ARCHIVED SCAN · ${doc.fileType.ifBlank { "FILE" }.uppercase(Locale.US)}"
+        view.findViewById<TextView>(R.id.tvLightboxTitle).text = doc.name.ifBlank { "Untitled Document" }
+        val sizeStr = doc.fileSize.ifBlank { "Saved" }
+        view.findViewById<TextView>(R.id.tvLightboxSub).text = "Linked to $ownerName (Gen ${item.generation}) · $sizeStr"
+
+        view.findViewById<View>(R.id.btnLightboxOpenScan).setOnClickListener {
+            sheetDialog.dismiss()
+            DocumentHelper.openDocument(this, doc)
+        }
+        view.findViewById<View>(R.id.btnLightboxOpenPerson).setOnClickListener {
+            sheetDialog.dismiss()
+            openPersonDetail(item.person)
+        }
+
+        sheetDialog.setContentView(view)
+        sheetDialog.show()
+    }
+
+    private fun openPickMemberSheet(
+        title: String,
+        subtitle: String,
+        livingOnly: Boolean,
+        onPicked: (Person) -> Unit
+    ) {
+        val pool = allMembers.filter { it.id !in recentlyDeletedIds }
+            .filter { !livingOnly || it.isLiving }
+            .sortedBy { "${it.firstName} ${it.lastName}" }
+
+        if (pool.isEmpty()) {
+            KinTraceAlert.show(this, "No eligible family members available.")
+            return
+        }
+
+        val sheetDialog = BottomSheetDialog(this)
+        val view = LayoutInflater.from(this).inflate(R.layout.sheet_pick_archive_member, null)
+        view.findViewById<TextView>(R.id.tvPickMemberTitle).text = title
+        view.findViewById<TextView>(R.id.tvPickMemberSub).text = subtitle
+
+        val rv = view.findViewById<RecyclerView>(R.id.rvPickMembers)
+        rv.layoutManager = LinearLayoutManager(this)
+        val pickAdapter = SimpleMemberPickAdapter(pool) { chosen ->
+            sheetDialog.dismiss()
+            onPicked(chosen)
+        }
+        rv.adapter = pickAdapter
+
+        val etFilter = view.findViewById<EditText>(R.id.etPickMemberSearch)
+        etFilter.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val q = s?.toString()?.trim()?.lowercase(Locale.US).orEmpty()
+                val filtered = if (q.isEmpty()) pool else pool.filter {
+                    "${it.firstName} ${it.lastName} ${it.standardDisplayName}".lowercase(Locale.US).contains(q)
+                }
+                pickAdapter.submit(filtered)
+            }
+        })
+
+        sheetDialog.setContentView(view)
+        sheetDialog.show()
+    }
+
+    /* ── Activity Navigation & Firestore Mutations ──────────────────────── */
+
+    private fun openPersonDetail(person: Person) {
+        val intent = Intent(this, MemberDetailActivity::class.java).apply {
+            putExtra("personId", person.id)
+            putExtra("TREE_ID", treeId)
+            putExtra("treeId", treeId)
+            putExtra("isViewer", isViewer)
+        }
+        memberDetailLauncher.launch(intent)
+    }
+
+    private fun launchAddMember() {
+        val intent = Intent(this, AddMemberActivity::class.java).apply {
+            putExtra("TREE_ID", treeId)
+            putExtra("treeId", treeId)
+        }
+        addMemberLauncher.launch(intent)
+    }
+
+    private fun launchEditMember(person: Person) {
+        if (isViewer) {
+            showViewerRestricted("Edit Member Record")
+            return
+        }
+        val intent = Intent(this, EditMemberActivity::class.java).apply {
+            putExtra("personId", person.id)
+            putExtra("TREE_ID", treeId)
+            putExtra("treeId", treeId)
+            putExtra("isViewer", isViewer)
+        }
+        editMemberLauncher.launch(intent)
+    }
+
+    private fun launchAddChild(person: Person) {
+        if (isViewer) {
+            showViewerRestricted("Add Child Connection")
+            return
+        }
+        if (!person.spouseId.isNullOrBlank()) {
+            AddChildBiologicalParentDialogHelper.showIdentifyOtherParentDialog(
+                context = this,
+                parent = person,
+                allMembers = allMembers,
+                onResult = { result ->
+                    AddChildBiologicalParentDialogHelper.startAddMemberActivity(
+                        context = this,
+                        result = result,
+                        treeId = treeId,
+                        launcher = addMemberLauncher
+                    )
+                }
+            )
+        } else {
+            val intent = Intent(this, AddMemberActivity::class.java).apply {
+                putExtra("presetParentId", person.id)
+                putExtra("parentId", person.id)
+                putExtra("TREE_ID", treeId)
+                putExtra("treeId", treeId)
+            }
+            addMemberLauncher.launch(intent)
+        }
+    }
+
+    private fun startDocumentPickerFor(personId: String) {
+        if (isViewer) {
+            showViewerRestricted("Attach Proof Document")
+            return
+        }
+        pendingAttachPersonId = personId
+        pickProofDocumentLauncher.launch(arrayOf("application/pdf", "image/*"))
+    }
+
+    private fun attachDocumentToPerson(personId: String, uri: Uri) {
+        val appCtx = applicationContext
+        progressBar.visibility = View.VISIBLE
+        Thread {
+            val savedDoc = DocumentHelper.saveDocumentToInternal(appCtx, uri, personId)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (savedDoc == null) {
+                    progressBar.visibility = View.GONE
+                    KinTraceAlert.warning(this, "Upload Failed", "Could not read the selected file.")
+                    return@runOnUiThread
+                }
+                firestoreHelper.attachDocument(
+                    personId = personId,
+                    document = savedDoc,
+                    onSuccess = {
+                        progressBar.visibility = View.GONE
+                        KinTraceAlert.show(this, "Attached ${savedDoc.name} to archive")
+                        loadMembers(showLoading = false)
+                    },
+                    onFailure = { err ->
+                        progressBar.visibility = View.GONE
+                        KinTraceAlert.warning(this, "Save Failed", err.message ?: "Unable to attach document.")
+                    }
+                )
+            }
+        }.start()
+    }
+
+    private fun showViewerRestricted(actionAttempted: String) {
+        ActionRestrictedDialog.newInstance(
+            treeId = treeId,
+            treeName = currentTreeName,
+            actionAttempted = actionAttempted
+        ).show(supportFragmentManager, ActionRestrictedDialog.TAG)
+    }
+
+    private fun loadMembers(showLoading: Boolean = allMembers.isEmpty()) {
+        val cached = FirestoreHelper.getCachedPersons(treeId)?.filter { it.id !in recentlyDeletedIds }
+        if (!cached.isNullOrEmpty() && allMembers.isEmpty()) {
+            allMembers = cached.sortedBy { "${it.firstName} ${it.lastName}" }
+            syncCoordinator.allMembersList = allMembers
+            refreshArchiveDataAndViews()
+        }
+
+        if (showLoading && allMembers.isEmpty()) {
+            progressBar.visibility = View.VISIBLE
+        }
+        firestoreHelper.getPersonsByTree(treeId,
+            onSuccess = { persons ->
+                progressBar.visibility = View.GONE
+                val active = persons.filter { it.id !in recentlyDeletedIds }
+                    .sortedBy { "${it.firstName} ${it.lastName}" }
+                if (active != allMembers || lastComputedDataSig.isEmpty()) {
+                    allMembers = active
+                    syncCoordinator.allMembersList = allMembers
+                    refreshArchiveDataAndViews()
+                }
+            },
+            onFailure = {
+                progressBar.visibility = View.GONE
+                val fallbackCache = FirestoreHelper.getCachedPersons(treeId)?.filter { it.id !in recentlyDeletedIds }
+                if (!fallbackCache.isNullOrEmpty()) {
+                    allMembers = fallbackCache.sortedBy { "${it.firstName} ${it.lastName}" }
+                    syncCoordinator.allMembersList = allMembers
+                    refreshArchiveDataAndViews()
+                } else if (allMembers.isEmpty()) {
+                    KinTraceModalDialog.Builder(this)
+                        .setTitle("Offline Archive")
+                        .setMessage("Unable to reach cloud servers. Connect to the internet to fetch latest records.")
+                        .setPositiveButton("OK") { d, _ -> d.dismiss() }
+                        .show()
+                }
+            }
+        )
+    }
+
+    private fun confirmDeletePerson(person: Person) {
+        val fullName = "${person.firstName} ${person.lastName}".trim().ifEmpty { "this member" }
+        KinTraceModalDialog.Builder(this)
+            .setTitle("Delete Member")
+            .setMessage("Are you sure you want to delete $fullName from the family tree? This action cannot be undone.")
+            .setPositiveButton("Delete") { _, _ ->
+                val deletedId = person.id
+                recentlyDeletedIds.add(deletedId)
+                allMembers = allMembers.filter { it.id != deletedId }
+                syncCoordinator.allMembersList = allMembers
+                refreshArchiveDataAndViews()
+
+                firestoreHelper.deletePerson(
+                    deletedId,
+                    onSuccess = {
+                        KinTraceAlert.show(this, "$fullName deleted")
+                    },
+                    onFailure = { err ->
+                        KinTraceAlert.show(this, "Failed to delete: ${err.message}")
+                        recentlyDeletedIds.remove(deletedId)
+                        loadMembers()
+                    }
+                )
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     companion object {
-        /**
-         * Authoritative check for whether [person] is missing both biological/legal parent links
-         * (either both `fatherId` and `motherId` are blank, or any recorded parent ID points to a
-         * record that no longer exists in [validMemberIdsLower] when non-empty).
-         */
         fun isMissingParents(person: Person, validMemberIdsLower: Set<String>? = null): Boolean {
             val fId = person.fatherId?.trim()?.lowercase().orEmpty()
             val mId = person.motherId?.trim()?.lowercase().orEmpty()
@@ -518,21 +1348,21 @@ class FamilyRecordsActivity : AppCompatActivity() {
             return when (sortMode.uppercase()) {
                 "OLDEST" -> {
                     val (withYear, withoutYear) = members.partition {
-                        com.example.btproject2.engine.FamilyLinkValidator.extractYear(it.birthDate) != null
+                        FamilyLinkValidator.extractYear(it.birthDate) != null
                     }
                     withYear.sortedWith(
                         compareBy<Person> {
-                            com.example.btproject2.engine.FamilyLinkValidator.extractYear(it.birthDate) ?: Int.MAX_VALUE
+                            FamilyLinkValidator.extractYear(it.birthDate) ?: Int.MAX_VALUE
                         }.thenBy(nameSelector)
                     ) + withoutYear.sortedBy(nameSelector)
                 }
                 "YOUNGEST" -> {
                     val (withYear, withoutYear) = members.partition {
-                        com.example.btproject2.engine.FamilyLinkValidator.extractYear(it.birthDate) != null
+                        FamilyLinkValidator.extractYear(it.birthDate) != null
                     }
                     withYear.sortedWith(
                         compareByDescending<Person> {
-                            com.example.btproject2.engine.FamilyLinkValidator.extractYear(it.birthDate) ?: Int.MIN_VALUE
+                            FamilyLinkValidator.extractYear(it.birthDate) ?: Int.MIN_VALUE
                         }.thenBy(nameSelector)
                     ) + withoutYear.sortedBy(nameSelector)
                 }
@@ -548,74 +1378,5 @@ class FamilyRecordsActivity : AppCompatActivity() {
         ): List<Person> {
             return sortMembers(filterMembers(members, filterMode, rawQuery), sortMode)
         }
-    }
-
-    private fun loadMembers(showLoading: Boolean = allMembers.isEmpty()) {
-        val cached = FirestoreHelper.getCachedPersons(treeId)?.filter { it.id !in recentlyDeletedIds }
-        if (!cached.isNullOrEmpty() && allMembers.isEmpty()) {
-            allMembers = cached.sortedBy { "${it.firstName} ${it.lastName}" }
-            syncCoordinator.allMembersList = allMembers
-            applyFilter(etSearch.text?.toString().orEmpty())
-        }
-
-        if (showLoading && allMembers.isEmpty()) {
-            progressBar.visibility = View.VISIBLE
-        }
-        firestoreHelper.getPersonsByTree(treeId,
-            onSuccess = { persons ->
-                progressBar.visibility = View.GONE
-                val active = persons.filter { it.id !in recentlyDeletedIds }
-                allMembers = active.sortedBy { "${it.firstName} ${it.lastName}" }
-                syncCoordinator.allMembersList = allMembers
-                applyFilter(etSearch.text?.toString().orEmpty())
-            },
-            onFailure = {
-                progressBar.visibility = View.GONE
-                val fallbackCache = FirestoreHelper.getCachedPersons(treeId)?.filter { it.id !in recentlyDeletedIds }
-                if (!fallbackCache.isNullOrEmpty()) {
-                    allMembers = fallbackCache.sortedBy { "${it.firstName} ${it.lastName}" }
-                    syncCoordinator.allMembersList = allMembers
-                    applyFilter(etSearch.text?.toString().orEmpty())
-                } else if (allMembers.isEmpty()) {
-                    com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                        .setTitle("Offline Archive")
-                        .setMessage("Unable to reach cloud servers. Connect to the internet to fetch latest records.")
-                        .setPositiveButton("OK") { d, _ -> d.dismiss() }
-                        .show()
-                }
-            }
-        )
-    }
-
-    private fun confirmDeletePerson(person: Person) {
-        val fullName = "${person.firstName} ${person.lastName}".trim().ifEmpty { "this member" }
-        com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-            .setTitle("Delete Member")
-            .setMessage("Are you sure you want to delete $fullName from the family tree? This action cannot be undone.")
-            .setPositiveButton("Delete") { _, _ ->
-                val deletedId = person.id
-
-                // 1. Optimistic instant deletion: Remove from local list immediately (0ms)
-                recentlyDeletedIds.add(deletedId)
-                allMembers = allMembers.filter { it.id != deletedId }
-                syncCoordinator.allMembersList = allMembers
-                applyFilter(etSearch.text?.toString().orEmpty())
-
-                // 2. Dispatch deletion to Firestore in background
-                firestoreHelper.deletePerson(
-                    deletedId,
-                    onSuccess = {
-                        KinTraceAlert.show(this, "$fullName deleted")
-                    },
-                    onFailure = { err ->
-                        KinTraceAlert.show(this, "Failed to delete: ${err.message}")
-                        // Re-enable and reload on failure
-                        recentlyDeletedIds.remove(deletedId)
-                        loadMembers()
-                    }
-                )
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 }

@@ -103,20 +103,20 @@
     <color name="citadel_sync_status_color">#B45309</color>
 
     <!-- In-App Toaster Alert Tokens (Light Mode) -->
-    <color name="alert_card_start">#FFFFFF</color>
-    <color name="alert_card_end">#F5F7F1</color>
-    <color name="alert_card_border">#B45309</color>
-    <color name="alert_title_color">#0F172A</color>
-    <color name="alert_message_color">#475569</color>
-    <color name="alert_icon_circle_bg">#FEF3C7</color>
-    <color name="alert_icon_circle_border">#FDE68A</color>
-    <color name="alert_icon_tint">#B45309</color>
-    <color name="alert_action_bg">#FEF3C7</color>
-    <color name="alert_action_border">#B45309</color>
-    <color name="alert_action_text">#B45309</color>
-    <color name="alert_badge_bg">#FEF3C7</color>
-    <color name="alert_badge_border">#B45309</color>
-    <color name="alert_badge_text">#B45309</color>
+    <color name="alert_card_start">#FFFDF9</color>
+    <color name="alert_card_end">#FFFDF9</color>
+    <color name="alert_card_border">#21785634</color>
+    <color name="alert_title_color">#1F1914</color>
+    <color name="alert_message_color">#685B4E</color>
+    <color name="alert_icon_circle_bg">#F7E8D0</color>
+    <color name="alert_icon_circle_border">#00000000</color>
+    <color name="alert_icon_tint">#A64B0A</color>
+    <color name="alert_action_bg">#F7E8D0</color>
+    <color name="alert_action_border">#00000000</color>
+    <color name="alert_action_text">#A64B0A</color>
+    <color name="alert_badge_bg">#F7E8D0</color>
+    <color name="alert_badge_border">#21785634</color>
+    <color name="alert_badge_text">#A64B0A</color>
 
     <!-- UI 1 Soft Mint & Warm Amber Pastel Semantic Tokens (Light Mode) -->
     <color name="sandbox_banner_bg">#E6F6EF</color>
@@ -135,10 +135,10 @@
     <color name="audit_warning_bg">#FEF3C7</color>
     <color name="audit_warning_border">#FDE68A</color>
     <color name="audit_warning_text">#92400E</color>
-    <color name="status_mint_text">#0F6E4B</color>
-    <color name="status_mint_bg">#DCFCE7</color>
-    <color name="legal_valid_bg">#E6F6EF</color>
-    <color name="legal_valid_border">#A7DEC5</color>
+    <color name="status_mint_text">#7C3A16</color>
+    <color name="status_mint_bg">#F4EFE6</color>
+    <color name="legal_valid_bg">#F4EFE6</color>
+    <color name="legal_valid_border">#C8B598</color>
     <color name="legal_invalid_bg">#FEE2E2</color>
     <color name="legal_invalid_border">#FCA5A5</color>
 
@@ -235,4 +235,85 @@
     <color name="arcade_status_bg">#170C36</color>
     <color name="arcade_status_border">#4D2D8F</color>
     <color name="arcade_timer_bg">#1E0F42</color>
+
+    <!-- Heritage Folio Tokens (Merged Clan Space Light Linen — Strictly Zero Green) -->
+    <color name="folio_bg">#F5F0E7</color>
+    <color name="folio_surface">#FFFDF9</color>
+    <color name="folio_surface_tonal">#EDE4D4</color>
+    <color name="folio_divider">#21785634</color>
+    <color name="folio_ink">#1F1914</color>
+    <color name="folio_ink_secondary">#685B4E</color>
+    <color name="folio_ink_muted">#8F8070</color>
+    <color name="folio_accent">#A64B0A</color>
+    <color name="folio_accent_soft">#F7E8D0</color>
+    <color name="folio_accent_ink">#FFFDF9</color>
+    <color name="folio_crest_start">#6F3212</color>
+    <color name="folio_crest_end">#4B1F09</color>
+    <color name="folio_crest_stroke">#33D4A359</color>
+    <color name="folio_crest_ink">#FFF9F0</color>
+    <color name="folio_crest_sub">#C2FFF4E4</color>
+    <color name="folio_crest_pill_bg">#24FFF5E6</color>
+    <color name="folio_crest_btn_bg">#FFF9F0</color>
+    <color name="folio_crest_btn_ink">#57240B</color>
+    <color name="folio_live_dot">#F6C16E</color>
+    <color name="folio_danger">#B42318</color>
+    <color name="folio_danger_soft">#FDECEB</color>
+    <color name="alert_progress_tint">#A64B0A</color>
+    <color name="alert_danger_bg">#FDECEB</color>
+    <color name="alert_danger_tint">#B42318</color>
+    <color name="folio_shadow_spot">#40482A10</color>
+    <color name="folio_shadow_ambient">#22482A10</color>
+    <color name="folio_shadow_accent">#5C6F3212</color>
+    <color name="folio_crest_monogram_bg">#2EFFF7E8</color>
+    <color name="folio_crest_shimmer_mid">#3DFFF0D2</color>
+
+    <!-- Trace & Liquid-Flow Prototype Semantic Tokens (Light Linen — Zero Green) -->
+    <color name="trace_screen_bg">#F3F0E9</color>
+    <color name="trace_surface">#FFFFFF</color>
+    <color name="trace_surface_soft">#F8F6F1</color>
+    <color name="trace_border">#E2DCD0</color>
+    <color name="trace_ink">#1F1D1A</color>
+    <color name="trace_ink_2">#57524C</color>
+    <color name="trace_ink_3">#837C73</color>
+    <color name="trace_accent">#A94D0B</color>
+    <color name="trace_canvas_bg">#EFECE4</color>
+    <color name="trace_plate_surface">#FAF8F3</color>
+    <color name="trace_border_hair">#E2DCD0</color>
+    <color name="trace_border_subtle">#EAE4D9</color>
+    <color name="trace_male_ring">#2B5B84</color>
+    <color name="trace_male_fill">#EFF6FC</color>
+    <color name="trace_male_ink">#1D4363</color>
+    <color name="trace_female_ring">#B84A70</color>
+    <color name="trace_female_fill">#FDF1F5</color>
+    <color name="trace_female_ink">#8C2B4E</color>
+    <color name="trace_marriage_aura">#38B84A70</color>
+    <color name="trace_accent_soft">#F9EFE2</color>
+    <color name="trace_accent_deep">#7B3606</color>
+
+    <!-- Five-Pillar Style C (Flowing Lineage Stream — Light Parchment) -->
+    <color name="pillar_bg">#F3EFE6</color>
+    <color name="pillar_surface">#FFFDF8</color>
+    <color name="pillar_surface_2">#F7F1E5</color>
+    <color name="pillar_surface_tint">#FBF6EC</color>
+    <color name="pillar_border">#DDD2BE</color>
+    <color name="pillar_border_hair">#EAE1D0</color>
+    <color name="pillar_ink">#221B15</color>
+    <color name="pillar_ink_2">#5A5045</color>
+    <color name="pillar_ink_3">#897C6E</color>
+    <color name="pillar_accent">#A94D0B</color>
+    <color name="pillar_accent_fg">#FFFBF4</color>
+    <color name="pillar_accent_soft">#F7E8D2</color>
+    <color name="pillar_sage">#35664D</color>
+    <color name="pillar_sage_soft">#E6F1EB</color>
+    <color name="pillar_slate">#2B5B84</color>
+    <color name="pillar_slate_soft">#E9F2F8</color>
+    <color name="pillar_rose">#B4496D</color>
+    <color name="pillar_rose_soft">#F9EBF0</color>
+    <color name="pillar_med_slate_fill">#E9F2F8</color>
+    <color name="pillar_med_rose_fill">#F9EBF0</color>
+    <color name="pillar_med_copper_fill">#F7E8D2</color>
+    <color name="pillar_nav_bg">#F5FFFDF8</color>
+    <color name="pillar_nav_active">#F3E8D6</color>
+    <color name="pillar_mote">#6BC48234</color>
+    <color name="pillar_accent_glow">#38A94D0B</color>
 </resources>

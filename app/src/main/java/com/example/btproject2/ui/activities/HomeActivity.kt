@@ -85,9 +85,9 @@ class HomeActivity : AppCompatActivity() {
             }
         }
     }
-    private lateinit var btnEmptyCreateTree: Button
-    private lateinit var btnEmptyJoinTree: Button
-    private lateinit var btnEmptyAddMember: Button
+    private lateinit var btnEmptyCreateTree: View
+    private lateinit var btnEmptyJoinTree: View
+    private lateinit var btnEmptyAddMember: View
     private lateinit var cardInsightsBanner: LinearLayout
     private lateinit var tvInsightsBannerSub: TextView
     private lateinit var containerRecentItems: LinearLayout
@@ -187,6 +187,26 @@ class HomeActivity : AppCompatActivity() {
                     }
                     if (recentJoinNotif != null && alertedJoinRequestNotifIds.add(recentJoinNotif.id)) {
                         KinTraceAlert.show(this, "🔑 New join request received! Tap Notifications to review in Privacy & Access.")
+                    }
+
+                    // Trigger real Android top-bar / lock-screen security notification for unread Security Alerts
+                    val recentSecurityNotif = notifs.firstOrNull {
+                        !it.isRead &&
+                            it.type.equals(com.example.btproject2.utils.NotificationHelper.CATEGORY_SECURITY, ignoreCase = true) &&
+                            (it.title.contains("30-Day Recovery", ignoreCase = true) ||
+                                it.title.contains("Security PIN Reset", ignoreCase = true)) &&
+                            (System.currentTimeMillis() - it.timestamp < 5 * 60_000L)
+                    }
+                    if (recentSecurityNotif != null) {
+                        val openRecovery = recentSecurityNotif.title.contains("Moved to 30-Day Recovery", ignoreCase = true)
+                        com.example.btproject2.services.SecurityAlertNotificationManager.showSecurityAlert(
+                            context = this,
+                            alertId = recentSecurityNotif.id,
+                            title = com.example.btproject2.utils.NotificationHelper.sanitizeNotificationTitle(recentSecurityNotif.title),
+                            body = recentSecurityNotif.message,
+                            openRecoveryVault = openRecovery,
+                            treeId = recentSecurityNotif.treeId
+                        )
                     }
                 }
             }
@@ -294,6 +314,9 @@ class HomeActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_home)
 
+        com.example.btproject2.sync.MergedClanAutoSyncCoordinator.getInstance()
+            .attachToSynchronizer(com.example.btproject2.sync.CentralTreeSynchronizer.getInstance())
+
         window.decorView.post {
             com.example.btproject2.utils.InAppUpdateManager.syncCurrentReleaseToFirestore {
                 if (!isFinishing && !isDestroyed) {
@@ -320,6 +343,14 @@ class HomeActivity : AppCompatActivity() {
         val tvBranchCount = findViewById<TextView>(R.id.tvBranchCount)
         val tvRecentCount = findViewById<TextView>(R.id.tvRecentCount)
 
+        val serifBold = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
+        com.example.btproject2.utils.AdaptiveLayoutHelper.applySerifHeading(
+            tvProfileInitial,
+            findViewById(R.id.tvGenerationCountLarge),
+            findViewById(R.id.tvGenerationWordHero),
+            findViewById(R.id.tvStorybookCardTitle)
+        )
+
         layoutStatsHeader = findViewById(R.id.layoutStatsHeader)
         layoutEmptyState = findViewById(R.id.layoutEmptyState)
         layoutPopulatedState = findViewById(R.id.layoutPopulatedState)
@@ -333,7 +364,7 @@ class HomeActivity : AppCompatActivity() {
         viewNotifBadge = findViewById(R.id.viewNotifBadge)
 
         val tvHeaderDate = findViewById<TextView?>(R.id.tvHeaderDate)
-        tvHeaderDate?.text = SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date()).uppercase()
+        tvHeaderDate?.text = SimpleDateFormat("EEEE · MMM d", Locale.getDefault()).format(Date()).uppercase()
 
         // Responsive Adaptive Screen Layout
         val homeScrollContent = findViewById<View?>(R.id.layoutHomeScrollContent)
@@ -347,16 +378,6 @@ class HomeActivity : AppCompatActivity() {
             homeScrollContent,
             findViewById(R.id.containerFloatingNav)
         )
-        com.example.btproject2.utils.AdaptiveLayoutHelper.adaptHeroButtons(
-            findViewById(R.id.btnAddMemberHero),
-            findViewById(R.id.btnViewTreeHero),
-            findViewById(R.id.btnFamilyInsightsHero)
-        )
-        com.example.btproject2.utils.AdaptiveLayoutHelper.adaptToolsTiles(
-            findViewById(R.id.cardTrace),
-            findViewById(R.id.cardViewTree),
-            findViewById(R.id.cardRecords)
-        )
 
         // ── Family Insights Navigation ────────────────────────────
         val openInsights = View.OnClickListener {
@@ -369,7 +390,7 @@ class HomeActivity : AppCompatActivity() {
         cardInsightsBanner.setOnClickListener(openInsights)
         findViewById<View>(R.id.btnSeeAllInsights)?.setOnClickListener(openInsights)
 
-        // ── Hero Action Buttons ────────────────────────────────────
+        // ── Hero & Style C Stream Doorway Actions ─────────────────
         findViewById<View>(R.id.btnAddMemberHero)?.setOnClickListener {
             val intent = Intent(this, AddMemberActivity::class.java).apply {
                 if (treeId.isNotEmpty()) putExtra("TREE_ID", treeId)
@@ -383,6 +404,29 @@ class HomeActivity : AppCompatActivity() {
                 if (treeId.isNotEmpty()) putExtra("TREE_ID", treeId)
             }
             startActivity(intent)
+        }
+        findViewById<View?>(R.id.cardStorybookStream)?.setOnClickListener {
+            val intent = Intent(this, TraceActivity::class.java).apply {
+                if (treeId.isNotEmpty()) putExtra("TREE_ID", treeId)
+                putExtra("OPEN_STORYBOOK", true)
+                flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            }
+            startActivity(intent)
+            overridePendingTransition(0, 0)
+        }
+        findViewById<View?>(R.id.cardLearnStream)?.setOnClickListener {
+            val intent = Intent(this, LearnHubActivity::class.java).apply {
+                if (treeId.isNotEmpty()) putExtra("TREE_ID", treeId)
+                flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            }
+            startActivity(intent)
+            overridePendingTransition(0, 0)
+        }
+        findViewById<View?>(R.id.btnGuidedTour)?.setOnClickListener {
+            com.example.btproject2.ui.dialogs.KinTraceQuickAssistBottomSheet.show(
+                this,
+                com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.HOME_DASHBOARD
+            )
         }
         findViewById<View>(R.id.cardTraceSpotlight)?.setOnClickListener {
             val intent = Intent(this, TraceActivity::class.java).apply {
@@ -502,11 +546,13 @@ class HomeActivity : AppCompatActivity() {
         tvGreeting.text = "Hi, "
 
         val currentUser = authHelper.getCurrentUser()
-        val displayName = currentUser?.displayName?.takeIf { it.isNotBlank() }
-            ?: currentUser?.email?.substringBefore("@")?.replaceFirstChar { it.uppercase() }
-            ?: "User"
+        val displayName = com.example.btproject2.utils.OnboardingIdentityHelper.resolveFriendlyGreetingName(
+            profile = null,
+            authDisplayName = currentUser?.displayName,
+            authEmail = currentUser?.email
+        )
         tvUserName.text = displayName
-        tvProfileInitial.text = displayName.first().uppercase()
+        tvProfileInitial.text = displayName.firstOrNull()?.uppercase() ?: "F"
 
         tvProfileInitial.setOnClickListener { showAccountProfileDialog() }
         ivHomeProfilePhoto?.setOnClickListener { showAccountProfileDialog() }
@@ -596,7 +642,10 @@ class HomeActivity : AppCompatActivity() {
             activity = this,
             activeTab = com.example.btproject2.ui.navigation.FloatingNavigationCoordinator.NavTab.HOME,
             treeIdProvider = { treeId },
-            onProfileClicked = { showAccountProfileDialog() }
+            onProfileClicked = { showAccountProfileDialog() },
+            onLockedTabTapped = { tab, tappedView ->
+                handleLockedEmptyNavTap(tab, tappedView)
+            }
         )
 
 
@@ -710,6 +759,18 @@ class HomeActivity : AppCompatActivity() {
 
         updateAllThemeToggles()
 
+        val resumeUser = authHelper.getCurrentUser()
+        val quickName = com.example.btproject2.utils.OnboardingIdentityHelper.resolveFriendlyGreetingName(
+            profile = null,
+            authDisplayName = resumeUser?.displayName,
+            authEmail = resumeUser?.email
+        )
+        if (!quickName.equals("Friend", ignoreCase = true) || tvUserName.text.isNullOrBlank()) {
+            tvUserName.text = quickName
+            tvProfileInitial.text = quickName.firstOrNull()?.uppercase() ?: "F"
+        }
+        loadUserAvatarPhoto()
+
         refreshQuestHudUi()
         refreshNotificationBadge()
         if (isFirstResumeAfterCreate) {
@@ -723,7 +784,11 @@ class HomeActivity : AppCompatActivity() {
         val isDark = ThemePreferences.isDarkTheme(this)
         val btnThemeToggle = findViewById<View?>(R.id.btnThemeToggle)
         val tvThemeToggleIcon = findViewById<TextView?>(R.id.tvThemeToggleIcon)
+        val ivThemeToggleIcon = findViewById<ImageView?>(R.id.ivThemeToggleIcon)
         tvThemeToggleIcon?.text = if (isDark) "☀️" else "🌙"
+        ivThemeToggleIcon?.setImageResource(
+            if (isDark) R.drawable.ic_pillar_sun else R.drawable.ic_pillar_moon
+        )
         btnThemeToggle?.contentDescription = if (isDark) "Switch to Light Theme" else "Switch to Dark Theme"
 
         val btnEmptyThemeToggle = findViewById<View?>(R.id.btnEmptyThemeToggle)
@@ -773,7 +838,7 @@ class HomeActivity : AppCompatActivity() {
         if (cachedTreeId.isNotEmpty()) {
             this.treeId = cachedTreeId
             layoutStatsHeader.visibility = View.VISIBLE
-            findViewById<TextView?>(R.id.tvTreeTitle)?.text = "✎  ${cachedTreeName.ifEmpty { "Family Tree" }}"
+            findViewById<TextView?>(R.id.tvTreeTitle)?.text = cachedTreeName.ifEmpty { "Family Tree" }
             CentralTreeSynchronizer.getInstance().startRealtimeListener(cachedTreeId)
             loadStatsForTree(cachedTreeId)
             if (pendingCornerButtonPop) {
@@ -826,8 +891,7 @@ class HomeActivity : AppCompatActivity() {
 
                         layoutStatsHeader.visibility = View.VISIBLE
                         layoutEmptyState.visibility = View.GONE
-                        val titlePrefix = if (targetTree.isMergedClan()) "✎  🏛️ " else "✎  "
-                        findViewById<TextView?>(R.id.tvTreeTitle)?.text = "$titlePrefix${targetTree.name}"
+                        findViewById<TextView?>(R.id.tvTreeTitle)?.text = targetTree.name
                         if (treeChanged || cachedTreeId.isEmpty() || layoutPopulatedState.visibility != View.VISIBLE) {
                             loadStatsForTree(targetTree.id)
                         }
@@ -864,7 +928,7 @@ class HomeActivity : AppCompatActivity() {
                                 CentralTreeSynchronizer.getInstance().startRealtimeListener(fallbackTree.id)
                                 layoutStatsHeader.visibility = View.VISIBLE
                                 layoutEmptyState.visibility = View.GONE
-                                findViewById<TextView?>(R.id.tvTreeTitle)?.text = "✎  ${fallbackTree.name}"
+                                findViewById<TextView?>(R.id.tvTreeTitle)?.text = fallbackTree.name
                                 loadStatsForTree(fallbackTree.id)
                             } else {
                                 this.treeId = ""
@@ -939,7 +1003,7 @@ class HomeActivity : AppCompatActivity() {
             layoutStatsHeader.visibility = View.GONE
             layoutPopulatedState.visibility = View.GONE
             layoutEmptyState.visibility = View.VISIBLE
-            findViewById<TextView?>(R.id.tvTreeTitle)?.text = "✎  Family Tree"
+            findViewById<TextView?>(R.id.tvTreeTitle)?.text = "Family Tree"
             updateAllThemeToggles()
 
             when {
@@ -968,27 +1032,57 @@ class HomeActivity : AppCompatActivity() {
                     playPostRecreateSpinAndWave(pendingThemeWaveMode, isEmptyCornerPill = true)
                 }
                 !OnboardingPreferences.hasChosenInitialTheme(this@HomeActivity) -> {
-                    showThemeOnboardingOverlay(forceShow = false)
+                    OnboardingPreferences.setHasChosenInitialTheme(this@HomeActivity, true)
+                    stopThemeOnboardingLoopAnimators()
+                    findViewById<View?>(R.id.layoutEmptyThemeOnboardingOverlay)?.visibility = View.GONE
+                    findViewById<View?>(R.id.viewEmptyCornerPulseRing)?.visibility = View.GONE
+                    playEmptyWelcomeEntrance()
                 }
                 else -> {
                     stopThemeOnboardingLoopAnimators()
                     findViewById<View?>(R.id.layoutEmptyThemeOnboardingOverlay)?.visibility = View.GONE
                     findViewById<View?>(R.id.viewEmptyCornerPulseRing)?.visibility = View.GONE
-                    findViewById<View?>(R.id.layoutEmptyStateNormalBody)?.apply {
-                        alpha = 1f
-                        scaleX = 1f
-                        scaleY = 1f
-                        translationY = 0f
-                    }
-                    // Phase 1 Onboarding: Show 3-slide welcome story modal for new user without trees
-                    WelcomeStoryDialogFragment.showIfNotSeen(this@HomeActivity)
+                    playEmptyWelcomeEntrance()
                 }
             }
 
             // In Phase 1 (No trees yet), Milestone 1 (Roots) is NOT completed
             OnboardingPreferences.setMilestoneRoots(this@HomeActivity, false)
             refreshQuestHudUi(0)
+            refreshEmptyStateRecoveryStrip()
         }
+    }
+
+    private fun refreshEmptyStateRecoveryStrip() {
+        val strip = findViewById<View?>(R.id.cardEmptyRecoveryStrip) ?: return
+        val uid = authHelper.getCurrentUserId().orEmpty()
+        if (uid.isBlank()) {
+            strip.visibility = View.GONE
+            return
+        }
+        firestoreHelper.getSoftDeletedTreesForOwner(uid,
+            onSuccess = { deletedTrees ->
+                if (isFinishing || isDestroyed) return@getSoftDeletedTreesForOwner
+                if (deletedTrees.isEmpty()) {
+                    strip.visibility = View.GONE
+                } else {
+                    val latest = deletedTrees.first()
+                    val daysLeft = com.example.btproject2.utils.ClanVaultPinManager.daysRemainingInRecovery(latest.purgeAfter)
+                    findViewById<TextView?>(R.id.tvEmptyRecoveryTitle)?.text =
+                        if (deletedTrees.size == 1) "${latest.name} in Recovery Vault"
+                        else "${deletedTrees.size} trees in Recovery Vault"
+                    findViewById<TextView?>(R.id.tvEmptyRecoverySub)?.text =
+                        "Saved for $daysLeft day(s) · Restore anytime"
+                    strip.visibility = View.VISIBLE
+                    strip.setOnClickListener {
+                        startActivity(Intent(this, DeletedTreesRecoveryActivity::class.java))
+                    }
+                }
+            },
+            onFailure = {
+                if (!isFinishing && !isDestroyed) strip.visibility = View.GONE
+            }
+        )
     }
 
     private fun showThemeOnboardingOverlay(forceShow: Boolean = false) {
@@ -1317,8 +1411,8 @@ class HomeActivity : AppCompatActivity() {
         val anchorButton = findViewById<View?>(
             if (isEmptyCornerPill) R.id.btnEmptyThemeToggle else R.id.btnThemeToggle
         ) ?: return
-        val iconView = findViewById<TextView?>(
-            if (isEmptyCornerPill) R.id.tvEmptyThemeToggleIcon else R.id.tvThemeToggleIcon
+        val iconView = findViewById<View?>(
+            if (isEmptyCornerPill) R.id.tvEmptyThemeToggleIcon else R.id.ivThemeToggleIcon
         )
         val wave = findViewById<View?>(R.id.viewThemeRadialWave)
         val wantsDark = (mode == ThemePreferences.THEME_DARK)
@@ -1464,8 +1558,7 @@ class HomeActivity : AppCompatActivity() {
                             firestoreHelper.saveUserProfile(updatedProfile, onSuccess = {}, onFailure = {})
                         }, onFailure = {})
                     }
-                    val titlePrefix = if (selectedTree.isMergedClan()) "✎  🏛️ " else "✎  "
-                    findViewById<TextView>(R.id.tvTreeTitle)?.text = "$titlePrefix${selectedTree.name}"
+                    findViewById<TextView?>(R.id.tvTreeTitle)?.text = selectedTree.name
                     loadStatsForTree(selectedTree.id)
                     dialog.dismiss()
                 } else {
@@ -1509,10 +1602,12 @@ class HomeActivity : AppCompatActivity() {
             findViewById<TextView?>(R.id.tvBranchDelta)?.text = "+$cachedBranchCount"
             val genCount = calculateGenerations(cached)
             findViewById<TextView?>(R.id.tvGenerationCountLarge)?.text = genCount.toString()
+            findViewById<TextView?>(R.id.tvGenerationWordHero)?.text = if (genCount == 1) "Generation" else "Generations"
             findViewById<TextView?>(R.id.tvGenerationsCount)?.text = genCount.toString()
             findViewById<TextView>(R.id.tvLivingCount)?.text = cached.count { it.isLiving }.toString()
             val totalRecords = cached.size + cached.count { !it.fatherId.isNullOrEmpty() } + cached.count { !it.motherId.isNullOrEmpty() }
             findViewById<TextView?>(R.id.tvRecordsCount)?.text = maxOf(cached.size, totalRecords).toString()
+            updateStreamHeroAndCards(cached, cachedBranchCount, maxOf(cached.size, totalRecords))
             layoutStatsHeader.visibility = View.VISIBLE
             layoutEmptyState.visibility = View.GONE
             layoutPopulatedState.visibility = View.VISIBLE
@@ -1548,6 +1643,7 @@ class HomeActivity : AppCompatActivity() {
 
                 val genCount = calculateGenerations(activePersons)
                 findViewById<TextView?>(R.id.tvGenerationCountLarge)?.text = genCount.toString()
+                findViewById<TextView?>(R.id.tvGenerationWordHero)?.text = if (genCount == 1) "Generation" else "Generations"
                 findViewById<TextView?>(R.id.tvGenerationsCount)?.text = genCount.toString()
 
                 val livingCount = activePersons.count { it.isLiving }
@@ -1582,6 +1678,7 @@ class HomeActivity : AppCompatActivity() {
                 findViewById<TextView?>(R.id.tvRecordsDelta)?.text = "+$recentRecords7d"
                 findViewById<TextView?>(R.id.tvMemberDelta)?.text = "+$recentMembers7d"
                 findViewById<TextView?>(R.id.tvBranchDelta)?.text = "+$uniqueClanSurnames"
+                updateStreamHeroAndCards(activePersons, uniqueClanSurnames, maxOf(activePersons.size, totalRecords))
 
                 tvInsightsBannerSub.text = "Lineage Overview · Tap to view breakdown →"
 
@@ -1619,10 +1716,12 @@ class HomeActivity : AppCompatActivity() {
                     findViewById<TextView?>(R.id.tvBranchDelta)?.text = "+$fallbackBranches"
                     val genCount = calculateGenerations(fallbackCache)
                     findViewById<TextView?>(R.id.tvGenerationCountLarge)?.text = genCount.toString()
+                    findViewById<TextView?>(R.id.tvGenerationWordHero)?.text = if (genCount == 1) "Generation" else "Generations"
                     findViewById<TextView?>(R.id.tvGenerationsCount)?.text = genCount.toString()
                     findViewById<TextView>(R.id.tvLivingCount)?.text = fallbackCache.count { it.isLiving }.toString()
                     val totalRecords = fallbackCache.size + fallbackCache.count { !it.fatherId.isNullOrEmpty() } + fallbackCache.count { !it.motherId.isNullOrEmpty() }
                     findViewById<TextView?>(R.id.tvRecordsCount)?.text = maxOf(fallbackCache.size, totalRecords).toString()
+                    updateStreamHeroAndCards(fallbackCache, fallbackBranches, maxOf(fallbackCache.size, totalRecords))
                     layoutEmptyState.visibility = View.GONE
                     if (layoutHomeShimmer != null && layoutHomeShimmer.visibility == View.VISIBLE) {
                         com.example.btproject2.utils.KinTraceShimmerHelper.crossfade(layoutHomeShimmer, layoutPopulatedState, durationMs = 150)
@@ -1645,6 +1744,7 @@ class HomeActivity : AppCompatActivity() {
                     findViewById<TextView?>(R.id.tvGenerationCountLarge)?.text = "0"
                     findViewById<TextView?>(R.id.tvGenerationsCount)?.text = "0"
                     findViewById<TextView?>(R.id.tvRecordsCount)?.text = "0"
+                    updateStreamHeroAndCards(emptyList(), 0, 0)
                 }
             }
         )
@@ -1654,9 +1754,8 @@ class HomeActivity : AppCompatActivity() {
 
         firestoreHelper.getTree(activeTreeId,
             onSuccess = { tree ->
-                val treeName = tree?.name?.takeIf { it.isNotBlank() } ?: "Your Family Tree"
-                val titlePrefix = if (tree?.isMergedClan() == true) "✎  🏛️ " else "✎  "
-                findViewById<TextView>(R.id.tvTreeTitle)?.text = "$titlePrefix$treeName"
+                val treeName = tree?.name?.takeIf { it.isNotBlank() } ?: "Family Tree"
+                findViewById<TextView>(R.id.tvTreeTitle)?.text = treeName
             },
             onFailure = {}
         )
@@ -1669,26 +1768,384 @@ class HomeActivity : AppCompatActivity() {
         )
     }
 
-    private fun calculateGenerations(persons: List<Person>): Int {
-        if (persons.isEmpty()) return 0
-        val personMap = persons.associateBy { it.id }
-        val memo = mutableMapOf<String, Int>()
-
-        fun getDepth(personId: String?, visited: MutableSet<String>): Int {
-            if (personId.isNullOrEmpty() || personId !in personMap || personId in visited) return 0
-            memo[personId]?.let { return it }
-            visited.add(personId)
-            val p = personMap[personId] ?: return 0
-            val fatherDepth = getDepth(p.fatherId, visited)
-            val motherDepth = getDepth(p.motherId, visited)
-            visited.remove(personId)
-            val d = 1 + maxOf(fatherDepth, motherDepth)
-            memo[personId] = d
-            return d
+    private fun updateStreamHeroAndCards(
+        persons: List<Person>,
+        uniqueClanSurnames: Int,
+        totalRecords: Int
+    ) {
+        val subtitleText = com.example.btproject2.utils.ArchiveVaultMetrics.formatLineageStreamSubtitle(
+            memberCount = persons.size,
+            surnameCount = uniqueClanSurnames
+        )
+        val tvStreamHeroSubtitle = findViewById<TextView?>(R.id.tvStreamHeroSubtitle)
+        if (tvStreamHeroSubtitle != null) {
+            val prefixEnd = subtitleText.indexOf("·").takeIf { it >= 0 }?.plus(2) ?: 0
+            val spanned = android.text.SpannableString(subtitleText)
+            if (prefixEnd in 1 until subtitleText.length) {
+                spanned.setSpan(
+                    android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                    prefixEnd,
+                    subtitleText.length,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                spanned.setSpan(
+                    android.text.style.ForegroundColorSpan(ContextCompat.getColor(this, R.color.pillar_ink)),
+                    prefixEnd,
+                    subtitleText.length,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            tvStreamHeroSubtitle.text = spanned
         }
 
-        val maxDepth = persons.maxOfOrNull { getDepth(it.id, mutableSetOf()) } ?: 1
-        return maxOf(1, maxDepth)
+        val firstName = tvUserName.text?.toString()?.trim()?.substringBefore(" ")?.takeIf { it.isNotBlank() } ?: "Your"
+        val ownerPrefix = if (firstName.equals("Your", ignoreCase = true)) "Your" else "${firstName}’s"
+        findViewById<TextView?>(R.id.tvStorybookCardTitle)?.text = "$ownerPrefix Bloodline Storybook"
+        findViewById<TextView?>(R.id.tvStorybookCardSub)?.text = if (persons.isEmpty()) {
+            "Add relatives to trace your bloodline chapters"
+        } else {
+            val memberLabel = if (persons.size == 1) "family member" else "family members"
+            "${persons.size} $memberLabel · 5 shared-blood chapters"
+        }
+
+        val profileLabel = if (persons.size == 1) "profile" else "profiles"
+        val recordLabel = if (totalRecords == 1) "record" else "records"
+        findViewById<TextView?>(R.id.tvRecordsStreamSub)?.text =
+            "Browse all ${persons.size} $profileLabel & $totalRecords $recordLabel"
+
+        val initials = com.example.btproject2.utils.ArchiveVaultMetrics.extractPreviewInitials(persons, 3)
+        findViewById<TextView?>(R.id.tvMed1)?.text = initials.getOrNull(0) ?: "A"
+        findViewById<TextView?>(R.id.tvMed2)?.text = initials.getOrNull(1) ?: "B"
+        findViewById<TextView?>(R.id.tvMed3)?.text = initials.getOrNull(2) ?: "C"
+
+        val cardsCol = findViewById<View?>(R.id.layoutStreamCardsColumn)
+        val spine = findViewById<com.example.btproject2.ui.views.FlowingLineageSpineView?>(R.id.flowingLineageSpine)
+        updateGrowFromYouCard(persons, cardsCol, spine)
+        refreshStreamSpineAlignment(cardsCol, spine)
+    }
+
+    private fun refreshStreamSpineAlignment(
+        cardsCol: View?,
+        spine: com.example.btproject2.ui.views.FlowingLineageSpineView?
+    ) {
+        if (cardsCol == null || spine == null) return
+        cardsCol.post {
+            val h = cardsCol.height.toFloat()
+            if (h > 0f) {
+                val density = resources.displayMetrics.density
+                val offset = 22f * density
+                val positions = mutableListOf<Float>()
+                val cardStarter = findViewById<View?>(R.id.cardGrowFromYou)
+                if (cardStarter != null && cardStarter.visibility == View.VISIBLE) {
+                    positions.add((cardStarter.top + offset) / h)
+                }
+                listOf(
+                    R.id.cardStorybookStream,
+                    R.id.cardRecords,
+                    R.id.cardLearnStream,
+                    R.id.cardRecentStream
+                ).forEach { id ->
+                    findViewById<View?>(id)?.let { v ->
+                        positions.add((v.top + offset) / h)
+                    }
+                }
+                if (positions.isNotEmpty()) {
+                    spine.setNodePositionsFraction(positions.toFloatArray())
+                }
+            }
+        }
+    }
+
+    private fun playEmptyWelcomeEntrance() {
+        findViewById<com.example.btproject2.ui.views.WelcomeSproutView?>(R.id.welcomeSproutView)?.apply {
+            refreshThemeColors()
+            replayEntrance()
+        }
+        findViewById<View?>(R.id.layoutEmptyStateNormalBody)?.apply {
+            alpha = 1f
+            scaleX = 1f
+            scaleY = 1f
+            translationY = 0f
+        }
+        val density = resources.displayMetrics.density
+        findViewById<View?>(R.id.cardEmptyStateInner)?.apply {
+            alpha = 0f
+            translationY = 16f * density
+            animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(360L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                .start()
+        }
+        findViewById<View?>(R.id.btnEmptyJoinKinClash)?.apply {
+            alpha = 0f
+            translationY = 18f * density
+            animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay(110L)
+                .setDuration(360L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                .start()
+        }
+    }
+
+    private fun handleLockedEmptyNavTap(
+        tab: com.example.btproject2.ui.navigation.FloatingNavigationCoordinator.NavTab,
+        tappedView: View
+    ) {
+        val density = resources.displayMetrics.density
+        val delta = 5f * density
+        tappedView.animate().cancel()
+        android.animation.ObjectAnimator.ofFloat(
+            tappedView,
+            View.TRANSLATION_X,
+            0f, -delta, delta, -delta * 0.5f, 0f
+        ).apply {
+            duration = 320L
+            start()
+        }
+
+        val cta = findViewById<View?>(R.id.btnEmptyCreateTree)
+        if (cta != null && cta.isShown) {
+            val sx = android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.035f, 1f)
+            val sy = android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.035f, 1f)
+            android.animation.ObjectAnimator.ofPropertyValuesHolder(cta, sx, sy).apply {
+                duration = 420L
+                repeatCount = 1
+                start()
+            }
+        }
+
+        val label = when (tab) {
+            com.example.btproject2.ui.navigation.FloatingNavigationCoordinator.NavTab.TREE -> "Interactive Tree"
+            com.example.btproject2.ui.navigation.FloatingNavigationCoordinator.NavTab.TRACE -> "Trace"
+            com.example.btproject2.ui.navigation.FloatingNavigationCoordinator.NavTab.MANAGE -> "Manage"
+            else -> "this tab"
+        }
+        KinTraceAlert.show(this, "Plant or join a family tree first to unlock $label & your Main Dashboard.")
+    }
+
+    private fun updateGrowFromYouCard(
+        persons: List<Person>,
+        cardsCol: View?,
+        spine: com.example.btproject2.ui.views.FlowingLineageSpineView?
+    ) {
+        val cardStarter = findViewById<View?>(R.id.cardGrowFromYou) ?: return
+        val currentUserId = authHelper.getCurrentUserId().orEmpty()
+        val activeTree = treeId
+
+        if (activeTree.isBlank() ||
+            !OnboardingPreferences.isTreeStarterGuideEligible(this, activeTree, currentUserId) ||
+            OnboardingPreferences.isStarterGuideDismissedForever(this, activeTree, currentUserId) ||
+            OnboardingPreferences.isStarterGuideCompleted(this, activeTree, currentUserId)
+        ) {
+            cardStarter.visibility = View.GONE
+            return
+        }
+
+        val savedSelfId = OnboardingPreferences.getStarterGuideSelfPersonId(this, activeTree, currentUserId)
+        val selfPerson = persons.firstOrNull { savedSelfId.isNotBlank() && it.id == savedSelfId }
+            ?: persons.firstOrNull { currentUserId.isNotBlank() && it.createdBy == currentUserId }
+            ?: persons.firstOrNull()
+
+        if (selfPerson == null) {
+            cardStarter.visibility = View.GONE
+            return
+        }
+
+        val progress = com.example.btproject2.utils.OnboardingIdentityHelper.computeGrowFromYouState(
+            selfPerson = selfPerson,
+            allMembers = persons
+        )
+
+        if (progress.isAllComplete) {
+            OnboardingPreferences.setStarterGuideCompleted(this, activeTree, true, currentUserId)
+            collapseStarterCardSmoothly(cardStarter, cardsCol, spine)
+            showStarterCompletedCongratsDialog(activeTree)
+            return
+        }
+
+        cardStarter.visibility = View.VISIBLE
+        findViewById<TextView?>(R.id.tvGrowFromYouKicker)?.text =
+            "GROW FROM YOU · ${progress.completedCount} OF 3 DONE"
+
+        val accentColor = ContextCompat.getColor(this, R.color.pillar_accent)
+        val sageColor = ContextCompat.getColor(this, R.color.pillar_sage)
+        val ink3Color = ContextCompat.getColor(this, R.color.pillar_ink_3)
+
+        fun styleStarterPill(
+            containerId: Int,
+            iconId: Int,
+            subId: Int,
+            done: Boolean,
+            defaultIcon: String,
+            defaultSub: String,
+            doneSub: String,
+            onClickWhenPending: () -> Unit,
+            alreadyDoneMsg: String
+        ) {
+            val container = findViewById<View?>(containerId) ?: return
+            val tvIcon = findViewById<TextView?>(iconId)
+            val tvSub = findViewById<TextView?>(subId)
+            container.setBackgroundResource(
+                if (done) R.drawable.bg_pillar_starter_pill_done else R.drawable.bg_pillar_starter_pill
+            )
+            tvIcon?.text = if (done) "✓" else defaultIcon
+            tvIcon?.setTextColor(if (done) sageColor else accentColor)
+            tvSub?.text = if (done) doneSub else defaultSub
+            tvSub?.setTextColor(if (done) sageColor else ink3Color)
+            container.setOnClickListener {
+                if (done) {
+                    KinTraceAlert.show(this, alreadyDoneMsg)
+                } else {
+                    onClickWhenPending()
+                }
+            }
+        }
+
+        val selfDisplay = selfPerson.standardDisplayName.ifBlank {
+            tvUserName.text?.toString()?.trim().orEmpty().ifBlank { "You" }
+        }
+
+        styleStarterPill(
+            containerId = R.id.btnGrowAddParent,
+            iconId = R.id.tvGrowParentIcon,
+            subId = R.id.tvGrowParentSub,
+            done = progress.hasParent,
+            defaultIcon = "↑",
+            defaultSub = "Mom / Dad",
+            doneSub = "Added!",
+            alreadyDoneMsg = "Parent already connected! Tap Spouse or Child, or use + Add Member for another.",
+            onClickWhenPending = {
+                val intent = Intent(this, AddMemberActivity::class.java).apply {
+                    putExtra("TREE_ID", activeTree)
+                    putExtra("presetChildId", selfPerson.id)
+                    putExtra("STARTER_LINK_ROLE", "Parent")
+                    putExtra("STARTER_LINK_TARGET_NAME", selfDisplay)
+                }
+                startActivity(intent)
+            }
+        )
+
+        styleStarterPill(
+            containerId = R.id.btnGrowAddSpouse,
+            iconId = R.id.tvGrowSpouseIcon,
+            subId = R.id.tvGrowSpouseSub,
+            done = progress.hasSpouse,
+            defaultIcon = "↔",
+            defaultSub = "Wife / Hubby",
+            doneSub = "Added!",
+            alreadyDoneMsg = "Spouse already connected! Tap Parent or Child next.",
+            onClickWhenPending = {
+                val oppositeGender = if (selfPerson.gender.equals("Male", ignoreCase = true)) "Female" else "Male"
+                val intent = Intent(this, AddMemberActivity::class.java).apply {
+                    putExtra("TREE_ID", activeTree)
+                    putExtra("presetSpouseId", selfPerson.id)
+                    putExtra("presetGender", oppositeGender)
+                    putExtra("STARTER_LINK_ROLE", "Spouse")
+                    putExtra("STARTER_LINK_TARGET_NAME", selfDisplay)
+                }
+                startActivity(intent)
+            }
+        )
+
+        styleStarterPill(
+            containerId = R.id.btnGrowAddChild,
+            iconId = R.id.tvGrowChildIcon,
+            subId = R.id.tvGrowChildSub,
+            done = progress.hasChild,
+            defaultIcon = "↓",
+            defaultSub = "Son / Daughter",
+            doneSub = "Added!",
+            alreadyDoneMsg = "Child already connected! Tap remaining step or use + Add Member for more children.",
+            onClickWhenPending = {
+                val intent = Intent(this, AddMemberActivity::class.java).apply {
+                    putExtra("TREE_ID", activeTree)
+                    putExtra("presetParentId", selfPerson.id)
+                    putExtra("STARTER_LINK_ROLE", "Child")
+                    putExtra("STARTER_LINK_TARGET_NAME", selfDisplay)
+                }
+                startActivity(intent)
+            }
+        )
+
+        findViewById<View?>(R.id.btnDismissGrowFromYou)?.setOnClickListener {
+            com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
+                .setTitle("Hide Quick Starter Guide?")
+                .setMessage(
+                    "Are you sure you want to close Grow From You? It will disappear permanently for this family tree, " +
+                        "and you will need to add or connect relatives manually using + Add Member or while editing a profile."
+                )
+                .setPositiveButton("Keep Starter Guide") { dialog, _ ->
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Yes, Hide Forever") { dialog, _ ->
+                    dialog.dismiss()
+                    OnboardingPreferences.setStarterGuideDismissedForever(
+                        this@HomeActivity,
+                        activeTree,
+                        true,
+                        currentUserId
+                    )
+                    collapseStarterCardSmoothly(cardStarter, cardsCol, spine)
+                    KinTraceAlert.show(this@HomeActivity, "Starter guide hidden permanently. Use + Add Member anytime!")
+                }
+                .show()
+        }
+    }
+
+    private fun collapseStarterCardSmoothly(
+        cardStarter: View,
+        cardsCol: View?,
+        spine: com.example.btproject2.ui.views.FlowingLineageSpineView?
+    ) {
+        if (cardStarter.visibility != View.VISIBLE) return
+        cardStarter.animate()
+            .alpha(0f)
+            .scaleX(0.96f)
+            .scaleY(0.96f)
+            .setDuration(240L)
+            .withEndAction {
+                cardStarter.visibility = View.GONE
+                cardStarter.alpha = 1f
+                cardStarter.scaleX = 1f
+                cardStarter.scaleY = 1f
+                refreshStreamSpineAlignment(cardsCol, spine)
+            }
+            .start()
+    }
+
+    private fun showStarterCompletedCongratsDialog(activeTree: String) {
+        window.decorView.post {
+            if (isFinishing || isDestroyed) return@post
+            com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
+                .setTitle("🎉 Basic Family Complete!")
+                .setMessage(
+                    "Congratulations! You’ve connected your Parent, Spouse, and Child around you. " +
+                        "You can now freely use + Add Member, Interactive Tree, Bloodline Storybook, " +
+                        "and all other KinTrace tools to keep growing your family!"
+                )
+                .setPositiveButton("View My Family Tree") { dialog, _ ->
+                    dialog.dismiss()
+                    val intent = Intent(this, TreeHubActivity::class.java).apply {
+                        putExtra("TREE_ID", activeTree)
+                    }
+                    startActivity(intent)
+                }
+                .setNegativeButton("Stay on Main Dashboard") { dialog, _ ->
+                    dialog.dismiss()
+                }
+                .show()
+        }
+    }
+
+    private fun calculateGenerations(persons: List<Person>): Int {
+        if (persons.isEmpty()) return 0
+        return com.example.btproject2.engine.GenerationHierarchyEngine
+            .computeGenerations1Based(persons)
+            .values.maxOrNull() ?: 1
     }
 
     private fun renderActivityRecords(activities: List<ActivityRecord>) {
@@ -1700,14 +2157,17 @@ class HomeActivity : AppCompatActivity() {
 
         tvNoRecentActivity.visibility = View.GONE
         val now = System.currentTimeMillis()
+        val displayActivities = activities.take(2)
 
-        for (activity in activities) {
-            val itemView = layoutInflater.inflate(R.layout.item_recent_activity, containerRecentItems, false)
+        for ((index, activity) in displayActivities.withIndex()) {
+            val itemView = layoutInflater.inflate(R.layout.item_stream_recent_activity, containerRecentItems, false)
             val tvIcon = itemView.findViewById<TextView>(R.id.tvRecentIcon)
             val tvTitle = itemView.findViewById<TextView>(R.id.tvRecentTitle)
             val tvSubtitle = itemView.findViewById<TextView>(R.id.tvRecentSubtitle)
             val tvRecentGenBadge = itemView.findViewById<TextView?>(R.id.tvRecentGenBadge)
             val tvRecentTime = itemView.findViewById<TextView?>(R.id.tvRecentTime)
+            val divider = itemView.findViewById<View?>(R.id.viewStreamRecentDivider)
+            divider?.visibility = if (index == displayActivities.lastIndex) View.GONE else View.VISIBLE
 
             when (activity.type.uppercase()) {
                 "MEMBER_ADDED", "CREATE" -> {
@@ -1900,7 +2360,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun renderRecentActivity(persons: List<Person>) {
         containerRecentItems.removeAllViews()
-        val recentPersons = persons.sortedByDescending { it.createdAt }.take(5)
+        val recentPersons = persons.sortedByDescending { it.createdAt }.take(2)
 
         if (recentPersons.isEmpty()) {
             tvNoRecentActivity.visibility = View.VISIBLE
@@ -1926,25 +2386,27 @@ class HomeActivity : AppCompatActivity() {
             return g
         }
 
-        for (person in recentPersons) {
-            val itemView = layoutInflater.inflate(R.layout.item_recent_activity, containerRecentItems, false)
+        for ((index, person) in recentPersons.withIndex()) {
+            val itemView = layoutInflater.inflate(R.layout.item_stream_recent_activity, containerRecentItems, false)
             val tvIcon = itemView.findViewById<TextView>(R.id.tvRecentIcon)
             val tvTitle = itemView.findViewById<TextView>(R.id.tvRecentTitle)
             val tvSubtitle = itemView.findViewById<TextView>(R.id.tvRecentSubtitle)
             val tvRecentGenBadge = itemView.findViewById<TextView?>(R.id.tvRecentGenBadge)
             val tvRecentTime = itemView.findViewById<TextView?>(R.id.tvRecentTime)
+            itemView.findViewById<View?>(R.id.viewStreamRecentDivider)?.visibility =
+                if (index == recentPersons.lastIndex) View.GONE else View.VISIBLE
 
             val fnInitial = person.firstName.firstOrNull()?.uppercase() ?: ""
             val lnInitial = person.lastName.firstOrNull()?.uppercase() ?: ""
             tvIcon.text = (fnInitial + lnInitial).ifEmpty { "FM" }
 
             val fullName = "${person.firstName} ${person.lastName}".trim().ifEmpty { "Family Member" }
-            tvTitle.text = fullName
+            val gen = getPersonGen(person.id, mutableSetOf())
+            tvTitle.text = "$fullName · Gen $gen"
 
             val isFemale = person.gender.equals("Female", ignoreCase = true)
             val branchSide = if (isFemale) "Maternal" else "Paternal"
             val statusDesc = if (person.isLiving) "Living" else "Deceased"
-            val gen = getPersonGen(person.id, mutableSetOf())
             tvSubtitle.text = "$statusDesc · $branchSide lineage"
 
             tvRecentGenBadge?.text = "G$gen"
@@ -2027,6 +2489,17 @@ class HomeActivity : AppCompatActivity() {
             userId = currentUser.uid,
             onSuccess = { profile ->
                 if (!isFinishing && !isDestroyed) {
+                    val resolvedGreeting = com.example.btproject2.utils.OnboardingIdentityHelper.resolveFriendlyGreetingName(
+                        profile = profile,
+                        authDisplayName = currentUser.displayName,
+                        authEmail = currentUser.email
+                    )
+                    tvUserName.text = resolvedGreeting
+                    tvProfileInitial.text = resolvedGreeting.firstOrNull()?.uppercase() ?: "F"
+                    val ownerFirst = resolvedGreeting.substringBefore(" ").takeIf { it.isNotBlank() } ?: "Your"
+                    val ownerPrefix = if (ownerFirst.equals("Your", ignoreCase = true)) "Your" else "${ownerFirst}’s"
+                    findViewById<TextView?>(R.id.tvStorybookCardTitle)?.text = "$ownerPrefix Bloodline Storybook"
+
                     if (profile != null && profile.photoBase64.isNotBlank()) {
                         val circularBmp = DocumentHelper.getCachedCircularAvatar(
                             profile.photoBase64,

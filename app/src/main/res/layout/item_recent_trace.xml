@@ -38,7 +38,7 @@
             android:id="@+id/tvRecentTraceDesc"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Consanguinity Trace"
+            android:text="Bloodline Check"
             android:textSize="11sp"
             android:textColor="@color/gold_accent"
             android:layout_marginTop="2dp" />

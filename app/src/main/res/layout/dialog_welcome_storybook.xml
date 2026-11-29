@@ -4,12 +4,12 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="16dp"
+    android:layout_margin="12dp"
     app:cardCornerRadius="24dp"
-    app:cardElevation="8dp"
-    app:strokeWidth="1.5dp"
-    app:strokeColor="@color/border"
-    app:cardBackgroundColor="@color/card_bg"
+    app:cardElevation="10dp"
+    app:strokeWidth="1.2dp"
+    app:strokeColor="@color/pillar_border"
+    app:cardBackgroundColor="@color/pillar_surface"
     tools:theme="@style/Theme.BTProject2"
     tools:context=".ui.dialogs.WelcomeStoryDialogFragment">
 
@@ -18,79 +18,96 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <!-- Header -->
-        <RelativeLayout
+        <!-- Style C Editorial Header -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingStart="20dp"
-            android:paddingEnd="16dp"
-            android:paddingTop="16dp"
-            android:paddingBottom="8dp">
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingStart="18dp"
+            android:paddingEnd="14dp"
+            android:paddingTop="15dp"
+            android:paddingBottom="11dp">
+
+            <FrameLayout
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_pillar_ic_copper"
+                android:layout_marginEnd="10dp">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_pillar_compass"
+                    app:tint="@color/pillar_accent"
+                    android:contentDescription="@null" />
+            </FrameLayout>
 
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_alignParentStart="true"
-                android:layout_centerVertical="true"
+                android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="KinTrace 🌿"
-                    android:textSize="17sp"
+                    android:fontFamily="serif"
+                    android:typeface="serif"
+                    android:text="Welcome to KinTrace"
+                    android:textSize="16.5sp"
                     android:textStyle="bold"
-                    android:textColor="@color/primary" />
+                    android:textColor="@color/pillar_ink" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Pamana: Your Family Legacy"
+                    android:text="Quick visual guide to get you started"
                     android:textSize="11sp"
-                    android:textColor="@color/text_secondary" />
+                    android:textColor="@color/pillar_ink_2" />
             </LinearLayout>
 
             <TextView
                 android:id="@+id/btnStoryClose"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:layout_alignParentEnd="true"
-                android:layout_centerVertical="true"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
                 android:text="✕"
-                android:textSize="18sp"
+                android:textSize="14sp"
                 android:textStyle="bold"
-                android:textColor="@color/text_secondary"
+                android:textColor="@color/pillar_ink_3"
                 android:gravity="center"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/bg_pillar_stage_14"
                 android:clickable="true"
-                android:focusable="true" />
-        </RelativeLayout>
+                android:focusable="true"
+                android:contentDescription="Skip Welcome" />
+        </LinearLayout>
 
-        <!-- Divider -->
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="@color/border" />
+            android:background="@color/pillar_border_hair" />
 
-        <!-- ViewPager2 for Slides -->
+        <!-- 3-Slide Interactive Orientation -->
         <androidx.viewpager2.widget.ViewPager2
             android:id="@+id/vpWelcomeStory"
             android:layout_width="match_parent"
-            android:layout_height="440dp" />
+            android:layout_height="432dp" />
 
-        <!-- Divider -->
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="@color/border" />
+            android:background="@color/pillar_border_hair" />
 
-        <!-- Footer / Navigation Controls -->
+        <!-- Footer Controls -->
         <RelativeLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:padding="16dp">
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="13dp">
 
-            <!-- Back Button -->
             <Button
                 android:id="@+id/btnStoryPrev"
                 style="@style/Widget.MaterialComponents.Button.TextButton"
@@ -98,11 +115,13 @@
                 android:layout_height="wrap_content"
                 android:layout_alignParentStart="true"
                 android:layout_centerVertical="true"
-                android:text="‹ Back"
-                android:textColor="@color/text_secondary"
+                android:text="Back"
+                android:textAllCaps="false"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_ink_2"
                 android:visibility="invisible" />
 
-            <!-- Page Indicator Dots -->
             <LinearLayout
                 android:id="@+id/layoutStoryDots"
                 android:layout_width="wrap_content"
@@ -116,8 +135,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="●"
-                    android:textSize="18sp"
-                    android:textColor="@color/primary"
+                    android:textSize="14sp"
+                    android:textColor="@color/pillar_accent"
                     android:padding="4dp" />
 
                 <TextView
@@ -125,8 +144,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="○"
-                    android:textSize="18sp"
-                    android:textColor="@color/text_hint"
+                    android:textSize="14sp"
+                    android:textColor="@color/pillar_ink_3"
                     android:padding="4dp" />
 
                 <TextView
@@ -134,24 +153,25 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="○"
-                    android:textSize="18sp"
-                    android:textColor="@color/text_hint"
+                    android:textSize="14sp"
+                    android:textColor="@color/pillar_ink_3"
                     android:padding="4dp" />
             </LinearLayout>
 
-            <!-- Next / Finish Button -->
             <Button
                 android:id="@+id/btnStoryNext"
                 style="@style/Widget.MaterialComponents.Button"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="38dp"
                 android:layout_alignParentEnd="true"
                 android:layout_centerVertical="true"
-                android:text="Next ›"
-                android:textSize="13sp"
+                android:text="Next →"
+                android:textAllCaps="false"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
                 app:cornerRadius="20dp"
-                android:backgroundTint="@color/primary"
-                android:textColor="@color/white" />
+                android:backgroundTint="@color/pillar_accent"
+                android:textColor="@color/pillar_accent_fg" />
         </RelativeLayout>
 
     </LinearLayout>

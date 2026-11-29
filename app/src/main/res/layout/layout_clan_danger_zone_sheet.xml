@@ -100,7 +100,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="❌ What Is Deleted"
+                android:text="What Is Deleted"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 android:textColor="@color/danger"
@@ -128,7 +128,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🌳 Kept in Family Tree"
+                android:text="Kept in Family Tree"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 android:textColor="@color/mint_text"
@@ -160,14 +160,16 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="📜"
+            android:text="§"
             android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="@color/gold_accent"
             android:layout_marginEnd="6dp" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Terms &amp; Conditions (Sec. 3): All family tree nodes you contributed stay intact under 'Former Clan Contributor'."
+            android:text="Terms &amp; Conditions (Sec. 6): All family tree nodes you contributed stay intact under 'Former Clan Contributor'."
             android:textSize="10sp"
             android:textColor="@color/dark_subtext" />
     </LinearLayout>

@@ -22,6 +22,7 @@ class InteractiveTreeSyncCoordinator(
     var focalPedigreePersonId: String? = null,
     var onTreeUpdated: ((List<Person>, Boolean) -> Unit)? = null,
     var onTreeLayoutChanged: (() -> Unit)? = null,
+    var onMemberAddedReveal: ((String) -> Unit)? = null,
     var onMemberEvictedFromAvatarCache: ((String) -> Unit)? = null,
     var onActiveProfileRefreshed: ((String) -> Unit)? = null,
     var onActiveProfileDismissed: ((String) -> Unit)? = null
@@ -104,6 +105,9 @@ class InteractiveTreeSyncCoordinator(
                 }
 
                 onTreeUpdated?.invoke(allPersonsList, true)
+                if (newPerson != null) {
+                    onMemberAddedReveal?.invoke(newPerson.id)
+                }
             }
 
             SyncChangeType.SPOUSE_RELATIONSHIP_CHANGED,
@@ -162,7 +166,7 @@ class InteractiveTreeSyncCoordinator(
         val result = allPersonsList.map { existing ->
             val updated = incomingMap[existing.id]
             if (updated != null) {
-                if (forceEvictPhotos || (updated.photoBase64.isNotEmpty() && updated.photoBase64 != existing.photoBase64)) {
+                if (forceEvictPhotos || updated.photoBase64 != existing.photoBase64) {
                     onMemberEvictedFromAvatarCache?.invoke(existing.id)
                 }
                 updated

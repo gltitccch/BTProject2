@@ -119,21 +119,21 @@ class WelcomeStoryDialogFragment : DialogFragment() {
             when (position) {
                 0 -> {
                     btnPrev.visibility = View.INVISIBLE
-                    btnNext.text = "Next ›"
+                    btnNext.text = "Next →"
                     tvDot1.text = "●"; tvDot1.setTextColor(primaryColor)
                     tvDot2.text = "○"; tvDot2.setTextColor(hintColor)
                     tvDot3.text = "○"; tvDot3.setTextColor(hintColor)
                 }
                 1 -> {
                     btnPrev.visibility = View.VISIBLE
-                    btnNext.text = "Next ›"
+                    btnNext.text = "Next →"
                     tvDot1.text = "○"; tvDot1.setTextColor(hintColor)
                     tvDot2.text = "●"; tvDot2.setTextColor(primaryColor)
                     tvDot3.text = "○"; tvDot3.setTextColor(hintColor)
                 }
                 2 -> {
                     btnPrev.visibility = View.VISIBLE
-                    btnNext.text = "Get Started ➔"
+                    btnNext.text = "Get Started →"
                     tvDot1.text = "○"; tvDot1.setTextColor(hintColor)
                     tvDot2.text = "○"; tvDot2.setTextColor(hintColor)
                     tvDot3.text = "●"; tvDot3.setTextColor(primaryColor)

@@ -2,6 +2,7 @@ package com.example.btproject2.utils
 
 import android.app.Dialog
 import android.content.Context
+import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -236,5 +237,22 @@ object AdaptiveLayoutHelper {
             }
         }
         return null
+    }
+
+    /**
+     * Enforces classic Serif bold typography on Style C headings even when the global Activity
+     * theme specifies a default sans-serif `@font/...` family whose `FontCallback` posts after `onCreate`.
+     */
+    fun applySerifHeading(vararg views: TextView?) {
+        val serifBold = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        for (tv in views) {
+            if (tv == null) continue
+            tv.typeface = serifBold
+            tv.post {
+                if (tv.isAttachedToWindow) {
+                    tv.typeface = serifBold
+                }
+            }
+        }
     }
 }

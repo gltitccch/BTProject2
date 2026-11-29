@@ -165,17 +165,29 @@ object HeritageMilestoneEngine {
                 }
             }
 
-            // C. Wedding Anniversary Check
+            // C. Wedding Anniversary Check (ONLY for active living unions — never deceased, widowed, annulled, divorced, or separated ex-spouses)
             val spouseId = person.spouseId
-            if (person.marriageDate.isNotBlank() && !spouseId.isNullOrBlank()) {
+            val activeSpouseObj = if (!spouseId.isNullOrBlank()) personMap[spouseId] else null
+            val activeRecord = if (!spouseId.isNullOrBlank()) person.marriageRecordFor(spouseId) else null
+            val inactiveMaritalStatuses = setOf("widowed", "annulled", "divorced", "separated")
+            val isOngoingActiveMarriage = person.isLiving &&
+                person.deathDate.isBlank() &&
+                activeSpouseObj != null &&
+                activeSpouseObj.isLiving &&
+                activeSpouseObj.deathDate.isBlank() &&
+                person.maritalStatus.trim().lowercase() !in inactiveMaritalStatuses &&
+                activeSpouseObj.maritalStatus.trim().lowercase() !in inactiveMaritalStatuses &&
+                (activeRecord == null || activeRecord.status.equals("Active", ignoreCase = true))
+            val effectiveAnnivDate = activeRecord?.startDate?.ifBlank { person.marriageDate } ?: person.marriageDate
+            if (isOngoingActiveMarriage && effectiveAnnivDate.isNotBlank() && !spouseId.isNullOrBlank()) {
                 // Deduplicate pair by processing only if current person's ID is lexicographically smaller
                 if (person.id < spouseId) {
-                    val weddingCal = FamilyLinkValidator.parseDateToCalendar(person.marriageDate)
+                    val weddingCal = FamilyLinkValidator.parseDateToCalendar(effectiveAnnivDate)
                     if (weddingCal != null && isSameDayAndMonth(weddingCal, targetMonth, targetDay, targetCal)) {
                         val yearsMarried = targetYear - weddingCal.get(Calendar.YEAR)
                         if (yearsMarried >= 1) {
-                            val spouse = personMap[spouseId]
-                            val spouseName = spouse?.let { "${it.firstName} ${it.lastName}".trim() } ?: "Spouse"
+                            val spouse = activeSpouseObj!!
+                            val spouseName = "${spouse.firstName} ${spouse.lastName}".trim().ifBlank { "Spouse" }
                             val coupleTitle = "$fullName & $spouseName"
 
                             val jubileeName = when (yearsMarried) {

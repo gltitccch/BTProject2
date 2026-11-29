@@ -138,6 +138,13 @@
             android:layout_height="0dp"
             android:visibility="gone" />
 
+        <com.example.btproject2.ui.views.LiveFieldGuardView
+            android:id="@+id/guardRegisterNames"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:visibility="gone" />
+
         <!-- Email -->
         <TextView
             android:layout_width="wrap_content"
@@ -160,7 +167,14 @@
             android:textSize="15sp"
             android:textColor="@color/text_primary"
             android:textColorHint="@color/text_hint"
-            android:layout_marginBottom="10dp" />
+            android:layout_marginBottom="8dp" />
+
+        <com.example.btproject2.ui.views.LiveFieldGuardView
+            android:id="@+id/guardRegisterEmail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:visibility="gone" />
 
         <!-- Quick Domain Fill Chips -->
         <HorizontalScrollView

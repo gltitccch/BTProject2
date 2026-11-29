@@ -96,6 +96,12 @@ class PedigreeFanChartSyncCoordinator(
                     if (p.motherId == deletedId) {
                         modified = modified.copy(motherId = null, motherRelationshipType = "")
                     }
+                    if (p.adoptiveFatherId == deletedId) {
+                        modified = modified.copy(adoptiveFatherId = null)
+                    }
+                    if (p.adoptiveMotherId == deletedId) {
+                        modified = modified.copy(adoptiveMotherId = null)
+                    }
                     if (p.spouseId == deletedId) {
                         modified = modified.copy(
                             spouseId = null,
@@ -270,6 +276,8 @@ class PedigreeFanChartSyncCoordinator(
                 append("\"parentId\":${if (!parentId.isNullOrEmpty()) "\"$parentId\"" else "null"},")
                 append("\"fatherId\":${if (!p.fatherId.isNullOrEmpty()) "\"${p.fatherId}\"" else "null"},")
                 append("\"motherId\":${if (!p.motherId.isNullOrEmpty()) "\"${p.motherId}\"" else "null"},")
+                append("\"fatherBio\":${com.example.btproject2.engine.BloodlineStateEngine.isBiologicalEdge(p.fatherRelationshipType)},")
+                append("\"motherBio\":${com.example.btproject2.engine.BloodlineStateEngine.isBiologicalEdge(p.motherRelationshipType)},")
                 append("\"spouseId\":${if (!p.spouseId.isNullOrEmpty()) "\"${p.spouseId}\"" else "null"}")
                 append("}")
             }

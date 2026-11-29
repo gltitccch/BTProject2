@@ -153,7 +153,14 @@ class TreeHealthCalculator {
                     continue
                 }
 
-                // If names have distinct numeric or Roman numeral suffixes (e.g. "Juan II" vs "Juan III" or "Member 1" vs "Member 2"), not duplicates
+                // If names have distinct generational suffixes ("Sr." vs "Jr." or "" vs "Jr."), they are distinct individuals
+                val sufA = com.example.btproject2.utils.PhilippineNameRules.normalizeSuffix(pA.suffix)
+                val sufB = com.example.btproject2.utils.PhilippineNameRules.normalizeSuffix(pB.suffix)
+                if (sufA != sufB) {
+                    continue
+                }
+
+                // Also guard embedded numeric or Roman numeral tokens on first names
                 val numA = Regex("""(\d+|\b(?:ii|iii|iv|jr|sr)\b)$""").find(firstA)?.value
                 val numB = Regex("""(\d+|\b(?:ii|iii|iv|jr|sr)\b)$""").find(firstB)?.value
                 if (numA != null && numB != null && numA != numB) {
@@ -205,33 +212,6 @@ class TreeHealthCalculator {
 
     private fun calculateMaxGenerations(persons: List<Person>): Int {
         if (persons.isEmpty()) return 0
-        val personMap = persons.associateBy { it.id }
-        val memo = mutableMapOf<String, Int>()
-
-        fun depthOf(personId: String, visiting: MutableSet<String>): Int {
-            memo[personId]?.let { return it }
-            if (!visiting.add(personId)) return 0 // cycle guard
-            val p = personMap[personId] ?: run {
-                visiting.remove(personId)
-                return 0
-            }
-            val fatherDepth = p.fatherId?.takeIf { it.isNotBlank() && personMap.containsKey(it) }?.let {
-                1 + depthOf(it, visiting)
-            } ?: 0
-            val motherDepth = p.motherId?.takeIf { it.isNotBlank() && personMap.containsKey(it) }?.let {
-                1 + depthOf(it, visiting)
-            } ?: 0
-            visiting.remove(personId)
-            val best = maxOf(fatherDepth, motherDepth)
-            memo[personId] = best
-            return best
-        }
-
-        var maxDepth = 0
-        persons.forEach { person ->
-            val d = depthOf(person.id, mutableSetOf())
-            if (d > maxDepth) maxDepth = d
-        }
-        return maxDepth + 1
+        return GenerationHierarchyEngine.computeGenerations1Based(persons).values.maxOrNull() ?: 1
     }
 }

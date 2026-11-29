@@ -56,7 +56,10 @@ object GenerationHierarchyEngine {
         // Comprehensive spouse and co-parent mapping (supports multi-spouse remarriage triads)
         val spouseMultiMap = mutableMapOf<String, MutableSet<String>>()
         fun linkSpouses(id1: String, id2: String) {
-            if (id1.isNotBlank() && id2.isNotBlank() && id1 != id2) {
+            if (id1.isNotBlank() && id2.isNotBlank() && id1 != id2 &&
+                !isDirectAnyAncestor(id1, id2, byCanonId) &&
+                !isDirectAnyAncestor(id2, id1, byCanonId)
+            ) {
                 spouseMultiMap.getOrPut(id1) { mutableSetOf() }.add(id2)
                 spouseMultiMap.getOrPut(id2) { mutableSetOf() }.add(id1)
             }
@@ -70,16 +73,56 @@ object GenerationHierarchyEngine {
         }
         persons.forEach { p ->
             val pId = canon(p.id)
-            p.allSpouseIds().forEach { rawSpId ->
-                val sId = canon(rawSpId)
-                if (sId.isNotEmpty() && byCanonId.containsKey(sId)) {
+            val combinedSpouses = (p.allSpouseIds() + p.marriageRecords.map { it.spouseId })
+                .map { canon(it) }
+                .filter { it.isNotEmpty() && it != pId }
+                .distinct()
+            combinedSpouses.forEach { sId ->
+                if (byCanonId.containsKey(sId)) {
                     linkSpouses(pId, sId)
                 }
             }
-            val fId = canon(p.fatherId)
-            val mId = canon(p.motherId)
-            if (fId.isNotEmpty() && mId.isNotEmpty() && byCanonId.containsKey(fId) && byCanonId.containsKey(mId)) {
-                linkSpouses(fId, mId)
+            val fId = canon(p.fatherId).takeIf { it != pId }.orEmpty()
+            val mId = canon(p.motherId).takeIf { it != pId }.orEmpty()
+            if (fId.isNotEmpty() && mId.isNotEmpty() && fId != mId && byCanonId.containsKey(fId) && byCanonId.containsKey(mId)) {
+                // Only align father & mother on the same generation row when they are NOT
+                // cross-generation consanguineous parents (e.g., Father+Daughter or Grandfather+Granddaughter).
+                val fatherObj = byCanonId[fId]
+                val motherObj = byCanonId[mId]
+                val isLinealConsangPair = p.isVerifiedConsanguineousBirth ||
+                    (fatherObj != null && motherObj != null &&
+                        (isDirectAnyAncestor(fId, mId, byCanonId) || isDirectAnyAncestor(mId, fId, byCanonId)))
+                if (!isLinealConsangPair) {
+                    linkSpouses(fId, mId)
+                }
+            }
+        }
+
+        /**
+         * Returns primary placement parent IDs: biological (or legacy) fatherId/motherId first;
+         * falls back to adoptiveFatherId/adoptiveMotherId only when BOTH legacy parent slots are empty
+         * so dual-parented children stay anchored strictly under birth parents while adoptive-only
+         * children remain cleanly connected below their adopters.
+         */
+        fun placementParentIds(person: Person): Pair<String?, String?> {
+            val fRaw = person.fatherId?.let { canon(it) }?.takeIf { it.isNotEmpty() && byCanonId.containsKey(it) }
+            val mRaw = person.motherId?.let { canon(it) }?.takeIf { it.isNotEmpty() && byCanonId.containsKey(it) }
+            if (fRaw != null || mRaw != null) return fRaw to mRaw
+            val af = person.adoptiveFatherId?.let { canon(it) }?.takeIf { it.isNotEmpty() && byCanonId.containsKey(it) }
+            val am = person.adoptiveMotherId?.let { canon(it) }?.takeIf { it.isNotEmpty() && byCanonId.containsKey(it) }
+            return af to am
+        }
+
+        // Detect cycle nodes upfront so corrupted circular links never trigger Gen 17-32 runaway cascades
+        val cycleNodes = mutableSetOf<String>()
+        byCanonId.forEach { (pId, p) ->
+            val (pf, pm) = placementParentIds(p)
+            val f = pf?.takeIf { it != pId }
+            val m = pm?.takeIf { it != pId }
+            if ((f != null && isDirectAnyAncestor(pId, f, byCanonId)) ||
+                (m != null && isDirectAnyAncestor(pId, m, byCanonId))
+            ) {
+                cycleNodes.add(pId)
             }
         }
 
@@ -92,13 +135,12 @@ object GenerationHierarchyEngine {
             if (!visited.add(pId)) return 1 // Cycle guard
             val p = byCanonId[pId] ?: return 1
             var maxParentDepth = 0
-            val f = p.fatherId?.let { canon(it) }
-            val m = p.motherId?.let { canon(it) }
-            if (!f.isNullOrEmpty() && byCanonId.containsKey(f)) {
+            val (f, m) = placementParentIds(p)
+            if (!f.isNullOrEmpty() && f != pId && byCanonId.containsKey(f)) {
                 val d = computeDepth(f, visited)
                 if (d > maxParentDepth) maxParentDepth = d
             }
-            if (!m.isNullOrEmpty() && byCanonId.containsKey(m)) {
+            if (!m.isNullOrEmpty() && m != pId && byCanonId.containsKey(m)) {
                 val d = computeDepth(m, visited)
                 if (d > maxParentDepth) maxParentDepth = d
             }
@@ -108,110 +150,204 @@ object GenerationHierarchyEngine {
             return result
         }
 
-        persons.forEach { p ->
-            val pid = canon(p.id)
+        val canonicalIds = persons.map { canon(it.id) }.filter { it.isNotEmpty() }.distinct()
+        canonicalIds.forEach { pid ->
             genMap[pid] = computeDepth(pid, mutableSetOf())
         }
 
-        // 2. Iterative Relaxation Pass: Couple alignment & Child push-down
-        var changed = true
-        var iteration = 0
-        val maxIterations = minOf(persons.size, 10)
+        // 2. Connected-Component Bidirectional Solver:
+        // Propagates relative levels across BOTH parent->child (+1), child->parent (-1), and spouse (0) edges
+        // starting from the deepest ancestral chain in each component so unequal-depth merged clans &
+        // in-law branches align automatically on their true generational rows.
+        data class BidirectionalEdge(val to: String, val delta: Int)
+        val adj = mutableMapOf<String, MutableList<BidirectionalEdge>>()
+        canonicalIds.forEach { adj[it] = mutableListOf() }
 
-        while (changed && iteration++ < maxIterations) {
-            changed = false
-
-            // a. Couple alignment: Married spouses or co-parents must share the exact same generation
-            persons.forEach { p ->
-                val pId = canon(p.id)
-                spouseMultiMap[pId]?.forEach { spId ->
-                    if (byCanonId.containsKey(spId)) {
-                        val g1 = genMap[pId] ?: 1
-                        val g2 = genMap[spId] ?: 1
-                        val maxG = maxOf(g1, g2)
-                        if (g1 != maxG) {
-                            genMap[pId] = maxG
-                            changed = true
-                        }
-                        if (g2 != maxG) {
-                            genMap[spId] = maxG
-                            changed = true
-                        }
-                    }
-                }
+        byCanonId.forEach { (cId, child) ->
+            val (pf, pm) = placementParentIds(child)
+            val fId = pf?.takeIf {
+                it.isNotEmpty() && it != cId && byCanonId.containsKey(it) && !(cId in cycleNodes && it in cycleNodes)
             }
-
-            // b. Child push-down: For every child, gen(child) >= max(parent generations) + 1
-            persons.forEach { child ->
-                val cId = canon(child.id)
-                val fGen = child.fatherId?.let { canon(it) }?.let { if (byCanonId.containsKey(it)) genMap[it] else null }
-                val mGen = child.motherId?.let { canon(it) }?.let { if (byCanonId.containsKey(it)) genMap[it] else null }
-                val highestParentGen = listOfNotNull(fGen, mGen).maxOrNull()
-                if (highestParentGen != null) {
-                    val requiredGen = highestParentGen + 1
-                    val currentGen = genMap[cId] ?: 1
-                    if (currentGen < requiredGen) {
-                        genMap[cId] = requiredGen
-                        changed = true
-                    }
+            val mId = pm?.takeIf {
+                it.isNotEmpty() && it != cId && byCanonId.containsKey(it) && !(cId in cycleNodes && it in cycleNodes)
+            }
+            if (fId != null) {
+                adj[fId]?.add(BidirectionalEdge(cId, +1))
+                adj[cId]?.add(BidirectionalEdge(fId, -1))
+            }
+            if (mId != null) {
+                adj[mId]?.add(BidirectionalEdge(cId, +1))
+                adj[cId]?.add(BidirectionalEdge(mId, -1))
+            }
+        }
+        spouseMultiMap.forEach { (u, partners) ->
+            partners.forEach { v ->
+                if (u != v && byCanonId.containsKey(v)) {
+                    adj[u]?.add(BidirectionalEdge(v, 0))
                 }
             }
         }
 
-        // 3. Global Hierarchy Validation Rule:
-        // Validate for every parent-child relationship: parentGeneration < childGeneration
-        // If layout detects parentGeneration >= childGeneration, recalculates and pushes down.
-        var violationFound = true
-        var validationGuard = 0
-        val maxValidationGuard = minOf(persons.size, 5)
-        while (violationFound && validationGuard++ < maxValidationGuard) {
-            violationFound = false
-            persons.forEach { child ->
-                val cId = canon(child.id)
-                val fGen = child.fatherId?.let { canon(it) }?.let { if (byCanonId.containsKey(it)) genMap[it] else null }
-                val mGen = child.motherId?.let { canon(it) }?.let { if (byCanonId.containsKey(it)) genMap[it] else null }
-                val highestParentGen = listOfNotNull(fGen, mGen).maxOrNull()
-                if (highestParentGen != null) {
-                    val currentGen = genMap[cId] ?: 1
-                    if (highestParentGen >= currentGen) {
-                        genMap[cId] = highestParentGen + 1
-                        violationFound = true
+        val visitedComp = mutableSetOf<String>()
+        val relGen = mutableMapOf<String, Int>()
+        val componentList = mutableListOf<List<String>>()
+
+        for (start in canonicalIds) {
+            if (!visitedComp.add(start)) continue
+            val compNodes = mutableListOf<String>()
+            val collectQueue = ArrayDeque<String>()
+            collectQueue.add(start)
+            while (collectQueue.isNotEmpty()) {
+                val cur = collectQueue.removeFirst()
+                compNodes.add(cur)
+                adj[cur]?.forEach { e ->
+                    if (visitedComp.add(e.to)) {
+                        collectQueue.add(e.to)
                     }
                 }
             }
-            // Re-align spouses if any child was pushed down
-            if (violationFound) {
-                persons.forEach { p ->
-                    val pId = canon(p.id)
+            componentList.add(compNodes)
+
+            // Seed BFS from the node with the deepest pure ancestral chain in this component
+            val seed = compNodes.maxWithOrNull(compareBy<String> { genMap[it] ?: 1 }.thenBy { it }) ?: start
+            val bfsSeen = mutableSetOf(seed)
+            relGen[seed] = 0
+            val bfsQueue = ArrayDeque<String>()
+            bfsQueue.add(seed)
+            while (bfsQueue.isNotEmpty()) {
+                val cur = bfsQueue.removeFirst()
+                val curRel = relGen[cur] ?: 0
+                adj[cur]?.forEach { e ->
+                    if (bfsSeen.add(e.to)) {
+                        relGen[e.to] = curRel + e.delta
+                        bfsQueue.add(e.to)
+                    }
+                }
+            }
+
+            // Enforce strict DAG hierarchy invariants within this component (for pedigree-collapse DAG triangles):
+            // 1) Non-cycle parent < child (gen[child] >= max(parents) + 1)
+            // 2) Non-lineal spouse equality (gen[u] == gen[v]), capped per cross-gen pair to prevent Gen 65+ feedback spirals
+            val compSet = compNodes.toHashSet()
+            val spouseEqualizeCount = mutableMapOf<String, Int>()
+            var changed = true
+            var iteration = 0
+            val maxIter = maxOf(compNodes.size * 4, 64)
+            while (changed && iteration++ < maxIter) {
+                changed = false
+                compNodes.forEach { pId ->
                     spouseMultiMap[pId]?.forEach { spId ->
-                        if (byCanonId.containsKey(spId)) {
-                            val g1 = genMap[pId] ?: 1
-                            val g2 = genMap[spId] ?: 1
-                            val maxG = maxOf(g1, g2)
-                            genMap[pId] = maxG
-                            genMap[spId] = maxG
+                        if (spId in compSet && spId != pId) {
+                            val pairKey = if (pId < spId) "$pId|$spId" else "$spId|$pId"
+                            val eqCount = spouseEqualizeCount[pairKey] ?: 0
+                            val g1 = relGen[pId] ?: 0
+                            val g2 = relGen[spId] ?: 0
+                            if (g1 != g2 && eqCount < 2) {
+                                val maxG = maxOf(g1, g2)
+                                if (g1 != maxG) {
+                                    relGen[pId] = maxG
+                                    changed = true
+                                }
+                                if (g2 != maxG) {
+                                    relGen[spId] = maxG
+                                    changed = true
+                                }
+                                spouseEqualizeCount[pairKey] = eqCount + 1
+                            }
                         }
                     }
                 }
+                compNodes.forEach { cId ->
+                    val child = byCanonId[cId] ?: return@forEach
+                    val (pf, pm) = placementParentIds(child)
+                    val fId = pf?.takeIf {
+                        it.isNotEmpty() && it != cId && it in compSet && !(cId in cycleNodes && it in cycleNodes)
+                    }
+                    val mId = pm?.takeIf {
+                        it.isNotEmpty() && it != cId && it in compSet && !(cId in cycleNodes && it in cycleNodes)
+                    }
+                    val highestParent = listOfNotNull(fId?.let { relGen[it] }, mId?.let { relGen[it] }).maxOrNull()
+                    if (highestParent != null) {
+                        val req = highestParent + 1
+                        val cur = relGen[cId] ?: 0
+                        if (cur < req) {
+                            relGen[cId] = req
+                            changed = true
+                        }
+                    }
+                }
+            }
+
+            // Normalize this component to start cleanly at Gen 1
+            val minRel = compNodes.minOfOrNull { relGen[it] ?: 0 } ?: 0
+            compNodes.forEach { pid ->
+                genMap[pid] = (relGen[pid] ?: 0) - minRel + 1
             }
         }
 
         // Fallback: any unresolved person is placed below max
-        val maxGen = genMap.values.maxOrNull() ?: 1
+        val rawMaxGen = genMap.values.maxOrNull() ?: 1
         persons.forEach { p ->
             val pId = canon(p.id)
             if (!genMap.containsKey(pId)) {
-                genMap[pId] = maxGen + 1
+                genMap[pId] = rawMaxGen + 1
             }
         }
 
+        // Global min normalization safeguard (always starts at Gen 1)
+        val minGen = genMap.values.minOrNull() ?: 1
         val resultMap = mutableMapOf<String, Int>()
         persons.forEach { p ->
-            val g = genMap[canon(p.id)] ?: 1
+            val cId = canon(p.id)
+            val rawG = genMap[cId] ?: 1
+            val g = (rawG - minGen) + 1
             resultMap[p.id] = g
-            resultMap[canon(p.id)] = g
+            if (cId != p.id) {
+                resultMap[cId] = g
+            }
         }
         return resultMap
+    }
+
+    /**
+     * Normalized lookup for [personId] across canonical lowercase or exact ID keys.
+     */
+    fun getGeneration(genMap: Map<String, Int>, personId: String?): Int? {
+        val raw = personId ?: return null
+        return genMap[raw] ?: genMap[raw.trim().lowercase()]
+    }
+
+    /**
+     * Computes plain-English decade/era labels for each 1-based generation row (e.g., 1 -> "1890s"),
+     * gracefully supporting 10, 15, or 20+ generations even when some members lack birthdates.
+     */
+    fun computeGenerationEraLabels(
+        persons: List<Person>,
+        gen1Map: Map<String, Int>
+    ): Map<Int, String> {
+        if (persons.isEmpty()) return emptyMap()
+        val maxGen = gen1Map.values.maxOrNull() ?: 1
+        val yearsByGen = mutableMapOf<Int, MutableList<Int>>()
+        persons.forEach { p ->
+            val g = getGeneration(gen1Map, p.id) ?: return@forEach
+            val yr = FamilyLinkValidator.extractYear(p.birthDate) ?: return@forEach
+            yearsByGen.getOrPut(g) { mutableListOf() }.add(yr)
+        }
+        val labels = linkedMapOf<Int, String>()
+        for (g in 1..maxGen) {
+            val yrs = yearsByGen[g]?.sorted().orEmpty()
+            labels[g] = if (yrs.isNotEmpty()) {
+                val median = yrs[yrs.size / 2]
+                val decade = (median / 10) * 10
+                "${decade}s"
+            } else {
+                when {
+                    g == 1 -> "Founders"
+                    else -> "Tier $g"
+                }
+            }
+        }
+        return labels
     }
 
     /**
@@ -243,37 +379,61 @@ object GenerationHierarchyEngine {
         return true
     }
 
+    private fun isDirectAnyAncestor(
+        candidateAncestorCanonId: String,
+        descendantCanonId: String,
+        byCanonId: Map<String, Person>,
+        depth: Int = 0,
+        visited: MutableSet<String> = mutableSetOf()
+    ): Boolean {
+        if (depth >= 64 || !visited.add(descendantCanonId)) return false
+        val desc = byCanonId[descendantCanonId] ?: return false
+        val f = desc.fatherId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != descendantCanonId }
+        val m = desc.motherId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != descendantCanonId }
+        if (f == candidateAncestorCanonId || m == candidateAncestorCanonId) return true
+        if (f != null && isDirectAnyAncestor(candidateAncestorCanonId, f, byCanonId, depth + 1, visited)) return true
+        if (m != null && isDirectAnyAncestor(candidateAncestorCanonId, m, byCanonId, depth + 1, visited)) return true
+        return false
+    }
+
     /**
-     * Computes the upward ancestor depth (up to 4 generations) for a given [person].
+     * Computes the upward biological ancestor depth (default capped at 4 for focal summaries,
+     * configurable via [maxDepth] for 10+ generation trees) for a given [person].
      */
     fun computeUpwardAncestorDepth(
         person: Person,
         byId: Map<String, Person>,
-        visited: MutableSet<String> = mutableSetOf()
+        visited: MutableSet<String> = mutableSetOf(),
+        maxDepth: Int = 4
     ): Int {
-        if (!visited.add(person.id) || visited.size > 6) return 0
-        val fDepth = person.fatherId?.takeIf { it.isNotBlank() }?.let { byId[it] }
-            ?.let { 1 + computeUpwardAncestorDepth(it, byId, visited.toMutableSet()) } ?: 0
-        val mDepth = person.motherId?.takeIf { it.isNotBlank() }?.let { byId[it] }
-            ?.let { 1 + computeUpwardAncestorDepth(it, byId, visited.toMutableSet()) } ?: 0
-        return maxOf(fDepth, mDepth).coerceAtMost(4)
+        if (!visited.add(person.id) || visited.size > maxDepth + 2) return 0
+        val fDepth = person.fatherId?.trim()?.takeIf { it.isNotEmpty() && it != person.id && it !in visited && BloodlineStateEngine.isBiologicalEdge(person.fatherRelationshipType) }
+            ?.let { byId[it] }
+            ?.let { 1 + computeUpwardAncestorDepth(it, byId, visited.toMutableSet(), maxDepth) } ?: 0
+        val mDepth = person.motherId?.trim()?.takeIf { it.isNotEmpty() && it != person.id && it !in visited && BloodlineStateEngine.isBiologicalEdge(person.motherRelationshipType) }
+            ?.let { byId[it] }
+            ?.let { 1 + computeUpwardAncestorDepth(it, byId, visited.toMutableSet(), maxDepth) } ?: 0
+        return maxOf(fDepth, mDepth).coerceAtMost(maxDepth)
     }
 
     /**
-     * Counts the total number of distinct ancestors within 4 upward generations of [person].
+     * Counts the total number of distinct biological ancestors within 4 upward generations of [person].
      */
     fun countUpwardAncestorsWithin4Degrees(person: Person, byId: Map<String, Person>): Int {
+        val visited = mutableSetOf(person.id)
         val ancestors = mutableSetOf<String>()
         var frontier = listOf(person)
         for (deg in 1..4) {
             val next = mutableListOf<Person>()
             for (curr in frontier) {
-                curr.fatherId?.takeIf { it.isNotBlank() }?.let { byId[it] }?.let {
-                    if (ancestors.add(it.id)) next.add(it)
-                }
-                curr.motherId?.takeIf { it.isNotBlank() }?.let { byId[it] }?.let {
-                    if (ancestors.add(it.id)) next.add(it)
-                }
+                curr.fatherId?.trim()?.takeIf { it.isNotEmpty() && BloodlineStateEngine.isBiologicalEdge(curr.fatherRelationshipType) }
+                    ?.let { byId[it] }?.let {
+                        if (visited.add(it.id) && ancestors.add(it.id)) next.add(it)
+                    }
+                curr.motherId?.trim()?.takeIf { it.isNotEmpty() && BloodlineStateEngine.isBiologicalEdge(curr.motherRelationshipType) }
+                    ?.let { byId[it] }?.let {
+                        if (visited.add(it.id) && ancestors.add(it.id)) next.add(it)
+                    }
             }
             frontier = next
             if (frontier.isEmpty()) break

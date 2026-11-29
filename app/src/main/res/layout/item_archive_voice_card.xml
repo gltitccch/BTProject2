@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="10dp"
+    android:orientation="vertical"
+    android:padding="13dp"
+    android:background="@drawable/bg_pillar_card_18">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <ImageButton
+            android:id="@+id/btnPlayArchiveVoice"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:padding="9dp"
+            android:src="@drawable/ic_rec_play"
+            android:background="@drawable/bg_pillar_circle_accent"
+            android:scaleType="centerInside"
+            android:contentDescription="Play Voice Story" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="11dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvVoiceTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="How Lolo Jose Built the Workshop"
+                android:textSize="13.5sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textColor="@color/pillar_ink" />
+
+            <TextView
+                android:id="@+id/tvVoiceSpeaker"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:text="Antonio R. Bugarin · Gen 3"
+                android:textSize="11.5sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textColor="@color/pillar_ink_2" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvVoicePrompt"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="9dp"
+        android:padding="8dp"
+        android:background="@drawable/bg_rec_doc_folio"
+        android:fontFamily="serif"
+        android:textStyle="italic"
+        android:text="&quot;What is your favorite childhood memory?&quot;"
+        android:textSize="12sp"
+        android:textColor="@color/pillar_ink_2" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <com.example.btproject2.ui.views.VoiceWaveformView
+            android:id="@+id/waveformVoice"
+            android:layout_width="0dp"
+            android:layout_height="22dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/tvVoiceDuration"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:text="0:54"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:textColor="@color/pillar_ink_3" />
+    </LinearLayout>
+</LinearLayout>

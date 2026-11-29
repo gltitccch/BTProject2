@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingTop="4dp"
+    android:paddingBottom="6dp">
+
+    <!-- Direction 3 (Focused Swiss Utility): Clean 2dp hairline vertical rule, zero loud boxes -->
+    <LinearLayout
+        android:id="@+id/cardLiveGuardRoot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
+
+        <View
+            android:id="@+id/viewGuardStem"
+            android:layout_width="2dp"
+            android:layout_height="match_parent"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="2dp"
+            android:background="@color/danger" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingStart="11dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="2dp">
+
+                <TextView
+                    android:id="@+id/tvGuardOrb"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:gravity="center"
+                    android:text="!"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/white"
+                    android:background="@drawable/bg_live_guard_orb_error"
+                    android:layout_marginEnd="6dp" />
+
+                <TextView
+                    android:id="@+id/tvGuardTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Conflict Detected"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/danger"
+                    android:layout_marginEnd="6dp" />
+
+                <TextView
+                    android:id="@+id/tvGuardBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Blocked"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.04"
+                    android:textColor="@color/danger" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvGuardMessage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Please adjust this value before continuing."
+                android:textSize="11.5sp"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/text_secondary" />
+
+            <TextView
+                android:id="@+id/btnGuardFix"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="Apply Fix"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="@color/danger"
+                android:clickable="true"
+                android:focusable="true"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

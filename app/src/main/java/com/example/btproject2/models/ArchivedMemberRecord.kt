@@ -29,5 +29,9 @@ data class ArchivedMemberRecord(
     @get:PropertyName("restorationRequested") @set:PropertyName("restorationRequested") var restorationRequested: Boolean = false,
     val requestedBy: String = "",
     val requestedByName: String = "",
-    val requestedAt: Long = 0L
+    val requestedAt: Long = 0L,
+    val originalAdoptiveFatherId: String? = null,
+    val originalAdoptiveMotherId: String? = null,
+    val formerAdoptiveFatherChildIds: List<String> = emptyList(),
+    val formerAdoptiveMotherChildIds: List<String> = emptyList()
 )

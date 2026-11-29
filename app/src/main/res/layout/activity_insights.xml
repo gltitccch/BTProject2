@@ -64,17 +64,17 @@
                 <TextView
                     android:id="@+id/btnQuickAssistInsights"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp"
+                    android:layout_height="30dp"
                     android:gravity="center_vertical"
-                    android:drawableStart="@drawable/ic_help_minimal"
+                    android:drawableStart="@drawable/ic_pillar_compass_sm"
                     android:drawablePadding="5dp"
-                    android:text="Help"
-                    android:textSize="11.5sp"
+                    android:text="Guide"
+                    android:textSize="11sp"
                     android:textStyle="bold"
-                    android:textColor="@color/primary"
-                    android:background="@drawable/bg_nav_back_pill"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="12dp"
+                    android:textColor="@color/pillar_accent"
+                    android:background="@drawable/bg_pillar_guide_pill"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="10dp"
                     android:layout_marginStart="8dp"
                     android:clickable="true"
                     android:focusable="true" />
@@ -446,6 +446,20 @@
                     android:letterSpacing="0.08"
                     android:layout_marginBottom="12dp" />
 
+                <!-- Unlimited Dynamic 1..N Generations Container -->
+                <LinearLayout
+                    android:id="@+id/layoutDynamicGenerations"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <!-- Legacy Static Container (Preserved IDs; hidden when dynamic rows populate) -->
+                <LinearLayout
+                    android:id="@+id/layoutStaticGenerations"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
                 <!-- Gen 1 Row -->
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -591,6 +605,7 @@
                         android:paddingEnd="10dp"
                         android:paddingTop="2dp"
                         android:paddingBottom="2dp" />
+                </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
 

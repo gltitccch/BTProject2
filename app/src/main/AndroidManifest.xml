@@ -70,6 +70,18 @@
             android:name=".ui.activities.HomeActivity"
             android:launchMode="singleTop"
             android:exported="true" />
+        <activity
+            android:name=".ui.activities.TreeHubActivity"
+            android:launchMode="singleTop"
+            android:exported="false" />
+        <activity
+            android:name=".ui.activities.LearnHubActivity"
+            android:launchMode="singleTop"
+            android:exported="false" />
+        <activity
+            android:name=".ui.activities.ManageVaultActivity"
+            android:launchMode="singleTop"
+            android:exported="false" />
         <activity android:name=".ui.activities.AddMemberActivity" />
         <activity android:name=".ui.activities.TraceActivity" />
         <activity android:name=".MainActivity" />
@@ -108,6 +120,15 @@
             android:exported="false"
             android:label="Photo Cropper &amp; Studio" />
         <activity android:name=".ui.activities.NotificationsActivity" />
+        <activity android:name=".ui.activities.ClanVaultPinActivity"
+            android:exported="false"
+            android:label="Security PIN" />
+        <activity android:name=".ui.activities.DeleteClanActivity"
+            android:exported="false"
+            android:label="Delete Family Tree" />
+        <activity android:name=".ui.activities.DeletedTreesRecoveryActivity"
+            android:exported="false"
+            android:label="30-Day Recovery Vault" />
         <activity android:name=".ui.activities.RecentActivitiesActivity" />
         <activity android:name=".ui.activities.TreeAuditActivity"
             android:exported="false"

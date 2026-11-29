@@ -48,7 +48,7 @@
                 android:id="@+id/tvAcademyHeaderBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🎓 10 MODULES"
+                android:text="10 LESSONS"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 android:textColor="@color/gold_accent"
@@ -56,7 +56,39 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:paddingTop="5dp"
-                android:paddingBottom="5dp" />
+                android:paddingBottom="5dp"
+                android:layout_marginEnd="8dp" />
+
+            <LinearLayout
+                android:id="@+id/btnGuidedTourAcademy"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:background="@drawable/bg_pillar_guide_pill"
+                android:paddingStart="10dp"
+                android:paddingEnd="11dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="KinAcademy Guide">
+
+                <ImageView
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:src="@drawable/ic_pillar_compass"
+                    android:tint="@color/pillar_accent"
+                    android:layout_marginEnd="4dp"
+                    android:contentDescription="@null" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Guide"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_accent"
+                    android:singleLine="true" />
+            </LinearLayout>
         </LinearLayout>
 
         <TextView
@@ -70,7 +102,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Genealogical Knowledge Hub, System Guide &amp; Lexicon"
+            android:text="Simple Family Guides, Lessons &amp; Marriage Rules"
             android:textSize="12.5sp"
             android:textColor="@color/dark_subtext"
             android:layout_marginTop="2dp" />
@@ -103,7 +135,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:hint="Search lessons, terms, laws (e.g. MRCA, RA 11596)..."
+            android:hint="Search lessons, Filipino words, or rules (e.g. Pinsan, In-Law)..."
             android:textSize="13sp"
             android:textColor="@color/text_primary"
             android:textColorHint="@color/dark_subtext"
@@ -224,7 +256,7 @@
                 android:id="@+id/chipFilterLexicon"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🇵🇭 Kamag-anak Lexicon"
+                android:text="Filipino Family Words"
                 android:textSize="11sp"
                 android:textColor="@color/text_primary"
                 android:background="@drawable/badge_pill_dark"
@@ -292,7 +324,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Try searching for 'MRCA', 'Pinsan', 'RA 11596', or 'Export'"
+                android:text="Try searching for 'Ancestor', 'Pinsan', 'In-Law', or 'Export'"
                 android:textSize="12sp"
                 android:textColor="@color/dark_subtext"
                 android:layout_marginTop="4dp" />

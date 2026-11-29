@@ -68,8 +68,8 @@ class MiddleNameAndMatrilinealLineageTest {
             suffix = "III"
         )
 
-        assertEquals("d.", person.middleInitial)
-        assertEquals("Andres d. Bonifacio III", person.standardDisplayName)
+        assertEquals("D.", person.middleInitial)
+        assertEquals("Andres D. Bonifacio III", person.standardDisplayName)
         assertEquals("Andres de Castro Bonifacio III", person.formalFullName)
         assertEquals("ADB", person.avatarMonogram)
 

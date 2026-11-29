@@ -39,11 +39,14 @@ class MergePreviewEngine {
         compareField("Marital Status", personA.maritalStatus, personB.maritalStatus, matching, conflicts)
         compareField("Father", personA.fatherId ?: "", personB.fatherId ?: "", matching, conflicts)
         compareField("Mother", personA.motherId ?: "", personB.motherId ?: "", matching, conflicts)
+        compareField("Adoptive Father", personA.adoptiveFatherId ?: "", personB.adoptiveFatherId ?: "", matching, conflicts)
+        compareField("Adoptive Mother", personA.adoptiveMotherId ?: "", personB.adoptiveMotherId ?: "", matching, conflicts)
         compareField("Spouse", personA.spouseId ?: "", personB.spouseId ?: "", matching, conflicts)
 
         // Find children that reference personB
         val affectedChildren = allPersons.filter {
-            it.fatherId == personB.id || it.motherId == personB.id
+            it.fatherId == personB.id || it.motherId == personB.id ||
+                it.adoptiveFatherId == personB.id || it.adoptiveMotherId == personB.id
         }
 
         // Build merged person (prefer A's data, fill gaps from B)
@@ -65,6 +68,8 @@ class MergePreviewEngine {
             motherRelationshipType = personA.motherRelationshipType.ifEmpty { personB.motherRelationshipType },
             fatherId = personA.fatherId ?: personB.fatherId,
             fatherRelationshipType = personA.fatherRelationshipType.ifEmpty { personB.fatherRelationshipType },
+            adoptiveFatherId = personA.adoptiveFatherId ?: personB.adoptiveFatherId,
+            adoptiveMotherId = personA.adoptiveMotherId ?: personB.adoptiveMotherId,
             spouseId = chosenSpouseId,
             formerSpouseIds = mergedFormerSpouses,
             treeId = personA.treeId.ifEmpty { personB.treeId },
@@ -105,6 +110,8 @@ class MergePreviewEngine {
             birthPlace = overrides["Birth Place"] ?: personA.birthPlace.ifEmpty { personB.birthPlace },
             motherId = overrides["Mother"] ?: (personA.motherId ?: personB.motherId),
             fatherId = overrides["Father"] ?: (personA.fatherId ?: personB.fatherId),
+            adoptiveFatherId = overrides["Adoptive Father"] ?: (personA.adoptiveFatherId ?: personB.adoptiveFatherId),
+            adoptiveMotherId = overrides["Adoptive Mother"] ?: (personA.adoptiveMotherId ?: personB.adoptiveMotherId),
             spouseId = chosenSpouseId,
             formerSpouseIds = mergedFormerSpouses,
             treeId = personA.treeId.ifEmpty { personB.treeId },
@@ -145,8 +152,9 @@ class MergePreviewEngine {
             if (currId == proposedChildId) return true
             if (visited.add(currId)) {
                 val p = allPersonsMap[currId] ?: continue
-                p.fatherId?.let { if (it.isNotEmpty() && !visited.contains(it)) queue.add(it) }
-                p.motherId?.let { if (it.isNotEmpty() && !visited.contains(it)) queue.add(it) }
+                p.allParentIds().forEach { pid ->
+                    if (!visited.contains(pid)) queue.add(pid)
+                }
             }
         }
         return false

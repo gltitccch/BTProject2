@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:paddingBottom="10dp">
+
+    <!-- Timeline Vertical Stem -->
+    <LinearLayout
+        android:layout_width="18dp"
+        android:layout_height="match_parent"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:layout_marginEnd="6dp">
+
+        <View
+            android:layout_width="1.5dp"
+            android:layout_height="match_parent"
+            android:background="@color/pillar_border" />
+    </LinearLayout>
+
+    <!-- Event Card -->
+    <LinearLayout
+        android:id="@+id/cardChronicleEvent"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:padding="12dp"
+        android:background="@drawable/bg_pillar_card_18"
+        android:clickable="true"
+        android:focusable="true"
+        android:foreground="?attr/selectableItemBackground">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tvChronicleYearType"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="1890 · BIRTH"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.06"
+                android:textColor="@color/pillar_sage" />
+
+            <ImageView
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:src="@drawable/ic_rec_chevron_right"
+                app:tint="@color/pillar_ink_3"
+                android:contentDescription="Inspect" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvChronicleTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:text="Alejandro C. Bugarin Sr. born in Vigan"
+            android:textSize="13.5sp"
+            android:textStyle="bold"
+            android:textColor="@color/pillar_ink" />
+
+        <TextView
+            android:id="@+id/tvChronicleDetail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Generation 1 · Vigan, Ilocos Sur"
+            android:textSize="11.5sp"
+            android:textColor="@color/pillar_ink_2" />
+    </LinearLayout>
+</LinearLayout>

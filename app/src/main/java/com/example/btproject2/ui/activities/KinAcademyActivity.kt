@@ -59,6 +59,12 @@ class KinAcademyActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnBack).setOnClickListener {
             finish()
         }
+        findViewById<View?>(R.id.btnGuidedTourAcademy)?.setOnClickListener {
+            com.example.btproject2.ui.dialogs.KinTraceQuickAssistBottomSheet.show(
+                this,
+                EducationalContentRepository.QuickAssistContext.KIN_ACADEMY
+            )
+        }
 
         allModules = EducationalContentRepository.getAllModules()
 

@@ -60,6 +60,38 @@
                 android:textColor="#A79BBF" />
         </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/btnGuidedTourHost"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:background="@drawable/bg_pillar_guide_pill"
+            android:paddingStart="9dp"
+            android:paddingEnd="10dp"
+            android:layout_marginEnd="6dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="KinClash Host Guide">
+
+            <ImageView
+                android:layout_width="12dp"
+                android:layout_height="12dp"
+                android:src="@drawable/ic_pillar_compass"
+                app:tint="@color/pillar_accent"
+                android:layout_marginEnd="4dp"
+                android:contentDescription="@null" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Guide"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_accent"
+                android:singleLine="true" />
+        </LinearLayout>
+
         <!-- 3D Chiseled Status Badge -->
         <TextView
             android:id="@+id/tvHostRoomStatus"

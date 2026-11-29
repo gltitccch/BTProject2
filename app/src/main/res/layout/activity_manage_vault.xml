@@ -1,0 +1,654 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/pillar_bg"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:fitsSystemWindows="true">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:scrollbars="none"
+        android:overScrollMode="never">
+
+        <LinearLayout
+            android:id="@+id/layoutManageVaultContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="18dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="top"
+                android:layout_marginBottom="13dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginEnd="10dp">
+
+                    <com.example.btproject2.ui.views.HeritageSerifTextView
+                        android:id="@+id/tvManageVaultTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Archive Vault"
+                        android:textSize="23sp"
+                        android:textStyle="bold"
+                        android:typeface="serif"
+                        android:fontFamily="serif"
+                        app:fontFamily="serif"
+                        android:textColor="@color/pillar_ink" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Manage your family trees, sharing &amp; backup."
+                        android:textSize="12sp"
+                        android:textColor="@color/pillar_ink_2"
+                        android:layout_marginTop="3dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/btnGuidedTourManageVault"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:background="@drawable/bg_pillar_guide_pill"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="11dp"
+                    android:layout_marginTop="2dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:contentDescription="Manage Guide">
+
+                    <ImageView
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:src="@drawable/ic_pillar_compass"
+                        app:tint="@color/pillar_accent"
+                        android:layout_marginEnd="5dp"
+                        android:contentDescription="@null" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Guide"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent"
+                        android:singleLine="true" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Heirloom Vault Crest Card -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_pillar_card_22"
+                android:padding="15dp"
+                android:elevation="2dp"
+                android:layout_marginBottom="13dp">
+
+                <com.example.btproject2.ui.views.VaultCrestRingView
+                    android:id="@+id/vaultCrestRing"
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    android:layout_marginEnd="14dp" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <com.example.btproject2.ui.views.HeritageSerifTextView
+                        android:id="@+id/tvVaultTreeName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Family Tree"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        android:typeface="serif"
+                        android:fontFamily="serif"
+                        app:fontFamily="serif"
+                        android:textColor="@color/pillar_ink" />
+
+                    <TextView
+                        android:id="@+id/tvVaultRoleSubtitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Cloud Synced"
+                        android:textSize="11sp"
+                        android:textColor="@color/pillar_ink_2"
+                        android:layout_marginTop="2dp" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginTop="7dp">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:background="@drawable/bg_pillar_live_pill"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="9dp"
+                            android:paddingTop="3dp"
+                            android:paddingBottom="3dp"
+                            android:layout_marginEnd="8dp">
+
+                            <View
+                                android:id="@+id/viewVaultSyncDot"
+                                android:layout_width="7dp"
+                                android:layout_height="7dp"
+                                android:background="@drawable/bg_pillar_pulse_dot"
+                                android:layout_marginEnd="5dp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Synced"
+                                android:textSize="10sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_sage" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvVaultCompleteness"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="--% Complete"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_accent" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="MANAGE YOUR TREE"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.10"
+                android:textColor="@color/pillar_ink_3"
+                android:layout_marginStart="2dp"
+                android:layout_marginBottom="7dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_pillar_card_20"
+                android:elevation="1dp"
+                android:layout_marginBottom="13dp">
+
+                <!-- Switch or Create Tree -->
+                <LinearLayout
+                    android:id="@+id/cardVaultSwitchTree"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <FrameLayout
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_pillar_ic_copper"
+                        android:layout_marginEnd="11dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_tree"
+                            app:tint="@color/pillar_accent"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Switch or Create Tree" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
+                        <TextView android:id="@+id/tvVaultSwitchSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Switch active archive or join via invite code" android:textSize="11sp" android:textColor="@color/pillar_ink_2" android:layout_marginTop="1dp" />
+                    </LinearLayout>
+
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/pillar_border_hair" />
+
+                <!-- Merge Branches -->
+                <LinearLayout
+                    android:id="@+id/cardVaultMerge"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <FrameLayout
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_pillar_ic_sage"
+                        android:layout_marginEnd="11dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_merge"
+                            app:tint="@color/pillar_sage"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Merge Branches" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Combine two family trees safely with preview" android:textSize="11sp" android:textColor="@color/pillar_ink_2" android:layout_marginTop="1dp" />
+                    </LinearLayout>
+
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/pillar_border_hair" />
+
+                <!-- Privacy & Access -->
+                <LinearLayout
+                    android:id="@+id/cardVaultPrivacy"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <FrameLayout
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_pillar_ic_slate"
+                        android:layout_marginEnd="11dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_shield"
+                            app:tint="@color/pillar_slate"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Privacy &amp; Access" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Manage editors, viewers &amp; join approvals" android:textSize="11sp" android:textColor="@color/pillar_ink_2" android:layout_marginTop="1dp" />
+                    </LinearLayout>
+
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/pillar_border_hair" />
+
+                <!-- Export Family Tree -->
+                <LinearLayout
+                    android:id="@+id/cardVaultExport"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <FrameLayout
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_pillar_ic_warm"
+                        android:layout_marginEnd="11dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_export"
+                            app:tint="@color/pillar_ink_2"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Export Family Tree" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Print heirloom PDF chart or save CSV backup" android:textSize="11sp" android:textColor="@color/pillar_ink_2" android:layout_marginTop="1dp" />
+                    </LinearLayout>
+
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+
+                <!-- Recently Deleted Trees (Shown ONLY when Owner has 1+ recoverable deleted tree) -->
+                <View
+                    android:id="@+id/divVaultRecentlyDeleted"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/cardVaultRecentlyDeleted"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:visibility="gone">
+
+                    <FrameLayout
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_pillar_ic_sage"
+                        android:layout_marginEnd="11dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_restore"
+                            app:tint="@color/pillar_sage"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Recently Deleted Trees" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
+                        <TextView android:id="@+id/tvVaultRecentlyDeletedSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Restore within 30 days" android:textSize="11sp" android:textColor="@color/pillar_ink_2" android:layout_marginTop="1dp" />
+                    </LinearLayout>
+
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/divVaultTreeLifecycle"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair"
+                    android:visibility="gone" />
+
+                <!-- Delete Family Tree (Strict Owner Only) -->
+                <LinearLayout
+                    android:id="@+id/cardVaultDeleteTree"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:visibility="gone">
+
+                    <FrameLayout
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_pillar_ic_danger"
+                        android:layout_marginEnd="11dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_archive_trash"
+                            app:tint="@color/folio_danger"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Delete Family Tree" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/folio_danger" />
+                        <TextView android:id="@+id/tvVaultDeleteTreeSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Moves tree to 30-day recovery" android:textSize="11sp" android:textColor="@color/pillar_ink_2" android:layout_marginTop="1dp" />
+                    </LinearLayout>
+
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/folio_danger" />
+                </LinearLayout>
+
+                <!-- Leave Family Tree (Editor / Viewer Collaborators Only) -->
+                <LinearLayout
+                    android:id="@+id/cardVaultLeaveTree"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:visibility="gone">
+
+                    <FrameLayout
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_pillar_ic_warm"
+                        android:layout_marginEnd="11dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_leave"
+                            app:tint="@color/pillar_ink_2"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Leave Family Tree" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
+                        <TextView android:id="@+id/tvVaultLeaveTreeSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Removes only your access · Clan stays intact" android:textSize="11sp" android:textColor="@color/pillar_ink_2" android:layout_marginTop="1dp" />
+                    </LinearLayout>
+
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="PREFERENCES &amp; ACCOUNT"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.10"
+                android:textColor="@color/pillar_ink_3"
+                android:layout_marginStart="2dp"
+                android:layout_marginBottom="7dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_pillar_card_20"
+                android:elevation="1dp">
+
+                <LinearLayout
+                    android:id="@+id/cardVaultTheme"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <FrameLayout
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_pillar_ic_warm"
+                        android:layout_marginEnd="11dp">
+
+                        <ImageView
+                            android:id="@+id/ivVaultThemeIcon"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_moon"
+                            app:tint="@color/pillar_ink_2"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Appearance Theme" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
+                        <TextView android:id="@+id/tvVaultThemeSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Light Parchment · Tap to switch" android:textSize="11sp" android:textColor="@color/pillar_ink_2" android:layout_marginTop="1dp" />
+                    </LinearLayout>
+
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/divVaultSecurityPin"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair"
+                    android:visibility="gone" />
+
+                <!-- Security PIN (Owner Only) -->
+                <LinearLayout
+                    android:id="@+id/cardVaultSecurityPin"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:visibility="gone">
+
+                    <FrameLayout
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_pillar_ic_copper"
+                        android:layout_marginEnd="11dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_lock"
+                            app:tint="@color/pillar_accent"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Security PIN" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
+                        <TextView android:id="@+id/tvVaultSecurityPinSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4-digit delete protection &amp; recovery question" android:textSize="11sp" android:textColor="@color/pillar_ink_2" android:layout_marginTop="1dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvVaultSecurityPinStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Set up"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/pillar_border_hair" />
+
+                <LinearLayout
+                    android:id="@+id/cardVaultAccount"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <FrameLayout
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_pillar_ic_warm"
+                        android:layout_marginEnd="11dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_manage"
+                            app:tint="@color/pillar_ink_2"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Account &amp; Profile" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
+                        <TextView android:id="@+id/tvVaultAccountSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Profile details, password &amp; sign out" android:textSize="11sp" android:textColor="@color/pillar_ink_2" android:layout_marginTop="1dp" />
+                    </LinearLayout>
+
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+
+    <include layout="@layout/layout_floating_nav_island" />
+</LinearLayout>

@@ -35,12 +35,12 @@
             android:layout_height="160dp"
             android:layout_marginBottom="6dp" />
 
-        <!-- Botanical Role Badge Pill -->
+        <!-- Role Badge Pill -->
         <TextView
             android:id="@+id/tvFlashRoleBadgePill"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="🌱 YOU'RE CURRENTLY A VIEWER (SPROUT)"
+            android:text="CURRENT ROLE: VIEWER"
             android:textSize="11sp"
             android:textStyle="bold"
             android:letterSpacing="0.04"
@@ -55,7 +55,7 @@
             android:id="@+id/tvFlashTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Deep Roots Privacy &amp; Access"
+            android:text="Privacy &amp; Access Controls"
             android:textSize="20sp"
             android:textStyle="bold"
             android:fontFamily="serif"
@@ -68,14 +68,14 @@
             android:id="@+id/tvFlashSubtitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="This part of the grove requires the 🌳 Root &amp; Canopy Keeper (Owner) badge."
+            android:text="This action requires the Tree Owner (Administrator) role."
             android:textSize="12sp"
             android:gravity="center"
             android:lineSpacingExtra="2dp"
             android:textColor="#9DB2A4"
             android:layout_marginBottom="13dp" />
 
-        <!-- Botanical Capabilities Checklist Box (Matches Photo 2: #132B1E Surface + #1E3F2B Border) -->
+        <!-- Capabilities Checklist Box -->
         <LinearLayout
             android:id="@+id/layoutCapabilitiesBox"
             android:layout_width="match_parent"
@@ -90,7 +90,7 @@
                 android:id="@+id/tvCapabilitiesHeader"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🌿 WHAT YOUR 🌱 VIEWER BADGE CAN DO"
+                android:text="WHAT YOUR VIEWER ROLE CAN DO"
                 android:textSize="10.5sp"
                 android:textStyle="bold"
                 android:textColor="#D4AF37"
@@ -109,7 +109,7 @@
                     android:id="@+id/tvCapIcon1"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🌱"
+                    android:text="•"
                     android:textSize="12.5sp"
                     android:layout_marginEnd="7dp" />
                 <TextView
@@ -117,14 +117,14 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Explore Family Tree &amp; Fan Chart"
+                    android:text="Explore Tree Canvas, Pedigree &amp; Fan Chart"
                     android:textSize="12sp"
                     android:textColor="#F4F7F4" />
                 <TextView
                     android:id="@+id/tvCapStatus1"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="✓ Allowed"
+                    android:text="Allowed"
                     android:textSize="11.5sp"
                     android:textStyle="bold"
                     android:textColor="#34D399" />
@@ -142,7 +142,7 @@
                     android:id="@+id/tvCapIcon2"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🍃"
+                    android:text="•"
                     android:textSize="12.5sp"
                     android:layout_marginEnd="7dp" />
                 <TextView
@@ -150,14 +150,14 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Search Relatives &amp; Biographies"
+                    android:text="Browse 5-Tab Records, Trace &amp; Export Studio"
                     android:textSize="12sp"
                     android:textColor="#F4F7F4" />
                 <TextView
                     android:id="@+id/tvCapStatus2"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="✓ Allowed"
+                    android:text="Allowed"
                     android:textSize="11.5sp"
                     android:textStyle="bold"
                     android:textColor="#34D399" />
@@ -175,7 +175,7 @@
                     android:id="@+id/tvCapIcon3"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🌿"
+                    android:text="•"
                     android:textSize="12.5sp"
                     android:layout_marginEnd="7dp" />
                 <TextView
@@ -183,14 +183,14 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Graft / Edit Family Members"
+                    android:text="Add/Edit Members &amp; Merge Branches"
                     android:textSize="12sp"
                     android:textColor="#F4F7F4" />
                 <TextView
                     android:id="@+id/tvCapStatus3"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🔒 Branch Editor+"
+                    android:text="Editor Role"
                     android:textSize="11.5sp"
                     android:textStyle="bold"
                     android:textColor="#D4AF37" />
@@ -208,7 +208,7 @@
                     android:id="@+id/tvCapIcon4"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🌳"
+                    android:text="•"
                     android:textSize="12.5sp"
                     android:layout_marginEnd="7dp" />
                 <TextView
@@ -216,26 +216,26 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Deep Roots Privacy &amp; Roles"
+                    android:text="Privacy Controls, Vault PIN &amp; 30-Day Recovery"
                     android:textSize="12sp"
                     android:textColor="#F4F7F4" />
                 <TextView
                     android:id="@+id/tvCapStatus4"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🔒 Tree Owner"
+                    android:text="Owner Role"
                     android:textSize="11.5sp"
                     android:textStyle="bold"
                     android:textColor="#D4AF37" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Upgrade Guidance Box (Matches Photo 2: Subtle Emerald Tint + Warm Gold Border + Bold Lead-in) -->
+        <!-- Upgrade Guidance Box -->
         <TextView
             android:id="@+id/tvUpgradeGuidanceHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🌱 Want your role to grow? Ask the owner of this family tree to nurture &amp; upgrade your role so you can access this feature!"
+            android:text="Need permission? Ask the owner of this family tree to update your role so you can access this feature."
             android:textSize="11.5sp"
             android:gravity="center"
             android:lineSpacingExtra="2dp"
@@ -245,12 +245,12 @@
             android:paddingVertical="10dp"
             android:layout_marginBottom="13dp" />
 
-        <!-- Primary Action: Bright Metallic Gold Gradient (#D4AF37 -> #E6C762) with Deep Forest Text (#060D09) -->
+        <!-- Primary Action -->
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnFlashPrimaryAction"
             android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:text="🍃 Send Golden Leaf Request to Tree Owner"
+            android:text="Request Access from Tree Owner"
             android:textSize="13sp"
             android:textStyle="bold"
             android:textColor="#060D09"

@@ -1,0 +1,5 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/folio_crest_pill_bg" />
+    <corners android:radius="999dp" />
+</shape>

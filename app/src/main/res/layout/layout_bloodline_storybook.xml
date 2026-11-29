@@ -1,0 +1,522 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/storybookContainer"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/trace_screen_bg"
+    android:visibility="gone">
+
+    <!-- Persistent Architectural Gliding-Underline Chapter Bar (Zero Clipped Pills) -->
+    <FrameLayout
+        android:id="@+id/layoutStorybookChapterBarFrame"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp">
+
+        <LinearLayout
+            android:id="@+id/containerStorybookTabs"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_gravity="bottom"
+            android:background="@color/trace_border" />
+
+        <View
+            android:id="@+id/viewStorybookTabUnderline"
+            android:layout_width="40dp"
+            android:layout_height="2dp"
+            android:layout_gravity="bottom|start"
+            android:background="@color/trace_accent" />
+    </FrameLayout>
+
+    <!-- Open Editorial Canvas Directly on Warm Linen / Dark Forest (Zero Nested Cards!) -->
+    <ScrollView
+        android:id="@+id/scrollStorybookPage"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:scrollbars="vertical">
+
+        <LinearLayout
+            android:id="@+id/containerStorybookPageContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="18dp">
+
+            <!-- Stagger 1: Eyebrow + Page Counter + Editorial H1 -->
+            <LinearLayout
+                android:id="@+id/layoutStorybookHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginBottom="12dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="3dp">
+
+                    <TextView
+                        android:id="@+id/tvStorybookEyebrow"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="CHAPTER 1 · OVERVIEW"
+                        android:textSize="9.5sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.09"
+                        android:textColor="@color/trace_accent" />
+
+                    <TextView
+                        android:id="@+id/tvStorybookPageCounter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="1 / 5"
+                        android:textSize="10sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:textColor="@color/trace_ink_3" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvStorybookTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Bloodline Story"
+                    android:textSize="21sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:textStyle="bold"
+                    android:letterSpacing="-0.02"
+                    android:textColor="@color/trace_ink" />
+            </LinearLayout>
+
+            <!-- Stagger 2: Single Hero 14dp Liquid-Flow Diagram Plate (Twin of Check a Pair!) -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardStorybookDiagramPlate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="14dp"
+                app:cardCornerRadius="14dp"
+                app:strokeWidth="1dp"
+                app:strokeColor="@color/trace_border"
+                app:cardBackgroundColor="@color/trace_surface"
+                app:cardElevation="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="218dp"
+                        android:background="@color/trace_canvas_bg">
+
+                        <com.example.btproject2.ui.views.StorybookLiquidDiagramView
+                            android:id="@+id/storybookDiagramCanvas"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent" />
+
+                        <TextView
+                            android:id="@+id/btnStorybookReplay"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="top|start"
+                            android:layout_marginStart="10dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_trace_legend_pill"
+                            android:paddingStart="9dp"
+                            android:paddingEnd="9dp"
+                            android:paddingTop="3dp"
+                            android:paddingBottom="3dp"
+                            android:text="↻ Replay"
+                            android:textSize="9.5sp"
+                            android:fontFamily="sans-serif-medium"
+                            android:textColor="@color/trace_ink_2"
+                            android:clickable="true"
+                            android:focusable="true" />
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="8dp"
+                            android:layout_marginEnd="10dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:background="@drawable/bg_trace_legend_pill"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:paddingTop="3dp"
+                            android:paddingBottom="3dp">
+
+                            <View
+                                android:id="@+id/viewStorybookMaleDot"
+                                android:layout_width="6.5dp"
+                                android:layout_height="6.5dp"
+                                android:layout_marginEnd="4dp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Male"
+                                android:textSize="9sp"
+                                android:fontFamily="sans-serif-medium"
+                                android:textColor="@color/trace_ink_2"
+                                android:layout_marginEnd="7dp" />
+
+                            <View
+                                android:id="@+id/viewStorybookFemaleDot"
+                                android:layout_width="6.5dp"
+                                android:layout_height="6.5dp"
+                                android:layout_marginEnd="4dp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Female"
+                                android:textSize="9sp"
+                                android:fontFamily="sans-serif-medium"
+                                android:textColor="@color/trace_ink_2" />
+                        </LinearLayout>
+                    </FrameLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/trace_border" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@color/trace_surface"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:paddingTop="9dp"
+                        android:paddingBottom="9dp">
+
+                        <TextView
+                            android:id="@+id/tvStorybookPlateMeta"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Bloodline flow"
+                            android:textSize="11sp"
+                            android:textColor="@color/trace_ink_2"
+                            android:maxLines="1"
+                            android:ellipsize="end" />
+
+                        <TextView
+                            android:id="@+id/tvStorybookPlateHint"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Tap a medallion"
+                            android:textSize="10.5sp"
+                            android:fontFamily="sans-serif-medium"
+                            android:textColor="@color/trace_accent"
+                            android:layout_marginStart="8dp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Stagger 3A: Cover-Only Flat 3-Column Metrics Strip -->
+            <LinearLayout
+                android:id="@+id/layoutStorybookCoverMetrics"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginBottom="13dp"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/trace_border" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="10dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:paddingEnd="6dp">
+
+                        <TextView
+                            android:id="@+id/tvStorybookStatVal1"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0"
+                            android:textSize="15.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/trace_accent" />
+
+                        <TextView
+                            android:id="@+id/tvStorybookStatLbl1"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Blood Relatives"
+                            android:textSize="10sp"
+                            android:textColor="@color/trace_ink_3" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="1dp"
+                        android:layout_height="match_parent"
+                        android:background="@color/trace_border" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="6dp">
+
+                        <TextView
+                            android:id="@+id/tvStorybookStatVal2"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0"
+                            android:textSize="15.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/trace_ink" />
+
+                        <TextView
+                            android:id="@+id/tvStorybookStatLbl2"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="By Marriage / Other"
+                            android:textSize="10sp"
+                            android:textColor="@color/trace_ink_3" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="1dp"
+                        android:layout_height="match_parent"
+                        android:background="@color/trace_border" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:paddingStart="10dp">
+
+                        <TextView
+                            android:id="@+id/tvStorybookStatVal3"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="1 Gen"
+                            android:textSize="15.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/trace_ink" />
+
+                        <TextView
+                            android:id="@+id/tvStorybookStatLbl3"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Family Span"
+                            android:textSize="10sp"
+                            android:textColor="@color/trace_ink_3" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/trace_border" />
+            </LinearLayout>
+
+            <!-- Stagger 3B: Open Editorial Prose + Left-Rule Heritage Note (Zero Boxed Tip Clutter) -->
+            <LinearLayout
+                android:id="@+id/layoutStorybookProseBlock"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="13dp"
+                android:layout_marginBottom="13dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="HOW THIS WORKS"
+                    android:textSize="9.5sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08"
+                    android:textColor="@color/trace_ink_3"
+                    android:layout_marginBottom="4dp" />
+
+                <TextView
+                    android:id="@+id/tvStorybookBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textSize="13sp"
+                    android:textColor="@color/trace_ink_2"
+                    android:lineSpacingMultiplier="1.46" />
+
+                <LinearLayout
+                    android:id="@+id/layoutStorybookNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="10dp">
+
+                    <View
+                        android:layout_width="2.5dp"
+                        android:layout_height="match_parent"
+                        android:background="@color/trace_accent" />
+
+                    <TextView
+                        android:id="@+id/tvStorybookNote"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingStart="11dp"
+                        android:paddingTop="2dp"
+                        android:paddingBottom="2dp"
+                        android:text=""
+                        android:textSize="12sp"
+                        android:textColor="@color/trace_ink_2"
+                        android:lineSpacingMultiplier="1.4" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <View
+                android:id="@+id/dividerStorybookAfterProse"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/trace_border"
+                android:layout_marginBottom="13dp" />
+
+            <!-- Stagger 4: Clean Flat Hairline Relatives Section (No Card-Inside-Card!) -->
+            <LinearLayout
+                android:id="@+id/layoutStorybookRelativesSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="5dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="RELATIVES IN THIS CHAPTER"
+                        android:textSize="9.5sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.08"
+                        android:textColor="@color/trace_ink_3" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Tap to inspect"
+                        android:textSize="10sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:textColor="@color/trace_ink_3" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/trace_border" />
+
+                <LinearLayout
+                    android:id="@+id/containerStorybookRelatives"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Clean Pinned Book Navigation Footer -->
+    <LinearLayout
+        android:id="@+id/layoutStorybookFooter"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@color/trace_surface">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/trace_border" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="12dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnStorybookPrev"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:minWidth="0dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="← Back"
+                android:textSize="12sp"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="@color/trace_ink"
+                android:backgroundTint="@color/trace_surface"
+                app:strokeColor="@color/trace_border"
+                app:strokeWidth="1dp"
+                android:textAllCaps="false"
+                app:cornerRadius="10dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnStorybookNext"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:text="Chapter 2 →"
+                android:textSize="12.5sp"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="@color/btn_gold_text"
+                android:backgroundTint="@color/trace_accent"
+                android:textAllCaps="false"
+                app:cornerRadius="10dp"
+                android:maxLines="1"
+                android:ellipsize="end" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

@@ -160,7 +160,7 @@ class Category1RemediationTest {
         val gedcom = ExportTreeActivity.buildGedcomContent(listOf(father, mother, child))
 
         assertTrue("GEDCOM must include 1 DEAT Y for deceased member", gedcom.contains("1 DEAT Y"))
-        assertTrue("GEDCOM must include death date", gedcom.contains("2 DATE 2010-12-15"))
+        assertTrue("GEDCOM must include death date", gedcom.contains("2 DATE 15 DEC 2010"))
         assertTrue("GEDCOM must include death place", gedcom.contains("2 PLAC Manila"))
         assertTrue("GEDCOM must include FAMS link on parents", gedcom.contains("1 FAMS @F1@"))
         assertTrue("GEDCOM must include FAMC link on child", gedcom.contains("1 FAMC @F1@"))
@@ -168,7 +168,7 @@ class Category1RemediationTest {
         assertTrue("GEDCOM must include 1 HUSB in FAM block", gedcom.contains("1 HUSB @"))
         assertTrue("GEDCOM must include 1 WIFE in FAM block", gedcom.contains("1 WIFE @"))
         assertTrue("GEDCOM must include 1 CHIL in FAM block", gedcom.contains("1 CHIL @"))
-        assertTrue("GEDCOM must include marriage date in FAM block", gedcom.contains("2 DATE 1965-06-20"))
+        assertTrue("GEDCOM must include marriage date in FAM block", gedcom.contains("2 DATE 20 JUN 1965"))
     }
 
     @Test

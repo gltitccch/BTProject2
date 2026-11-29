@@ -127,6 +127,7 @@
 
                     <!-- Email Input Field with leading icon -->
                     <LinearLayout
+                        android:id="@+id/layoutLoginEmailField"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:orientation="horizontal"
@@ -134,7 +135,7 @@
                         android:background="@drawable/bg_login_input_field"
                         android:paddingStart="15dp"
                         android:paddingEnd="14dp"
-                        android:layout_marginBottom="12dp">
+                        android:layout_marginBottom="8dp">
 
                         <TextView
                             android:layout_width="wrap_content"
@@ -156,6 +157,13 @@
                             android:textColor="@color/text_primary"
                             android:textColorHint="@color/login_hint_text" />
                     </LinearLayout>
+
+                    <com.example.btproject2.ui.views.LiveFieldGuardView
+                        android:id="@+id/guardLoginEmail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:visibility="gone" />
 
                     <!-- Password Label -->
                     <TextView

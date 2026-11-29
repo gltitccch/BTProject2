@@ -86,6 +86,14 @@ class MemberDetailSyncCoordinator(
                         p = p.copy(motherId = null, motherRelationshipType = "")
                         personModified = true
                     }
+                    if (FamilyLinkValidator.isSameId(p.adoptiveFatherId, deletedId)) {
+                        p = p.copy(adoptiveFatherId = null)
+                        personModified = true
+                    }
+                    if (FamilyLinkValidator.isSameId(p.adoptiveMotherId, deletedId)) {
+                        p = p.copy(adoptiveMotherId = null)
+                        personModified = true
+                    }
                     if (FamilyLinkValidator.isSameId(p.spouseId, deletedId)) {
                         p = p.copy(
                             spouseId = null,
@@ -104,6 +112,12 @@ class MemberDetailSyncCoordinator(
                     }
                     if (FamilyLinkValidator.isSameId(mod.motherId, deletedId)) {
                         mod = mod.copy(motherId = null, motherRelationshipType = "")
+                    }
+                    if (FamilyLinkValidator.isSameId(mod.adoptiveFatherId, deletedId)) {
+                        mod = mod.copy(adoptiveFatherId = null)
+                    }
+                    if (FamilyLinkValidator.isSameId(mod.adoptiveMotherId, deletedId)) {
+                        mod = mod.copy(adoptiveMotherId = null)
                     }
                     if (FamilyLinkValidator.isSameId(mod.spouseId, deletedId)) {
                         mod = mod.copy(
@@ -243,13 +257,27 @@ class MemberDetailSyncCoordinator(
     }
 
     /**
-     * Resolves all children belonging to the current person.
+     * Resolves the current person's adoptive father from the synchronized list.
+     */
+    fun getResolvedAdoptiveFather(): Person? {
+        val fatherId = currentPerson?.effectiveAdoptiveFatherId() ?: return null
+        return allMembersList.find { FamilyLinkValidator.isSameId(it.id, fatherId) }
+    }
+
+    /**
+     * Resolves the current person's adoptive mother from the synchronized list.
+     */
+    fun getResolvedAdoptiveMother(): Person? {
+        val motherId = currentPerson?.effectiveAdoptiveMotherId() ?: return null
+        return allMembersList.find { FamilyLinkValidator.isSameId(it.id, motherId) }
+    }
+
+    /**
+     * Resolves all children (biological and adoptive) belonging to the current person.
      */
     fun getResolvedChildren(): List<Person> {
         val pid = currentPerson?.id ?: return emptyList()
-        return allMembersList.filter {
-            FamilyLinkValidator.isSameId(it.fatherId, pid) || FamilyLinkValidator.isSameId(it.motherId, pid)
-        }
+        return allMembersList.filter { it.hasAnyParent(pid) }
     }
 }
 

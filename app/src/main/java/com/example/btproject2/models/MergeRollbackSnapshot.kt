@@ -23,11 +23,17 @@ data class MergeRollbackSnapshot(
     val intraTreeId: String = "",
     val previousPersonA: Person? = null,
     val previousPersonB: Person? = null,
+    val previousMembers: List<Person> = emptyList(),
+    val previousSourceTreeIds: List<String> = emptyList(),
+    val previousSourceNames: List<String> = emptyList(),
+    val previousBridgeHistory: List<String> = emptyList(),
+    val previousBridgeDescription: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val rolledBack: Boolean = false
 ) {
     companion object {
         const val TYPE_CLAN_SYNTHESIS = "CLAN_SYNTHESIS"
+        const val TYPE_CLAN_APPEND = "CLAN_APPEND"
         const val TYPE_INTRA_BRANCH = "INTRA_BRANCH"
         const val MAX_FIRESTORE_BATCH_CHUNK = 200
     }

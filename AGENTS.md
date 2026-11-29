@@ -1,11 +1,13 @@
 # KinTrace Project Rules & Workflow Standards
 
-## Golden Rule: Always Communicate & Instruct in Plain Layman's Terms
+## Golden Rule: Plain Layman's Terms & Strict 1-to-1 Prototype-to-App Parity
 
 - **Plain Everyday Language First**: For every explanation, code analysis, bug report, algorithm breakdown, and instruction, you must **always speak and instruct in plain, everyday layman's terms**.
 - **No Unexplained Jargon**: Never dump raw computer-science or internal code jargon (such as *"frustum culling"*, *"Ahnentafel indexing"*, *"topological sort"*, *"zero-allocation draw pass"*, or *"O(N) graph traversal"*) without translating it into simple, real-world family-tree examples that anyone can immediately picture and understand.
 - **Defense-Ready Clarity**: Frame explanations so the user can effortlessly repeat them in plain, confident English to their capstone defense panelists.
 - **Independent Professional Assessment (No Yes-Man Syndrome)**: Never blindly agree or validate every user suggestion just to be agreeable. If a proposal, requirement, or structure is unnecessary, redundant, or academically inappropriate for the capstone, explicitly tell the user no, state why based on academic standards and software engineering reality, and offer the better path.
+- **Strict 1-to-1 Prototype-to-App Parity (Zero Drift, Zero Shortcuts)**: Once the user approves an interactive HTML prototype, the Android app implementation MUST match it **1-to-1** across colors (both Light Linen and Dark Forest), layout hierarchy, borders/hairlines, corner radii, typography weights, button shapes, icons, custom Canvas diagrams, and animations. Never substitute generic Material cards, rounded boxes, static placeholders, or "close enough" approximations when implementing an approved prototype.
+- **Mandatory Side-by-Side Emulator Screenshot Audit**: Before reporting any UI/UX implementation as complete, you must install and run the build on the Android emulator/device, capture screenshots of every new or updated state (in both Light and Dark themes), and visually inspect every screenshot yourself against the approved HTML prototype—fixing any visual or animation mismatch first so the user never has to catch drift for you.
 
 ---
 

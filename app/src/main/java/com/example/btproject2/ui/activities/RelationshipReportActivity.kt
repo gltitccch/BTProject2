@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -24,6 +25,7 @@ import java.util.Locale
 class RelationshipReportActivity : AppCompatActivity() {
 
     private val firestoreHelper = FirestoreHelper()
+    private val authHelper = com.example.btproject2.firebase.AuthHelper()
     private val bloodlineTracer = BloodlineTracer()
 
     private var personAId: String = ""
@@ -31,6 +33,8 @@ class RelationshipReportActivity : AppCompatActivity() {
     private var treeId: String = ""
     private var currentResult: TraceResult? = null
     private var treeName: String = "Family Tree"
+    private var isViewer: Boolean = false
+    private var treePrivacy = com.example.btproject2.models.PrivacySettings()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -137,13 +141,41 @@ class RelationshipReportActivity : AppCompatActivity() {
     }
 
     private fun loadReportData() {
+        val uid = authHelper.getCurrentUserId().orEmpty()
         firestoreHelper.getTree(treeId,
             onSuccess = { tree ->
-                if (tree != null && tree.name.isNotEmpty()) {
-                    treeName = tree.name
+                if (tree != null) {
+                    if (tree.name.isNotEmpty()) {
+                        treeName = tree.name
+                        val timestamp = SimpleDateFormat("MMMM dd, yyyy 'at' hh:mm a", Locale.getDefault()).format(Date())
+                        findViewById<TextView>(R.id.tvCertDetails)?.text = "Tree: $treeName • Certified on $timestamp"
+                    }
+                    if (tree.isOwnedBy(uid)) {
+                        isViewer = false
+                        currentResult?.let { displayReport(it) }
+                    } else {
+                        firestoreHelper.getUserMembership(uid, treeId,
+                            onSuccess = { member ->
+                                isViewer = !member?.role.equals("Editor", ignoreCase = true)
+                                currentResult?.let { displayReport(it) }
+                            },
+                            onFailure = {
+                                isViewer = true
+                                currentResult?.let { displayReport(it) }
+                            }
+                        )
+                    }
                 }
             },
             onFailure = { /* fallback to default */ }
+        )
+
+        firestoreHelper.getPrivacySettings(treeId,
+            onSuccess = { settings ->
+                treePrivacy = settings
+                currentResult?.let { displayReport(it) }
+            },
+            onFailure = {}
         )
 
         firestoreHelper.loadEntireTree(treeId,
@@ -158,6 +190,37 @@ class RelationshipReportActivity : AppCompatActivity() {
         )
     }
 
+    private fun styleGenderAvatar(tv: TextView?, person: com.example.btproject2.models.Person) {
+        if (tv == null) return
+        com.example.btproject2.utils.GenderMedallionPalette.bindAvatarMedallion(
+            context = this,
+            textView = tv,
+            photoView = null,
+            person = person,
+            initialsFallback = "?",
+            sizeDp = 48,
+            strokeDp = 2.4f
+        )
+    }
+
+    private fun formatVitalAndBirthLine(p: com.example.btproject2.models.Person): String {
+        val hideBirth = isViewer && treePrivacy.hideBirthDates
+        val hideDeceased = isViewer && treePrivacy.hideDeceasedStatus
+        val genderStr = p.gender.ifBlank { "Member" }
+        val livingStr = when {
+            p.isLiving -> "Living"
+            hideDeceased -> "Archived"
+            p.deathDate.isNotEmpty() -> "Deceased (d. ${p.deathDate})"
+            else -> "Deceased"
+        }
+        val bDate = when {
+            hideBirth && p.isLiving -> "Date Protected"
+            p.birthDate.isNotEmpty() -> "b. ${p.birthDate}"
+            else -> "Birthdate unrecorded"
+        }
+        return "$genderStr • $livingStr\n$bDate"
+    }
+
     private fun displayReport(result: TraceResult) {
         val pA = result.personA
         val pB = result.personB
@@ -168,23 +231,32 @@ class RelationshipReportActivity : AppCompatActivity() {
 
         // 2. Person A
         val initA = "${pA.firstName.firstOrNull() ?: ""}${pA.lastName.firstOrNull() ?: ""}".uppercase()
-        findViewById<TextView>(R.id.tvAvatarA)?.text = initA
-        findViewById<TextView>(R.id.tvNameA)?.text = "${pA.firstName} ${pA.lastName}"
-        val livingStrA = if (pA.isLiving) "🌱 Living" else "🕊️ Deceased" + if (pA.deathDate.isNotEmpty()) " (d. ${pA.deathDate})" else ""
-        val bDateA = if (pA.birthDate.isNotEmpty()) "b. ${pA.birthDate}" else "Birthdate unrecorded"
-        findViewById<TextView>(R.id.tvDetailsA)?.text = "${pA.gender} • $livingStrA\n$bDateA"
+        findViewById<TextView>(R.id.tvAvatarA)?.apply {
+            text = initA
+            styleGenderAvatar(this, pA)
+        }
+        findViewById<TextView>(R.id.tvNameA)?.text = "${pA.firstName} ${pA.lastName}".trim()
+        findViewById<TextView>(R.id.tvDetailsA)?.text = formatVitalAndBirthLine(pA)
 
         // 3. Person B
         val initB = "${pB.firstName.firstOrNull() ?: ""}${pB.lastName.firstOrNull() ?: ""}".uppercase()
-        findViewById<TextView>(R.id.tvAvatarB)?.text = initB
-        findViewById<TextView>(R.id.tvNameB)?.text = "${pB.firstName} ${pB.lastName}"
-        val livingStrB = if (pB.isLiving) "🌱 Living" else "🕊️ Deceased" + if (pB.deathDate.isNotEmpty()) " (d. ${pB.deathDate})" else ""
-        val bDateB = if (pB.birthDate.isNotEmpty()) "b. ${pB.birthDate}" else "Birthdate unrecorded"
-        findViewById<TextView>(R.id.tvDetailsB)?.text = "${pB.gender} • $livingStrB\n$bDateB"
+        findViewById<TextView>(R.id.tvAvatarB)?.apply {
+            text = initB
+            styleGenderAvatar(this, pB)
+        }
+        findViewById<TextView>(R.id.tvNameB)?.text = "${pB.firstName} ${pB.lastName}".trim()
+        findViewById<TextView>(R.id.tvDetailsB)?.text = formatVitalAndBirthLine(pB)
 
         // Steps summary
+        val isActiveSpouse = result.legalStatus == "Active Legal Marriage"
         val totalSteps = result.distanceA + result.distanceB
-        findViewById<TextView>(R.id.tvStepsSummary)?.text = if (totalSteps > 0) "$totalSteps steps" else "Direct"
+        findViewById<TextView>(R.id.tvConnectionArrow)?.text = if (result.isRelated) "⇄" else "·"
+        findViewById<TextView>(R.id.tvStepsSummary)?.text = when {
+            !result.isRelated -> "Unlinked"
+            isActiveSpouse -> "1 step"
+            totalSteps > 0 -> "$totalSteps step${if (totalSteps == 1) "" else "s"}"
+            else -> "Direct"
+        }
 
         // 4. Consanguinity Degree Hero
         val tvDegreePill = findViewById<TextView>(R.id.tvDegreePill)
@@ -194,11 +266,17 @@ class RelationshipReportActivity : AppCompatActivity() {
         if (result.degreeOfConsanguinity > 0) {
             tvDegreePill.text = "${result.degreeOfConsanguinity}${getOrdinal(result.degreeOfConsanguinity)} Degree"
         } else {
-            tvDegreePill.text = result.relationshipCategory
+            tvDegreePill.text = if (!result.isRelated) "Unconnected" else result.relationshipCategory
         }
         tvRelTitle.text = when {
             result.bloodlineSubtype.isBlank() || result.relationshipCategory != "Collateral" ->
                 result.relationshipType
+            result.relationshipType.equals("First Cousins", ignoreCase = true) &&
+                result.bloodlineSubtype.contains("Cousin", ignoreCase = true) ->
+                result.bloodlineSubtype
+            result.relationshipType.equals("Uncle/Aunt and Niece/Nephew", ignoreCase = true) &&
+                result.bloodlineSubtype.isNotBlank() ->
+                result.bloodlineSubtype
             result.bloodlineSubtype.startsWith(result.relationshipType, ignoreCase = true) ->
                 result.bloodlineSubtype
             result.relationshipType.contains(result.bloodlineSubtype, ignoreCase = true) ->
@@ -209,13 +287,26 @@ class RelationshipReportActivity : AppCompatActivity() {
         val isAffinity = result.relationshipCategory.contains("Affinity", ignoreCase = true) ||
             result.relationshipCategory.contains("Spousal", ignoreCase = true)
         val subtypeDetail = if (result.bloodlineSubtype.isNotBlank()) " • ${result.bloodlineSubtype}" else ""
-        tvConsanguinityDetails.text = if (isAffinity && result.degreeOfConsanguinity == 0) {
-            "${result.relationshipCategory}$subtypeDetail • 0° Biological Blood Consanguinity (Connected by Marriage)"
+        val bloodPctStr = if (result.isBiologicalBloodRelated && result.sharedBloodPercentage > 0.0) {
+            String.format(Locale.US, "%.2f%% Shared Blood", result.sharedBloodPercentage)
+                .replace(".00%", "%")
+                .replace(Regex("(\\.\\d)0%"), "$1%")
         } else {
-            "${result.relationshipCategory} Line$subtypeDetail • ${result.degreeOfConsanguinity}${getOrdinal(result.degreeOfConsanguinity)} Civil Degree (Roman Civil Method, Art. 963)"
+            "0% Shared Blood"
+        }
+        val bioFlag = if (pA.isVerifiedConsanguineousBirth || pB.isVerifiedConsanguineousBirth ||
+            result.inspectedNodes.any { it.person.isVerifiedConsanguineousBirth }
+        ) " • Verified Biological · Not Married" else ""
+        tvConsanguinityDetails.text = when {
+            !result.isRelated -> "$bloodPctStr • ${result.confidenceScore}% Conf.$bioFlag"
+            !result.isBiologicalBloodRelated -> "${result.relationshipCategory}$subtypeDetail • $bloodPctStr • ${result.confidenceScore}% Conf.$bioFlag"
+            else -> {
+                val sidePart = if (result.lineageSide.isNotBlank()) " (${result.lineageSide})" else ""
+                "${result.relationshipCategory} Line$subtypeDetail • ${result.degreeOfConsanguinity}${getOrdinal(result.degreeOfConsanguinity)} Civil Degree • $bloodPctStr$sidePart • ${result.confidenceScore}% Conf.$bioFlag"
+            }
         }
 
-        // 5. Consanguinity Scope & Degree Breakdown
+        // 5. Marriage & Legal Verdict (Unified with Bloodline Tracer)
         val tvLegalBadge = findViewById<TextView>(R.id.tvLegalBadge)
         val tvLegalTitle = findViewById<TextView>(R.id.tvLegalTitle)
         val tvLegalDesc = findViewById<TextView>(R.id.tvLegalDescription)
@@ -224,41 +315,86 @@ class RelationshipReportActivity : AppCompatActivity() {
         val deg = result.degreeOfConsanguinity
         val ord = getOrdinal(deg)
         when {
-            result.isRelated && deg in 1..4 -> {
-                tvLegalBadge.text = "WITHIN 4TH DEGREE ($deg°)"
-                tvLegalBadge.setBackgroundResource(R.drawable.bg_legal_valid_pill)
-                tvLegalBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.status_mint_text))
-                tvLegalTitle.text = "Within 4th Degree of Consanguinity ($deg$ord Degree)"
-                tvLegalDesc.text = if (result.relationshipCategory.equals("Lineal", ignoreCase = true)) {
-                    "${pA.firstName} and ${pB.firstName} are connected in the direct Lineal Line at the $deg$ord Civil Degree (${maxOf(result.distanceA, result.distanceB)} generational step(s) apart)."
-                } else {
-                    "${pA.firstName} and ${pB.firstName} are within the 1st–4th Degree Consanguinity scope ($deg$ord Civil Degree: ${result.distanceA} step(s) up to their shared ancestor + ${result.distanceB} step(s) down)."
-                }
-                tvLegalArticle.text = "Computation Basis: Roman Civil Method (Articles 963–966, Civil Code)"
-            }
-            result.isRelated && deg > 4 -> {
-                tvLegalBadge.text = "BEYOND 4TH DEGREE ($deg°)"
+            result.isBiologicalBloodRelated && deg in 1..4 -> {
+                tvLegalBadge.text = "CLOSE BLOOD · MARRIAGE NOT ALLOWED ($deg°)"
                 tvLegalBadge.setBackgroundResource(R.drawable.badge_pill_dark)
-                tvLegalBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.gold_accent))
-                tvLegalTitle.text = "Beyond 4th Degree of Consanguinity ($deg$ord Degree)"
-                tvLegalDesc.text = "${pA.firstName} and ${pB.firstName} share a common family ancestor (${result.distanceA} step(s) up + ${result.distanceB} step(s) down = $deg$ord Civil Degree), which is beyond the 1st–4th degree core consanguinity scope."
-                tvLegalArticle.text = "Extended Clan Lineage • Beyond 4th Civil Degree Scope (Articles 963–966)"
+                tvLegalBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.danger))
+                tvLegalTitle.text = "Close Blood Relatives ($deg$ord Degree) — Marriage Not Allowed"
+                tvLegalDesc.text = if (result.relationshipCategory.equals("Lineal", ignoreCase = true)) {
+                    "${pA.firstName} and ${pB.firstName} are connected directly up or down the same bloodline (${maxOf(result.distanceA, result.distanceB)} step(s) apart, $deg$ord degree). Under Philippine law, direct ancestors and descendants can never marry."
+                } else {
+                    "${pA.firstName} and ${pB.firstName} are within the 1st–4th Degree close-blood circle ($deg$ord Civil Degree: ${result.distanceA} step(s) up + ${result.distanceB} step(s) down). Under Philippine law, marriage between relatives within the 4th degree is strictly not allowed."
+                }
+                tvLegalArticle.text = if (result.secondaryRelationships.isNotEmpty()) {
+                    "Civil Code Arts. 963–966 · Family Code Art. 37 & ${result.secondaryRelationships.joinToString(", ") { it.legalArticle }}"
+                } else {
+                    "Family Code Arts. 37–38 · Roman Civil Method (Civil Code Arts. 963–966)"
+                }
+            }
+            result.isBiologicalBloodRelated && deg > 4 && result.relationshipCategory.equals("Lineal", ignoreCase = true) -> {
+                tvLegalBadge.text = "DIRECT BLOODLINE · MARRIAGE NOT ALLOWED ($deg°)"
+                tvLegalBadge.setBackgroundResource(R.drawable.badge_pill_dark)
+                tvLegalBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.danger))
+                tvLegalTitle.text = "Direct Ancestors & Descendants ($deg$ord Degree) — Can Never Marry"
+                tvLegalDesc.text = "Even beyond the 4th degree, ${pA.firstName} and ${pB.firstName} are directly connected up or down the same bloodline. Under Philippine law, marriage between direct ancestors and descendants at any degree is strictly not allowed."
+                tvLegalArticle.text = "Family Code Art. 37(1) · Civil Code Arts. 963–966"
+            }
+            result.isBiologicalBloodRelated && deg > 4 -> {
+                val blockingSec = result.secondaryRelationships.filter { it.isMarriageProhibited }
+                val blockingTag = blockingSec.joinToString(" & ") {
+                    it.legalArticle.replace("Family Code", "", ignoreCase = true).trim()
+                }.ifBlank { "Civil Law" }
+                tvLegalBadge.text = if (result.isMarriageProhibited && blockingSec.isNotEmpty()) {
+                    "BLOCKED BY CIVIL LAW (${blockingTag.uppercase(Locale.US)})"
+                } else {
+                    "BEYOND 4TH DEGREE ($deg°)"
+                }
+                tvLegalBadge.setBackgroundResource(R.drawable.badge_pill_dark)
+                tvLegalBadge.setTextColor(
+                    androidx.core.content.ContextCompat.getColor(
+                        this,
+                        if (result.isMarriageProhibited && blockingSec.isNotEmpty()) R.color.danger else R.color.gold_accent
+                    )
+                )
+                tvLegalTitle.text = if (result.isMarriageProhibited && blockingSec.isNotEmpty()) {
+                    "Extended Bloodline ($deg$ord Degree) — Marriage Blocked ($blockingTag)"
+                } else {
+                    "Beyond 4th Degree of Consanguinity ($deg$ord Degree)"
+                }
+                tvLegalDesc.text = if (result.isMarriageProhibited && blockingSec.isNotEmpty()) {
+                    val secFirst = blockingSec.first()
+                    "${pA.firstName} and ${pB.firstName} share a distant ancestor ($deg$ord Civil Degree), AND hold a separate legal status that blocks marriage: ${secFirst.explanation}"
+                } else {
+                    "${pA.firstName} and ${pB.firstName} share a common family ancestor (${result.distanceA} step(s) up + ${result.distanceB} step(s) down = $deg$ord Civil Degree), placing them outside the 4th-degree close-family marriage limit."
+                }
+                tvLegalArticle.text = if (result.isMarriageProhibited && blockingSec.isNotEmpty()) {
+                    "Civil Code Arts. 963–966 · Family Code ${blockingSec.joinToString(", ") { it.legalArticle }}"
+                } else {
+                    "Extended Clan Lineage • Beyond 4th Civil Degree Limit (Articles 963–966)"
+                }
             }
             result.isRelated -> {
-                if (result.isMarriageProhibited) {
-                    tvLegalBadge.text = "PROHIBITED (${result.legalStatus.uppercase()})"
+                if (isActiveSpouse) {
+                    tvLegalBadge.text = "ACTIVE MARRIAGE · 0% BLOOD"
+                    tvLegalBadge.setBackgroundResource(R.drawable.badge_pill_dark)
+                    tvLegalBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.gold_accent))
+                    tvLegalTitle.text = "Already Legally Married to Each Other"
+                    tvLegalDesc.text = result.legalDescription
+                    tvLegalArticle.text = "Legal Basis: Philippine Family Code (${result.legalArticle})"
+                } else if (result.isMarriageProhibited) {
+                    tvLegalBadge.text = "MARRIAGE NOT ALLOWED · LEGAL RULE"
                     tvLegalBadge.setBackgroundResource(R.drawable.badge_pill_dark)
                     tvLegalBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.danger))
-                    tvLegalTitle.text = "${result.relationshipType} — ${result.legalStatus}"
+                    tvLegalTitle.text = "${result.relationshipType} — Marriage Not Allowed"
                     tvLegalDesc.text = result.legalDescription
                     tvLegalArticle.text = "Legal Basis: ${result.legalArticle}"
                 } else {
-                    tvLegalBadge.text = "NO BLOOD PROHIBITION"
+                    tvLegalBadge.text = "NO BIOLOGICAL BLOODLINE (0%)"
                     tvLegalBadge.setBackgroundResource(R.drawable.bg_legal_valid_pill)
                     tvLegalBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.status_mint_text))
                     tvLegalTitle.text = "${result.relationshipType} (${result.relationshipCategory} Connection)"
                     tvLegalDesc.text = result.legalDescription.ifBlank {
-                        "${pA.firstName} and ${pB.firstName} are connected through ${result.relationshipCategory.lowercase()} family ties (${result.relationshipType})."
+                        "${pA.firstName} and ${pB.firstName} are connected through ${result.relationshipCategory.lowercase()} family ties (${result.relationshipType}) with 0% biological blood."
                     }
                     tvLegalArticle.text = "Family Record Connection • ${result.legalArticle}"
                 }
@@ -267,44 +403,142 @@ class RelationshipReportActivity : AppCompatActivity() {
                 tvLegalBadge.text = "UNCONNECTED"
                 tvLegalBadge.setBackgroundResource(R.drawable.badge_pill_dark)
                 tvLegalBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary))
-                tvLegalTitle.text = "No Shared Consanguinity Path Found"
-                tvLegalDesc.text = "No biological common ancestor connects ${pA.firstName} and ${pB.firstName} in this family tree."
+                tvLegalTitle.text = "No Shared Blood or Marriage Path Found"
+                tvLegalDesc.text = result.disconnectedBranchNote.ifBlank {
+                    "No shared ancestor or marriage link currently connects ${pA.firstName} and ${pB.firstName} in this family tree."
+                }
                 tvLegalArticle.text = "Scope Check: 0 Shared Ancestors Detected"
             }
         }
 
-        // 6. Closest Common Ancestor (MRCA) or Marriage Bridge
-        val tvMrcaName = findViewById<TextView>(R.id.tvMrcaName)
-        val tvMrcaGen = findViewById<TextView>(R.id.tvMrcaGenerations)
-        if (result.commonAncestor != null) {
-            if (isAffinity && result.degreeOfConsanguinity == 0) {
-                val ca = result.commonAncestor
-                tvMrcaName.text = "💍 ${ca.firstName} ${ca.lastName} (Marriage Bridge)".trim()
-                tvMrcaGen.text = "${result.distanceA} step(s) from ${pA.firstName} • ${result.distanceB} step(s) from ${pB.firstName} (0° Biological Blood Consanguinity)"
+        // Guardrail 4 (Direction 1 Dual-Ledger Hairline): Legal / Civil Role (strictly GONE for pure bloodlines)
+        val layoutSecondaryLegalRoles = findViewById<LinearLayout>(R.id.layoutSecondaryLegalRoles)
+        val tvSecondaryMarriageOverride = findViewById<TextView>(R.id.tvSecondaryMarriageOverride)
+        val containerSecondaryLegalRows = findViewById<LinearLayout>(R.id.containerSecondaryLegalRows)
+        if (layoutSecondaryLegalRoles != null && containerSecondaryLegalRows != null) {
+            containerSecondaryLegalRows.removeAllViews()
+            if (result.secondaryRelationships.isEmpty()) {
+                layoutSecondaryLegalRoles.visibility = View.GONE
             } else {
-                tvMrcaName.text = "★ ${result.commonAncestorDisplayName}"
-                tvMrcaGen.text = "${result.distanceA} generation(s) from ${pA.firstName} • ${result.distanceB} generation(s) from ${pB.firstName} (Sum = ${result.degreeOfConsanguinity}°)"
+                layoutSecondaryLegalRoles.visibility = View.VISIBLE
+                val blockingSec = result.secondaryRelationships.filter { it.isMarriageProhibited }
+                val anyBlocking = blockingSec.isNotEmpty() || result.isMarriageProhibited
+                if (tvSecondaryMarriageOverride != null) {
+                    if (anyBlocking) {
+                        val artSummary = blockingSec.joinToString(" · ") {
+                            it.legalArticle.replace("Family Code", "", ignoreCase = true).trim()
+                        }.ifBlank { "CIVIL LAW" }.uppercase(Locale.US)
+                        tvSecondaryMarriageOverride.visibility = View.VISIBLE
+                        tvSecondaryMarriageOverride.text = "MARRIAGE NOT ALLOWED ($artSummary)"
+                        tvSecondaryMarriageOverride.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.danger))
+                    } else {
+                        tvSecondaryMarriageOverride.visibility = View.GONE
+                    }
+                }
+                val density = resources.displayMetrics.density
+                result.secondaryRelationships.forEachIndexed { idx, sec ->
+                    if (idx > 0) {
+                        val div = View(this).apply {
+                            layoutParams = LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                (1 * density).toInt().coerceAtLeast(1)
+                            ).apply {
+                                topMargin = (8 * density).toInt()
+                                bottomMargin = (8 * density).toInt()
+                            }
+                            setBackgroundColor(androidx.core.content.ContextCompat.getColor(this@RelationshipReportActivity, R.color.card_border_subtle))
+                        }
+                        containerSecondaryLegalRows.addView(div)
+                    }
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(TextView(this@RelationshipReportActivity).apply {
+                            text = if ((sec.legalArticle.isNotBlank() && sec.legalArticle != "N/A")) "${sec.relationshipLabel} · ${sec.legalArticle}" else sec.relationshipLabel
+                            textSize = 13.5f
+                            setTypeface(null, android.graphics.Typeface.BOLD)
+                            setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipReportActivity, R.color.gold_accent))
+                        })
+                        addView(TextView(this@RelationshipReportActivity).apply {
+                            text = sec.explanation
+                            textSize = 12.5f
+                            setLineSpacing(0f, 1.25f)
+                            setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipReportActivity, R.color.text_secondary))
+                            layoutParams = LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT
+                            ).apply { topMargin = (3 * density).toInt() }
+                        })
+                    }
+                    containerSecondaryLegalRows.addView(row)
+                }
             }
-        } else {
-            tvMrcaName.text = "No Shared Biological Ancestor"
-            tvMrcaGen.text = "No biological common ancestor detected within the family tree."
         }
 
-        // 7. Natural Language Explanation
-        findViewById<TextView>(R.id.tvNarrativeExplanation)?.text = result.explanation
+        // 6. Closest Shared Ancestor or Connecting Family Member (no MRCA jargon)
+        val tvMrcaSectionTitle = findViewById<TextView?>(R.id.tvMrcaSectionTitle)
+        val tvMrcaName = findViewById<TextView>(R.id.tvMrcaName)
+        val tvMrcaGen = findViewById<TextView>(R.id.tvMrcaGenerations)
+        if (result.isBiologicalBloodRelated && result.commonAncestor != null) {
+            tvMrcaSectionTitle?.text = "CLOSEST SHARED ANCESTOR"
+            tvMrcaName.text = "★ ${result.commonAncestorDisplayName}"
+            tvMrcaGen.text = "${result.distanceA} generation(s) from ${pA.firstName} • ${result.distanceB} generation(s) from ${pB.firstName} (Sum = ${result.degreeOfConsanguinity}°)"
+        } else if (isAffinity && result.commonAncestor != null) {
+            val ca = result.commonAncestor
+            tvMrcaSectionTitle?.text = "CONNECTING FAMILY MEMBER"
+            tvMrcaName.text = "${ca.firstName} ${ca.lastName} (Marriage Link)".trim()
+            tvMrcaGen.text = "${result.distanceA} step(s) from ${pA.firstName} • ${result.distanceB} step(s) from ${pB.firstName} (0% Biological Blood)"
+        } else if (!result.isBiologicalBloodRelated && result.commonAncestor != null) {
+            val ca = result.commonAncestor
+            tvMrcaSectionTitle?.text = "CONNECTING FAMILY MEMBER"
+            tvMrcaName.text = "${ca.firstName} ${ca.lastName}".trim()
+            tvMrcaGen.text = "${result.distanceA} step(s) from ${pA.firstName} • ${result.distanceB} step(s) from ${pB.firstName} (0% Biological Blood)"
+        } else {
+            tvMrcaSectionTitle?.text = if (result.isRelated) "FAMILY CONNECTION" else "ANCESTOR CHECK"
+            tvMrcaName.text = "No Shared Biological Ancestor"
+            tvMrcaGen.text = if (result.isRelated) {
+                "0% biological blood link (connected via marriage or legal family record)."
+            } else {
+                "No shared ancestor or marriage currently links these two members."
+            }
+        }
+
+        // 7. Natural Language Explanation + Metrics Summary
+        val enrichedExplanation = buildString {
+            append(result.explanation)
+            if (result.compoundRoles.isNotEmpty()) {
+                append("\n\nCombined Family Paths: ${result.compoundRoles.joinToString(" + ")}")
+            }
+            if (result.confidenceSummary.isNotBlank()) {
+                append("\n\nTree Confidence (${result.confidenceScore}%): ${result.confidenceSummary}")
+            }
+            if (result.missingParentHints.isNotEmpty()) {
+                result.missingParentHints.take(3).forEach { append("\n• $it") }
+            }
+            if (bioFlag.isNotBlank()) {
+                append("\n\nNote: At least one recorded child in this path is flagged \"Verified Biological · Not Married\" (biological parent-child link documented without any marriage link).")
+            }
+        }
+        findViewById<TextView>(R.id.tvNarrativeExplanation)?.text = enrichedExplanation
 
         // 8. Descent Path Ladder
         val tvPathLadder = findViewById<TextView>(R.id.tvPathLadderText)
-        val pathAStr = result.pathFromA.joinToString(" ➔ ") { it.firstName + if (!it.isLiving) " (†)" else "" }
-        val pathBStr = result.pathFromB.joinToString(" ➔ ") { it.firstName + if (!it.isLiving) " (†)" else "" }
-        val mrcaLabel = if (result.commonAncestors.size >= 2) {
-            "★ " + result.commonAncestors.joinToString(" & ") { it.firstName + if (!it.isLiving) " (†)" else "" }
-        } else {
-            result.commonAncestor?.let { "★ ${it.firstName}" + if (!it.isLiving) " (†)" else "" } ?: "Pivot"
+        val hideDeceased = isViewer && treePrivacy.hideDeceasedStatus
+        fun deceasedMark(p: com.example.btproject2.models.Person): String =
+            if (!p.isLiving && !hideDeceased) " (†)" else ""
+        val pathAStr = result.pathFromA.joinToString(" ➔ ") { it.firstName + deceasedMark(it) }
+        val pathBStr = result.pathFromB.joinToString(" ➔ ") { it.firstName + deceasedMark(it) }
+        val mrcaLabel = when {
+            result.isBiologicalBloodRelated && result.commonAncestors.size >= 2 ->
+                "★ " + result.commonAncestors.joinToString(" & ") { it.firstName + deceasedMark(it) }
+            result.isBiologicalBloodRelated && result.commonAncestor != null ->
+                "★ ${result.commonAncestor.firstName}" + deceasedMark(result.commonAncestor)
+            isAffinity && result.commonAncestor != null ->
+                "${result.commonAncestor.firstName} (Marriage Link)"
+            else -> "Direct / Non-Biological Link"
         }
 
         if (result.pathFromA.isNotEmpty() || result.pathFromB.isNotEmpty()) {
-            tvPathLadder.text = "Ascending Line: $pathAStr\nCommon Ancestor Junction: $mrcaLabel\nDescending Line: $pathBStr"
+            tvPathLadder.text = "Path from A: $pathAStr\nJunction: $mrcaLabel\nPath to B: $pathBStr"
         } else {
             tvPathLadder.text = "${pA.firstName} and ${pB.firstName} (Direct non-biological or unconnected evaluation)"
         }
@@ -317,9 +551,12 @@ class RelationshipReportActivity : AppCompatActivity() {
         val deg = r.degreeOfConsanguinity
         val ord = getOrdinal(deg)
         val scopeLabel = when {
-            r.isRelated && deg in 1..4 -> "WITHIN 4TH DEGREE OF CONSANGUINITY ($deg$ord Degree)"
-            r.isRelated && deg > 4 -> "BEYOND 4TH DEGREE OF CONSANGUINITY ($deg$ord Degree)"
-            r.isRelated -> "DIRECT / AFFINE CONNECTION (${r.relationshipType})"
+            r.isBiologicalBloodRelated && deg in 1..4 -> "WITHIN 4TH DEGREE — MARRIAGE NOT ALLOWED ($deg$ord Degree)"
+            r.isBiologicalBloodRelated && deg > 4 && r.relationshipCategory.equals("Lineal", true) ->
+                "DIRECT BLOODLINE — MARRIAGE NOT ALLOWED ($deg$ord Degree, Art. 37(1))"
+            r.isBiologicalBloodRelated && deg > 4 -> "BEYOND 4TH DEGREE OF CONSANGUINITY ($deg$ord Degree)"
+            r.legalStatus == "Active Legal Marriage" -> "ACTIVE LEGAL MARRIAGE (0% Blood)"
+            r.isRelated -> "${r.relationshipType.uppercase()} (${if (r.isMarriageProhibited) "Marriage Not Allowed" else "0% Blood"})"
             else -> "NO SHARED BLOODLINE DETECTED"
         }
 
@@ -329,11 +566,23 @@ class RelationshipReportActivity : AppCompatActivity() {
             appendLine("═══════════════════════════════════════════════")
             appendLine("• Subjects: ${pA.firstName} ${pA.lastName} & ${pB.firstName} ${pB.lastName}")
             appendLine("• Relationship: ${r.relationshipType}")
-            appendLine("• Degree of Consanguinity: ${deg}${ord} Civil Degree (Roman Method)")
-            appendLine("• Consanguinity Scope: $scopeLabel")
-            appendLine("• Line: ${r.relationshipCategory} Line")
-            if (r.commonAncestor != null) {
-                appendLine("• Closest Common Ancestor(s): ★ ${r.commonAncestorDisplayName}")
+            appendLine("• Shared Biological Blood: ${String.format(Locale.US, "%.2f", r.sharedBloodPercentage)}%")
+            if (deg > 0) {
+                appendLine("• Civil Degree: ${deg}${ord} Civil Degree (Roman Method)")
+            }
+            appendLine("• Marriage & Kinship Scope: $scopeLabel")
+            appendLine("• Line: ${r.relationshipCategory} Line • Tree Confidence: ${r.confidenceScore}%")
+            if (r.secondaryRelationships.isNotEmpty()) {
+                appendLine("• Legal / Civil Roles: ${r.secondaryRelationships.joinToString("; ") { "${it.relationshipLabel} (${it.legalArticle})" }}")
+                if (r.isMarriageProhibited) {
+                    appendLine("• Civil Marriage Status: ${r.legalStatus}")
+                }
+            }
+            if (pA.isVerifiedConsanguineousBirth || pB.isVerifiedConsanguineousBirth || r.inspectedNodes.any { it.person.isVerifiedConsanguineousBirth }) {
+                appendLine("• Verification Tag: Verified Biological · Not Married")
+            }
+            if (r.isBiologicalBloodRelated && r.commonAncestor != null) {
+                appendLine("• Closest Shared Ancestor(s): ★ ${r.commonAncestorDisplayName}")
                 appendLine("• Generational Steps: ${r.distanceA} from ${pA.firstName}, ${r.distanceB} from ${pB.firstName}")
             }
             appendLine("───────────────────────────────────────────────")
@@ -355,7 +604,13 @@ class RelationshipReportActivity : AppCompatActivity() {
     private fun generateAndOpenPdf() {
         val r = currentResult ?: return
         try {
-            val (pdfFile, contentUri) = PdfReportGenerator.generateReport(this, r, treeName)
+            val (pdfFile, contentUri) = PdfReportGenerator.generateReport(
+                context = this,
+                result = r,
+                treeName = treeName,
+                privacySettings = treePrivacy,
+                isViewer = isViewer
+            )
             KinTraceAlert.show(this, "PDF generated: ${pdfFile.name}")
 
             // Open with View or Send Intent

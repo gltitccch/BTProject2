@@ -85,14 +85,23 @@ class ConsistencyValidator {
     // ══════════════════════════════════════════════════════════════
 
     private fun validateSelfRelationship(person: Person, issues: MutableList<ValidationIssue>) {
-        if (person.id.isNotEmpty()) {
-            if (person.fatherId == person.id) {
+        if (person.id.isNotBlank()) {
+            val cleanId = person.id.trim()
+            if (person.fatherId?.trim()?.equals(cleanId, ignoreCase = true) == true) {
                 issues.add(ValidationIssue(Severity.ERROR, "A person cannot be their own father.", "fatherId"))
             }
-            if (person.motherId == person.id) {
+            if (person.motherId?.trim()?.equals(cleanId, ignoreCase = true) == true) {
                 issues.add(ValidationIssue(Severity.ERROR, "A person cannot be their own mother.", "motherId"))
             }
-            if (person.spouseId == person.id || person.formerSpouseIds.contains(person.id)) {
+            if (person.adoptiveFatherId?.trim()?.equals(cleanId, ignoreCase = true) == true) {
+                issues.add(ValidationIssue(Severity.ERROR, "A person cannot be their own adoptive father.", "adoptiveFatherId"))
+            }
+            if (person.adoptiveMotherId?.trim()?.equals(cleanId, ignoreCase = true) == true) {
+                issues.add(ValidationIssue(Severity.ERROR, "A person cannot be their own adoptive mother.", "adoptiveMotherId"))
+            }
+            if (person.spouseId?.trim()?.equals(cleanId, ignoreCase = true) == true ||
+                person.formerSpouseIds.any { it.trim().equals(cleanId, ignoreCase = true) }
+            ) {
                 issues.add(ValidationIssue(Severity.ERROR, "A person cannot be their own spouse.", "spouseId"))
             }
         }
@@ -103,8 +112,20 @@ class ConsistencyValidator {
     // ══════════════════════════════════════════════════════════════
 
     private fun validateSameParents(person: Person, issues: MutableList<ValidationIssue>) {
-        if (person.fatherId != null && person.motherId != null && person.fatherId == person.motherId) {
+        val f = person.fatherId?.trim()?.takeIf { it.isNotBlank() }
+        val m = person.motherId?.trim()?.takeIf { it.isNotBlank() }
+        val af = person.adoptiveFatherId?.trim()?.takeIf { it.isNotBlank() }
+        val am = person.adoptiveMotherId?.trim()?.takeIf { it.isNotBlank() }
+        if (f != null && m != null && f.equals(m, ignoreCase = true)) {
             issues.add(ValidationIssue(Severity.ERROR, "Father and mother cannot be the same person.", "parents"))
+        }
+        if (af != null && am != null && af.equals(am, ignoreCase = true)) {
+            issues.add(ValidationIssue(Severity.ERROR, "Adoptive father and adoptive mother cannot be the same person.", "adoptiveParents"))
+        }
+        if ((af != null && ((f != null && af.equals(f, true)) || (m != null && af.equals(m, true)))) ||
+            (am != null && ((f != null && am.equals(f, true)) || (m != null && am.equals(m, true))))
+        ) {
+            issues.add(ValidationIssue(Severity.ERROR, "A person cannot occupy both a birth parent slot and an adoptive parent slot.", "adoptiveParents"))
         }
     }
 
@@ -120,24 +141,25 @@ class ConsistencyValidator {
         if (person.birthDate.isEmpty()) return
 
         // Check father
-        person.fatherId?.let { fatherId ->
-            val father = personMap[fatherId]
+        person.fatherId?.trim()?.takeIf { it.isNotEmpty() }?.let { fatherId ->
+            val father = personMap[fatherId] ?: personMap.values.firstOrNull { it.id.trim().equals(fatherId, ignoreCase = true) }
             if (father != null && father.birthDate.isNotEmpty()) {
                 val ageAtBirth = yearsBetween(father.birthDate, person.birthDate)
+                val isBioFather = BloodlineStateEngine.isBiologicalEdge(person.fatherRelationshipType)
 
                 if (ageAtBirth < 0) {
                     issues.add(ValidationIssue(Severity.ERROR,
                         "Child cannot be born before father (${father.firstName} ${father.lastName}).",
                         "fatherId"))
-                } else if (ageAtBirth < 12) {
+                } else if (isBioFather && ageAtBirth < 12) {
                     issues.add(ValidationIssue(Severity.ERROR,
                         "Father ${father.firstName} would be only $ageAtBirth at childbirth — biologically impossible.",
                         "fatherId"))
-                } else if (ageAtBirth < 16) {
+                } else if (isBioFather && ageAtBirth < 16) {
                     issues.add(ValidationIssue(Severity.WARNING,
                         "Father ${father.firstName} would be only $ageAtBirth at childbirth — unusually young.",
                         "fatherId"))
-                } else if (ageAtBirth > 80) {
+                } else if (isBioFather && ageAtBirth > 80) {
                     issues.add(ValidationIssue(Severity.WARNING,
                         "Father ${father.firstName} would be $ageAtBirth at childbirth — unusually old.",
                         "fatherId"))
@@ -146,24 +168,25 @@ class ConsistencyValidator {
         }
 
         // Check mother
-        person.motherId?.let { motherId ->
-            val mother = personMap[motherId]
+        person.motherId?.trim()?.takeIf { it.isNotEmpty() }?.let { motherId ->
+            val mother = personMap[motherId] ?: personMap.values.firstOrNull { it.id.trim().equals(motherId, ignoreCase = true) }
             if (mother != null && mother.birthDate.isNotEmpty()) {
                 val ageAtBirth = yearsBetween(mother.birthDate, person.birthDate)
+                val isBioMother = BloodlineStateEngine.isBiologicalEdge(person.motherRelationshipType)
 
                 if (ageAtBirth < 0) {
                     issues.add(ValidationIssue(Severity.ERROR,
                         "Child cannot be born before mother (${mother.firstName} ${mother.lastName}).",
                         "motherId"))
-                } else if (ageAtBirth < 12) {
+                } else if (isBioMother && ageAtBirth < 12) {
                     issues.add(ValidationIssue(Severity.ERROR,
                         "Mother ${mother.firstName} would be only $ageAtBirth at childbirth — biologically impossible.",
                         "motherId"))
-                } else if (ageAtBirth < 16) {
+                } else if (isBioMother && ageAtBirth < 16) {
                     issues.add(ValidationIssue(Severity.WARNING,
                         "Mother ${mother.firstName} would be only $ageAtBirth at childbirth — unusually young.",
                         "motherId"))
-                } else if (ageAtBirth > 55) {
+                } else if (isBioMother && ageAtBirth > 55) {
                     issues.add(ValidationIssue(Severity.WARNING,
                         "Mother ${mother.firstName} would be $ageAtBirth at childbirth — unusually old.",
                         "motherId"))
@@ -182,45 +205,79 @@ class ConsistencyValidator {
         issues: MutableList<ValidationIssue>
     ) {
         // Check if assigning this person's parents would create a cycle
-        person.fatherId?.let { fatherId ->
-            if (isAncestorOf(person.id, fatherId, personMap)) {
+        val cleanPersonId = person.id.trim()
+        person.fatherId?.trim()?.takeIf { it.isNotEmpty() }?.let { fatherId ->
+            if (isAncestorOf(cleanPersonId, fatherId, personMap)) {
                 issues.add(ValidationIssue(Severity.ERROR,
                     "Circular ancestry detected: this person is already an ancestor of the assigned father.",
                     "fatherId"))
             }
         }
 
-        person.motherId?.let { motherId ->
-            if (isAncestorOf(person.id, motherId, personMap)) {
+        person.motherId?.trim()?.takeIf { it.isNotEmpty() }?.let { motherId ->
+            if (isAncestorOf(cleanPersonId, motherId, personMap)) {
                 issues.add(ValidationIssue(Severity.ERROR,
                     "Circular ancestry detected: this person is already an ancestor of the assigned mother.",
                     "motherId"))
             }
         }
+        person.adoptiveFatherId?.trim()?.takeIf { it.isNotEmpty() }?.let { afId ->
+            if (isAncestorOfCombined(cleanPersonId, afId, personMap)) {
+                issues.add(ValidationIssue(Severity.ERROR,
+                    "Circular ancestry detected: this person is already an ancestor of the assigned adoptive father.",
+                    "adoptiveFatherId"))
+            }
+        }
+
+        person.adoptiveMotherId?.trim()?.takeIf { it.isNotEmpty() }?.let { amId ->
+            if (isAncestorOfCombined(cleanPersonId, amId, personMap)) {
+                issues.add(ValidationIssue(Severity.ERROR,
+                    "Circular ancestry detected: this person is already an ancestor of the assigned adoptive mother.",
+                    "adoptiveMotherId"))
+            }
+        }
     }
 
     /**
-     * Returns true if [possibleAncestorId] is an ancestor of [personId].
-     * Uses BFS to walk up the tree from [personId].
+     * Returns true if [possibleAncestorId] is a biological ancestor of [personId].
      */
     private fun isAncestorOf(possibleAncestorId: String, personId: String, personMap: Map<String, Person>): Boolean {
-        if (possibleAncestorId.isEmpty() || personId.isEmpty()) return false
+        val cleanAnc = possibleAncestorId.trim()
+        val cleanPer = personId.trim()
+        if (cleanAnc.isEmpty() || cleanPer.isEmpty()) return false
 
         val visited = mutableSetOf<String>()
         val queue = ArrayDeque<String>()
-        queue.add(personId)
+        queue.add(cleanPer)
 
         while (queue.isNotEmpty()) {
             val currentId = queue.removeFirst()
-            if (currentId == possibleAncestorId) return true
+            if (currentId.equals(cleanAnc, ignoreCase = true)) return true
             if (visited.contains(currentId)) continue
             visited.add(currentId)
 
-            val current = personMap[currentId] ?: continue
-            current.fatherId?.let { if (!visited.contains(it)) queue.add(it) }
-            current.motherId?.let { if (!visited.contains(it)) queue.add(it) }
+            val current = personMap[currentId] ?: personMap.values.firstOrNull { it.id.trim().equals(currentId, ignoreCase = true) } ?: continue
+            current.effectiveBiologicalFatherId()?.takeIf { !visited.contains(it) }?.let { queue.add(it) }
+            current.effectiveBiologicalMotherId()?.takeIf { !visited.contains(it) }?.let { queue.add(it) }
         }
 
+        return false
+    }
+
+    private fun isAncestorOfCombined(possibleAncestorId: String, personId: String, personMap: Map<String, Person>): Boolean {
+        val cleanAnc = possibleAncestorId.trim()
+        val cleanPer = personId.trim()
+        if (cleanAnc.isEmpty() || cleanPer.isEmpty()) return false
+        val visited = mutableSetOf<String>()
+        val queue = ArrayDeque<String>()
+        queue.add(cleanPer)
+        while (queue.isNotEmpty()) {
+            val currentId = queue.removeFirst()
+            if (currentId.equals(cleanAnc, ignoreCase = true)) return true
+            if (!visited.add(currentId)) continue
+            val current = personMap[currentId] ?: personMap.values.firstOrNull { it.id.trim().equals(currentId, ignoreCase = true) } ?: continue
+            current.allParentIds().filter { !visited.contains(it) }.forEach { queue.add(it) }
+        }
         return false
     }
 
@@ -235,10 +292,13 @@ class ConsistencyValidator {
         issues: MutableList<ValidationIssue>
     ) {
         for (spouseId in person.allSpouseIds()) {
-            val spouse = personMap[spouseId] ?: continue
+            val cleanSpouseId = spouseId.trim()
+            val spouse = personMap[cleanSpouseId] ?: personMap.values.firstOrNull { it.id.trim().equals(cleanSpouseId, ignoreCase = true) } ?: continue
 
             // Spouse cannot be parent
-            if (spouseId == person.fatherId || spouseId == person.motherId) {
+            if (cleanSpouseId.equals(person.fatherId?.trim(), ignoreCase = true) ||
+                cleanSpouseId.equals(person.motherId?.trim(), ignoreCase = true)
+            ) {
                 issues.add(ValidationIssue(Severity.ERROR,
                     "Cannot marry a parent (${spouse.firstName} ${spouse.lastName}).",
                     "spouseId"))
@@ -310,7 +370,7 @@ class ConsistencyValidator {
         if (person.gender.isEmpty()) {
             issues.add(ValidationIssue(Severity.WARNING, "Gender is not set.", "gender"))
         }
-        if (person.fatherId == null && person.motherId == null) {
+        if (person.allParentIds().isEmpty()) {
             issues.add(ValidationIssue(Severity.WARNING, "No parents are linked.", "parents"))
         }
     }
@@ -320,17 +380,18 @@ class ConsistencyValidator {
     // ══════════════════════════════════════════════════════════════
 
     private fun validateCivilStatusConsistency(person: Person, issues: MutableList<ValidationIssue>) {
-        if (person.maritalStatus == "Married" && person.spouseId == null) {
+        val hasSpouse = !person.spouseId.isNullOrBlank()
+        if (person.maritalStatus == "Married" && !hasSpouse) {
             issues.add(ValidationIssue(Severity.WARNING,
                 "Status is 'Married' but no spouse is linked.",
                 "maritalStatus"))
         }
-        if (person.maritalStatus == "Single" && person.spouseId != null) {
+        if (person.maritalStatus == "Single" && hasSpouse) {
             issues.add(ValidationIssue(Severity.WARNING,
                 "Status is 'Single' but a spouse is linked.",
                 "maritalStatus"))
         }
-        if (person.marriageDate.isNotEmpty() && person.allSpouseIds().isEmpty()) {
+        if (person.marriageDate.isNotBlank() && person.allSpouseIds().isEmpty()) {
             issues.add(ValidationIssue(Severity.WARNING,
                 "Marriage date is set but no spouse is linked.",
                 "marriageDate"))
@@ -372,8 +433,6 @@ class ConsistencyValidator {
     // ══════════════════════════════════════════════════════════════
 
     private fun yearsBetween(earlier: String, later: String): Int {
-        val y1 = FamilyLinkValidator.extractYear(earlier) ?: return 99
-        val y2 = FamilyLinkValidator.extractYear(later) ?: return 99
-        return y2 - y1
+        return FamilyLinkValidator.yearsBetweenDates(earlier, later) ?: 99
     }
 }

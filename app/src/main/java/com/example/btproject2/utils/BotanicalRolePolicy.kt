@@ -30,11 +30,11 @@ object BotanicalRolePolicy {
             tierLevel = 1,
             roleKey = "Viewer",
             displayRoleName = "Viewer",
-            symbol = "🌱",
-            botanicalTitle = "Young Sprout (Observer)",
-            shortTag = "VIEWER • SPROUT",
+            symbol = "•",
+            botanicalTitle = "Viewer (Read-Only)",
+            shortTag = "VIEWER • READ-ONLY",
             primaryColorHex = 0xFF4ADE80.toInt(),
-            summary = "As a Young Sprout in this family tree, you can freely walk beneath the canopy, explore every branch, and read ancestor stories.",
+            summary = "As a Viewer in this family tree, you can browse the interactive tree, trace bloodlines, and read family stories.",
             canExplore = true,
             canEditMembers = false,
             canManagePrivacy = false
@@ -43,11 +43,11 @@ object BotanicalRolePolicy {
             tierLevel = 2,
             roleKey = "Editor",
             displayRoleName = "Editor",
-            symbol = "🌿",
-            botanicalTitle = "Branch Tender (Contributor)",
-            shortTag = "EDITOR • BRANCH",
+            symbol = "•",
+            botanicalTitle = "Editor (Contributor)",
+            shortTag = "EDITOR • CONTRIBUTOR",
             primaryColorHex = 0xFF34D399.toInt(),
-            summary = "As a Branch Tender, you help nurture and grow the family tree by grafting new relatives, life dates, photos, and biographies!",
+            summary = "As an Editor, you can add, edit, and connect relatives, upload documents, and merge approved family branches.",
             canExplore = true,
             canEditMembers = true,
             canManagePrivacy = false
@@ -56,11 +56,11 @@ object BotanicalRolePolicy {
             tierLevel = 3,
             roleKey = "Owner",
             displayRoleName = "Owner",
-            symbol = "🌳",
-            botanicalTitle = "Root & Canopy Keeper (Owner)",
-            shortTag = "OWNER • ROOTS",
+            symbol = "•",
+            botanicalTitle = "Tree Owner (Administrator)",
+            shortTag = "OWNER • ADMIN",
             primaryColorHex = 0xFFD4AF37.toInt(),
-            summary = "As the Root & Canopy Keeper, you guard the deepest roots of this family tree, including privacy controls, invite codes, and member roles.",
+            summary = "As the Tree Owner, you manage privacy controls, Vault PIN protection, invite codes, member roles, and 30-day tree recovery.",
             canExplore = true,
             canEditMembers = true,
             canManagePrivacy = true
@@ -104,28 +104,28 @@ object BotanicalRolePolicy {
     fun buildCapabilitiesChecklist(tier: BotanicalTier): List<CapabilityItem> {
         return listOf(
             CapabilityItem(
-                icon = "🌱",
-                label = "Explore Family Tree & Fan Chart",
+                icon = "•",
+                label = "Explore Tree Canvas, Pedigree & Fan Chart",
                 isUnlocked = tier.canExplore,
-                statusText = "✓ Allowed"
+                statusText = "Allowed"
             ),
             CapabilityItem(
-                icon = "🍃",
-                label = "Search Relatives & Biographies",
+                icon = "•",
+                label = "Browse 5-Tab Records, Trace & Export Studio",
                 isUnlocked = tier.canExplore,
-                statusText = "✓ Allowed"
+                statusText = "Allowed"
             ),
             CapabilityItem(
-                icon = "🌿",
-                label = "Graft / Edit Family Members",
+                icon = "•",
+                label = "Add/Edit Members & Merge Branches",
                 isUnlocked = tier.canEditMembers,
-                statusText = if (tier.canEditMembers) "✓ Allowed" else "🔒 Branch Editor+"
+                statusText = if (tier.canEditMembers) "Allowed" else "Editor Role"
             ),
             CapabilityItem(
-                icon = "🌳",
-                label = "Deep Roots Privacy & Roles",
+                icon = "•",
+                label = "Privacy Controls, Vault PIN & 30-Day Recovery",
                 isUnlocked = tier.canManagePrivacy,
-                statusText = if (tier.canManagePrivacy) "✓ Allowed" else "🔒 Tree Owner"
+                statusText = if (tier.canManagePrivacy) "Allowed" else "Owner Role"
             )
         )
     }

@@ -1,14 +1,25 @@
 package com.example.btproject2.ui.adapters
 
-import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.example.btproject2.R
+import com.example.btproject2.engine.FamilyLinkValidator
+import com.example.btproject2.engine.GenerationHierarchyEngine
+import com.example.btproject2.engine.KinshipTitleHelper
 import com.example.btproject2.models.Person
+import com.example.btproject2.models.PrivacySettings
+import com.example.btproject2.utils.DocumentHelper
+import com.example.btproject2.utils.FamilyRecordsArchiveEngine
 
+/**
+ * Editorial hairline People Directory adapter matching KinTrace's Light Parchment & Dark Forest
+ * Archival Chronicle & Vault design while preserving full RBAC/Privacy compatibility.
+ */
 class MemberAdapter(
     private var members: List<Person>,
     private val onItemClick: (Person) -> Unit,
@@ -16,30 +27,60 @@ class MemberAdapter(
     private val onDeleteClick: (Person) -> Unit = {},
     private val onAddChildClick: (Person) -> Unit = {},
     var isViewer: Boolean = false,
-    var treePrivacy: com.example.btproject2.models.PrivacySettings = com.example.btproject2.models.PrivacySettings()
+    var treePrivacy: PrivacySettings = PrivacySettings(),
+    private val onMoreClick: (Person) -> Unit = onItemClick
 ) : RecyclerView.Adapter<MemberAdapter.MemberViewHolder>() {
-
-    private val avatarColors = listOf(
-        "#1D9E75", "#185FA5", "#BA7517", "#993556",
-        "#7F77DD", "#D85A30", "#0F6E56", "#534AB7"
-    )
-    private val parsedAvatarColors by lazy {
-        avatarColors.map {
-            try {
-                Color.parseColor(it)
-            } catch (_: Throwable) {
-                0
-            }
-        }
-    }
 
     class MemberViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val tvAvatar: TextView = view.findViewById(R.id.tvAvatar)
+        val ivAvatarPhoto: ImageView? = view.findViewById(R.id.ivAvatarPhoto)
         val tvMemberName: TextView = view.findViewById(R.id.tvMemberName)
+        val tvMemberTag: TextView? = view.findViewById(R.id.tvMemberTag)
         val tvMemberInfo: TextView = view.findViewById(R.id.tvMemberInfo)
-        val btnAddChild: TextView = view.findViewById(R.id.btnAddChild)
-        val btnEdit: TextView = view.findViewById(R.id.btnEdit)
-        val btnDelete: TextView = view.findViewById(R.id.btnDelete)
+        val ivProofDoc: ImageView? = view.findViewById(R.id.ivProofDoc)
+        val tvProofDocs: TextView? = view.findViewById(R.id.tvProofDocs)
+        val ivProofVoice: ImageView? = view.findViewById(R.id.ivProofVoice)
+        val tvProofVoices: TextView? = view.findViewById(R.id.tvProofVoices)
+        val tvProofWarn: TextView? = view.findViewById(R.id.tvProofWarn)
+        val btnMoreActions: View? = view.findViewById(R.id.btnMoreActions)
+        val viewRowHairline: View? = view.findViewById(R.id.viewRowHairline)
+        val btnAddChild: TextView? = view.findViewById(R.id.btnAddChild)
+        val btnEdit: TextView? = view.findViewById(R.id.btnEdit)
+        val btnDelete: TextView? = view.findViewById(R.id.btnDelete)
+    }
+
+    var allMembers: List<Person> = emptyList()
+    var focalPerson: Person? = null
+    private var generationMap: Map<String, Int> = emptyMap()
+    private var validIdSetLower: Set<String> = emptySet()
+    private var cachedKinshipTitles: Map<String, String> = emptyMap()
+    private var lastTitleFocalId: String? = null
+    private var lastTitleMembersRef: List<Person>? = null
+
+    private fun resolveEffectiveFocal(): Person? {
+        val pool = if (allMembers.isNotEmpty()) allMembers else members
+        return focalPerson ?: FamilyRecordsArchiveEngine.resolveFocalSelfPerson(pool)
+    }
+
+    private fun getPrecomputedKinshipTitle(person: Person, effectiveFocal: Person?): String? {
+        val pool = if (allMembers.isNotEmpty()) allMembers else members
+        if (effectiveFocal != null && !FamilyLinkValidator.isSameId(effectiveFocal.id, person.id) && pool.isNotEmpty()) {
+            if (lastTitleFocalId != effectiveFocal.id || lastTitleMembersRef !== pool) {
+                cachedKinshipTitles = KinshipTitleHelper.resolveAllTitles(pool, effectiveFocal)
+                lastTitleFocalId = effectiveFocal.id
+                lastTitleMembersRef = pool
+            }
+            return cachedKinshipTitles[person.id]
+        } else if (effectiveFocal != null && FamilyLinkValidator.isSameId(effectiveFocal.id, person.id)) {
+            return if (person.lineageRole.isNotBlank() && !person.lineageRole.equals("MEMBER", ignoreCase = true)) {
+                person.lineageRole
+            } else {
+                "You"
+            }
+        } else if (person.lineageRole.isNotBlank() && !person.lineageRole.equals("MEMBER", ignoreCase = true)) {
+            return person.lineageRole
+        }
+        return null
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MemberViewHolder {
@@ -48,100 +89,120 @@ class MemberAdapter(
         return MemberViewHolder(view)
     }
 
-    var allMembers: List<Person> = emptyList()
-    var focalPerson: Person? = null
-    private var cachedKinshipTitles: Map<String, String> = emptyMap()
-    private var lastTitleFocalId: String? = null
-    private var lastTitleMembersRef: List<Person>? = null
-
-    private fun getPrecomputedKinshipTitle(person: Person, effectiveFocal: Person?): String? {
-        if (effectiveFocal != null && effectiveFocal.id != person.id && allMembers.isNotEmpty()) {
-            if (lastTitleFocalId != effectiveFocal.id || lastTitleMembersRef !== allMembers) {
-                cachedKinshipTitles = com.example.btproject2.engine.KinshipTitleHelper.resolveAllTitles(
-                    allMembers,
-                    effectiveFocal
-                )
-                lastTitleFocalId = effectiveFocal.id
-                lastTitleMembersRef = allMembers
-            }
-            return cachedKinshipTitles[person.id]
-        } else if (effectiveFocal != null && effectiveFocal.id == person.id) {
-            return if (person.lineageRole.isNotBlank() && !person.lineageRole.equals("MEMBER", ignoreCase = true)) {
-                person.lineageRole.uppercase()
-            } else {
-                "★ YOU (SELF)"
-            }
-        } else if (person.lineageRole.isNotBlank() && !person.lineageRole.equals("MEMBER", ignoreCase = true)) {
-            return person.lineageRole.uppercase()
-        }
-        return null
-    }
-
     override fun onBindViewHolder(holder: MemberViewHolder, position: Int) {
+        val ctx = holder.itemView.context
         val person = members[position]
-
-        // Set avatar monogram (3-letter heritage monogram if middle name present, else 2-letter)
-        holder.tvAvatar.text = person.avatarMonogram
 
         val shouldHideDeceased = isViewer && treePrivacy.hideDeceasedStatus
         val shouldHideBirth = isViewer && treePrivacy.hideBirthDates
 
-        // Set avatar color and name based on living status
-        val displayName = if (person.standardDisplayName.isNotBlank()) person.standardDisplayName else "${person.firstName} ${person.lastName}".trim()
-        if (!person.isLiving && !shouldHideDeceased) {
-            holder.tvAvatar.background?.setTint(android.graphics.Color.parseColor("#475569"))
-            holder.tvMemberName.text = "$displayName 🕊️"
-        } else {
-            val colorIndex = position % parsedAvatarColors.size
-            holder.tvAvatar.background?.setTint(parsedAvatarColors[colorIndex])
-            holder.tvMemberName.text = displayName
+        val displayName = person.standardDisplayName.ifBlank {
+            "${person.firstName} ${person.lastName}".trim()
+        }.ifBlank { "Unnamed Relative" }
+        holder.tvMemberName.text = displayName
+
+        val effectiveFocal = resolveEffectiveFocal()
+        val isSelf = effectiveFocal != null && FamilyLinkValidator.isSameId(effectiveFocal.id, person.id)
+        val gen = GenerationHierarchyEngine.getGeneration(generationMap, person.id) ?: 1
+
+        // Avatar photo or monogram medallion (Direction A Blue/Pink/Memorial parity)
+        com.example.btproject2.utils.GenderMedallionPalette.bindAvatarMedallion(
+            context = ctx,
+            textView = holder.tvAvatar,
+            photoView = holder.ivAvatarPhoto,
+            person = person,
+            initialsFallback = person.avatarMonogram.ifBlank { "?" },
+            sizeDp = 40,
+            strokeDp = 2.0f,
+            hideDeceasedStyling = shouldHideDeceased
+        )
+
+        // Tag pill: "You" vs "Gen N"
+        holder.tvMemberTag?.let { tag ->
+            if (isSelf) {
+                tag.text = "You"
+                tag.setBackgroundResource(R.drawable.bg_rec_gap_badge)
+                tag.setTextColor(ContextCompat.getColor(ctx, R.color.pillar_accent))
+            } else {
+                tag.text = "Gen $gen"
+                tag.setBackgroundResource(R.drawable.bg_pillar_chip)
+                tag.setTextColor(ContextCompat.getColor(ctx, R.color.pillar_ink_2))
+            }
         }
 
-        val effectiveFocal = focalPerson ?: allMembers.firstOrNull() ?: members.firstOrNull()
+        // Subtitle: Kinship + Lifespan/Origin (RA 10173 privacy-masked when Viewer restricted)
         val kinship = getPrecomputedKinshipTitle(person, effectiveFocal)
-        val kinshipPrefix = if (!kinship.isNullOrEmpty()) "$kinship · " else ""
-
-        // Set info with Direction 1 Subtle Shield privacy masking
-        val info = buildString {
-            append(kinshipPrefix)
-            append(person.gender)
-            if (shouldHideBirth) {
-                append(" · 🔒 Hidden by Owner")
-            } else if (person.birthDate.isNotEmpty()) {
-                append(" · ")
-                append(person.birthDate)
+        val parts = mutableListOf<String>()
+        if (!kinship.isNullOrBlank()) parts.add(kinship)
+        if (!person.isLiving && !shouldHideDeceased) {
+            val bYr = FamilyLinkValidator.extractYear(person.birthDate)?.toString()
+            val dYr = FamilyLinkValidator.extractYear(person.deathDate)?.toString()
+            val yearsText = when {
+                shouldHideBirth -> "Memorial (Dates Protected)"
+                bYr != null && dYr != null -> "$bYr – $dYr · Memorial"
+                dYr != null -> "Passed $dYr · Memorial"
+                bYr != null -> "b. $bYr · Memorial"
+                else -> "Memorial"
             }
-            if (!person.isLiving && !shouldHideDeceased) {
-                append(" · 🕊️ Deceased")
-                if (person.deathDate.isNotEmpty() && !shouldHideBirth) {
-                    append(" (d. ${person.deathDate})")
-                }
-            }
-        }
-        holder.tvMemberInfo.text = info
-
-        // Role-gate action buttons for Viewers
-        if (isViewer) {
-            holder.btnAddChild.visibility = View.GONE
-            holder.btnEdit.visibility = View.GONE
-            holder.btnDelete.visibility = View.GONE
+            parts.add(yearsText)
         } else {
-            holder.btnAddChild.visibility = View.VISIBLE
-            holder.btnEdit.visibility = View.VISIBLE
-            holder.btnDelete.visibility = View.VISIBLE
+            parts.add("Living")
+            if (shouldHideBirth) {
+                parts.add("Date Protected")
+            } else {
+                val bYr = FamilyLinkValidator.extractYear(person.birthDate)?.toString()
+                if (bYr != null) parts.add("b. $bYr")
+            }
+        }
+        val place = if (!shouldHideBirth) person.birthPlace.trim() else ""
+        if (place.isNotEmpty()) parts.add(place)
+        if (person.isVerifiedConsanguineousBirth) parts.add("Biological Parentage")
+        holder.tvMemberInfo.text = parts.joinToString(" · ")
+
+        // Proof & Gap Strip (Zero Emojis)
+        val docCount = person.documents.size
+        val voiceCount = person.voiceCapsules.size
+        val sageColor = ContextCompat.getColor(ctx, R.color.pillar_sage)
+        val mutedColor = ContextCompat.getColor(ctx, R.color.pillar_ink_3)
+
+        holder.tvProofDocs?.text = if (docCount == 1) "1 doc" else "$docCount docs"
+        holder.tvProofDocs?.setTextColor(if (docCount > 0) sageColor else mutedColor)
+        holder.ivProofDoc?.setColorFilter(if (docCount > 0) sageColor else mutedColor)
+
+        holder.tvProofVoices?.text = if (voiceCount == 1) "1 voice" else "$voiceCount voices"
+        holder.tvProofVoices?.setTextColor(if (voiceCount > 0) sageColor else mutedColor)
+        holder.ivProofVoice?.setColorFilter(if (voiceCount > 0) sageColor else mutedColor)
+
+        val missingParents = com.example.btproject2.ui.activities.FamilyRecordsActivity.isMissingParents(person, validIdSetLower)
+        val missingDob = person.birthDate.isBlank() && !shouldHideBirth
+        holder.tvProofWarn?.let { warnView ->
+            when {
+                missingParents && gen > 1 -> {
+                    warnView.text = "No parents"
+                    warnView.visibility = View.VISIBLE
+                }
+                missingDob -> {
+                    warnView.text = "Missing DOB"
+                    warnView.visibility = View.VISIBLE
+                }
+                else -> warnView.visibility = View.GONE
+            }
         }
 
-        // Row opens member detail
+        val bgRes = when {
+            members.size <= 1 -> R.drawable.bg_rec_ledger_single
+            position == 0 -> R.drawable.bg_rec_ledger_top
+            position == members.lastIndex -> R.drawable.bg_rec_ledger_bottom
+            else -> R.drawable.bg_rec_ledger_mid
+        }
+        holder.itemView.setBackgroundResource(bgRes)
+        holder.viewRowHairline?.visibility = if (position == members.lastIndex) View.GONE else View.VISIBLE
+
         holder.itemView.setOnClickListener { onItemClick(person) }
-
-        // Add child directly opens add activity with parent preset
-        holder.btnAddChild.setOnClickListener { onAddChildClick(person) }
-
-        // Edit button opens edit activity
-        holder.btnEdit.setOnClickListener { onEditClick(person) }
-
-        // Delete click
-        holder.btnDelete.setOnClickListener { onDeleteClick(person) }
+        holder.btnMoreActions?.setOnClickListener { onMoreClick(person) }
+        holder.btnAddChild?.setOnClickListener { onAddChildClick(person) }
+        holder.btnEdit?.setOnClickListener { onEditClick(person) }
+        holder.btnDelete?.setOnClickListener { onDeleteClick(person) }
     }
 
     override fun getItemCount() = members.size
@@ -151,21 +212,33 @@ class MemberAdapter(
         all: List<Person> = allMembers,
         focal: Person? = focalPerson,
         viewerMode: Boolean = isViewer,
-        privacy: com.example.btproject2.models.PrivacySettings = treePrivacy
+        privacy: PrivacySettings = treePrivacy,
+        precomputedGenMap: Map<String, Int>? = null,
+        precomputedKinshipTitles: Map<String, String>? = null
     ) {
         members = newMembers
         if (all.isNotEmpty()) allMembers = all
         focalPerson = focal
         isViewer = viewerMode
         treePrivacy = privacy
-        val effectiveFocal = focalPerson ?: allMembers.firstOrNull() ?: members.firstOrNull()
-        if (effectiveFocal != null && allMembers.isNotEmpty()) {
-            cachedKinshipTitles = com.example.btproject2.engine.KinshipTitleHelper.resolveAllTitles(
-                allMembers,
-                effectiveFocal
-            )
+
+        val pool = if (allMembers.isNotEmpty()) allMembers else members
+        validIdSetLower = pool.mapNotNull { it.id.trim().takeIf(String::isNotEmpty)?.lowercase() }.toSet()
+        generationMap = when {
+            precomputedGenMap != null -> precomputedGenMap
+            pool.isNotEmpty() -> GenerationHierarchyEngine.computeGenerations1Based(pool)
+            else -> emptyMap()
+        }
+
+        val effectiveFocal = resolveEffectiveFocal()
+        if (precomputedKinshipTitles != null) {
+            cachedKinshipTitles = precomputedKinshipTitles
+            lastTitleFocalId = effectiveFocal?.id
+            lastTitleMembersRef = pool
+        } else if (effectiveFocal != null && pool.isNotEmpty()) {
+            cachedKinshipTitles = KinshipTitleHelper.resolveAllTitles(pool, effectiveFocal)
             lastTitleFocalId = effectiveFocal.id
-            lastTitleMembersRef = allMembers
+            lastTitleMembersRef = pool
         } else {
             cachedKinshipTitles = emptyMap()
             lastTitleFocalId = null

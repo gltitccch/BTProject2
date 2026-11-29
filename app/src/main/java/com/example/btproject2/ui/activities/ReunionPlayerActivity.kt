@@ -146,6 +146,12 @@ class ReunionPlayerActivity : AppCompatActivity() {
         userId = auth.currentUser?.uid ?: "guest_${System.currentTimeMillis()}"
 
         initViews()
+        findViewById<View?>(R.id.btnGuidedTourPlayer)?.setOnClickListener {
+            com.example.btproject2.ui.dialogs.KinTraceQuickAssistBottomSheet.show(
+                this,
+                com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.KIN_CLASH_PLAYER
+            )
+        }
         connectToRoom()
     }
 

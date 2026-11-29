@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="174dp"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="10dp"
+    android:orientation="vertical"
+    android:padding="11dp"
+    android:background="@drawable/bg_pillar_card_18"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="6dp">
+
+        <TextView
+            android:id="@+id/tvUpcomingDateBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="DEC 04"
+            android:textSize="9.5sp"
+            android:textStyle="bold"
+            android:textColor="@color/pillar_accent"
+            android:background="@drawable/bg_rec_gap_badge"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp" />
+
+        <TextView
+            android:id="@+id/tvUpcomingKind"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="end"
+            android:text="Memorial"
+            android:textSize="9.5sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@color/pillar_sage"
+            android:layout_marginStart="6dp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvUpcomingName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Alejandro C. Bugarin Sr."
+        android:textSize="12.5sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="@color/pillar_ink" />
+
+    <TextView
+        android:id="@+id/tvUpcomingSub"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="In 6 days"
+        android:textSize="10.8sp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="@color/pillar_ink_2" />
+</LinearLayout>

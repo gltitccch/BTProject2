@@ -4,8 +4,8 @@
         <item name="colorPrimary">@color/gold_accent</item>
         <item name="colorPrimaryDark">@color/gold_accent_dark</item>
         <item name="colorAccent">@color/gold_accent</item>
-        <item name="android:windowBackground">@color/forest_bg</item>
-        <item name="android:statusBarColor">@color/forest_bg</item>
+        <item name="android:windowBackground">@color/pillar_bg</item>
+        <item name="android:statusBarColor">@color/pillar_bg</item>
         <item name="android:windowLightStatusBar">false</item>
 
         <!-- Global Base Typeface (Inter) -->

@@ -5,11 +5,20 @@ import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.PropertyName
 
 @IgnoreExtraProperties
+data class MarriageRecord(
+    val spouseId: String = "",
+    val startDate: String = "",
+    val endDate: String = "",
+    val status: String = "Active" // "Active", "Widowed", "Annulled", "Divorced"
+)
+
+@IgnoreExtraProperties
 data class Person(
     val id: String = "",
     val firstName: String = "",
     val middleName: String = "",
     val lastName: String = "",
+    val maidenName: String = "",
     val suffix: String = "",
     val gender: String = "",
     val birthDate: String = "",
@@ -18,6 +27,7 @@ data class Person(
     val fatherId: String? = null,
     val spouseId: String? = null,
     val formerSpouseIds: List<String> = emptyList(),
+    val marriageRecords: List<MarriageRecord> = emptyList(),
     val treeId: String = "",
     val createdBy: String = "",
     val createdAt: Long = System.currentTimeMillis(),
@@ -36,11 +46,20 @@ data class Person(
     val voiceCapsules: List<VoiceCapsule> = emptyList(),
     val updatedAt: Long = 0L,
     val hasTimelineConflict: Boolean = false,
-    val lineageRole: String = ""
+    val lineageRole: String = "",
+    @get:PropertyName("isVerifiedConsanguineousBirth") @set:PropertyName("isVerifiedConsanguineousBirth")
+    var isVerifiedConsanguineousBirth: Boolean = false,
+    val consanguineousParentageNote: String = "",
+    val adoptiveFatherId: String? = null,
+    val adoptiveMotherId: String? = null
 ) {
     @get:Exclude
     val middleInitial: String
-        get() = middleName.trim().firstOrNull()?.let { "$it." } ?: ""
+        get() = middleName.trim().firstOrNull()?.uppercaseChar()?.let { "$it." } ?: ""
+
+    @get:Exclude
+    val effectiveBirthSurname: String
+        get() = maidenName.trim().ifEmpty { lastName.trim() }
 
     @get:Exclude
     val formalFullName: String
@@ -141,5 +160,146 @@ data class Person(
             updatedFormer.add(cleanFormer)
         }
         return copy(formerSpouseIds = updatedFormer)
+    }
+
+    /**
+     * Finds the recorded [MarriageRecord] for [targetSpouseId], if present.
+     */
+    @Exclude
+    fun marriageRecordFor(targetSpouseId: String?): MarriageRecord? {
+        if (targetSpouseId.isNullOrBlank()) return null
+        val target = targetSpouseId.trim()
+        return marriageRecords.firstOrNull { it.spouseId.trim().equals(target, ignoreCase = true) }
+    }
+
+    /**
+     * Upserts a [MarriageRecord] for a specific spouse while preserving existing records
+     * for other spouses so per-marriage start/end dates and statuses never bleed across unions.
+     */
+    @Exclude
+    fun withUpdatedMarriageRecord(record: MarriageRecord): Person {
+        val cleanSpouse = record.spouseId.trim()
+        if (cleanSpouse.isEmpty()) return this
+        val cleanRecord = record.copy(
+            spouseId = cleanSpouse,
+            startDate = record.startDate.trim(),
+            endDate = record.endDate.trim(),
+            status = record.status.trim().ifEmpty { "Active" }
+        )
+        val filtered = marriageRecords.filterNot { it.spouseId.trim().equals(cleanSpouse, ignoreCase = true) }
+        return copy(marriageRecords = filtered + cleanRecord)
+    }
+
+    /**
+     * Returns the biological father ID only when [fatherRelationshipType] is biological (or blank).
+     */
+    @Exclude
+    fun effectiveBiologicalFatherId(): String? {
+        val raw = fatherId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val type = fatherRelationshipType.trim()
+        return if (type.isEmpty() || type.equals("Biological", ignoreCase = true)) raw else null
+    }
+
+    /**
+     * Returns the biological mother ID only when [motherRelationshipType] is biological (or blank).
+     */
+    @Exclude
+    fun effectiveBiologicalMotherId(): String? {
+        val raw = motherId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val type = motherRelationshipType.trim()
+        return if (type.isEmpty() || type.equals("Biological", ignoreCase = true)) raw else null
+    }
+
+    /**
+     * Returns the adoptive father ID across both dual-parentage (`adoptiveFatherId`) and legacy single-slot (`fatherRelationshipType == "Adoptive"/"Adopted"`) formats.
+     */
+    @Exclude
+    fun effectiveAdoptiveFatherId(): String? {
+        val dual = adoptiveFatherId?.trim()?.takeIf { it.isNotEmpty() }
+        if (dual != null) return dual
+        val legacy = fatherId?.trim()?.takeIf { it.isNotEmpty() }
+        return if (legacy != null && isAdoptiveRelType(fatherRelationshipType)) legacy else null
+    }
+
+    /**
+     * Returns the adoptive mother ID across both dual-parentage (`adoptiveMotherId`) and legacy single-slot (`motherRelationshipType == "Adoptive"/"Adopted"`) formats.
+     */
+    @Exclude
+    fun effectiveAdoptiveMotherId(): String? {
+        val dual = adoptiveMotherId?.trim()?.takeIf { it.isNotEmpty() }
+        if (dual != null) return dual
+        val legacy = motherId?.trim()?.takeIf { it.isNotEmpty() }
+        return if (legacy != null && isAdoptiveRelType(motherRelationshipType)) legacy else null
+    }
+
+    private fun isAdoptiveRelType(raw: String): Boolean {
+        val trimmed = raw.trim()
+        return trimmed.equals("Adoptive", ignoreCase = true) || trimmed.equals("Adopted", ignoreCase = true)
+    }
+
+    /**
+     * Returns deduplicated IDs of all biological parents (father and mother).
+     */
+    @Exclude
+    fun allBiologicalParentIds(): List<String> = deduplicateIds(listOfNotNull(
+        effectiveBiologicalFatherId(),
+        effectiveBiologicalMotherId()
+    ))
+
+    /**
+     * Returns deduplicated IDs of all adoptive parents across both dual and legacy slots.
+     */
+    @Exclude
+    fun allAdoptiveParentIds(): List<String> = deduplicateIds(listOfNotNull(
+        effectiveAdoptiveFatherId(),
+        effectiveAdoptiveMotherId()
+    ))
+
+    /**
+     * Returns deduplicated IDs of all assigned parents (biological, adoptive, and step).
+     */
+    @Exclude
+    fun allParentIds(): List<String> = deduplicateIds(listOfNotNull(
+        fatherId?.trim()?.takeIf { it.isNotEmpty() },
+        motherId?.trim()?.takeIf { it.isNotEmpty() },
+        adoptiveFatherId?.trim()?.takeIf { it.isNotEmpty() },
+        adoptiveMotherId?.trim()?.takeIf { it.isNotEmpty() }
+    ))
+
+    @Exclude
+    fun hasBiologicalParent(targetId: String?): Boolean {
+        val target = targetId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        return allBiologicalParentIds().any { it.equals(target, ignoreCase = true) }
+    }
+
+    @Exclude
+    fun hasAdoptiveParent(targetId: String?): Boolean {
+        val target = targetId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        return allAdoptiveParentIds().any { it.equals(target, ignoreCase = true) }
+    }
+
+    @Exclude
+    fun hasAnyParent(targetId: String?): Boolean {
+        val target = targetId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        return allParentIds().any { it.equals(target, ignoreCase = true) }
+    }
+
+    /**
+     * Returns true when explicit dual adoptive parentage (`adoptiveFatherId` or `adoptiveMotherId`) is recorded.
+     */
+    @Exclude
+    fun hasDualAdoptiveParentage(): Boolean {
+        return !adoptiveFatherId.isNullOrBlank() || !adoptiveMotherId.isNullOrBlank()
+    }
+
+    private fun deduplicateIds(ids: List<String>): List<String> {
+        val result = mutableListOf<String>()
+        for (raw in ids) {
+            val clean = raw.trim()
+            if (clean.isNotEmpty() && result.none { it.equals(clean, ignoreCase = true) }) {
+                result.add(clean)
+            }
+        }
+        return result
     }
 }

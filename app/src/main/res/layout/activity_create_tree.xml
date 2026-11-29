@@ -1,345 +1,782 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background">
+    android:background="@color/pillar_bg"
+    android:fitsSystemWindows="true">
 
-    <LinearLayout
+    <ScrollView
+        android:id="@+id/scrollCreateTree"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="24dp"
-        android:paddingTop="48dp">
-
-        <!-- Header Navigation Bar -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginBottom="16dp">
-
-            <!-- Back Navigation Pill -->
-            <TextView
-                android:id="@+id/btnBack"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:background="@drawable/bg_nav_back_pill"
-                android:gravity="center_vertical"
-                android:paddingStart="12dp"
-                android:paddingEnd="14dp"
-                android:text="← Back"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="@color/primary"
-                android:clickable="true"
-                android:focusable="true" />
-
-            <View
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-
-            <!-- Help & QuickAssist Button -->
-            <TextView
-                android:id="@+id/btnQuickAssistCreateTree"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:gravity="center_vertical"
-                android:drawableStart="@drawable/ic_help_minimal"
-                android:drawablePadding="5dp"
-                android:text="Help"
-                android:textSize="11.5sp"
-                android:textStyle="bold"
-                android:textColor="@color/primary"
-                android:background="@drawable/bg_nav_back_pill"
-                android:paddingStart="10dp"
-                android:paddingEnd="12dp"
-                android:clickable="true"
-                android:focusable="true" />
-        </LinearLayout>
-
-        <!-- Header -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Create family tree"
-            android:textSize="24sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_primary"
-            android:layout_marginBottom="6dp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Give your tree a name and add yourself as the first member."
-            android:textSize="13sp"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="18dp" />
-
-        <!-- Tree Name Label Row with Guidance Beacon (Design 3) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginBottom="8dp">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Tree name"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_secondary" />
-
-            <TextView
-                android:id="@+id/btnTreeNameBeacon"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:gravity="center_vertical"
-                android:text="✨ Need guidance?"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:textColor="@color/beacon_chip_text"
-                android:background="@drawable/bg_beacon_guidance_chip"
-                android:paddingStart="10dp"
-                android:paddingEnd="12dp"
-                android:letterSpacing="0.02"
-                android:clickable="true"
-                android:focusable="true" />
-        </LinearLayout>
-
-        <EditText
-            android:id="@+id/etTreeName"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:hint="e.g., Dela Cruz Family"
-            android:inputType="textCapWords"
-            android:background="@drawable/bg_input_gold_halo"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:textSize="14sp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_hint"
-            android:layout_marginBottom="20dp" />
-
-        <!-- Section: Your profile in this tree -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Your profile in this tree"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_primary"
-            android:layout_marginBottom="12dp" />
-
-        <!-- Your Name -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Your name"
-            android:textSize="12sp"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="4dp" />
-
-        <EditText
-            android:id="@+id/etCreatorName"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:hint="Enter your full name"
-            android:inputType="textPersonName"
-            android:background="@drawable/input_bg_white"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:textSize="14sp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_hint"
-            android:layout_marginBottom="12dp" />
-
-        <!-- Founder Role in Family -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Founder Role in Family"
-            android:textSize="12sp"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="6dp" />
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:scrollbars="none"
+        android:overScrollMode="never">
 
         <LinearLayout
-            android:id="@+id/layoutFounderPills"
+            android:id="@+id/layoutCreateTreeRoot"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:layout_marginBottom="4dp">
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="28dp">
 
+            <!-- Top Pill Bar: Back + Step Tag + Quick Help -->
             <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:orientation="horizontal">
-
-                <!-- Patriarch Pill Card -->
-                <LinearLayout
-                    android:id="@+id/cardPatriarch"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="6dp"
-                    android:orientation="horizontal"
-                    android:gravity="center"
-                    android:background="@drawable/badge_pill_gold"
-                    android:clickable="true"
-                    android:focusable="true">
-
-                    <TextView
-                        android:id="@+id/tvPatriarchText"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="👑 Patriarch"
-                        android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/btn_gold_text" />
-                </LinearLayout>
-
-                <!-- Matriarch Pill Card -->
-                <LinearLayout
-                    android:id="@+id/cardMatriarch"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:layout_marginStart="6dp"
-                    android:orientation="horizontal"
-                    android:gravity="center"
-                    android:background="@drawable/badge_pill_dark"
-                    android:clickable="true"
-                    android:focusable="true">
-
-                    <TextView
-                        android:id="@+id/tvMatriarchText"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="👑 Matriarch"
-                        android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_secondary" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/tvFounderRoleNotice"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="* Birth date (18+) required to establish a Patriarch or Matriarch title."
-                android:textSize="11sp"
-                android:textColor="@color/text_hint"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="8dp" />
-        </LinearLayout>
-
-        <!-- Adaptive Youth / Descendant Role -->
-        <LinearLayout
-            android:id="@+id/layoutYouthRole"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone"
-            android:layout_marginBottom="8dp">
-
-            <LinearLayout
-                android:id="@+id/cardMember"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
                 android:orientation="horizontal"
-                android:gravity="center"
-                android:background="@drawable/badge_pill_gold">
+                android:gravity="center_vertical"
+                android:layout_marginBottom="12dp">
+
+                <LinearLayout
+                    android:id="@+id/btnBack"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:background="@drawable/bg_pillar_chip"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="14dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="← Back"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
 
                 <TextView
-                    android:id="@+id/tvMemberText"
+                    android:id="@+id/tvStepBadge"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🌱 Family Member (Youth / Descendant)"
-                    android:textSize="14sp"
+                    android:layout_height="28dp"
+                    android:gravity="center"
+                    android:text="STEP 1 OF 2"
+                    android:textSize="10.5sp"
                     android:textStyle="bold"
-                    android:textColor="@color/btn_gold_text" />
+                    android:letterSpacing="0.08"
+                    android:textColor="@color/pillar_accent"
+                    android:background="@drawable/bg_pillar_tools_pill"
+                    android:paddingStart="11dp"
+                    android:paddingEnd="11dp"
+                    android:layout_marginEnd="8dp" />
+
+                <LinearLayout
+                    android:id="@+id/btnQuickAssistCreateTree"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:background="@drawable/bg_pillar_guide_pill"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="11dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:contentDescription="Create Tree Guide">
+
+                    <ImageView
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:src="@drawable/ic_pillar_compass"
+                        app:tint="@color/pillar_accent"
+                        android:layout_marginEnd="4dp"
+                        android:contentDescription="@null" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Guide"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent" />
+                </LinearLayout>
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/tvRoleAgeNotice"
+            <!-- 2-Segment Animated Progress Bar -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:orientation="horizontal"
+                android:layout_marginBottom="16dp">
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_pillar_progress_track"
+                    android:layout_marginEnd="6dp">
+
+                    <View
+                        android:id="@+id/viewProgressSeg1Fill"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bg_pillar_progress_fill" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:id="@+id/layoutProgressSeg2Track"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_pillar_progress_track">
+
+                    <View
+                        android:id="@+id/viewProgressSeg2Fill"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bg_pillar_progress_fill"
+                        android:scaleX="0"
+                        android:transformPivotX="0dp" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <!-- ══════════════════════════════════════════════════ -->
+            <!-- STEP 1: START WITH YOURSELF (ME-FIRST PROFILE)    -->
+            <!-- ══════════════════════════════════════════════════ -->
+            <LinearLayout
+                android:id="@+id/layoutStep1Profile"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Patriarch &amp; Matriarch titles are reserved for family elders (18+). As a youth researcher, you will start as a Family Member. You can crown an elder later!"
-                android:textSize="11sp"
-                android:textColor="@color/accent"
-                android:layout_marginTop="6dp"
-                android:lineSpacingExtra="2dp" />
+                android:orientation="vertical">
+
+                <com.example.btproject2.ui.views.HeritageSerifTextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Start with yourself"
+                    android:textSize="24sp"
+                    android:textStyle="bold"
+                    android:typeface="serif"
+                    android:fontFamily="serif"
+                    app:fontFamily="serif"
+                    android:textColor="@color/pillar_ink" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="You’ll be the first card on your tree. Later, add parents, your spouse, or children in any direction."
+                    android:textSize="12.5sp"
+                    android:textColor="@color/pillar_ink_2"
+                    android:lineSpacingExtra="2dp"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="14dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_pillar_card_20"
+                    android:padding="15dp"
+                    android:elevation="1dp"
+                    android:layout_marginBottom="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginBottom="10dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="YOUR PROFILE"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.11"
+                            android:textColor="@color/pillar_accent" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="TREE OWNER"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.09"
+                            android:textColor="@color/pillar_ink_3" />
+                    </LinearLayout>
+
+                    <!-- Calm Prefill Status Note (Zero Raw Emails!) -->
+                    <LinearLayout
+                        android:id="@+id/layoutPrefillBanner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@drawable/bg_pillar_ic_sage"
+                        android:paddingStart="11dp"
+                        android:paddingEnd="11dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
+                        android:layout_marginBottom="12dp">
+
+                        <TextView
+                            android:id="@+id/tvPrefillBanner"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="✨  Tell us your real name so we place You cleanly on the tree."
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_sage"
+                            android:lineSpacingExtra="2dp" />
+                    </LinearLayout>
+
+                    <!-- Row 1: First Name & Last Name -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:layout_marginEnd="6dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="First name"
+                                android:textSize="11sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_ink_2"
+                                android:layout_marginBottom="4dp" />
+
+                            <EditText
+                                android:id="@+id/etCreatorFirstName"
+                                android:layout_width="match_parent"
+                                android:layout_height="44dp"
+                                android:background="@drawable/bg_pillar_input"
+                                android:hint="e.g., Maria"
+                                android:textColor="@color/pillar_ink"
+                                android:textColorHint="@color/pillar_ink_3"
+                                android:textSize="13.5sp"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:inputType="textPersonName|textCapWords"
+                                android:singleLine="true" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:layout_marginStart="6dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Last name"
+                                android:textSize="11sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_ink_2"
+                                android:layout_marginBottom="4dp" />
+
+                            <EditText
+                                android:id="@+id/etCreatorLastName"
+                                android:layout_width="match_parent"
+                                android:layout_height="44dp"
+                                android:background="@drawable/bg_pillar_input"
+                                android:hint="e.g., Santos"
+                                android:textColor="@color/pillar_ink"
+                                android:textColorHint="@color/pillar_ink_3"
+                                android:textSize="13.5sp"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:inputType="textPersonName|textCapWords"
+                                android:singleLine="true" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <com.example.btproject2.ui.views.LiveFieldGuardView
+                        android:id="@+id/guardCreatorFirstName"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" />
+
+                    <com.example.btproject2.ui.views.LiveFieldGuardView
+                        android:id="@+id/guardCreatorLastName"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" />
+
+                    <!-- Row 2: Middle Name (Optional) & Suffix (Optional) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:layout_marginTop="10dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:layout_marginEnd="6dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Middle name (Optional)"
+                                android:textSize="11sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_ink_2"
+                                android:layout_marginBottom="4dp" />
+
+                            <EditText
+                                android:id="@+id/etCreatorMiddleName"
+                                android:layout_width="match_parent"
+                                android:layout_height="44dp"
+                                android:background="@drawable/bg_pillar_input"
+                                android:hint="Mother’s surname"
+                                android:textColor="@color/pillar_ink"
+                                android:textColorHint="@color/pillar_ink_3"
+                                android:textSize="13.5sp"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:inputType="textPersonName|textCapWords"
+                                android:singleLine="true" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:layout_marginStart="6dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Suffix (Optional)"
+                                android:textSize="11sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_ink_2"
+                                android:layout_marginBottom="4dp" />
+
+                            <EditText
+                                android:id="@+id/etCreatorSuffix"
+                                android:layout_width="match_parent"
+                                android:layout_height="44dp"
+                                android:background="@drawable/bg_pillar_input"
+                                android:hint="Jr., III"
+                                android:textColor="@color/pillar_ink"
+                                android:textColorHint="@color/pillar_ink_3"
+                                android:textSize="13.5sp"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:inputType="textPersonName|textCapWords"
+                                android:singleLine="true" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <com.example.btproject2.ui.views.LiveFieldGuardView
+                        android:id="@+id/guardCreatorMiddleName"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" />
+
+                    <com.example.btproject2.ui.views.LiveFieldGuardView
+                        android:id="@+id/guardCreatorSuffix"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" />
+
+                    <!-- Spring Gender Glide Toggle (Zero Patriarch/Matriarch Picker!) -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Gender"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_2"
+                        android:layout_marginTop="12dp"
+                        android:layout_marginBottom="5dp" />
+
+                    <FrameLayout
+                        android:id="@+id/layoutGenderTrack"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:background="@drawable/bg_pillar_gender_track"
+                        android:padding="3dp">
+
+                        <View
+                            android:id="@+id/viewGenderThumb"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:background="@drawable/bg_pillar_btn_primary" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/btnGenderMale"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:text="♂  Male"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_accent_fg"
+                                android:clickable="true"
+                                android:focusable="true" />
+
+                            <TextView
+                                android:id="@+id/btnGenderFemale"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:text="♀  Female"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_ink_2"
+                                android:clickable="true"
+                                android:focusable="true" />
+                        </LinearLayout>
+                    </FrameLayout>
+
+                    <!-- Optional Birth Date (Any Age Welcome!) -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Birth date (Optional · Any age welcome)"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_2"
+                        android:layout_marginTop="12dp"
+                        android:layout_marginBottom="4dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@drawable/bg_pillar_input"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="8dp">
+
+                        <EditText
+                            android:id="@+id/etBirthDate"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="@null"
+                            android:hint="Select birth date (optional)"
+                            android:textColor="@color/pillar_ink"
+                            android:textColorHint="@color/pillar_ink_3"
+                            android:textSize="13.5sp"
+                            android:focusable="false"
+                            android:clickable="true"
+                            android:inputType="none" />
+
+                        <TextView
+                            android:id="@+id/btnClearBirthDate"
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:gravity="center"
+                            android:text="×"
+                            android:textSize="16sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink_3"
+                            android:visibility="gone"
+                            android:clickable="true"
+                            android:focusable="true" />
+
+                        <TextView
+                            android:id="@+id/btnOpenBirthDatePicker"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="📅"
+                            android:textSize="16sp"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="4dp"
+                            android:clickable="true"
+                            android:focusable="true" />
+                    </LinearLayout>
+
+                    <com.example.btproject2.ui.views.LiveFieldGuardView
+                        android:id="@+id/guardCreatorBirthDate"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" />
+                </LinearLayout>
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnContinueToStep2"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:background="@drawable/bg_pillar_btn_primary"
+                    android:stateListAnimator="@null"
+                    android:text="Continue to Tree Name →"
+                    android:textAllCaps="false"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_accent_fg" />
+            </LinearLayout>
+
+            <!-- ══════════════════════════════════════════════════ -->
+            <!-- STEP 2: NAME YOUR FAMILY TREE + LIVE PREVIEW      -->
+            <!-- ══════════════════════════════════════════════════ -->
+            <LinearLayout
+                android:id="@+id/layoutStep2TreeName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.example.btproject2.ui.views.HeritageSerifTextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Name your family tree"
+                    android:textSize="24sp"
+                    android:textStyle="bold"
+                    android:typeface="serif"
+                    android:fontFamily="serif"
+                    app:fontFamily="serif"
+                    android:textColor="@color/pillar_ink" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="We suggested a name from your surname—keep it or tap a style below."
+                    android:textSize="12.5sp"
+                    android:textColor="@color/pillar_ink_2"
+                    android:lineSpacingExtra="2dp"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="14dp" />
+
+                <!-- Live Heritage Preview Card -->
+                <LinearLayout
+                    android:id="@+id/cardTreePreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center_horizontal"
+                    android:background="@drawable/bg_pillar_preview_box"
+                    android:padding="15dp"
+                    android:layout_marginBottom="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="LIVE HERITAGE PREVIEW"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.13"
+                        android:textColor="@color/pillar_accent" />
+
+                    <com.example.btproject2.ui.views.HeritageSerifTextView
+                        android:id="@+id/tvPreviewTreeName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="My Family Tree"
+                        android:textSize="19sp"
+                        android:textStyle="bold"
+                        android:typeface="serif"
+                        android:fontFamily="serif"
+                        app:fontFamily="serif"
+                        android:gravity="center"
+                        android:textColor="@color/pillar_ink"
+                        android:layout_marginTop="4dp" />
+
+                    <!-- Short Heritage Vine Stem -->
+                    <View
+                        android:layout_width="2dp"
+                        android:layout_height="18dp"
+                        android:background="@color/pillar_accent"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="6dp" />
+
+                    <!-- Root Self Card Pill -->
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@drawable/bg_pillar_starter_pill"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="14dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp">
+
+                        <com.example.btproject2.ui.views.HeritageSerifTextView
+                            android:id="@+id/tvPreviewMonogram"
+                            android:layout_width="34dp"
+                            android:layout_height="34dp"
+                            android:gravity="center"
+                            android:text="KT"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:typeface="serif"
+                            android:textColor="@color/pillar_accent_fg"
+                            android:background="@drawable/bg_pillar_circle_accent"
+                            android:layout_marginEnd="10dp" />
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvPreviewFullName"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Your Name"
+                                android:textSize="12.5sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_ink" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="You · Tree Owner"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_accent" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Tree Name Input & Suggestion Chips Card -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_pillar_card_20"
+                    android:padding="15dp"
+                    android:elevation="1dp"
+                    android:layout_marginBottom="14dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Family tree name"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_2"
+                        android:layout_marginBottom="5dp" />
+
+                    <EditText
+                        android:id="@+id/etTreeName"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:background="@drawable/bg_pillar_input"
+                        android:hint="e.g., Dela Cruz Family"
+                        android:textColor="@color/pillar_ink"
+                        android:textColorHint="@color/pillar_ink_3"
+                        android:textSize="14sp"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:inputType="textCapWords"
+                        android:singleLine="true" />
+
+                    <com.example.btproject2.ui.views.LiveFieldGuardView
+                        android:id="@+id/guardTreeName"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" />
+
+                    <HorizontalScrollView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:scrollbars="none"
+                        android:layout_marginTop="10dp">
+
+                        <LinearLayout
+                            android:id="@+id/layoutTreeNameChips"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal" />
+                    </HorizontalScrollView>
+                </LinearLayout>
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnCreateTree"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:background="@drawable/bg_pillar_btn_primary"
+                    android:stateListAnimator="@null"
+                    android:text="🌱  Plant My Family Tree"
+                    android:textAllCaps="false"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_accent_fg" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="You will be the Tree Owner and can invite relatives anytime."
+                    android:textSize="11.5sp"
+                    android:gravity="center"
+                    android:textColor="@color/pillar_ink_3"
+                    android:layout_marginTop="10dp" />
+            </LinearLayout>
         </LinearLayout>
+    </ScrollView>
 
-        <!-- Gender -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Gender"
-            android:textSize="12sp"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="4dp" />
+    <!-- 850ms Botanical Planting Bloom & Dashboard Unlock Overlay -->
+    <FrameLayout
+        android:id="@+id/layoutPlantingOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/pillar_bg"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
 
-        <Spinner
-            android:id="@+id/spinnerGender"
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:background="@drawable/input_bg_white"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:layout_marginBottom="12dp" />
-
-        <!-- Birth Date -->
-        <TextView
-            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Birth date"
-            android:textSize="12sp"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="4dp" />
+            android:layout_gravity="center"
+            android:orientation="vertical"
+            android:gravity="center_horizontal"
+            android:paddingStart="28dp"
+            android:paddingEnd="28dp">
 
-        <EditText
-            android:id="@+id/etBirthDate"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:hint="Select birth date"
-            android:focusable="false"
-            android:clickable="true"
-            android:drawableEnd="@android:drawable/ic_menu_my_calendar"
-            android:background="@drawable/input_bg_white"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:textSize="14sp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_hint"
-            android:layout_marginBottom="24dp" />
+            <com.example.btproject2.ui.views.WelcomeSproutView
+                android:id="@+id/plantingSproutView"
+                android:layout_width="116dp"
+                android:layout_height="116dp"
+                android:layout_marginBottom="16dp" />
 
-        <!-- Create Tree Button -->
-        <Button
-            android:id="@+id/btnCreateTree"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:text="Create tree"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            android:textColor="@color/btn_gold_text"
-            android:background="@drawable/btn_primary_bg"
-            android:textAllCaps="false"
-            android:layout_marginBottom="12dp" />
+            <com.example.btproject2.ui.views.HeritageSerifTextView
+                android:id="@+id/tvPlantingTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Planting your family tree…"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                android:typeface="serif"
+                android:fontFamily="serif"
+                app:fontFamily="serif"
+                android:gravity="center"
+                android:textColor="@color/pillar_ink" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="You will be the owner of this tree and can invite others to join."
-            android:textSize="12sp"
-            android:textColor="@color/text_secondary"
-            android:gravity="center"
-            android:layout_gravity="center_horizontal" />
-
-    </LinearLayout>
-</ScrollView>
-
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Placing You as Tree Owner &amp; unlocking your Main Dashboard"
+                android:textSize="12.5sp"
+                android:gravity="center"
+                android:textColor="@color/pillar_ink_2"
+                android:layout_marginTop="6dp" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

@@ -15,8 +15,8 @@ import java.util.Locale
  *    for Co-Parents and Spouses:
  *    - Lineal ascendants & descendants to ANY degree (Parent & Child, Grandparent & Grandchild - Art. 37(1)).
  *    - Brothers & Sisters of full or half blood (Art. 37(2)).
- *    - Step-parents & Step-children (Art. 38(3)).
- *    - Parents-in-law & Children-in-law (Art. 38(4)).
+ *    - Step-parents & Step-children (Art. 38(2)).
+ *    - Parents-in-law & Children-in-law (Art. 38(3)).
  *    - Collateral blood relatives within 4th civil degree: Uncles/Aunts & Nieces/Nephews, First Cousins (Art. 38(1)).
  * 2. Human biological age gap feasibility (parent cannot be younger or same age, min 12-year gap).
  * 3. Deceased parent feasibility (mother cannot give birth after passing; father <= 1 yr after passing).
@@ -117,7 +117,53 @@ object FamilyLinkValidator {
     // DATE & YEAR PARSING UTILITIES
     // ══════════════════════════════════════════════════════════════
 
-    private val YEAR_REGEX = Regex("""\b(18|19|20)\d{2}\b""")
+    private val YEAR_REGEX = Regex("""\b(1[5-9]\d{2}|20\d{2}|2100)\b""")
+
+    /**
+     * Returns true when [dateStr] contains only a calendar year (e.g. "1890", "c. 1750", "2020")
+     * without a specific month and day.
+     */
+    fun isYearOnlyDate(dateStr: String?): Boolean {
+        if (dateStr.isNullOrBlank()) return false
+        val trimmed = dateStr.trim()
+        if (Regex("""^(?:c\.?\s*)?(1[5-9]\d{2}|20\d{2}|2100)$""", RegexOption.IGNORE_CASE).matches(trimmed)) {
+            return true
+        }
+        val patterns = listOf(
+            "yyyy-MM-dd",
+            "yyyy/MM/dd",
+            "yyyy.MM.dd",
+            "MMM d, yyyy",
+            "MMM dd, yyyy",
+            "MMMM d, yyyy",
+            "MMMM dd, yyyy",
+            "MM/dd/yyyy",
+            "dd/MM/yyyy",
+            "dd-MM-yyyy"
+        )
+        for (pattern in patterns) {
+            try {
+                val sdf = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
+                if (sdf.parse(trimmed) != null) return false
+            } catch (_: Exception) {
+            }
+        }
+        return YEAR_REGEX.containsMatchIn(trimmed)
+    }
+
+    /** Returns true when a valid birth/death date string represents a calendar date in the future. */
+    fun isDateInFuture(dateStr: String?): Boolean {
+        if (dateStr.isNullOrBlank()) return false
+        val today = Calendar.getInstance()
+        if (isYearOnlyDate(dateStr)) {
+            val yr = extractYear(dateStr) ?: return false
+            return yr > today.get(Calendar.YEAR)
+        }
+        val cal = parseDateToCalendar(dateStr) ?: return false
+        val calKey = cal.get(Calendar.YEAR) * 10000 + cal.get(Calendar.MONTH) * 100 + cal.get(Calendar.DAY_OF_MONTH)
+        val todayKey = today.get(Calendar.YEAR) * 10000 + today.get(Calendar.MONTH) * 100 + today.get(Calendar.DAY_OF_MONTH)
+        return calKey > todayKey
+    }
 
     fun extractYear(dateStr: String?): Int? {
         if (dateStr.isNullOrBlank()) return null
@@ -181,7 +227,7 @@ object FamilyLinkValidator {
             } catch (_: Exception) {
             }
         }
-        val match = Regex("""\b(18|19|20)\d{2}\b""").find(trimmed)
+        val match = YEAR_REGEX.find(trimmed)
         if (match != null) {
             val yr = match.value.toIntOrNull()
             if (yr != null) {
@@ -199,6 +245,16 @@ object FamilyLinkValidator {
      * Uses [referenceDateStr] (e.g. death date if deceased) or current date.
      */
     fun calculateAgeYears(birthDateStr: String?, referenceDateStr: String? = null): Int? {
+        if (birthDateStr.isNullOrBlank()) return null
+        if (isYearOnlyDate(birthDateStr) || (!referenceDateStr.isNullOrBlank() && isYearOnlyDate(referenceDateStr))) {
+            val birthYr = extractYear(birthDateStr) ?: return null
+            val refYr = if (!referenceDateStr.isNullOrBlank()) {
+                extractYear(referenceDateStr) ?: Calendar.getInstance().get(Calendar.YEAR)
+            } else {
+                Calendar.getInstance().get(Calendar.YEAR)
+            }
+            return refYr - birthYr
+        }
         val birthCal = parseDateToCalendar(birthDateStr) ?: return null
         val refCal = if (!referenceDateStr.isNullOrBlank()) {
             parseDateToCalendar(referenceDateStr) ?: Calendar.getInstance()
@@ -206,7 +262,11 @@ object FamilyLinkValidator {
             Calendar.getInstance()
         }
         var age = refCal.get(Calendar.YEAR) - birthCal.get(Calendar.YEAR)
-        if (refCal.get(Calendar.DAY_OF_YEAR) < birthCal.get(Calendar.DAY_OF_YEAR)) {
+        val refMonth = refCal.get(Calendar.MONTH)
+        val birthMonth = birthCal.get(Calendar.MONTH)
+        if (refMonth < birthMonth ||
+            (refMonth == birthMonth && refCal.get(Calendar.DAY_OF_MONTH) < birthCal.get(Calendar.DAY_OF_MONTH))
+        ) {
             age--
         }
         return age
@@ -214,14 +274,25 @@ object FamilyLinkValidator {
 
     /**
      * Compares two date strings chronologically regardless of formatting ("MMM d, yyyy", "yyyy-MM-dd", "MM/dd/yyyy", "yyyy").
+     * When either input is year-only (e.g. "2020" vs "2020-06-15"), compares at year precision so same-year events return 0.
      * Returns negative if [dateA] is earlier than [dateB], 0 if equal, positive if [dateA] is later than [dateB],
      * or null if either date cannot be parsed.
      */
     fun compareDatesChronologically(dateA: String?, dateB: String?): Int? {
+        if (dateA.isNullOrBlank() || dateB.isNullOrBlank()) return null
+        if (isYearOnlyDate(dateA) || isYearOnlyDate(dateB)) {
+            val yrA = extractYear(dateA)
+            val yrB = extractYear(dateB)
+            if (yrA != null && yrB != null) {
+                return yrA.compareTo(yrB)
+            }
+        }
         val calA = parseDateToCalendar(dateA)
         val calB = parseDateToCalendar(dateB)
         if (calA != null && calB != null) {
-            return calA.timeInMillis.compareTo(calB.timeInMillis)
+            val keyA = calA.get(Calendar.YEAR) * 10000 + calA.get(Calendar.MONTH) * 100 + calA.get(Calendar.DAY_OF_MONTH)
+            val keyB = calB.get(Calendar.YEAR) * 10000 + calB.get(Calendar.MONTH) * 100 + calB.get(Calendar.DAY_OF_MONTH)
+            return keyA.compareTo(keyB)
         }
         val yrA = extractYear(dateA)
         val yrB = extractYear(dateB)
@@ -236,6 +307,13 @@ object FamilyLinkValidator {
      * accounting for month/day when full calendar dates are available.
      */
     fun yearsBetweenDates(earlierDateStr: String?, laterDateStr: String?): Int? {
+        if (isYearOnlyDate(earlierDateStr) || isYearOnlyDate(laterDateStr)) {
+            val yr1 = extractYear(earlierDateStr)
+            val yr2 = extractYear(laterDateStr)
+            if (yr1 != null && yr2 != null) {
+                return yr2 - yr1
+            }
+        }
         val cal1 = parseDateToCalendar(earlierDateStr)
         val cal2 = parseDateToCalendar(laterDateStr)
         if (cal1 != null && cal2 != null) {
@@ -310,9 +388,9 @@ object FamilyLinkValidator {
     /**
      * Smart hybrid chronological validation rule for Parent-Child relationships:
      * - Mother: Strict biological limit. Child DOB > Mother DOD is a hard block.
-     * - Father: Posthumous rule (Article 164, Family Code).
+     * - Father: Posthumous rule (Articles 168–169, Family Code of the Philippines).
      *   * Child DOB <= Father DOD + 300 days: Allowed automatically.
-     *   * Child DOB > Father DOD + 300 days: Warning for user confirmation.
+     *   * Child DOB in 301..450 days (or dYear + 1): Soft warning for user confirmation.
      */
     fun validateParentDeathChronology(
         parent: Person,
@@ -327,7 +405,9 @@ object FamilyLinkValidator {
         val childCal = parseDateToCalendar(child.birthDate)
         val parentDeathCal = parseDateToCalendar(parent.deathDate)
 
-        if (childCal == null || parentDeathCal == null) {
+        if (childCal == null || parentDeathCal == null ||
+            isYearOnlyDate(child.birthDate) || isYearOnlyDate(parent.deathDate)
+        ) {
             val cYear = extractYear(child.birthDate)
             val dYear = extractYear(parent.deathDate)
             if (cYear != null && dYear != null) {
@@ -337,19 +417,35 @@ object FamilyLinkValidator {
                         message = "Child birthdate cannot occur after the biological mother's date of death."
                     )
                 }
-                if (!isMother && cYear > dYear + 1) {
-                    return ParentDeathChronologyResult(
-                        isAllowed = true,
-                        isPosthumousWarning = true,
-                        message = "Child was born more than 10 months after the father's death. Do you want to proceed?"
-                    )
+                if (!isMother) {
+                    if (cYear > dYear + 1) {
+                        return ParentDeathChronologyResult(
+                            isAllowed = false,
+                            message = "Child birthdate cannot occur more than 1 year after the biological father's date of death."
+                        )
+                    }
+                    if (cYear == dYear + 1) {
+                        return ParentDeathChronologyResult(
+                            isAllowed = true,
+                            isPosthumousWarning = true,
+                            message = "Child was born more than 10 months after the father's death. Do you want to proceed?"
+                        )
+                    }
                 }
             }
             return ParentDeathChronologyResult(isAllowed = true)
         }
 
-        val diffMillis = childCal.timeInMillis - parentDeathCal.timeInMillis
-        val diffDays = diffMillis / (1000L * 60 * 60 * 24)
+        // Compute UTC whole-day difference so daylight-saving shifts never skew day counts
+        val childUtc = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(childCal.get(Calendar.YEAR), childCal.get(Calendar.MONTH), childCal.get(Calendar.DAY_OF_MONTH))
+        }
+        val deathUtc = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(parentDeathCal.get(Calendar.YEAR), parentDeathCal.get(Calendar.MONTH), parentDeathCal.get(Calendar.DAY_OF_MONTH))
+        }
+        val diffDays = (childUtc.timeInMillis - deathUtc.timeInMillis) / (1000L * 60 * 60 * 24)
 
         if (isMother) {
             if (diffDays > 0) {
@@ -359,7 +455,15 @@ object FamilyLinkValidator {
                 )
             }
         } else {
-            // Father: Article 164 of the Family Code of the Philippines recognises children born within 300 days post-mortem
+            // Option A 3-tier paternal rule (Family Code Arts. 168-169 300-day presumption + 450-day hard biological ceiling)
+            if (diffDays > 450) {
+                return ParentDeathChronologyResult(
+                    isAllowed = false,
+                    isPosthumousWarning = false,
+                    message = "Child birthdate cannot occur more than 450 days after the biological father's date of death.",
+                    daysAfterDeath = diffDays
+                )
+            }
             if (diffDays > 300) {
                 return ParentDeathChronologyResult(
                     isAllowed = true,
@@ -484,16 +588,16 @@ object FamilyLinkValidator {
         if (isFatherParentOfMother || isMotherParentOfFather || isFatherAncestor || isMotherAncestor || isFatherDescendant || isMotherDescendant) {
             val relationDesc = when {
                 isFatherParentOfMother -> "${father.firstName} is the parent of ${mother.firstName}"
-                isMotherParentOfFather || isFatherDescendant -> "${mother.firstName} is the parent of ${father.firstName} (Mother & Son)"
-                isFatherAncestor || isMotherDescendant -> "${father.firstName} is a lineal ancestor (e.g. grandparent) of ${mother.firstName}"
-                else -> "${mother.firstName} is a lineal ancestor (e.g. grandparent) of ${father.firstName}"
+                isMotherParentOfFather || isFatherDescendant -> "${mother.firstName} is the parent of ${father.firstName}"
+                isFatherAncestor || isMotherDescendant -> "${father.firstName} is a direct ancestor (such as grandparent) of ${mother.firstName}"
+                else -> "${mother.firstName} is a direct ancestor (such as grandparent) of ${father.firstName}"
             }
             issues.add(
                 LinkIssue(
                     type = IssueType.FATAL_ERROR,
                     title = "Prohibited Co-Parents (Lineal Relatives - Art. 37)",
-                    message = "Cannot register ${father.firstName} and ${mother.firstName} as co-parents: $relationDesc.\n\n" +
-                            "Under Article 37 (1) of the Family Code of the Philippines, union and marriage between ascendants and descendants of any degree (whether legitimate or illegitimate) is incestuous and void from the beginning (Void ab initio).",
+                    message = "${father.firstName} and ${mother.firstName} cannot normally be listed as parents of the same child because $relationDesc in the direct parent-to-child bloodline.\n\n" +
+                            "Legal Note: Under Article 37 (1) of the Family Code of the Philippines, marriage or union between direct ancestors and descendants of any degree is void from the beginning.",
                     legalArticle = "Article 37 (1), Family Code of the Philippines",
                     field = "parents"
                 )
@@ -501,19 +605,36 @@ object FamilyLinkValidator {
             return ValidationResult(issues)
         }
 
-        // 3. Step-Parents and Step-Children Check (Art. 38(3))
-        val fFather = findPersonInList(father.fatherId, allPersons)
-        val fMother = findPersonInList(father.motherId, allPersons)
-        val mFather = findPersonInList(mother.fatherId, allPersons)
-        val mMother = findPersonInList(mother.motherId, allPersons)
+        // 3. Step-Parents and Step-Children Check (Art. 38(2)) — checks valid non-annulled, non-pre-birth unions only
+        val fFather = findPersonInList(father.effectiveBiologicalFatherId(), allPersons)
+        val fMother = findPersonInList(father.effectiveBiologicalMotherId(), allPersons)
+        val mFather = findPersonInList(mother.effectiveBiologicalFatherId(), allPersons)
+        val mMother = findPersonInList(mother.effectiveBiologicalMotherId(), allPersons)
+
+        fun isValidStepSpouseForCoParent(bioParent: Person, candidateSpouse: Person, child: Person): Boolean {
+            if (!areSpouses(bioParent.id, candidateSpouse.id, allPersons)) return false
+            val rec = bioParent.marriageRecordFor(candidateSpouse.id) ?: candidateSpouse.marriageRecordFor(bioParent.id)
+            if (rec?.status.equals("Annulled", ignoreCase = true)) return false
+            if (child.birthDate.isNotBlank()) {
+                val endDate = rec?.endDate?.takeIf { it.isNotBlank() }
+                    ?: candidateSpouse.deathDate.takeIf { !candidateSpouse.isLiving && it.isNotBlank() }
+                    ?: bioParent.deathDate.takeIf { !bioParent.isLiving && it.isNotBlank() }
+                    ?: ""
+                if (endDate.isNotBlank()) {
+                    val cmp = compareDatesChronologically(endDate, child.birthDate)
+                    if (cmp != null && cmp < 0) return false
+                }
+            }
+            return true
+        }
 
         val isMotherStepParentOfFather = !areSpouses(father.id, mother.id, allPersons) && (
-            (fFather != null && areSpouses(fFather.id, mother.id, allPersons)) ||
-            (fMother != null && areSpouses(fMother.id, mother.id, allPersons))
+            (fFather != null && isValidStepSpouseForCoParent(fFather, mother, father)) ||
+            (fMother != null && isValidStepSpouseForCoParent(fMother, mother, father))
         )
         val isFatherStepParentOfMother = !areSpouses(father.id, mother.id, allPersons) && (
-            (mFather != null && areSpouses(mFather.id, father.id, allPersons)) ||
-            (mMother != null && areSpouses(mMother.id, father.id, allPersons))
+            (mFather != null && isValidStepSpouseForCoParent(mFather, father, mother)) ||
+            (mMother != null && isValidStepSpouseForCoParent(mMother, father, mother))
         )
 
         if (isMotherStepParentOfFather || isFatherStepParentOfMother) {
@@ -526,9 +647,9 @@ object FamilyLinkValidator {
                 LinkIssue(
                     type = IssueType.FATAL_ERROR,
                     title = "Prohibited Co-Parents (Step-Relations - Art. 38)",
-                    message = "Cannot register ${father.firstName} and ${mother.firstName} as co-parents: $stepDesc.\n\n" +
-                            "Under Article 38 (3) of the Family Code of the Philippines, union between step-parents and step-children is prohibited and void from the beginning for reasons of public policy.",
-                    legalArticle = "Article 38 (3), Family Code of the Philippines",
+                    message = "${father.firstName} and ${mother.firstName} cannot normally be listed as parents of the same child because $stepDesc.\n\n" +
+                            "Legal Note: Under Article 38 (2) of the Family Code of the Philippines, marriage between step-parents and step-children is prohibited for public policy and is void from the beginning.",
+                    legalArticle = "Article 38 (2), Family Code of the Philippines",
                     field = "parents"
                 )
             )
@@ -550,8 +671,8 @@ object FamilyLinkValidator {
                 LinkIssue(
                     type = IssueType.FATAL_ERROR,
                     title = "Prohibited Co-Parents (Siblings - Art. 37)",
-                    message = "${father.firstName} ${father.lastName} and ${mother.firstName} ${mother.lastName} cannot be registered as co-parents because they are biological or legal siblings (sharing $commonParentName).\n\n" +
-                            "Under Article 37 (2) of the Family Code of the Philippines, union between brothers and sisters (full or half blood) is incestuous and void from the beginning (Void ab initio).",
+                    message = "${father.firstName} ${father.lastName} and ${mother.firstName} ${mother.lastName} cannot normally be listed as parents of the same child because they are siblings (sharing $commonParentName).\n\n" +
+                            "Legal Note: Under Article 37 (2) of the Family Code of the Philippines, marriage between brothers and sisters (full or half blood) is void from the beginning.",
                     legalArticle = "Article 37 (2), Family Code of the Philippines",
                     field = "parents"
                 )
@@ -571,8 +692,8 @@ object FamilyLinkValidator {
                 LinkIssue(
                     type = IssueType.FATAL_ERROR,
                     title = "Prohibited Co-Parents (Uncle/Aunt & Niece/Nephew - Art. 38)",
-                    message = "Cannot register ${father.firstName} and ${mother.firstName} as co-parents: $relation.\n\n" +
-                            "Under Article 38 (1) of the Family Code of the Philippines, union between collateral blood relatives within the 4th civil degree is prohibited and void for reasons of public policy.",
+                    message = "${father.firstName} and ${mother.firstName} cannot normally be listed as parents of the same child because $relation.\n\n" +
+                            "Legal Note: Under Article 38 (1) of the Family Code of the Philippines, marriage between close blood relatives within the 4th civil degree is prohibited for public policy.",
                     legalArticle = "Article 38 (1), Family Code of the Philippines",
                     field = "parents"
                 )
@@ -591,8 +712,8 @@ object FamilyLinkValidator {
                 LinkIssue(
                     type = IssueType.FATAL_ERROR,
                     title = "Prohibited Co-Parents (First Cousins - Art. 38)",
-                    message = "${father.firstName} ${father.lastName} and ${mother.firstName} ${mother.lastName} are first cousins (their parents are siblings).\n\n" +
-                            "Under Article 38 (1) of the Family Code of the Philippines, union or co-parenting between collateral blood relatives within the 4th civil degree (first cousins) is prohibited and void for reasons of public policy.",
+                    message = "${father.firstName} ${father.lastName} and ${mother.firstName} ${mother.lastName} cannot normally be listed as parents of the same child because they are First Cousins (their parents are siblings).\n\n" +
+                            "Legal Note: Under Article 38 (1) of the Family Code of the Philippines, marriage between First Cousins (4th degree blood relatives) is prohibited for public policy.",
                     legalArticle = "Article 38 (1), Family Code of the Philippines",
                     field = "parents"
                 )
@@ -607,25 +728,26 @@ object FamilyLinkValidator {
                 map[father.id.trim()] = father
                 map[mother.id.trim()] = mother
                 val trace = bloodlineTracer.trace(father.id.trim(), mother.id.trim(), map)
-                val isMutualSpouses = areSpouses(father.id, mother.id, allPersons) || trace.relationshipType.contains("Spouse", ignoreCase = true)
-                val isLinealRelative = trace.relationshipCategory.equals("Lineal", ignoreCase = true) ||
-                        trace.relationshipType.contains("Parent", ignoreCase = true) ||
-                        trace.relationshipType.contains("Child", ignoreCase = true)
-                val isWithinFourthDegree = trace.isRelated && trace.degreeOfConsanguinity in 1..4
+                val isCoParentOnly = trace.relationshipCategory.contains("Co-Parent", ignoreCase = true) ||
+                        (!trace.isBiologicalBloodRelated && trace.sharedDescendants.isNotEmpty())
+                val isMutualSpouses = isCoParentOnly ||
+                        areSpouses(father.id, mother.id, allPersons) ||
+                        trace.relationshipType.contains("Spouse", ignoreCase = true)
+                val isLinealRelative = !isCoParentOnly &&
+                        trace.relationshipCategory.equals("Lineal", ignoreCase = true)
+                val isWithinFourthDegree = trace.isBiologicalBloodRelated && trace.degreeOfConsanguinity in 1..4
                 if (!isMutualSpouses && (trace.isMarriageProhibited ||
-                    trace.relationshipType.contains("Sibling", ignoreCase = true) ||
                     isLinealRelative ||
                     isWithinFourthDegree)
                 ) {
                     val reason = buildString {
                         append("${father.firstName} ${father.lastName} and ${mother.firstName} ${mother.lastName} ")
-                        append("cannot be registered as co-parents because they are **${trace.relationshipType}**")
+                        append("cannot normally be listed as parents of the same child because they are ${trace.relationshipType}")
                         if (trace.commonAncestor != null) {
                             append(" (sharing common ancestor ${trace.commonAncestor.firstName} ${trace.commonAncestor.lastName})")
                         }
                         append(".\n\n")
-                        append("Under Philippine law, this union is **${trace.legalStatus}** (${trace.legalArticle}). ")
-                        append("Genealogical integrity prohibits registering incestuous relatives as co-parents.")
+                        append("Legal Note: Under Philippine law, this pairing is ${trace.legalStatus} (${trace.legalArticle}) for marriage and family rules.")
                     }
 
                     issues.add(
@@ -703,6 +825,41 @@ object FamilyLinkValidator {
         return ValidationResult(issues)
     }
 
+    /**
+     * Policy 1 Eligibility Gate: Returns true ONLY when every blocking error is a
+     * Prohibited Co-Parents genealogical conflict (Article 37 / 38), so real-world
+     * consanguineous parentage can be recorded via explicit user confirmation without marriage.
+     * Always false for self-links, same-person co-parents, chronological impossibilities,
+     * inverted parents, or missing parent errors.
+     */
+    fun isConsanguineousCoParentOverrideEligible(result: ValidationResult): Boolean {
+        val errors = result.errors
+        if (errors.isEmpty()) return false
+        return errors.all { issue ->
+            issue.field == "parents" &&
+                issue.title.contains("Prohibited Co-Parents", ignoreCase = true) &&
+                !issue.title.contains("Same Individual", ignoreCase = true)
+        }
+    }
+
+    /**
+     * Plain-English confirmation message explaining biological truth vs. marriage prohibition
+     * when a user links closely related biological co-parents (Policy 1).
+     */
+    fun buildPlainEnglishConsanguineousParentagePrompt(
+        father: Person,
+        mother: Person,
+        relationshipSummary: String
+    ): String {
+        val fName = "${father.firstName} ${father.lastName}".trim().ifEmpty { "Selected Father" }
+        val mName = "${mother.firstName} ${mother.lastName}".trim().ifEmpty { "Selected Mother" }
+        val cleanSummary = relationshipSummary.trim().ifEmpty { "close family relatives" }
+        return "$fName and $mName are already recorded as close family relatives ($cleanSummary).\n\n" +
+            "Marriage between them is strictly prohibited and remains 100% blocked under Philippine family law.\n\n" +
+            "Did you select one of the parents by mistake, or do you need to record a real biological child born without a marriage link?\n\n" +
+            "If you confirm, this child will be tagged \"⚠️ Verified Biological · Not Married\" so bloodline percentages and ancestry stay accurate without creating any marriage link."
+    }
+
     // ══════════════════════════════════════════════════════════════
     // PARENT-CHILD VALIDATION
     // ══════════════════════════════════════════════════════════════
@@ -715,7 +872,8 @@ object FamilyLinkValidator {
         child: Person,
         role: String = "parent",
         allPersons: List<Person> = emptyList(),
-        checkCoParents: Boolean = true
+        checkCoParents: Boolean = true,
+        incomingRelationshipType: String? = null
     ): ValidationResult {
         val issues = mutableListOf<LinkIssue>()
 
@@ -726,6 +884,32 @@ object FamilyLinkValidator {
                     type = IssueType.FATAL_ERROR,
                     title = "Self-Relationship Error",
                     message = "A person (${parent.firstName} ${parent.lastName}) cannot be their own $role.",
+                    field = role
+                )
+            )
+            return ValidationResult(issues)
+        }
+
+        // 1b. Strict Gender-to-Parent-Slot Enforcement
+        val parentGenderNorm = parent.gender.trim().lowercase()
+        val parentLabelForSlot = "${parent.firstName} ${parent.lastName}".trim().ifEmpty { "Selected parent" }
+        if (role.equals("father", ignoreCase = true) && parentGenderNorm == "female") {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Wrong Parent Slot for Gender",
+                    message = "$parentLabelForSlot is listed as Female and cannot be saved in the Father slot. Choose the Mother slot instead, or update their gender first.",
+                    field = role
+                )
+            )
+            return ValidationResult(issues)
+        }
+        if (role.equals("mother", ignoreCase = true) && parentGenderNorm == "male") {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Wrong Parent Slot for Gender",
+                    message = "$parentLabelForSlot is listed as Male and cannot be saved in the Mother slot. Choose the Father slot instead, or update their gender first.",
                     field = role
                 )
             )
@@ -747,17 +931,33 @@ object FamilyLinkValidator {
             return ValidationResult(issues)
         }
 
-        // 2b. Two Parents Cap Check
-        // A person who already has two parents defined in the family tree cannot be added as another member's child.
+        val isFatherRole = when {
+            role.equals("father", ignoreCase = true) -> true
+            role.equals("mother", ignoreCase = true) -> false
+            else -> parent.gender.equals("male", ignoreCase = true)
+        }
+        val effectiveRelType = incomingRelationshipType?.trim()?.takeIf { it.isNotEmpty() }
+            ?: if (isFatherRole) {
+                child.fatherRelationshipType.ifBlank { "Biological" }
+            } else {
+                child.motherRelationshipType.ifBlank { "Biological" }
+            }
+        val isBiologicalLink = effectiveRelType.equals("Biological", ignoreCase = true)
+        val isAdoptiveLink = effectiveRelType.equals("Adoptive", ignoreCase = true) ||
+            effectiveRelType.equals("Adopted", ignoreCase = true)
+        val isStepLink = effectiveRelType.equals("Step", ignoreCase = true)
+
+        // 2b. Two Parents Cap Check (Biological slots only — Dual Adoption uses dedicated adoptive slots up to 4 parents)
         val existingFather = findPersonInList(child.fatherId, allPersons)
         val existingMother = findPersonInList(child.motherId, allPersons)
         val isAlreadyChildOfProposedParent = (existingFather != null && isSameId(existingFather.id, parent.id)) ||
-                (existingMother != null && isSameId(existingMother.id, parent.id))
+                (existingMother != null && isSameId(existingMother.id, parent.id)) ||
+                (isAdoptiveLink && (isSameId(child.adoptiveFatherId, parent.id) || isSameId(child.adoptiveMotherId, parent.id)))
 
         val parentDisplayName = "${parent.firstName} ${parent.lastName}".trim().ifEmpty { "the selected parent" }
         val childDisplayName = "${child.firstName} ${child.lastName}".trim().ifEmpty { "The selected person" }
 
-        if (!isAlreadyChildOfProposedParent && existingFather != null && existingMother != null) {
+        if (!isAlreadyChildOfProposedParent && isBiologicalLink && existingFather != null && existingMother != null) {
             val fatherName = "${existingFather.firstName} ${existingFather.lastName}".trim().ifEmpty { "Father" }
             val motherName = "${existingMother.firstName} ${existingMother.lastName}".trim().ifEmpty { "Mother" }
             issues.add(
@@ -766,17 +966,16 @@ object FamilyLinkValidator {
                     title = "Cannot Add Child: Already Has Two Parents",
                     message = "It’s not possible to add $childDisplayName as a child of $parentDisplayName.\n\n" +
                             "$childDisplayName already has parents defined in this family tree: $fatherName and $motherName.\n\n" +
-                            "A person who already has two parents cannot be added as another member’s child.",
-                    legalArticle = "Article 37, Family Code of the Philippines",
+                            "A person who already has two parents cannot be added as another member’s child (use Legal Adoption instead if adding adoptive parents).",
+                    legalArticle = "Biological Parentage Rule (Two Birth Parents Maximum)",
                     field = role
                 )
             )
         }
 
-        // 2c. Same-Role Parent Slot Already Occupied Check
-        val isFatherRole = role.equals("father", ignoreCase = true) || parent.gender.equals("male", ignoreCase = true)
+        // 2c. Same-Role Biological Parent Slot Already Occupied Check
         val conflictingParent = if (isFatherRole) existingFather else existingMother
-        if (!isAlreadyChildOfProposedParent && conflictingParent != null && !isSameId(conflictingParent.id, parent.id)) {
+        if (!isAlreadyChildOfProposedParent && isBiologicalLink && conflictingParent != null && !isSameId(conflictingParent.id, parent.id)) {
             val roleName = if (isFatherRole) "father" else "mother"
             val existingParentName = "${conflictingParent.firstName} ${conflictingParent.lastName}".trim().ifEmpty { "Existing $roleName" }
             issues.add(
@@ -786,15 +985,29 @@ object FamilyLinkValidator {
                     message = "It’s not possible to add $childDisplayName as a child of $parentDisplayName.\n\n" +
                             "$childDisplayName already has a $roleName defined in this family tree: $existingParentName.\n\n" +
                             "A person cannot have more than one biological $roleName.",
-                    legalArticle = "Article 37, Family Code of the Philippines",
+                    legalArticle = "Biological Parentage Rule (Single Biological Slot)",
                     field = role
                 )
             )
         }
 
+        // Dual Adoption priority: when adding as Adoptive and a biological slot is filled, enforce 4-parent dual adoption limits
+        if (isAdoptiveLink && !isAlreadyChildOfProposedParent && (conflictingParent != null || (existingFather != null && existingMother != null))) {
+            val adoptSlotResult = validateAdoptiveParentSlot(
+                adopter = parent,
+                child = child,
+                role = if (isFatherRole) "adoptive father" else "adoptive mother",
+                allPersons = allPersons
+            )
+            if (!adoptSlotResult.isValid) {
+                issues.addAll(adoptSlotResult.errors)
+                return ValidationResult(issues)
+            }
+        }
+
         // 2d. Co-Parent Compatibility with Child's Existing Other Parent
         val otherParent = if (isFatherRole) existingMother else existingFather
-        if (checkCoParents && otherParent != null && !isSameId(otherParent.id, parent.id)) {
+        if (checkCoParents && isBiologicalLink && !child.isVerifiedConsanguineousBirth && otherParent != null && !isSameId(otherParent.id, parent.id)) {
             val f = if (isFatherRole) parent else otherParent
             val m = if (isFatherRole) otherParent else parent
             val coParentCheck = validateCoParents(f, m, allPersons)
@@ -815,24 +1028,24 @@ object FamilyLinkValidator {
             )
         }
 
-        // 4. Sibling check (a person cannot be parent to their sibling)
-        if (isSiblingOf(parent, child, allPersons)) {
+        // 4. Sibling check (biological parents only — relative adoption allowed in adoptive slots)
+        if (isBiologicalLink && isSiblingOf(parent, child, allPersons)) {
             issues.add(
                 LinkIssue(
                     type = IssueType.FATAL_ERROR,
                     title = "Prohibited Parent-Child Link (Sibling)",
-                    message = "${parent.firstName} and ${child.firstName} are registered as siblings. A sibling cannot be registered as a parent of their own sibling.",
+                    message = "${parent.firstName} and ${child.firstName} are registered as siblings. A sibling cannot be registered as a biological parent of their own sibling.",
                     field = role
                 )
             )
         }
 
-        // 5. Circular ancestry check
+        // 5. Circular ancestry check (checks combined biological + adoptive graph so no cycles can form)
         val personMap = normalizePersonMap(allPersons)
         if (parent.id.isNotBlank()) personMap[parent.id.trim().lowercase()] = parent
         if (child.id.isNotBlank()) personMap[child.id.trim().lowercase()] = child
 
-        if (parent.id.isNotBlank() && child.id.isNotBlank() && isAncestorOf(child.id, parent.id, personMap)) {
+        if (parent.id.isNotBlank() && child.id.isNotBlank() && isAncestorInCombinedGraph(child.id, parent.id, personMap)) {
             issues.add(
                 LinkIssue(
                     type = IssueType.FATAL_ERROR,
@@ -849,12 +1062,6 @@ object FamilyLinkValidator {
         val validationMap = allPersons.associateBy { it.id.trim() }.toMutableMap()
         validationMap[pId] = parent.copy(id = pId)
         validationMap[cId] = child.copy(id = cId)
-
-        val effectiveRelType = if (isFatherRole) {
-            child.fatherRelationshipType.ifBlank { "Biological" }
-        } else {
-            child.motherRelationshipType.ifBlank { "Biological" }
-        }
 
         val mveParentChildResult = marriageValidationEngine.validateParentChildConnection(
             parentId = pId,
@@ -874,8 +1081,7 @@ object FamilyLinkValidator {
             )
         }
 
-        // 5b. Grandparent / Generational Leap Check
-        // A grandparent or higher lineal ancestor cannot be registered as the direct parent of their own grandchild.
+        // 5b. Grandparent / Generational Leap Check (biological parentage only; relative adoption such as Lola adopting grandchild is permitted)
         val isParentOfExistingFather = existingFather != null && (
             isSameId(parent.id, existingFather.fatherId) || 
             isSameId(parent.id, existingFather.motherId) || 
@@ -893,7 +1099,7 @@ object FamilyLinkValidator {
         val isExistingAncestor2ndDegree = isAncestorOf(parent.id, child.id, personMap) &&
                 !isSameId(parent.id, child.fatherId) && !isSameId(parent.id, child.motherId)
 
-        if (isParentOfExistingFather || isParentOfExistingMother || isGrandparentThroughAnyChild || isExistingAncestor2ndDegree) {
+        if (isBiologicalLink && (isParentOfExistingFather || isParentOfExistingMother || isGrandparentThroughAnyChild || isExistingAncestor2ndDegree)) {
             val gpTerm = if (parent.gender.equals("Female", ignoreCase = true)) "biological grandmother" else if (parent.gender.equals("Male", ignoreCase = true)) "biological grandfather" else "grandparent"
             val relation = when {
                 isParentOfExistingFather -> "the $gpTerm (parent of father ${existingFather?.firstName ?: "their father"})"
@@ -914,119 +1120,118 @@ object FamilyLinkValidator {
         }
 
         // 5c. Collateral / Uncle-Aunt / Nephew-Niece / Cousin Parent Prohibition Check (Article 38(1))
-        // A collateral blood relative (uncle/aunt, nephew/niece, or first cousin within the 4th civil degree)
-        // cannot be registered as the direct biological parent of their close collateral relative.
-        val isFatherBrotherOfParent = existingFather != null && isSiblingOf(parent, existingFather, allPersons)
-        val isMotherSisterOfParent = existingMother != null && isSiblingOf(parent, existingMother, allPersons)
+        // Applies strictly to biological parentage; relative adoption uses adoptive slots or Adoptive type cleanly.
+        if (isBiologicalLink) {
+            val isFatherBrotherOfParent = existingFather != null && isSiblingOf(parent, existingFather, allPersons)
+            val isMotherSisterOfParent = existingMother != null && isSiblingOf(parent, existingMother, allPersons)
 
-        val isUncleThroughAnySibling = allPersons.any { sibling ->
-            !isSameId(sibling.id, child.id) &&
-            (
-                (existingFather != null && isSameId(sibling.fatherId, existingFather.id)) ||
-                (existingMother != null && isSameId(sibling.motherId, existingMother.id))
-            ) &&
-            (
-                (sibling.fatherId != null && isSiblingOf(parent, personMap[sibling.fatherId.trim().lowercase()] ?: Person(), allPersons)) ||
-                (sibling.motherId != null && isSiblingOf(parent, personMap[sibling.motherId.trim().lowercase()] ?: Person(), allPersons))
-            )
-        }
+            val isUncleThroughAnySibling = allPersons.any { sibling ->
+                !isSameId(sibling.id, child.id) &&
+                (
+                    (existingFather != null && isSameId(sibling.fatherId, existingFather.id)) ||
+                    (existingMother != null && isSameId(sibling.motherId, existingMother.id))
+                ) &&
+                (
+                    (sibling.fatherId != null && isSiblingOf(parent, personMap[sibling.fatherId.trim().lowercase()] ?: Person(), allPersons)) ||
+                    (sibling.motherId != null && isSiblingOf(parent, personMap[sibling.motherId.trim().lowercase()] ?: Person(), allPersons))
+                )
+            }
 
-        // Check if child is actually the sibling of parent's father or mother (i.e. child is the Aunt/Uncle and parent is the Nephew/Niece!)
-        val parentFatherObj = findPersonInList(parent.fatherId, allPersons)
-        val parentMotherObj = findPersonInList(parent.motherId, allPersons)
-        val isChildSiblingOfParentsParent = (parentFatherObj != null && isSiblingOf(child, parentFatherObj, allPersons)) ||
-            (parentMotherObj != null && isSiblingOf(child, parentMotherObj, allPersons))
+            val parentFatherObj = findPersonInList(parent.fatherId, allPersons)
+            val parentMotherObj = findPersonInList(parent.motherId, allPersons)
+            val isChildSiblingOfParentsParent = (parentFatherObj != null && isSiblingOf(child, parentFatherObj, allPersons)) ||
+                (parentMotherObj != null && isSiblingOf(child, parentMotherObj, allPersons))
 
-        var traceResultForCollateral: com.example.btproject2.models.TraceResult? = null
-        if (!isAlreadyChildOfProposedParent && parent.id.isNotBlank() && child.id.isNotBlank()) {
-            try {
-                val trace = bloodlineTracer.trace(pId, cId, validationMap)
-                if (trace.isRelated) {
-                    traceResultForCollateral = trace
-                }
-            } catch (_: Exception) {}
-        }
+            var traceResultForCollateral: com.example.btproject2.models.TraceResult? = null
+            if (!isAlreadyChildOfProposedParent && parent.id.isNotBlank() && child.id.isNotBlank()) {
+                try {
+                    val trace = bloodlineTracer.trace(pId, cId, validationMap)
+                    if (trace.isRelated) {
+                        traceResultForCollateral = trace
+                    }
+                } catch (_: Exception) {}
+            }
 
-        val isCollateralUncleAuntViaTrace = traceResultForCollateral != null &&
-            (traceResultForCollateral.relationshipType.contains("Uncle", ignoreCase = true) ||
-                traceResultForCollateral.relationshipType.contains("Aunt", ignoreCase = true)) &&
-            traceResultForCollateral.distanceA <= traceResultForCollateral.distanceB
-
-        val isReverseNephewNieceParentage = isChildSiblingOfParentsParent || (
-            traceResultForCollateral != null &&
+            val isCollateralUncleAuntViaTrace = traceResultForCollateral != null &&
                 (traceResultForCollateral.relationshipType.contains("Uncle", ignoreCase = true) ||
                     traceResultForCollateral.relationshipType.contains("Aunt", ignoreCase = true)) &&
-                traceResultForCollateral.distanceA > traceResultForCollateral.distanceB
-            )
+                traceResultForCollateral.distanceA <= traceResultForCollateral.distanceB
 
-        val isCollateralCousinParentage = traceResultForCollateral != null &&
-            traceResultForCollateral.relationshipCategory.equals("Collateral", ignoreCase = true) &&
-            traceResultForCollateral.degreeOfConsanguinity in 2..4 &&
-            !isCollateralUncleAuntViaTrace && !isReverseNephewNieceParentage &&
-            !isSiblingOf(parent, child, allPersons)
+            val isReverseNephewNieceParentage = isChildSiblingOfParentsParent || (
+                traceResultForCollateral != null &&
+                    (traceResultForCollateral.relationshipType.contains("Uncle", ignoreCase = true) ||
+                        traceResultForCollateral.relationshipType.contains("Aunt", ignoreCase = true)) &&
+                    traceResultForCollateral.distanceA > traceResultForCollateral.distanceB
+                )
 
-        if (isReverseNephewNieceParentage) {
-            val parentRoleWord = if (parent.gender.equals("Female", ignoreCase = true)) "niece" else "nephew"
-            val childRoleWord = if (child.gender.equals("Female", ignoreCase = true)) "aunt" else "uncle"
-            val sharedParentObj = when {
-                parentFatherObj != null && isSiblingOf(child, parentFatherObj, allPersons) -> parentFatherObj
-                parentMotherObj != null && isSiblingOf(child, parentMotherObj, allPersons) -> parentMotherObj
-                else -> null
+            val isCollateralCousinParentage = traceResultForCollateral != null &&
+                traceResultForCollateral.relationshipCategory.equals("Collateral", ignoreCase = true) &&
+                traceResultForCollateral.degreeOfConsanguinity in 2..4 &&
+                !isCollateralUncleAuntViaTrace && !isReverseNephewNieceParentage &&
+                !isSiblingOf(parent, child, allPersons)
+
+            if (isReverseNephewNieceParentage) {
+                val parentRoleWord = if (parent.gender.equals("Female", ignoreCase = true)) "niece" else "nephew"
+                val childRoleWord = if (child.gender.equals("Female", ignoreCase = true)) "aunt" else "uncle"
+                val sharedParentObj = when {
+                    parentFatherObj != null && isSiblingOf(child, parentFatherObj, allPersons) -> parentFatherObj
+                    parentMotherObj != null && isSiblingOf(child, parentMotherObj, allPersons) -> parentMotherObj
+                    else -> null
+                }
+                val siblingContext = sharedParentObj?.let { " (sibling of ${parent.firstName}'s parent ${it.firstName} ${it.lastName})".trimEnd() } ?: ""
+
+                issues.add(
+                    LinkIssue(
+                        type = IssueType.FATAL_ERROR,
+                        title = "Prohibited Parent Link (Nephew/Niece to Aunt/Uncle)",
+                        message = "It’s not possible to add $childDisplayName as a child of $parentDisplayName.\n\n" +
+                                "$parentDisplayName is the biological $parentRoleWord of $childDisplayName, meaning $childDisplayName is already ${parent.firstName}'s biological $childRoleWord$siblingContext.\n\n" +
+                                "Even when a nephew or niece is older in years than a young aunt or uncle, generational steps in the family tree cannot be reversed. Under Philippine Family Law (Article 38), a $parentRoleWord cannot be registered as the parent of their own $childRoleWord.",
+                        legalArticle = "Article 38 (1), Family Code of the Philippines",
+                        field = role
+                    )
+                )
+            } else if (isFatherBrotherOfParent || isMotherSisterOfParent || isUncleThroughAnySibling || isCollateralUncleAuntViaTrace) {
+                val siblingPerson = when {
+                    isFatherBrotherOfParent -> existingFather
+                    isMotherSisterOfParent -> existingMother
+                    else -> findPersonInList(child.fatherId ?: child.motherId, allPersons)
+                }
+                val siblingName = siblingPerson?.let { "${it.firstName} ${it.lastName}".trim() } ?: "the child's biological parent"
+                val roleTitle = if (isFatherRole) "Uncle" else "Aunt"
+                val roleWord = if (isFatherRole) "uncle" else "aunt"
+
+                issues.add(
+                    LinkIssue(
+                        type = IssueType.FATAL_ERROR,
+                        title = "Prohibited Parent Link ($roleTitle)",
+                        message = "It’s not possible to add $childDisplayName as a child of $parentDisplayName.\n\n" +
+                                "${parent.firstName} ${parent.lastName} is the biological $roleWord of $childDisplayName (sibling of $siblingName).\n\n" +
+                                "Under universal genealogical rules and Philippine Family Law (Article 38), an $roleWord cannot be registered as the direct biological parent of their niece or nephew.",
+                        legalArticle = "Article 38 (1), Family Code of the Philippines",
+                        field = role
+                    )
+                )
+            } else if (isCollateralCousinParentage) {
+                val relLabel = traceResultForCollateral?.relationshipType ?: "Collateral Relative"
+                issues.add(
+                    LinkIssue(
+                        type = IssueType.FATAL_ERROR,
+                        title = "Prohibited Parent Link ($relLabel)",
+                        message = "It’s not possible to add $childDisplayName as a biological child of $parentDisplayName.\n\n" +
+                                "$parentDisplayName and $childDisplayName are already connected as $relLabel (${traceResultForCollateral?.degreeOfConsanguinity ?: 4}th Civil Degree).\n\n" +
+                                "Under universal genealogical rules and Article 38(1) of the Family Code of the Philippines, close collateral blood relatives within the 4th civil degree cannot be linked as direct biological parent and child.",
+                        legalArticle = "Article 38 (1), Family Code of the Philippines",
+                        field = role
+                    )
+                )
             }
-            val siblingContext = sharedParentObj?.let { " (sibling of ${parent.firstName}'s parent ${it.firstName} ${it.lastName})".trimEnd() } ?: ""
-
-            issues.add(
-                LinkIssue(
-                    type = IssueType.FATAL_ERROR,
-                    title = "Prohibited Parent Link (Nephew/Niece to Aunt/Uncle)",
-                    message = "It’s not possible to add $childDisplayName as a child of $parentDisplayName.\n\n" +
-                            "$parentDisplayName is the biological $parentRoleWord of $childDisplayName, meaning $childDisplayName is already ${parent.firstName}'s biological $childRoleWord$siblingContext.\n\n" +
-                            "Even when a nephew or niece is older in years than a young aunt or uncle, generational steps in the family tree cannot be reversed. Under Philippine Family Law (Article 38), a $parentRoleWord cannot be registered as the parent of their own $childRoleWord.",
-                    legalArticle = "Article 38 (1), Family Code of the Philippines",
-                    field = role
-                )
-            )
-        } else if (isFatherBrotherOfParent || isMotherSisterOfParent || isUncleThroughAnySibling || isCollateralUncleAuntViaTrace) {
-            val siblingPerson = when {
-                isFatherBrotherOfParent -> existingFather
-                isMotherSisterOfParent -> existingMother
-                else -> findPersonInList(child.fatherId ?: child.motherId, allPersons)
-            }
-            val siblingName = siblingPerson?.let { "${it.firstName} ${it.lastName}".trim() } ?: "the child's biological parent"
-            val roleTitle = if (isFatherRole) "Uncle" else "Aunt"
-            val roleWord = if (isFatherRole) "uncle" else "aunt"
-
-            issues.add(
-                LinkIssue(
-                    type = IssueType.FATAL_ERROR,
-                    title = "Prohibited Parent Link ($roleTitle)",
-                    message = "It’s not possible to add $childDisplayName as a child of $parentDisplayName.\n\n" +
-                            "${parent.firstName} ${parent.lastName} is the biological $roleWord of $childDisplayName (sibling of $siblingName).\n\n" +
-                            "Under universal genealogical rules and Philippine Family Law (Article 38), an $roleWord cannot be registered as the direct biological parent of their niece or nephew.",
-                    legalArticle = "Article 38 (1), Family Code of the Philippines",
-                    field = role
-                )
-            )
-        } else if (isCollateralCousinParentage && effectiveRelType.equals("Biological", ignoreCase = true)) {
-            val relLabel = traceResultForCollateral?.relationshipType ?: "Collateral Relative"
-            issues.add(
-                LinkIssue(
-                    type = IssueType.FATAL_ERROR,
-                    title = "Prohibited Parent Link ($relLabel)",
-                    message = "It’s not possible to add $childDisplayName as a biological child of $parentDisplayName.\n\n" +
-                            "$parentDisplayName and $childDisplayName are already connected as $relLabel (${traceResultForCollateral?.degreeOfConsanguinity ?: 4}th Civil Degree).\n\n" +
-                            "Under universal genealogical rules and Article 38(1) of the Family Code of the Philippines, close collateral blood relatives within the 4th civil degree cannot be linked as direct biological parent and child.",
-                    legalArticle = "Article 38 (1), Family Code of the Philippines",
-                    field = role
-                )
-            )
         }
 
         // 6. Direct & Multi-Generation Age Gap Checks
         val parentYear = extractYear(parent.birthDate)
         val childYear = extractYear(child.birthDate)
-        val isAdoptiveLink = (isFatherRole && child.fatherRelationshipType.equals("Adoptive", ignoreCase = true)) ||
-                (!isFatherRole && child.motherRelationshipType.equals("Adoptive", ignoreCase = true))
+        val isNonBioAgeExempt = isAdoptiveLink || isStepLink
 
         if (parentYear != null && childYear != null) {
             val gap = childYear - parentYear
@@ -1047,12 +1252,12 @@ object FamilyLinkValidator {
                         type = IssueType.FATAL_ERROR,
                         title = "Impossible Age Gap (Same Year)",
                         message = "Cannot assign ${parent.firstName} as $role of ${child.firstName}.\n\n" +
-                                "Both were born in $parentYear. A biological parent cannot be born in the same year as their child.",
+                                "Both were born in $parentYear. A parent cannot be born in the exact same year as their child.",
                         field = role
                     )
                 )
             } else if (gap < 12) {
-                if (!isAdoptiveLink) {
+                if (!isNonBioAgeExempt) {
                     issues.add(
                         LinkIssue(
                             type = IssueType.FATAL_ERROR,
@@ -1063,7 +1268,7 @@ object FamilyLinkValidator {
                         )
                     )
                 }
-            } else if (gap < 15) {
+            } else if (!isNonBioAgeExempt && gap < 15) {
                 issues.add(
                     LinkIssue(
                         type = IssueType.WARNING,
@@ -1072,7 +1277,7 @@ object FamilyLinkValidator {
                         field = role
                     )
                 )
-            } else if (gap > 65) {
+            } else if (!isNonBioAgeExempt && gap > 65) {
                 issues.add(
                     LinkIssue(
                         type = IssueType.WARNING,
@@ -1085,43 +1290,277 @@ object FamilyLinkValidator {
         }
 
         // 6b. Multi-Generation Ancestor-Descendant Age Feasibility Guard
-        // Even if a middle parent has no birth date recorded yet, any biological ancestor N steps above
-        // a biological descendant must be at least (12 * N) years older (e.g. Grandparent >= 24 yrs, Great-Grandparent >= 36 yrs).
         issues.addAll(
             validateMultiGenerationAgeFeasibility(
                 parent = parent,
                 child = child,
                 role = role,
-                isAdoptiveLink = isAdoptiveLink,
+                isAdoptiveLink = isNonBioAgeExempt,
                 allPersons = allPersons
             )
         )
 
-        // 7. Death date feasibility (Philippine Family Code Smart Hybrid Rule)
-        val deathChrono = validateParentDeathChronology(parent, child, role)
-        if (!deathChrono.isAllowed) {
+        // 7. Death date feasibility
+        if (isNonBioAgeExempt) {
+            val nonBioRole = if (isStepLink) {
+                if (isFatherRole) "step-father" else "step-mother"
+            } else {
+                role
+            }
+            val adoptDeath = validateAdoptiveParentDeathChronology(parent, child, nonBioRole)
+            if (!adoptDeath.isAllowed) {
+                issues.add(
+                    LinkIssue(
+                        type = IssueType.FATAL_ERROR,
+                        title = if (isStepLink) "Deceased Step-Parent Conflict" else "Deceased Adoptive Parent Conflict",
+                        message = adoptDeath.message,
+                        legalArticle = if (isStepLink) {
+                            "Chronological Feasibility & Family Code of the Philippines"
+                        } else {
+                            "RA 11642 (Domestic Administrative Adoption Act) & Chronological Feasibility"
+                        },
+                        field = role
+                    )
+                )
+            }
+        } else {
+            val deathChrono = validateParentDeathChronology(parent, child, role)
+            if (!deathChrono.isAllowed) {
+                issues.add(
+                    LinkIssue(
+                        type = IssueType.FATAL_ERROR,
+                        title = "Incompatible Passing Date (Parent Passed Before Birth)",
+                        message = deathChrono.message,
+                        legalArticle = "Chronological Feasibility & Family Code of the Philippines",
+                        field = role
+                    )
+                )
+            } else if (deathChrono.isPosthumousWarning) {
+                issues.add(
+                    LinkIssue(
+                        type = IssueType.WARNING,
+                        title = "Posthumous Birth Timeline Gap",
+                        message = deathChrono.message,
+                        legalArticle = "Articles 168–169, Family Code of the Philippines",
+                        field = role
+                    )
+                )
+            }
+        }
+
+        return ValidationResult(issues)
+    }
+
+    /**
+     * Enforces 0-day death chronology for adoptive/step parents: an adoptive or step parent cannot have passed away before the child's birth.
+     */
+    fun validateAdoptiveParentDeathChronology(
+        adopter: Person,
+        child: Person,
+        role: String = "adoptive parent"
+    ): ParentDeathChronologyResult {
+        if (adopter.isLiving || adopter.deathDate.isBlank() || child.birthDate.isBlank()) {
+            return ParentDeathChronologyResult(isAllowed = true)
+        }
+        val cmp = compareDatesChronologically(adopter.deathDate, child.birthDate)
+        if (cmp != null && cmp < 0) {
+            val slotLabel = role.lowercase().replaceFirstChar { it.uppercase() }
+            val actionClause = if (role.contains("step", ignoreCase = true)) {
+                "A step-parent cannot be linked to a child born after their passing."
+            } else {
+                "An adoptive parent cannot adopt a child born after their passing."
+            }
+            return ParentDeathChronologyResult(
+                isAllowed = false,
+                message = "$slotLabel ${adopter.firstName} ${adopter.lastName} passed away (${adopter.deathDate}) before ${child.firstName} was born (${child.birthDate}). $actionClause"
+            )
+        }
+        return ParentDeathChronologyResult(isAllowed = true)
+    }
+
+    /**
+     * Validates an explicit dual adoptive parent slot (`adoptiveFatherId` or `adoptiveMotherId`), enforcing
+     * Guardrail 2 (4-parent max + cross-slot duplicate prevention) and Guardrail 3 (gender/cycle/0-day death safety).
+     */
+    fun validateAdoptiveParentSlot(
+        adopter: Person,
+        child: Person,
+        role: String = "adoptive father",
+        allPersons: List<Person> = emptyList()
+    ): ValidationResult {
+        val issues = mutableListOf<LinkIssue>()
+        val isFatherRole = role.contains("father", ignoreCase = true)
+        val fieldKey = if (isFatherRole) "adoptiveFatherId" else "adoptiveMotherId"
+
+        if (isSameId(adopter.id, child.id)) {
             issues.add(
                 LinkIssue(
                     type = IssueType.FATAL_ERROR,
-                    title = "Post-Mortem Birth (Biological Impossibility)",
-                    message = deathChrono.message,
-                    legalArticle = "Biological Law of Linear Time & Family Code of the Philippines",
-                    field = role
+                    title = "Self-Relationship Error",
+                    message = "A person (${adopter.firstName} ${adopter.lastName}) cannot be their own $role.",
+                    field = fieldKey
                 )
             )
-        } else if (deathChrono.isPosthumousWarning) {
+            return ValidationResult(issues)
+        }
+
+        val genderNorm = adopter.gender.trim().lowercase()
+        val label = "${adopter.firstName} ${adopter.lastName}".trim().ifEmpty { "Selected parent" }
+        if (isFatherRole && genderNorm == "female") {
             issues.add(
                 LinkIssue(
-                    type = IssueType.WARNING,
-                    title = "Posthumous Birth Timeline Gap",
-                    message = deathChrono.message,
-                    legalArticle = "Article 164, Family Code of the Philippines",
-                    field = role
+                    type = IssueType.FATAL_ERROR,
+                    title = "Wrong Adoptive Slot for Gender",
+                    message = "$label is Female and cannot be linked in the Adoptive Father slot. Choose Adoptive Mother instead.",
+                    field = fieldKey
+                )
+            )
+            return ValidationResult(issues)
+        }
+        if (!isFatherRole && genderNorm == "male") {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Wrong Adoptive Slot for Gender",
+                    message = "$label is Male and cannot be linked in the Adoptive Mother slot. Choose Adoptive Father instead.",
+                    field = fieldKey
+                )
+            )
+            return ValidationResult(issues)
+        }
+
+        // Guardrail 2: Cross-slot duplicates (cannot match birth father, birth mother, or opposite adoptive parent)
+        if (isSameId(adopter.id, child.fatherId) || isSameId(adopter.id, child.motherId)) {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Already Linked as Birth Parent",
+                    message = "$label is already recorded as ${child.firstName}'s birth parent and cannot also fill an adoptive slot.",
+                    field = fieldKey
+                )
+            )
+            return ValidationResult(issues)
+        }
+        val oppositeAdoptiveId = if (isFatherRole) child.adoptiveMotherId else child.adoptiveFatherId
+        if (!oppositeAdoptiveId.isNullOrBlank() && isSameId(adopter.id, oppositeAdoptiveId)) {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Duplicate Adoptive Parent",
+                    message = "$label cannot be assigned as both Adoptive Father and Adoptive Mother.",
+                    field = fieldKey
+                )
+            )
+            return ValidationResult(issues)
+        }
+
+        // Cannot adopt own spouse
+        if (adopter.hasSpouseId(child.id) || child.hasSpouseId(adopter.id)) {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Prohibited Adoptive Link (Spouse)",
+                    message = "$label and ${child.firstName} are spouses and cannot be linked as adopter and adopted child.",
+                    legalArticle = "Article 38 (4), Family Code of the Philippines",
+                    field = fieldKey
+                )
+            )
+            return ValidationResult(issues)
+        }
+
+        // Combined cycle check across biological + adoptive parent edges
+        val personMap = normalizePersonMap(allPersons)
+        if (adopter.id.isNotBlank()) personMap[adopter.id.trim().lowercase()] = adopter
+        if (child.id.isNotBlank()) personMap[child.id.trim().lowercase()] = child
+        val isInverted = isSameId(child.id, adopter.fatherId) || isSameId(child.id, adopter.motherId) ||
+            isSameId(child.id, adopter.adoptiveFatherId) || isSameId(child.id, adopter.adoptiveMotherId) ||
+            (child.id.isNotBlank() && adopter.id.isNotBlank() && isAncestorInCombinedGraph(child.id, adopter.id, personMap))
+        if (isInverted) {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Circular Ancestry Loop",
+                    message = "Cannot link $label as $role of ${child.firstName}: ${child.firstName} is already an ancestor/parent of $label.",
+                    field = fieldKey
+                )
+            )
+            return ValidationResult(issues)
+        }
+
+        val adopterYear = extractYear(adopter.birthDate)
+        val childYear = extractYear(child.birthDate)
+        if (adopterYear != null && childYear != null && childYear <= adopterYear) {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Impossible Age Gap",
+                    message = "$label (born $adopterYear) must be born earlier than ${child.firstName} (born $childYear) to be their adoptive parent.",
+                    field = fieldKey
+                )
+            )
+            return ValidationResult(issues)
+        }
+
+        val adoptDeath = validateAdoptiveParentDeathChronology(adopter, child, role)
+        if (!adoptDeath.isAllowed) {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Deceased Adoptive Parent Conflict",
+                    message = adoptDeath.message,
+                    legalArticle = "RA 11642 & Chronological Feasibility",
+                    field = fieldKey
                 )
             )
         }
 
         return ValidationResult(issues)
+    }
+
+    /**
+     * Returns all children that hold [personId] in an adoptive slot (`adoptiveFatherId`, `adoptiveMotherId`,
+     * or legacy `fatherRelationshipType`/`motherRelationshipType == "Adoptive"`), paired with the slot label.
+     * Used to enforce Guardrail 3 (gender lock on adoptive parents).
+     */
+    fun findAdoptiveChildrenLockingGender(personId: String, allPersons: List<Person>): List<Pair<Person, String>> {
+        if (personId.isBlank()) return emptyList()
+        return allPersons.mapNotNull { child ->
+            when {
+                isSameId(child.adoptiveFatherId, personId) -> child to "Adoptive Father"
+                isSameId(child.adoptiveMotherId, personId) -> child to "Adoptive Mother"
+                isSameId(child.fatherId, personId) && child.fatherRelationshipType.equals("Adoptive", ignoreCase = true) ->
+                    child to "Adoptive Father"
+                isSameId(child.motherId, personId) && child.motherRelationshipType.equals("Adoptive", ignoreCase = true) ->
+                    child to "Adoptive Mother"
+                else -> null
+            }
+        }
+    }
+
+    /**
+     * Traverses both biological and adoptive parent edges to detect circular ancestry loops.
+     */
+    fun isAncestorInCombinedGraph(
+        possibleAncestorId: String?,
+        personId: String?,
+        personMap: Map<String, Person>
+    ): Boolean {
+        if (possibleAncestorId.isNullOrBlank() || personId.isNullOrBlank()) return false
+        val targetId = possibleAncestorId.trim().lowercase()
+        val visited = mutableSetOf<String>()
+        val queue = ArrayDeque<String>()
+        queue.add(personId.trim().lowercase())
+        while (queue.isNotEmpty()) {
+            val currentId = queue.removeFirst()
+            if (currentId == targetId && visited.isNotEmpty()) return true
+            if (!visited.add(currentId)) continue
+            val current = personMap[currentId] ?: personMap.values.find { isSameId(it.id, currentId) } ?: continue
+            if (isSameId(current.id, possibleAncestorId) && currentId != personId.trim().lowercase()) return true
+            current.allParentIds().forEach { pid ->
+                queue.add(pid.trim().lowercase())
+            }
+        }
+        return false
     }
 
     // ══════════════════════════════════════════════════════════════
@@ -1220,12 +1659,132 @@ object FamilyLinkValidator {
     ): ValidationResult {
         val issues = mutableListOf<LinkIssue>()
 
+        // Vital chronology & future-date sanity checks
+        if (isDateInFuture(person.birthDate)) {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Future Birthdate",
+                    message = "Birthdate (${person.birthDate}) cannot be in the future.",
+                    field = "birthDate"
+                )
+            )
+        }
+        if (!person.isLiving && isDateInFuture(person.deathDate)) {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Future Date of Passing",
+                    message = "Date of passing (${person.deathDate}) cannot be in the future.",
+                    field = "deathDate"
+                )
+            )
+        }
+        if (!person.isLiving && person.birthDate.isNotBlank() && person.deathDate.isNotBlank()) {
+            val cmp = compareDatesChronologically(person.deathDate, person.birthDate)
+            if (cmp != null && cmp < 0) {
+                issues.add(
+                    LinkIssue(
+                        type = IssueType.FATAL_ERROR,
+                        title = "Invalid Date of Passing",
+                        message = "Date of passing (${person.deathDate}) cannot be earlier than birthdate (${person.birthDate}).",
+                        field = "deathDate"
+                    )
+                )
+            }
+        }
+        if (person.isLiving && person.birthDate.isNotBlank()) {
+            val age = calculateAgeYears(person.birthDate)
+            if (age != null && age > 130) {
+                val label = person.firstName.ifBlank { "Member" }
+                issues.add(
+                    LinkIssue(
+                        type = IssueType.FATAL_ERROR,
+                        title = "Biological Age Limit Exceeded",
+                        message = "$label cannot still be marked Living at age $age (maximum 130 years). Please mark as Deceased or verify the birthdate.",
+                        field = "isLiving"
+                    )
+                )
+            }
+        }
+
         val father = findPersonInList(person.fatherId, allPersons)
         val mother = findPersonInList(person.motherId, allPersons)
         val spouse = findPersonInList(person.spouseId, allPersons)
 
+        // 0. Same person in Father & Mother slots (ALWAYS invalid, even on confirmed consanguineous births)
+        if (!person.fatherId.isNullOrBlank() && !person.motherId.isNullOrBlank() &&
+            isSameId(person.fatherId, person.motherId)
+        ) {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Duplicate Parent Link",
+                    message = "The same person cannot be assigned as both father and mother.",
+                    field = "parents"
+                )
+            )
+        }
+
+        // 0b. Dangling / nonexistent or self-referencing links when evaluating against tree members
+        if (allPersons.isNotEmpty()) {
+            if (!person.fatherId.isNullOrBlank() && father == null) {
+                issues.add(
+                    LinkIssue(
+                        type = IssueType.FATAL_ERROR,
+                        title = "Missing Father Reference",
+                        message = "The selected father record no longer exists in this family tree. Clear or pick an existing member.",
+                        field = "fatherId"
+                    )
+                )
+            }
+            if (!person.motherId.isNullOrBlank() && mother == null) {
+                issues.add(
+                    LinkIssue(
+                        type = IssueType.FATAL_ERROR,
+                        title = "Missing Mother Reference",
+                        message = "The selected mother record no longer exists in this family tree. Clear or pick an existing member.",
+                        field = "motherId"
+                    )
+                )
+            }
+            if (!person.spouseId.isNullOrBlank() && spouse == null) {
+                issues.add(
+                    LinkIssue(
+                        type = IssueType.FATAL_ERROR,
+                        title = "Missing Spouse Reference",
+                        message = "The selected spouse record no longer exists in this family tree. Clear or pick an existing member.",
+                        field = "spouseId"
+                    )
+                )
+            }
+            for (rawFormer in person.formerSpouseIds) {
+                val cleanFormer = rawFormer.trim()
+                if (cleanFormer.isEmpty()) continue
+                if (isSameId(cleanFormer, person.id)) {
+                    issues.add(
+                        LinkIssue(
+                            type = IssueType.FATAL_ERROR,
+                            title = "Invalid Former Spouse Link",
+                            message = "A member cannot be listed as their own former spouse.",
+                            field = "formerSpouseIds"
+                        )
+                    )
+                } else if (findPersonInList(cleanFormer, allPersons) == null) {
+                    issues.add(
+                        LinkIssue(
+                            type = IssueType.FATAL_ERROR,
+                            title = "Missing Former Spouse Reference",
+                            message = "A former spouse record linked on this profile no longer exists in this family tree.",
+                            field = "formerSpouseIds"
+                        )
+                    )
+                }
+            }
+        }
+
         // 1. Co-parents validation
-        if (father != null && mother != null) {
+        if (father != null && mother != null && !person.isVerifiedConsanguineousBirth) {
             issues.addAll(validateCoParents(father, mother, allPersons).issues)
         }
 
@@ -1239,6 +1798,34 @@ object FamilyLinkValidator {
             issues.addAll(validateParentChild(mother, person, "mother", allPersons).issues)
         }
 
+        // 3b. Dual-Slot Adoptive Parent validation (Guardrail 2 + 3)
+        val adoptiveFather = findPersonInList(person.adoptiveFatherId, allPersons)
+        val adoptiveMother = findPersonInList(person.adoptiveMotherId, allPersons)
+        if (!person.adoptiveFatherId.isNullOrBlank() && adoptiveFather == null && allPersons.isNotEmpty()) {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Missing Adoptive Father Reference",
+                    message = "The selected adoptive father record no longer exists in this family tree. Clear or pick an existing member.",
+                    field = "adoptiveFatherId"
+                )
+            )
+        } else if (adoptiveFather != null) {
+            issues.addAll(validateAdoptiveParentSlot(adoptiveFather, person, "adoptive father", allPersons).issues)
+        }
+        if (!person.adoptiveMotherId.isNullOrBlank() && adoptiveMother == null && allPersons.isNotEmpty()) {
+            issues.add(
+                LinkIssue(
+                    type = IssueType.FATAL_ERROR,
+                    title = "Missing Adoptive Mother Reference",
+                    message = "The selected adoptive mother record no longer exists in this family tree. Clear or pick an existing member.",
+                    field = "adoptiveMotherId"
+                )
+            )
+        } else if (adoptiveMother != null) {
+            issues.addAll(validateAdoptiveParentSlot(adoptiveMother, person, "adoptive mother", allPersons).issues)
+        }
+
         // 4. Spouse validation
         if (spouse != null) {
             issues.addAll(validateSpouse(person, spouse, allPersons, person.marriageDate).issues)
@@ -1250,7 +1837,7 @@ object FamilyLinkValidator {
             issues.addAll(validateParentChild(person, child, role, allPersons).issues)
 
             val otherParentId = if (person.gender.lowercase() == "female") child.fatherId else child.motherId
-            if (!otherParentId.isNullOrBlank()) {
+            if (!otherParentId.isNullOrBlank() && !child.isVerifiedConsanguineousBirth) {
                 val otherParent = findPersonInList(otherParentId, allPersons)
                 if (otherParent != null) {
                     val f = if (person.gender.lowercase() == "female") otherParent else person
@@ -1269,7 +1856,7 @@ object FamilyLinkValidator {
                     issues.addAll(validateParentChild(person, child, role, allPersons).issues)
 
                     val otherParentId = if (person.gender.lowercase() == "female") child.fatherId else child.motherId
-                    if (!otherParentId.isNullOrBlank()) {
+                    if (!otherParentId.isNullOrBlank() && !child.isVerifiedConsanguineousBirth) {
                         val otherParent = findPersonInList(otherParentId, allPersons)
                         if (otherParent != null) {
                             val f = if (person.gender.lowercase() == "female") otherParent else person
@@ -1545,7 +2132,8 @@ object FamilyLinkValidator {
         child: Person,
         existingMother: Person?,
         allPersons: List<Person>,
-        preferredOtherParentId: String? = null
+        preferredOtherParentId: String? = null,
+        allowConsanguineousCoParentsForReview: Boolean = false
     ): List<Person> {
         val existingParents = getExistingParentsInfo(child, allPersons)
         if (existingParents.hasTwoParents) return emptyList()
@@ -1566,7 +2154,9 @@ object FamilyLinkValidator {
 
             if (mother != null && mother.id.isNotBlank()) {
                 val coParentCheck = validateCoParents(candidate, mother, allPersons, skipDeepTraces = true)
-                if (!coParentCheck.isValid) return@filter false
+                if (!coParentCheck.isValid && !(allowConsanguineousCoParentsForReview && isConsanguineousCoParentOverrideEligible(coParentCheck))) {
+                    return@filter false
+                }
             }
 
             true
@@ -1589,7 +2179,8 @@ object FamilyLinkValidator {
         child: Person,
         existingFather: Person?,
         allPersons: List<Person>,
-        preferredOtherParentId: String? = null
+        preferredOtherParentId: String? = null,
+        allowConsanguineousCoParentsForReview: Boolean = false
     ): List<Person> {
         val existingParents = getExistingParentsInfo(child, allPersons)
         if (existingParents.hasTwoParents) return emptyList()
@@ -1610,7 +2201,9 @@ object FamilyLinkValidator {
 
             if (father != null && father.id.isNotBlank()) {
                 val coParentCheck = validateCoParents(father, candidate, allPersons, skipDeepTraces = true)
-                if (!coParentCheck.isValid) return@filter false
+                if (!coParentCheck.isValid && !(allowConsanguineousCoParentsForReview && isConsanguineousCoParentOverrideEligible(coParentCheck))) {
+                    return@filter false
+                }
             }
 
             true
@@ -1647,8 +2240,11 @@ object FamilyLinkValidator {
             }
 
             val isAlreadyLinkedToCandidate = person.hasSpouseId(candidate.id) || candidate.hasSpouseId(person.id)
-            val personHasOtherPriorSpouse = person.allSpouseIds().any { !isSameId(it, candidate.id) }
+            val personPriorMarriageDissolved = person.maritalStatus.trim().lowercase() in setOf("widowed", "annulled", "divorced")
+            val personHasOtherPriorSpouse = person.allSpouseIds().any { !isSameId(it, candidate.id) } || personPriorMarriageDissolved
+            val pairRec = person.marriageRecordFor(candidate.id) ?: candidate.marriageRecordFor(person.id)
             val effectiveMDate = when {
+                pairRec != null && pairRec.startDate.isNotBlank() -> pairRec.startDate
                 isAlreadyLinkedToCandidate -> {
                     val isHistorical = (person.formerSpouseIds.any { isSameId(it, candidate.id) } && !isSameId(person.spouseId, candidate.id)) ||
                         (candidate.formerSpouseIds.any { isSameId(it, person.id) } && !isSameId(candidate.spouseId, person.id))
@@ -1748,12 +2344,12 @@ object FamilyLinkValidator {
     fun isSiblingOf(a: Person, b: Person, allPersons: List<Person> = emptyList()): Boolean {
         if (isSameId(a.id, b.id)) return false
 
-        val aF = a.fatherId?.trim()
-        val bF = b.fatherId?.trim()
+        val aF = a.effectiveBiologicalFatherId()
+        val bF = b.effectiveBiologicalFatherId()
         val sameFather = !aF.isNullOrEmpty() && !bF.isNullOrEmpty() && aF.equals(bF, ignoreCase = true)
 
-        val aM = a.motherId?.trim()
-        val bM = b.motherId?.trim()
+        val aM = a.effectiveBiologicalMotherId()
+        val bM = b.effectiveBiologicalMotherId()
         val sameMother = !aM.isNullOrEmpty() && !bM.isNullOrEmpty() && aM.equals(bM, ignoreCase = true)
 
         if (sameFather || sameMother) return true
@@ -1804,7 +2400,9 @@ object FamilyLinkValidator {
         if (isSameId(id1, id2)) return false
         return allPersons.any {
             (isSameId(it.fatherId, id1) && isSameId(it.motherId, id2)) ||
-            (isSameId(it.fatherId, id2) && isSameId(it.motherId, id1))
+            (isSameId(it.fatherId, id2) && isSameId(it.motherId, id1)) ||
+            (isSameId(it.adoptiveFatherId, id1) && isSameId(it.adoptiveMotherId, id2)) ||
+            (isSameId(it.adoptiveFatherId, id2) && isSameId(it.adoptiveMotherId, id1))
         }
     }
 
@@ -1820,8 +2418,9 @@ object FamilyLinkValidator {
             val currentId = queue.removeFirst()
             if (!visited.add(currentId.lowercase())) continue
 
-            val children = allPersons.filter { 
-                isSameId(it.fatherId, currentId) || isSameId(it.motherId, currentId) 
+            val children = allPersons.filter {
+                isSameId(it.fatherId, currentId) || isSameId(it.motherId, currentId) ||
+                    isSameId(it.adoptiveFatherId, currentId) || isSameId(it.adoptiveMotherId, currentId)
             }
 
             for (child in children) {

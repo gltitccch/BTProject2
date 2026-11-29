@@ -48,7 +48,7 @@
                 android:id="@+id/btnShareText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="📤 Share"
+                android:text="Share"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:textColor="@color/text_primary"
@@ -65,7 +65,7 @@
                 android:id="@+id/btnExportPdf"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="📄 Save PDF"
+                android:text="Save PDF"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:textColor="@color/white"
@@ -81,17 +81,17 @@
             <TextView
                 android:id="@+id/btnQuickAssistReport"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
+                android:layout_height="30dp"
                 android:gravity="center_vertical"
-                android:drawableStart="@drawable/ic_help_minimal"
+                android:drawableStart="@drawable/ic_pillar_compass_sm"
                 android:drawablePadding="5dp"
-                android:text="Help"
-                android:textSize="11.5sp"
+                android:text="Guide"
+                android:textSize="11sp"
                 android:textStyle="bold"
-                android:textColor="@color/primary"
-                android:background="@drawable/bg_nav_back_pill"
-                android:paddingStart="10dp"
-                android:paddingEnd="12dp"
+                android:textColor="@color/pillar_accent"
+                android:background="@drawable/bg_pillar_guide_pill"
+                android:paddingStart="9dp"
+                android:paddingEnd="10dp"
                 android:layout_marginStart="8dp"
                 android:clickable="true"
                 android:focusable="true" />
@@ -144,8 +144,10 @@
                     android:layout_height="42dp"
                     android:background="@drawable/badge_pill_dark"
                     android:gravity="center"
-                    android:text="🏛"
-                    android:textSize="20sp" />
+                    android:text="KT"
+                    android:textStyle="bold"
+                    android:textColor="@color/gold_accent"
+                    android:textSize="14sp" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -166,7 +168,7 @@
                         android:id="@+id/tvCertDetails"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="KinTrace Certification • Consanguinity Scope Verification"
+                        android:text="KinTrace Relationship Summary"
                         android:textSize="11sp"
                         android:textColor="@color/text_secondary"
                         android:layout_marginTop="2dp" />
@@ -213,7 +215,7 @@
                         android:textSize="18sp"
                         android:textStyle="bold"
                         android:textColor="@color/white"
-                        android:background="@drawable/node_male_sample"
+                        android:background="@drawable/bg_report_avatar_a"
                         android:layout_marginBottom="6dp" />
 
                     <TextView
@@ -246,6 +248,7 @@
                     android:paddingEnd="8dp">
 
                     <TextView
+                        android:id="@+id/tvConnectionArrow"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="⇄"
@@ -357,7 +360,7 @@
                     android:id="@+id/tvConsanguinityDetails"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Collateral Line • 4th Civil Degree (Roman Civil Method, Art. 963 NCC)"
+                    android:text="Shared Ancestor · 4 Steps Apart"
                     android:textSize="12sp"
                     android:textColor="@color/mint_text"
                     android:layout_marginTop="4dp" />
@@ -373,11 +376,11 @@
                 android:padding="18dp"
                 android:layout_marginBottom="14dp">
 
+                <!-- Direction 3: Badge cleanly stacked above full-width title -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
+                    android:orientation="vertical"
                     android:layout_marginBottom="8dp">
 
                     <TextView
@@ -392,16 +395,15 @@
                         android:paddingStart="10dp"
                         android:paddingEnd="10dp"
                         android:paddingTop="3dp"
-                        android:paddingBottom="3dp"
-                        android:layout_marginEnd="10dp" />
+                        android:paddingBottom="3dp" />
 
                     <TextView
                         android:id="@+id/tvLegalTitle"
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Within 4th Degree of Consanguinity"
-                        android:textSize="14sp"
+                        android:layout_marginTop="8dp"
+                        android:text="Within 4 Blood Steps (Philippine Law)"
+                        android:textSize="15sp"
                         android:textStyle="bold"
                         android:textColor="@color/text_primary" />
                 </LinearLayout>
@@ -410,7 +412,7 @@
                     android:id="@+id/tvLegalDescription"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Computed via the Roman Civil Method (Articles 963–966, Civil Code of the Philippines) by counting generational steps up to the closest common ancestor and down to the relative."
+                    android:text="Counted step by step up to the closest shared ancestor and back down to the other relative under Philippine civil rules."
                     android:textSize="12sp"
                     android:textColor="@color/text_secondary"
                     android:lineSpacingExtra="3dp" />
@@ -419,11 +421,68 @@
                     android:id="@+id/tvLegalArticle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Computation Basis: Roman Civil Method (Articles 963–966)"
+                    android:text="How it is counted: Step-by-step via shared ancestor (Art. 963–966)"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="@color/gold_accent"
                     android:layout_marginTop="8dp" />
+            </LinearLayout>
+
+            <!-- Guardrail 4 (Direction 1 Dual-Ledger Hairline): Legal / Civil Role (Hidden for Pure Bloodlines) -->
+            <LinearLayout
+                android:id="@+id/layoutSecondaryLegalRoles"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/card_forest_elevated"
+                android:padding="18dp"
+                android:layout_marginBottom="14dp"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/card_border_subtle"
+                    android:layout_marginBottom="12dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="10dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="LEGAL / CIVIL ROLE"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/gold_accent"
+                        android:letterSpacing="0.08" />
+
+                    <TextView
+                        android:id="@+id/tvSecondaryMarriageOverride"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="MARRIAGE BLOCKED (ART. 38)"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/danger"
+                        android:background="@drawable/badge_pill_dark"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:paddingTop="3dp"
+                        android:paddingBottom="3dp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/containerSecondaryLegalRows"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
             </LinearLayout>
 
             <!-- Most Recent Common Ancestor (MRCA) Card -->
@@ -436,9 +495,10 @@
                 android:layout_marginBottom="14dp">
 
                 <TextView
+                    android:id="@+id/tvMrcaSectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="CLOSEST COMMON ANCESTOR (MRCA)"
+                    android:text="CLOSEST SHARED ANCESTOR"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="@color/gold_accent"
@@ -569,7 +629,7 @@
                     android:id="@+id/btnViewTraceOnTree"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:text="🌿  View Highlighted Bloodline on Tree"
+                    android:text="View Highlighted Bloodline on Tree"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="@color/white"
@@ -596,7 +656,9 @@
                     android:layout_height="36dp"
                     android:background="@drawable/badge_pill_dark"
                     android:gravity="center"
-                    android:text="⚖"
+                    android:text="§"
+                    android:textStyle="bold"
+                    android:textColor="@color/gold_accent"
                     android:textSize="18sp" />
 
                 <LinearLayout
@@ -636,7 +698,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:gravity="center"
-                android:text="📄  Save / Print Official PDF Report"
+                android:text="Save / Print Official PDF Report"
                 android:textSize="14sp"
                 android:textStyle="bold"
                 android:textColor="@color/white"
@@ -651,7 +713,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
                 android:gravity="center"
-                android:text="📤  Share Formatted Report Summary"
+                android:text="Share Formatted Report Summary"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:textColor="@color/text_primary"

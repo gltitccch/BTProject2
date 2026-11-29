@@ -34,9 +34,9 @@ class LinealConsanguinityCalculator {
         val degree2: LinealDegreeGroup,
         val degree3: LinealDegreeGroup,
         val degree4: LinealDegreeGroup,
-        val legalStatus: String = "Void ab initio (Incestuous)",
+        val legalStatus: String = "Void from the Beginning (Incestuous)",
         val legalArticle: String = "Article 37 (1), Family Code of the Philippines",
-        val legalDescription: String = "Marriage between ascendants and descendants of any degree is incestuous and void from the beginning under Philippine law."
+        val legalDescription: String = "Marriage between direct ancestors and descendants of any degree is strictly not allowed and legally void from the start under Philippine law."
     ) {
         val degrees: List<LinealDegreeGroup> get() = listOf(degree1, degree2, degree3, degree4)
         val totalDirectRelatives: Int get() = degrees.sumOf { it.count }

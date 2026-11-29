@@ -1,43 +1,51 @@
 package com.example.btproject2.ui.navigation
 
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.example.btproject2.R
-import com.example.btproject2.firebase.AuthHelper
-import com.example.btproject2.firebase.FirestoreHelper
 import com.example.btproject2.ui.activities.CreateTreeActivity
-import com.example.btproject2.ui.activities.FamilyTreeActivity
 import com.example.btproject2.ui.activities.HomeActivity
+import com.example.btproject2.ui.activities.LearnHubActivity
+import com.example.btproject2.ui.activities.ManageVaultActivity
 import com.example.btproject2.ui.activities.TraceActivity
-import com.example.btproject2.utils.OnboardingPreferences
+import com.example.btproject2.ui.activities.TreeHubActivity
 import com.example.btproject2.utils.TreePreferences
 
 /**
- * Single source of truth coordinator for the Floating Heritage Island bottom navigation.
- * Binds active tab styling, circular highlight, and cross-activity transitions.
+ * Single source of truth coordinator for the Five-Pillar Floating Heritage Island bottom navigation
+ * (`Home · Tree · Trace [Center Spotlight] · Learn · Manage`).
  */
 object FloatingNavigationCoordinator {
 
     enum class NavTab {
-        HOME, TREE, TRACE, PROFILE
+        HOME, TREE, TRACE, LEARN, MANAGE, PROFILE
     }
 
     fun setup(
         activity: Activity,
         activeTab: NavTab,
         treeIdProvider: () -> String = { TreePreferences.getActiveTreeId(activity) },
-        onProfileClicked: (() -> Unit)? = null
+        onProfileClicked: (() -> Unit)? = null,
+        onLockedTabTapped: ((NavTab, View) -> Unit)? = null
     ) {
         val navHome = activity.findViewById<LinearLayout?>(R.id.navHome) ?: return
         val navTree = activity.findViewById<LinearLayout?>(R.id.navTree) ?: return
         val navTrace = activity.findViewById<LinearLayout?>(R.id.navTrace) ?: return
-        val navProfile = activity.findViewById<LinearLayout?>(R.id.navProfile) ?: return
+        val navLearn = activity.findViewById<LinearLayout?>(R.id.navLearn) ?: return
+        val navManage = activity.findViewById<LinearLayout?>(R.id.navManage) ?: return
+        val viewNavTraceHalo = activity.findViewById<View?>(R.id.viewNavTraceHalo)
 
         val islandNavBar = activity.findViewById<View?>(R.id.islandNavBar)
         com.example.btproject2.utils.AdaptiveLayoutHelper.applyAdaptiveIslandWidth(islandNavBar)
@@ -51,145 +59,190 @@ object FloatingNavigationCoordinator {
         val ivNavTrace = activity.findViewById<ImageView?>(R.id.ivNavTrace)
         val tvNavTrace = activity.findViewById<TextView?>(R.id.tvNavTrace)
 
-        val ivNavProfile = activity.findViewById<ImageView?>(R.id.ivNavProfile)
-        val tvNavProfile = activity.findViewById<TextView?>(R.id.tvNavProfile)
+        val ivNavLearn = activity.findViewById<ImageView?>(R.id.ivNavLearn)
+        val tvNavLearn = activity.findViewById<TextView?>(R.id.tvNavLearn)
 
-        val activeColor = ContextCompat.getColor(activity, R.color.dark_nav_active)
-        val inactiveColor = ContextCompat.getColor(activity, R.color.dark_nav_inactive)
+        val ivNavManage = activity.findViewById<ImageView?>(R.id.ivNavManage)
+        val tvNavManage = activity.findViewById<TextView?>(R.id.tvNavManage)
 
-        // Helper to reset and apply tab styling
-        fun applyTabState(
+        val activeColor = ContextCompat.getColor(activity, R.color.pillar_accent)
+        val inactiveColor = ContextCompat.getColor(activity, R.color.pillar_ink_3)
+        val centerActiveFg = ContextCompat.getColor(activity, R.color.pillar_accent_fg)
+
+        fun applySideTabState(
             tabLayout: LinearLayout,
             iconView: ImageView?,
             textView: TextView?,
             isActive: Boolean
         ) {
             if (isActive) {
-                tabLayout.setBackgroundResource(R.drawable.bg_nav_tab_active_circle)
+                tabLayout.setBackgroundResource(R.drawable.bg_pillar_nav_active_pill)
                 iconView?.imageTintList = ColorStateList.valueOf(activeColor)
                 textView?.setTextColor(activeColor)
-                textView?.paint?.isFakeBoldText = true
+                textView?.setTypeface(null, Typeface.BOLD)
             } else {
                 tabLayout.background = null
                 iconView?.imageTintList = ColorStateList.valueOf(inactiveColor)
                 textView?.setTextColor(inactiveColor)
-                textView?.paint?.isFakeBoldText = false
+                textView?.setTypeface(null, Typeface.NORMAL)
             }
         }
 
-        applyTabState(navHome, ivNavHome, tvNavHome, activeTab == NavTab.HOME)
-        applyTabState(navTree, ivNavTree, tvNavTree, activeTab == NavTab.TREE)
-        applyTabState(navTrace, ivNavTrace, tvNavTrace, activeTab == NavTab.TRACE)
-        applyTabState(navProfile, ivNavProfile, tvNavProfile, activeTab == NavTab.PROFILE)
+        val effectiveManageActive = (activeTab == NavTab.MANAGE || activeTab == NavTab.PROFILE)
+        applySideTabState(navHome, ivNavHome, tvNavHome, activeTab == NavTab.HOME)
+        applySideTabState(navTree, ivNavTree, tvNavTree, activeTab == NavTab.TREE)
+        applySideTabState(navLearn, ivNavLearn, tvNavLearn, activeTab == NavTab.LEARN)
+        applySideTabState(navManage, ivNavManage, tvNavManage, effectiveManageActive)
 
-        // ── Home Tab Action ──────────────────────────────────────────
+        // Center Spotlight TRACE Medallion
+        val traceActive = (activeTab == NavTab.TRACE)
+        (viewNavTraceHalo?.tag as? AnimatorSet)?.cancel()
+        if (traceActive) {
+            navTrace.setBackgroundResource(R.drawable.bg_pillar_nav_center_active)
+            ivNavTrace?.imageTintList = ColorStateList.valueOf(centerActiveFg)
+            tvNavTrace?.setTextColor(centerActiveFg)
+            viewNavTraceHalo?.let { halo ->
+                halo.visibility = View.VISIBLE
+                halo.scaleX = 1f
+                halo.scaleY = 1f
+                halo.alpha = 0.55f
+                val sx = ObjectAnimator.ofFloat(halo, View.SCALE_X, 1f, 1.38f).apply {
+                    repeatCount = ValueAnimator.INFINITE
+                    duration = 2400L
+                    interpolator = DecelerateInterpolator()
+                }
+                val sy = ObjectAnimator.ofFloat(halo, View.SCALE_Y, 1f, 1.38f).apply {
+                    repeatCount = ValueAnimator.INFINITE
+                    duration = 2400L
+                    interpolator = DecelerateInterpolator()
+                }
+                val al = ObjectAnimator.ofFloat(halo, View.ALPHA, 0.55f, 0f).apply {
+                    repeatCount = ValueAnimator.INFINITE
+                    duration = 2400L
+                    interpolator = DecelerateInterpolator()
+                }
+                val set = AnimatorSet().apply {
+                    playTogether(sx, sy, al)
+                    start()
+                }
+                halo.tag = set
+            }
+        } else {
+            navTrace.setBackgroundResource(R.drawable.bg_pillar_nav_center_inactive)
+            ivNavTrace?.imageTintList = ColorStateList.valueOf(activeColor)
+            tvNavTrace?.setTextColor(activeColor)
+            viewNavTraceHalo?.visibility = View.GONE
+        }
+
+        fun pulseAndRun(view: View, action: () -> Unit) {
+            view.animate()
+                .scaleX(0.92f)
+                .scaleY(0.92f)
+                .setDuration(70L)
+                .withEndAction {
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
+                    action()
+                }
+                .start()
+        }
+
         navHome.setOnClickListener {
             if (activeTab != NavTab.HOME) {
-                val intent = Intent(activity, HomeActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                }
-                activity.startActivity(intent)
-            }
-        }
-
-        // ── Tree Tab Action ──────────────────────────────────────────
-        navTree.setOnClickListener {
-            if (activeTab != NavTab.TREE) {
-                val treeId = treeIdProvider()
-                if (treeId.isNotEmpty()) {
-                    OnboardingPreferences.setMilestoneCanvasInspected(activity, true)
-                    val authHelper = AuthHelper()
-                    val firestoreHelper = FirestoreHelper()
-                    val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                    if (currentUserId.isNotEmpty()) {
-                        firestoreHelper.saveOnboardingState(
-                            currentUserId,
-                            OnboardingPreferences.getOnboardingState(activity)
-                        )
-                    }
-                    val intent = Intent(activity, FamilyTreeActivity::class.java).apply {
-                        putExtra("TREE_ID", treeId)
+                pulseAndRun(navHome) {
+                    val intent = Intent(activity, HomeActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                     }
                     activity.startActivity(intent)
-                } else {
-                    activity.startActivity(Intent(activity, CreateTreeActivity::class.java))
+                    activity.overridePendingTransition(0, 0)
                 }
             }
         }
 
-        // ── Trace Tab Action ─────────────────────────────────────────
+        navTree.setOnClickListener {
+            if (activeTab != NavTab.TREE) {
+                pulseAndRun(navTree) {
+                    val treeId = treeIdProvider()
+                    if (treeId.isNotEmpty()) {
+                        val intent = Intent(activity, TreeHubActivity::class.java).apply {
+                            putExtra("TREE_ID", treeId)
+                            flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        }
+                        activity.startActivity(intent)
+                        activity.overridePendingTransition(0, 0)
+                    } else if (onLockedTabTapped != null) {
+                        onLockedTabTapped.invoke(NavTab.TREE, navTree)
+                    } else {
+                        activity.startActivity(Intent(activity, CreateTreeActivity::class.java))
+                    }
+                }
+            }
+        }
+
         navTrace.setOnClickListener {
             if (activeTab != NavTab.TRACE) {
-                val treeId = treeIdProvider()
-                val intent = Intent(activity, TraceActivity::class.java).apply {
-                    if (treeId.isNotEmpty()) putExtra("TREE_ID", treeId)
-                    flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                }
-                activity.startActivity(intent)
-            }
-        }
-
-        // ── Profile Tab Action ───────────────────────────────────────
-        navProfile.setOnClickListener {
-            onProfileClicked?.invoke()
-        }
-
-        // ── Center Heritage Guide Crest Action (Variation A: Zenith Sparkle) ─
-        val btnNavGuideCrest = activity.findViewById<View?>(R.id.btnNavGuideCrest)
-        updateGuideCrestVisibility(activity)
-
-        btnNavGuideCrest?.setOnClickListener {
-            val mappedTutorialKey = when (activeTab) {
-                NavTab.HOME -> {
+                pulseAndRun(navTrace) {
                     val treeId = treeIdProvider()
-                    if (treeId.isEmpty()) {
-                        com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.HOME_STAGE1_EMPTY
+                    if (treeId.isEmpty() && onLockedTabTapped != null) {
+                        onLockedTabTapped.invoke(NavTab.TRACE, navTrace)
                     } else {
-                        com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.HOME_STAGE2_DASHBOARD
+                        val intent = Intent(activity, TraceActivity::class.java).apply {
+                            if (treeId.isNotEmpty()) putExtra("TREE_ID", treeId)
+                            flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        }
+                        activity.startActivity(intent)
+                        activity.overridePendingTransition(0, 0)
                     }
                 }
-                NavTab.TREE -> {
-                    if (activity is com.example.btproject2.ui.activities.FamilyTreeActivity) {
-                        com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.FAMILY_TREE_PEDIGREE
-                    } else {
-                        com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.INTERACTIVE_TREE
-                    }
-                }
-                NavTab.TRACE -> com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.TRACE_BLOODLINE
-                NavTab.PROFILE -> com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.HOME_STAGE2_DASHBOARD
             }
-            com.example.btproject2.utils.KinTraceSpotlightManager.showTutorialForced(activity, mappedTutorialKey)
+        }
+
+        navLearn.setOnClickListener {
+            if (activeTab != NavTab.LEARN) {
+                pulseAndRun(navLearn) {
+                    val treeId = treeIdProvider()
+                    val intent = Intent(activity, LearnHubActivity::class.java).apply {
+                        if (treeId.isNotEmpty()) putExtra("TREE_ID", treeId)
+                        flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                    }
+                    activity.startActivity(intent)
+                    activity.overridePendingTransition(0, 0)
+                }
+            }
+        }
+
+        navManage.setOnClickListener {
+            if (!effectiveManageActive) {
+                pulseAndRun(navManage) {
+                    val treeId = treeIdProvider()
+                    if (treeId.isNotEmpty()) {
+                        val intent = Intent(activity, ManageVaultActivity::class.java).apply {
+                            putExtra("TREE_ID", treeId)
+                            flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        }
+                        activity.startActivity(intent)
+                        activity.overridePendingTransition(0, 0)
+                    } else if (onLockedTabTapped != null) {
+                        onLockedTabTapped.invoke(NavTab.MANAGE, navManage)
+                    } else if (onProfileClicked == null) {
+                        val intent = Intent(activity, ManageVaultActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        }
+                        activity.startActivity(intent)
+                        activity.overridePendingTransition(0, 0)
+                    } else {
+                        onProfileClicked.invoke()
+                    }
+                }
+            }
         }
     }
 
     /**
-     * Updates visibility of the Center Guide Crest in real time based on user preference.
-     * When dismissed, the navigation island automatically re-balances to the standard 4-tab bar.
+     * Compatibility stub retained for callers that previously toggled the retired center Guide Crest.
+     * Guided Tour now lives cleanly in the top-right utility toolbar (`btnGuidedTour`).
      */
-    fun updateGuideCrestVisibility(activity: Activity) {
-        val layoutNavGuideCrest = activity.findViewById<View?>(R.id.layoutNavGuideCrest) ?: return
-        val tvGuideCrestBeacon = activity.findViewById<TextView?>(R.id.tvGuideCrestBeacon)
-        val isDismissed = OnboardingPreferences.isGuideCrestDismissed(activity)
-        activity.runOnUiThread {
-            layoutNavGuideCrest.visibility = if (isDismissed) View.GONE else View.VISIBLE
-            if (!isDismissed && tvGuideCrestBeacon != null) {
-                val activeTree = TreePreferences.getActiveTreeId(activity)
-                val isSeen = when (activity) {
-                    is HomeActivity -> {
-                        if (activeTree.isEmpty()) {
-                            OnboardingPreferences.hasSeenTutorial(activity, com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.HOME_STAGE1_EMPTY.key, treeId = activeTree)
-                        } else {
-                            OnboardingPreferences.hasSeenTutorial(activity, com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.HOME_STAGE2_DASHBOARD.key, treeId = activeTree)
-                        }
-                    }
-                    is FamilyTreeActivity -> OnboardingPreferences.hasSeenTutorial(activity, com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.FAMILY_TREE_PEDIGREE.key, treeId = activeTree)
-                    is TraceActivity -> OnboardingPreferences.hasSeenTutorial(activity, com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.TRACE_BLOODLINE.key, treeId = activeTree)
-                    else -> true
-                }
-                tvGuideCrestBeacon.visibility = if (!isSeen) View.VISIBLE else View.GONE
-            }
-        }
+    fun updateGuideCrestVisibility(@Suppress("UNUSED_PARAMETER") activity: Activity) {
+        // Intentionally no-op under the Five-Pillar bottom bar (Trace occupies center spotlight).
     }
 
     /**
@@ -213,7 +266,7 @@ object FloatingNavigationCoordinator {
                     dock.setBackgroundResource(R.drawable.bg_network_dock_offline)
                     tvIcon?.text = "📡"
                     tvMessage?.text = "Offline Mode · Local Archive"
-                    tvMessage?.setTextColor(android.graphics.Color.parseColor("#FED7AA"))
+                    tvMessage?.setTextColor(Color.parseColor("#FED7AA"))
                     btnRetry?.visibility = View.VISIBLE
                     btnRetry?.setOnClickListener { onRetryClicked?.invoke() }
                 }
@@ -222,7 +275,7 @@ object FloatingNavigationCoordinator {
                     dock.setBackgroundResource(R.drawable.bg_network_dock_weak)
                     tvIcon?.text = "🟡"
                     tvMessage?.text = "Weak Connection · Syncing..."
-                    tvMessage?.setTextColor(android.graphics.Color.parseColor("#FEF08A"))
+                    tvMessage?.setTextColor(Color.parseColor("#FEF08A"))
                     btnRetry?.visibility = View.GONE
                 }
                 com.example.btproject2.utils.NetworkStateMonitor.NetworkState.ONLINE -> {
@@ -230,7 +283,7 @@ object FloatingNavigationCoordinator {
                         dock.setBackgroundResource(R.drawable.bg_network_dock_restored)
                         tvIcon?.text = "🟢"
                         tvMessage?.text = "Back Online · Tree Synced"
-                        tvMessage?.setTextColor(android.graphics.Color.parseColor("#86EFAC"))
+                        tvMessage?.setTextColor(Color.parseColor("#86EFAC"))
                         btnRetry?.visibility = View.GONE
                         dock.postDelayed({
                             dock.visibility = View.GONE
@@ -243,4 +296,3 @@ object FloatingNavigationCoordinator {
         }
     }
 }
-

@@ -95,27 +95,28 @@ class EducationalContentRepositoryTest {
     fun testSpecificScreenPayloadAccuracy() {
         // Trace Screen
         val tracePayload = EducationalContentRepository.getQuickAssistPayload(QuickAssistContext.TRACE)
-        assertEquals("Bloodline Tracing Engine", tracePayload.title)
+        assertEquals("Bloodline Trace Guide", tracePayload.title)
         assertEquals(3, tracePayload.targetAcademyModuleId)
-        assertTrue(tracePayload.proTips.any { it.contains("MRCA") })
+        assertTrue(tracePayload.proTips.any { it.contains("shared ancestor", ignoreCase = true) })
 
         // Export Screen
         val exportPayload = EducationalContentRepository.getQuickAssistPayload(QuickAssistContext.EXPORT_TREE)
-        assertEquals("Tree Export & Archival Heritage", exportPayload.title)
+        assertEquals("Export & Print Guide", exportPayload.title)
         assertEquals(8, exportPayload.targetAcademyModuleId)
         assertTrue(exportPayload.proTips.any { it.contains("PDF") })
 
         // Privacy Screen
         val privacyPayload = EducationalContentRepository.getQuickAssistPayload(QuickAssistContext.PRIVACY_CONTROLS)
-        assertEquals("Privacy & RA 10173 Compliance", privacyPayload.title)
+        assertEquals("Privacy & Access Guide", privacyPayload.title)
         assertEquals(6, privacyPayload.targetAcademyModuleId)
-        assertTrue(privacyPayload.proTips.any { it.contains("RA 10173") })
+        assertNotNull(privacyPayload.legalGuardrails)
+        assertTrue(privacyPayload.legalGuardrails!!.any { it.contains("RA 10173") })
 
         // Audit Screen
         val auditPayload = EducationalContentRepository.getQuickAssistPayload(QuickAssistContext.TREE_AUDIT)
-        assertEquals("Tree Legal & Health Audit", auditPayload.title)
+        assertEquals("Family Tree Health Check Guide", auditPayload.title)
         assertEquals(7, auditPayload.targetAcademyModuleId)
         assertNotNull(auditPayload.legalGuardrails)
-        assertTrue(auditPayload.legalGuardrails!!.any { it.contains("Article 37") })
+        assertTrue(auditPayload.legalGuardrails!!.any { it.contains("Philippine family law", ignoreCase = true) })
     }
 }

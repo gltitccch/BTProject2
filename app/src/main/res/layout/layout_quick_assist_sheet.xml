@@ -1,21 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:background="@drawable/bg_quick_assist_sheet"
-    android:paddingStart="20dp"
-    android:paddingEnd="20dp"
-    android:paddingTop="12dp"
-    android:paddingBottom="24dp">
+    android:paddingStart="18dp"
+    android:paddingEnd="18dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="22dp">
 
     <!-- Top Drag Handle Bar -->
     <View
         android:layout_width="40dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="16dp"
-        android:background="@drawable/badge_pill_dark" />
+        android:layout_marginBottom="14dp"
+        android:background="@drawable/bg_spotlight_progress_track" />
 
     <!-- Header Row -->
     <LinearLayout
@@ -23,21 +24,22 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:layout_marginBottom="16dp">
+        android:layout_marginBottom="14dp">
 
-        <LinearLayout
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:gravity="center"
-            android:background="@drawable/bg_quick_assist_card"
-            android:layout_marginEnd="12dp">
+        <FrameLayout
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_pillar_ic_copper"
+            android:layout_marginEnd="11dp">
 
             <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:src="@drawable/ic_book_minimal"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_pillar_compass"
+                app:tint="@color/pillar_accent"
                 android:contentDescription="Guide Icon" />
-        </LinearLayout>
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="0dp"
@@ -49,54 +51,55 @@
                 android:id="@+id/tvQuickAssistTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="QuickAssist Help"
+                android:fontFamily="serif"
+                android:typeface="serif"
+                android:text="Screen Guide"
                 android:textSize="17sp"
                 android:textStyle="bold"
-                android:textColor="@color/text_primary" />
+                android:textColor="@color/pillar_ink" />
 
             <TextView
                 android:id="@+id/tvQuickAssistSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Screen Guidance &amp; Tips"
-                android:textSize="12sp"
-                android:textColor="@color/text_secondary"
-                android:layout_marginTop="2dp" />
+                android:text="Plain-English tips &amp; step-by-step walkthrough"
+                android:textSize="11.5sp"
+                android:textColor="@color/pillar_ink_2"
+                android:layout_marginTop="1dp" />
         </LinearLayout>
 
         <!-- Close Button -->
         <TextView
             android:id="@+id/btnQuickAssistClose"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:gravity="center"
             android:text="✕"
-            android:textSize="14sp"
+            android:textSize="13.5sp"
             android:textStyle="bold"
-            android:textColor="@color/text_secondary"
-            android:background="@drawable/bg_quick_assist_card"
+            android:textColor="@color/pillar_ink_2"
+            android:background="@drawable/bg_pillar_stage_14"
             android:clickable="true"
             android:focusable="true" />
     </LinearLayout>
 
-    <!-- Prominent Spotlight Tour Launch Button (Top-Positioned for Instant Discovery) -->
+    <!-- Primary Top CTA: Start Full Step-by-Step Tour -->
     <TextView
         android:id="@+id/btnReplaySpotlightTour"
         android:layout_width="match_parent"
         android:layout_height="44dp"
         android:gravity="center"
-        android:text="✨  Start Interactive Visual Tour ↻"
+        android:text="Start Step-by-Step Guide"
         android:textSize="13sp"
         android:textStyle="bold"
-        android:textColor="@color/gold_accent"
-        android:background="@drawable/bg_tool_dock_tag"
+        android:textColor="@color/pillar_accent_fg"
+        android:background="@drawable/bg_pillar_btn_primary"
         android:clickable="true"
         android:focusable="true"
         android:visibility="gone"
-        android:layout_marginTop="2dp"
         android:layout_marginBottom="12dp" />
 
-    <!-- Scrollable Body for Numbered Tip Cards and Left-Border Legal Bar -->
+    <!-- Scrollable Body: Screen Step Map + Quick Tips + Guardrail -->
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -109,18 +112,44 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- Pro Tips Header -->
+            <!-- Tap-Any-Step Screen Map -->
+            <LinearLayout
+                android:id="@+id/layoutScreenStepMapSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone"
+                android:layout_marginBottom="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="OR TAP ANY ITEM TO JUMP STRAIGHT TO IT"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08"
+                    android:textColor="@color/pillar_accent"
+                    android:layout_marginBottom="7dp" />
+
+                <LinearLayout
+                    android:id="@+id/layoutScreenStepMapContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <!-- Quick Tips Header -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="KEY FEATURES &amp; SHORTCUTS"
-                android:textSize="10.5sp"
+                android:text="HELPFUL TIPS FOR THIS SCREEN"
+                android:textSize="10sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.08"
-                android:textColor="@color/gold_accent"
-                android:layout_marginBottom="8dp" />
+                android:textColor="@color/pillar_ink_3"
+                android:layout_marginBottom="7dp" />
 
-            <!-- Dynamic Numbered Pro Tips Container (UI 1) -->
+            <!-- Numbered Plain-English Tip Cards -->
             <LinearLayout
                 android:id="@+id/layoutProTipsContainer"
                 android:layout_width="match_parent"
@@ -128,69 +157,52 @@
                 android:orientation="vertical"
                 android:layout_marginBottom="12dp" />
 
-            <!-- Legal Guardrails Section (UI 1 Left-Border Accent Bar) -->
+            <!-- Philippine Family Rules & Privacy Note -->
             <LinearLayout
                 android:id="@+id/layoutLegalContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:background="@drawable/bg_quick_assist_legal_bar"
+                android:background="@drawable/bg_spotlight_pro_strip"
                 android:paddingStart="15dp"
                 android:paddingEnd="14dp"
-                android:paddingTop="12dp"
-                android:paddingBottom="12dp"
-                android:layout_marginBottom="14dp"
+                android:paddingTop="11dp"
+                android:paddingBottom="11dp"
+                android:layout_marginBottom="12dp"
                 android:visibility="gone">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="PHILIPPINE LEGAL &amp; DATA GUARDRAIL"
-                    android:textSize="10sp"
+                    android:text="PRIVACY &amp; PHILIPPINE FAMILY RULES"
+                    android:textSize="9.5sp"
                     android:textStyle="bold"
                     android:letterSpacing="0.08"
-                    android:textColor="@color/gold_accent"
+                    android:textColor="@color/pillar_accent"
                     android:layout_marginBottom="4dp" />
 
                 <TextView
                     android:id="@+id/tvLegalGuardrailsText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:textSize="12sp"
-                    android:lineSpacingExtra="3dp"
-                    android:textColor="@color/text_secondary" />
+                    android:textSize="11.5sp"
+                    android:lineSpacingExtra="2dp"
+                    android:textColor="@color/pillar_ink_2" />
             </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Restore Guide Crest in Navigation Bar (Shown when Guide Crest was dismissed) -->
-    <TextView
-        android:id="@+id/btnRestoreGuideCrest"
-        android:layout_width="match_parent"
-        android:layout_height="42dp"
-        android:gravity="center"
-        android:text="🛡️  Restore Guide Crest to Navigation Bar ✨"
-        android:textSize="12.5sp"
-        android:textStyle="bold"
-        android:textColor="@color/gold_accent"
-        android:background="@drawable/bg_tool_dock_tag"
-        android:clickable="true"
-        android:focusable="true"
-        android:visibility="gone"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="8dp" />
-
-    <!-- Deep Link to KinAcademy Masterclass -->
+    <!-- Open Full Lesson / KinAcademy Button -->
     <TextView
         android:id="@+id/btnOpenFullAcademy"
         android:layout_width="match_parent"
-        android:layout_height="46dp"
+        android:layout_height="42dp"
         android:gravity="center"
-        android:text="Open Full KinAcademy Masterclass →"
-        android:textSize="13.5sp"
+        android:text="Open Easy Family Lessons →"
+        android:textSize="12.5sp"
         android:textStyle="bold"
-        android:textColor="@color/btn_gold_text"
-        android:background="@drawable/btn_gold_primary"
+        android:textColor="@color/pillar_ink"
+        android:background="@drawable/bg_pillar_btn_secondary"
         android:clickable="true"
         android:focusable="true"
         android:layout_marginTop="4dp" />

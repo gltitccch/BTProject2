@@ -64,15 +64,6 @@ object KinshipTitleHelper {
         val bFatherId = b.fatherId?.takeIf { it.isNotBlank() }
         val bMotherId = b.motherId?.takeIf { it.isNotBlank() }
 
-        // Adoptive check: either child has an adoptive parent and they share that parent ID
-        val isAdoptive = (isAdopt(a.fatherRelationshipType) || isAdopt(b.fatherRelationshipType)) &&
-                !aFatherId.isNullOrBlank() && aFatherId == bFatherId ||
-                (isAdopt(a.motherRelationshipType) || isAdopt(b.motherRelationshipType)) &&
-                !aMotherId.isNullOrBlank() && aMotherId == bMotherId
-        if (isAdoptive) {
-            return SiblingCategory.ADOPTIVE_SIBLING
-        }
-
         val aBioFather = if (isBio(a.fatherRelationshipType)) aFatherId else null
         val aBioMother = if (isBio(a.motherRelationshipType)) aMotherId else null
         val bBioFather = if (isBio(b.fatherRelationshipType)) bFatherId else null
@@ -81,14 +72,25 @@ object KinshipTitleHelper {
         val sharesBioFather = !aBioFather.isNullOrBlank() && aBioFather == bBioFather
         val sharesBioMother = !aBioMother.isNullOrBlank() && aBioMother == bBioMother
 
-        // Rule 1: If two children share both biological parents, label them as full siblings.
+        // Rule 1: Full siblings (both biological parents shared)
         if (sharesBioFather && sharesBioMother) {
             return SiblingCategory.FULL_SIBLING
         }
 
-        // Rule 2: If two children share only one biological parent, label them as half-siblings.
+        // Rule 2: Half-siblings (25% shared biological blood via one parent — must NOT be hidden by adoptive link on the other parent!)
         if (sharesBioFather || sharesBioMother) {
             return SiblingCategory.HALF_SIBLING
+        }
+
+        // Rule 3: Adoptive sibling (no biological parent shared, but shares an adoptive/legal parent across dual or legacy slots)
+        val aAdoptParents = a.allAdoptiveParentIds()
+        val bAdoptParents = b.allAdoptiveParentIds()
+        val aAllNonStepParents = a.allBiologicalParentIds() + aAdoptParents
+        val bAllNonStepParents = b.allBiologicalParentIds() + bAdoptParents
+        val isAdoptive = (aAdoptParents.any { ap -> bAllNonStepParents.any { bp -> ap.equals(bp, ignoreCase = true) } } ||
+                bAdoptParents.any { bp -> aAllNonStepParents.any { ap -> ap.equals(bp, ignoreCase = true) } })
+        if (isAdoptive) {
+            return SiblingCategory.ADOPTIVE_SIBLING
         }
 
         // Rule 3: If two children share no biological parent, but their parents are spouses or partners, label them as step-siblings.
@@ -137,6 +139,37 @@ object KinshipTitleHelper {
     }
 
     /**
+     * Returns true if [spouse]'s marriage to [parent] definitively ended BEFORE [child] was born
+     * (e.g., a late/divorced 1st spouse cannot be the step-parent of a child born later to Spouse 2).
+     */
+    private fun wasUnionEndedBeforeChildBirth(parent: Person, spouse: Person, child: Person): Boolean {
+        if (child.birthDate.isBlank()) return false
+        val isCurrentActiveSpouse = parent.spouseId?.equals(spouse.id, ignoreCase = true) == true &&
+            (spouse.spouseId.isNullOrBlank() || spouse.spouseId.equals(parent.id, ignoreCase = true)) &&
+            parent.formerSpouseIds.none { it.equals(spouse.id, ignoreCase = true) }
+        val rec = parent.marriageRecordFor(spouse.id) ?: spouse.marriageRecordFor(parent.id)
+        val endDate = rec?.endDate?.takeIf { it.isNotBlank() }
+            ?: spouse.deathDate.takeIf { !spouse.isLiving && it.isNotBlank() }
+            ?: parent.deathDate.takeIf { !parent.isLiving && it.isNotBlank() }
+            ?: ""
+        if (endDate.isNotBlank()) {
+            val cmp = FamilyLinkValidator.compareDatesChronologically(endDate, child.birthDate)
+            if (cmp != null && cmp < 0) return true
+        }
+        // If spouse is explicitly marked deceased/former and child is much younger than a second marriage start date
+        if (!isCurrentActiveSpouse && !spouse.isLiving && spouse.deathDate.isBlank() &&
+            parent.spouseId?.equals(spouse.id, ignoreCase = true) != true
+        ) {
+            val activeStart = parent.marriageDate.takeIf { it.isNotBlank() }
+            if (activeStart != null && parent.formerSpouseIds.any { it.equals(spouse.id, ignoreCase = true) }) {
+                val cmp2 = FamilyLinkValidator.compareDatesChronologically(activeStart, child.birthDate)
+                if (cmp2 != null && cmp2 <= 0) return true
+            }
+        }
+        return false
+    }
+
+    /**
      * Resolves step-family members (step-parents, step-children, step-siblings) for a person.
      */
     fun getStepFamilyForPerson(person: Person, allMembers: List<Person>): StepFamilyGroup {
@@ -147,12 +180,14 @@ object KinshipTitleHelper {
         val father = person.fatherId?.let { byId[it] }
         val mother = person.motherId?.let { byId[it] }
 
-        // Step-parents: any current or former spouse of biological mother or father who is not direct parent
+        // Step-parents: any spouse of biological mother or father whose union existed during person's lifetime
         if (father != null && isBio(person.fatherRelationshipType)) {
             val fatherSpouses = (father.allSpouseIds().mapNotNull { byId[it] } +
                 allMembers.filter { it.hasSpouseId(father.id) }).distinctBy { it.id }
             for (fatherSpouse in fatherSpouses) {
-                if (fatherSpouse.id != person.motherId && !isAdopt(person.motherRelationshipType)) {
+                if (fatherSpouse.id != person.motherId && !isAdopt(person.motherRelationshipType) &&
+                    !wasUnionEndedBeforeChildBirth(father, fatherSpouse, person)
+                ) {
                     stepParents.add(fatherSpouse)
                 }
             }
@@ -161,13 +196,15 @@ object KinshipTitleHelper {
             val motherSpouses = (mother.allSpouseIds().mapNotNull { byId[it] } +
                 allMembers.filter { it.hasSpouseId(mother.id) }).distinctBy { it.id }
             for (motherSpouse in motherSpouses) {
-                if (motherSpouse.id != person.fatherId && !isAdopt(person.fatherRelationshipType)) {
+                if (motherSpouse.id != person.fatherId && !isAdopt(person.fatherRelationshipType) &&
+                    !wasUnionEndedBeforeChildBirth(mother, motherSpouse, person)
+                ) {
                     stepParents.add(motherSpouse)
                 }
             }
         }
 
-        // Step-children: children of any of person's spouses who are not person's children
+        // Step-children: children of any of person's spouses who are not person's children (and whose union hadn't already ended before child birth)
         val personSpouses = (person.allSpouseIds().mapNotNull { byId[it] } +
             allMembers.filter { it.hasSpouseId(person.id) }).distinctBy { it.id }
         for (spouse in personSpouses) {
@@ -175,7 +212,7 @@ object KinshipTitleHelper {
                 if (m.id == person.id) continue
                 val isChildOfSpouse = m.fatherId == spouse.id || m.motherId == spouse.id
                 val isChildOfPerson = m.fatherId == person.id || m.motherId == person.id
-                if (isChildOfSpouse && !isChildOfPerson) {
+                if (isChildOfSpouse && !isChildOfPerson && !wasUnionEndedBeforeChildBirth(spouse, person, m)) {
                     stepChildren.add(m)
                 }
             }
@@ -280,18 +317,26 @@ object KinshipTitleHelper {
             allMembers.filter { it.hasSpouseId(focal.id) }).distinctBy { it.id }
         val focalSpouse = focal.spouseId?.let { byId[it] } ?: focalSpouses.firstOrNull()
 
-        // 2. Direct Parents (1st Degree Ascendant)
-        if (focal.fatherId == target.id) {
-            if (isAdopt(focal.fatherRelationshipType)) {
-                return (if (isMale) "ADOPTIVE FATHER" else "ADOPTIVE PARENT") to "Adoptive Father of $focalName"
-            }
+        // 2. Direct Parents (1st Degree Ascendant — checks biological first, then legal/adoptive across both dual & legacy slots)
+        if (focal.fatherId == target.id && isBio(focal.fatherRelationshipType)) {
             return "FATHER" to "Father of $focalName"
         }
-        if (focal.motherId == target.id) {
-            if (isAdopt(focal.motherRelationshipType)) {
-                return (if (isFemale) "ADOPTIVE MOTHER" else "ADOPTIVE PARENT") to "Adoptive Mother of $focalName"
-            }
+        if (focal.motherId == target.id && isBio(focal.motherRelationshipType)) {
             return "MOTHER" to "Mother of $focalName"
+        }
+        if (focal.effectiveAdoptiveFatherId()?.equals(target.id, ignoreCase = true) == true) {
+            return (if (isMale) "ADOPTIVE FATHER" else "ADOPTIVE PARENT") to "Adoptive Father of $focalName"
+        }
+        if (focal.effectiveAdoptiveMotherId()?.equals(target.id, ignoreCase = true) == true) {
+            return (if (isFemale) "ADOPTIVE MOTHER" else "ADOPTIVE PARENT") to "Adoptive Mother of $focalName"
+        }
+        if (focal.fatherId == target.id) {
+            return (if (isAdopt(focal.fatherRelationshipType)) "ADOPTIVE FATHER" else "FATHER") to
+                (if (isAdopt(focal.fatherRelationshipType)) "Adoptive Father of $focalName" else "Father of $focalName")
+        }
+        if (focal.motherId == target.id) {
+            return (if (isAdopt(focal.motherRelationshipType)) "ADOPTIVE MOTHER" else "MOTHER") to
+                (if (isAdopt(focal.motherRelationshipType)) "Adoptive Mother of $focalName" else "Mother of $focalName")
         }
 
         // 3. Spouse (Current or Former/Late Spouse)
@@ -313,11 +358,12 @@ object KinshipTitleHelper {
             return title to "$label of $focalName"
         }
 
-        // 4. Direct Children (1st Degree Descendant)
-        if (target.fatherId == focal.id || target.motherId == focal.id) {
-            val isAdoptiveChild = (target.fatherId == focal.id && isAdopt(target.fatherRelationshipType)) ||
-                    (target.motherId == focal.id && isAdopt(target.motherRelationshipType))
-            if (isAdoptiveChild) {
+        // 4. Direct Children (1st Degree Descendant — checks biological AND dual adoptive slots)
+        val isBioChildOfFocal = (target.fatherId == focal.id && isBio(target.fatherRelationshipType)) ||
+                (target.motherId == focal.id && isBio(target.motherRelationshipType))
+        val isAdoptChildOfFocal = target.hasAdoptiveParent(focal.id)
+        if (isBioChildOfFocal || isAdoptChildOfFocal || target.fatherId == focal.id || target.motherId == focal.id) {
+            if (isAdoptChildOfFocal && !isBioChildOfFocal) {
                 val title = if (isMale) "ADOPTIVE SON" else if (isFemale) "ADOPTIVE DAUGHTER" else "ADOPTIVE CHILD"
                 val label = if (isMale) "Adoptive Son" else if (isFemale) "Adoptive Daughter" else "Adoptive Child"
                 return title to "$label of $focalName"
@@ -330,13 +376,15 @@ object KinshipTitleHelper {
         val focalFather = focal.fatherId?.let { byId[it] }
         val focalMother = focal.motherId?.let { byId[it] }
 
-        // 4b. Step-Parents (Spouse of biological parent, without being direct parent or adoptive parent)
+        // 4b. Step-Parents (Spouse of biological parent during focal's lifetime, without being direct or adoptive parent)
         val isStepFather = (focalMother != null && isBio(focal.motherRelationshipType) &&
                 (focalMother.hasSpouseId(target.id) || target.hasSpouseId(focalMother.id)) &&
-                target.id != focal.fatherId && !isAdopt(focal.fatherRelationshipType))
+                target.id != focal.fatherId && !isAdopt(focal.fatherRelationshipType) &&
+                !wasUnionEndedBeforeChildBirth(focalMother, target, focal))
         val isStepMother = (focalFather != null && isBio(focal.fatherRelationshipType) &&
                 (focalFather.hasSpouseId(target.id) || target.hasSpouseId(focalFather.id)) &&
-                target.id != focal.motherId && !isAdopt(focal.motherRelationshipType))
+                target.id != focal.motherId && !isAdopt(focal.motherRelationshipType) &&
+                !wasUnionEndedBeforeChildBirth(focalFather, target, focal))
         if (isStepFather) {
             return "STEPFATHER" to "Stepfather of $focalName"
         }
@@ -344,8 +392,11 @@ object KinshipTitleHelper {
             return "STEPMOTHER" to "Stepmother of $focalName"
         }
 
-        // 4c. Step-Children (Child of any spouse of focal, without being focal's direct child)
-        if (focalSpouses.any { sp -> target.fatherId == sp.id || target.motherId == sp.id } &&
+        // 4c. Step-Children (Child of any spouse of focal whose union existed during target's life)
+        if (focalSpouses.any { sp ->
+                (target.fatherId == sp.id || target.motherId == sp.id) &&
+                    !wasUnionEndedBeforeChildBirth(sp, focal, target)
+            } &&
             target.fatherId != focal.id && target.motherId != focal.id
         ) {
             val title = if (isMale) "STEPSON" else if (isFemale) "STEPDAUGHTER" else "STEPCHILD"
@@ -491,17 +542,26 @@ object KinshipTitleHelper {
             return title to "$label of $focalName"
         }
 
-        // 11. Aunts & Uncles (3rd Degree Collateral: Parent's Siblings)
+        // 11. Aunts & Uncles (3rd Degree Collateral: Biological Parent's Biological Siblings)
+        fun bioChildrenOf(parentId: String): Set<String> =
+            (childrenOf[parentId] ?: emptySet()).filter { cid ->
+                val c = byId[cid]
+                c != null && c.hasBiologicalParent(parentId)
+            }.toSet()
+
+        val bioFocalFather = focal.effectiveBiologicalFatherId()?.let { byId[it] }
+        val bioFocalMother = focal.effectiveBiologicalMotherId()?.let { byId[it] }
+
         val paternalSiblingIds = mutableSetOf<String>()
-        focalFather?.let { f ->
-            f.fatherId?.let { childrenOf[it]?.let { s -> paternalSiblingIds.addAll(s) } }
-            f.motherId?.let { childrenOf[it]?.let { s -> paternalSiblingIds.addAll(s) } }
+        bioFocalFather?.let { f ->
+            f.effectiveBiologicalFatherId()?.let { paternalSiblingIds.addAll(bioChildrenOf(it)) }
+            f.effectiveBiologicalMotherId()?.let { paternalSiblingIds.addAll(bioChildrenOf(it)) }
             paternalSiblingIds.remove(f.id)
         }
         val maternalSiblingIds = mutableSetOf<String>()
-        focalMother?.let { m ->
-            m.fatherId?.let { childrenOf[it]?.let { s -> maternalSiblingIds.addAll(s) } }
-            m.motherId?.let { childrenOf[it]?.let { s -> maternalSiblingIds.addAll(s) } }
+        bioFocalMother?.let { m ->
+            m.effectiveBiologicalFatherId()?.let { maternalSiblingIds.addAll(bioChildrenOf(it)) }
+            m.effectiveBiologicalMotherId()?.let { maternalSiblingIds.addAll(bioChildrenOf(it)) }
             maternalSiblingIds.remove(m.id)
         }
         val parentSiblingIds = mutableSetOf<String>().apply {
@@ -517,8 +577,8 @@ object KinshipTitleHelper {
         // 11b. Great-Aunts & Great-Uncles (4th Degree Collateral: Grandparent's Siblings)
         val grandparentSiblingIds = mutableSetOf<String>()
         grandparents.forEach { gp ->
-            gp.fatherId?.let { childrenOf[it]?.let { s -> grandparentSiblingIds.addAll(s) } }
-            gp.motherId?.let { childrenOf[it]?.let { s -> grandparentSiblingIds.addAll(s) } }
+            gp.effectiveBiologicalFatherId()?.let { grandparentSiblingIds.addAll(bioChildrenOf(it)) }
+            gp.effectiveBiologicalMotherId()?.let { grandparentSiblingIds.addAll(bioChildrenOf(it)) }
             grandparentSiblingIds.remove(gp.id)
         }
         if (grandparentSiblingIds.contains(target.id)) {
@@ -527,14 +587,14 @@ object KinshipTitleHelper {
             return title to "$label of $focalName"
         }
 
-        // 12. Nieces & Nephews (3rd Degree Collateral: Sibling's Children)
+        // 12. Nieces & Nephews (3rd Degree Collateral: Biological Sibling's Biological Children)
         val focalSiblingIds = mutableSetOf<String>()
-        focal.fatherId?.let { childrenOf[it]?.let { s -> focalSiblingIds.addAll(s) } }
-        focal.motherId?.let { childrenOf[it]?.let { s -> focalSiblingIds.addAll(s) } }
+        focal.effectiveBiologicalFatherId()?.let { focalSiblingIds.addAll(bioChildrenOf(it)) }
+        focal.effectiveBiologicalMotherId()?.let { focalSiblingIds.addAll(bioChildrenOf(it)) }
         focalSiblingIds.remove(focal.id)
 
         val isNephewOrNiece = focalSiblingIds.any { sibId ->
-            (childrenOf[sibId] ?: emptySet()).contains(target.id)
+            bioChildrenOf(sibId).contains(target.id)
         }
         if (isNephewOrNiece) {
             val title = if (isMale) "NEPHEW" else if (isFemale) "NIECE" else "NEPHEW/NIECE"
@@ -544,9 +604,9 @@ object KinshipTitleHelper {
 
         // 12b. Grandnieces & Grandnephews (4th Degree Collateral: Sibling's Grandchildren)
         val isGrandnephewOrGrandniece = focalSiblingIds.any { sibId ->
-            val niblingIds = childrenOf[sibId] ?: emptySet()
+            val niblingIds = bioChildrenOf(sibId)
             niblingIds.any { nibId ->
-                (childrenOf[nibId] ?: emptySet()).contains(target.id)
+                bioChildrenOf(nibId).contains(target.id)
             }
         }
         if (isGrandnephewOrGrandniece) {
@@ -555,44 +615,82 @@ object KinshipTitleHelper {
             return title to "$label of $focalName"
         }
 
-        // 13. First Cousins (4th Degree Collateral: Aunt/Uncle's Children)
-        val isPaternalCousin = paternalSiblingIds.any { auntUncleId ->
-            (childrenOf[auntUncleId] ?: emptySet()).contains(target.id)
+        // 13. First Cousins (4th Degree Collateral: Biological Aunt/Uncle's Biological Children)
+        val isBioPaternalCousin = paternalSiblingIds.any { auntUncleId ->
+            bioChildrenOf(auntUncleId).contains(target.id)
         }
-        val isMaternalCousin = maternalSiblingIds.any { auntUncleId ->
-            (childrenOf[auntUncleId] ?: emptySet()).contains(target.id)
+        val isBioMaternalCousin = maternalSiblingIds.any { auntUncleId ->
+            bioChildrenOf(auntUncleId).contains(target.id)
         }
-        val isCousin = isPaternalCousin || isMaternalCousin || parentSiblingIds.any { auntUncleId ->
-            (childrenOf[auntUncleId] ?: emptySet()).contains(target.id)
+        val isBioCousin = isBioPaternalCousin || isBioMaternalCousin || parentSiblingIds.any { auntUncleId ->
+            bioChildrenOf(auntUncleId).contains(target.id)
         }
-        if (isCousin) {
-            val targetFather = target.fatherId?.let { byId[it] }
-            val targetMother = target.motherId?.let { byId[it] }
+        if (isBioCousin) {
+            val targetFather = target.effectiveBiologicalFatherId()?.let { byId[it] }
+            val targetMother = target.effectiveBiologicalMotherId()?.let { byId[it] }
             fun areAnySiblings(p1: Person?, p2: Person?): Boolean {
                 if (p1 == null || p2 == null || p1.id == p2.id) return false
-                val shareF = !p1.fatherId.isNullOrBlank() && p1.fatherId == p2.fatherId
-                val shareM = !p1.motherId.isNullOrBlank() && p1.motherId == p2.motherId
+                val p1F = p1.effectiveBiologicalFatherId()
+                val p2F = p2.effectiveBiologicalFatherId()
+                val p1M = p1.effectiveBiologicalMotherId()
+                val p2M = p2.effectiveBiologicalMotherId()
+                val shareF = !p1F.isNullOrBlank() && p1F == p2F
+                val shareM = !p1M.isNullOrBlank() && p1M == p2M
                 return shareF || shareM
             }
             fun areFullSiblings(p1: Person?, p2: Person?): Boolean {
                 if (p1 == null || p2 == null || p1.id == p2.id) return false
-                val shareF = !p1.fatherId.isNullOrBlank() && p1.fatherId == p2.fatherId
-                val shareM = !p1.motherId.isNullOrBlank() && p1.motherId == p2.motherId
+                val p1F = p1.effectiveBiologicalFatherId()
+                val p2F = p2.effectiveBiologicalFatherId()
+                val p1M = p1.effectiveBiologicalMotherId()
+                val p2M = p2.effectiveBiologicalMotherId()
+                val shareF = !p1F.isNullOrBlank() && p1F == p2F
+                val shareM = !p1M.isNullOrBlank() && p1M == p2M
                 return shareF && shareM
             }
-            val isFullDouble = (areFullSiblings(focalFather, targetFather) && areFullSiblings(focalMother, targetMother)) ||
-                (areFullSiblings(focalFather, targetMother) && areFullSiblings(focalMother, targetFather))
+            fun areConfirmedHalfSiblings(p1: Person?, p2: Person?): Boolean {
+                if (p1 == null || p2 == null || p1.id == p2.id || !areAnySiblings(p1, p2) || areFullSiblings(p1, p2)) return false
+                val p1F = p1.effectiveBiologicalFatherId()
+                val p2F = p2.effectiveBiologicalFatherId()
+                val p1M = p1.effectiveBiologicalMotherId()
+                val p2M = p2.effectiveBiologicalMotherId()
+                val diffMotherConfirmed = p1F != null && p1F == p2F && !p1M.isNullOrBlank() && !p2M.isNullOrBlank() && p1M != p2M
+                val diffFatherConfirmed = p1M != null && p1M == p2M && !p1F.isNullOrBlank() && !p2F.isNullOrBlank() && p1F != p2F
+                return diffMotherConfirmed || diffFatherConfirmed
+            }
+            val isFullDouble = (areFullSiblings(bioFocalFather, targetFather) && areFullSiblings(bioFocalMother, targetMother)) ||
+                (areFullSiblings(bioFocalFather, targetMother) && areFullSiblings(bioFocalMother, targetFather))
             val isHalfDouble = !isFullDouble && (
-                (areAnySiblings(focalFather, targetFather) && areAnySiblings(focalMother, targetMother)) ||
-                    (areAnySiblings(focalFather, targetMother) && areAnySiblings(focalMother, targetFather))
+                (areAnySiblings(bioFocalFather, targetFather) && areAnySiblings(bioFocalMother, targetMother)) ||
+                    (areAnySiblings(bioFocalFather, targetMother) && areAnySiblings(bioFocalMother, targetFather))
                 )
+            val isConfirmedHalfCousin = (isBioPaternalCousin && !isBioMaternalCousin &&
+                (areConfirmedHalfSiblings(bioFocalFather, targetFather) || areConfirmedHalfSiblings(bioFocalFather, targetMother))) ||
+                (isBioMaternalCousin && !isBioPaternalCousin &&
+                    (areConfirmedHalfSiblings(bioFocalMother, targetFather) || areConfirmedHalfSiblings(bioFocalMother, targetMother)))
             return when {
                 isFullDouble -> "DOUBLE COUSIN" to "Double First Cousin of $focalName"
                 isHalfDouble -> "HALF-DOUBLE COUSIN" to "Half-Double First Cousin of $focalName"
-                isMaternalCousin && !isPaternalCousin -> "COUSIN" to "Maternal First Cousin (Pinsang Buo sa Ina) of $focalName"
-                isPaternalCousin && !isMaternalCousin -> "COUSIN" to "Paternal First Cousin (Pinsang Buo sa Ama) of $focalName"
+                isConfirmedHalfCousin -> "HALF-COUSIN" to "Half-First Cousin of $focalName"
+                isBioMaternalCousin && !isBioPaternalCousin -> "COUSIN" to "Maternal First Cousin (Pinsang Buo sa Ina) of $focalName"
+                isBioPaternalCousin && !isBioMaternalCousin -> "COUSIN" to "Paternal First Cousin (Pinsang Buo sa Ama) of $focalName"
                 else -> "COUSIN" to "First Cousin of $focalName"
             }
+        }
+
+        // 13b. Non-biological Adoptive First Cousins (0% Blood, via adoptive parent or adoptive aunt/uncle)
+        val focalAllParentSiblings = mutableSetOf<String>()
+        focal.allParentIds().mapNotNull { byId[it] }.forEach { fp ->
+            fp.allParentIds().forEach { gpId ->
+                childrenOf[gpId]?.let { focalAllParentSiblings.addAll(it) }
+            }
+            focalAllParentSiblings.remove(fp.id)
+        }
+        val isAdoptiveCousin = focalAllParentSiblings.any { auntUncleId ->
+            (childrenOf[auntUncleId] ?: emptySet()).contains(target.id)
+        }
+        if (isAdoptiveCousin) {
+            return "ADOPTIVE COUSIN" to "Adoptive Cousin (0% Blood) of $focalName"
         }
 
         // 14. In-Laws (Spouse Parents / Siblings / Child's Spouse across all marriages)

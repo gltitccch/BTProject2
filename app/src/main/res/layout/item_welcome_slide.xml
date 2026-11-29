@@ -5,6 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
+    android:scrollbars="none"
     tools:theme="@style/Theme.BTProject2">
 
     <LinearLayout
@@ -12,179 +13,369 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center_horizontal"
-        android:padding="20dp">
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="12dp">
 
+        <!-- Legacy emoji ID retained hidden for safe bindings -->
         <TextView
             android:id="@+id/tvSlideEmoji"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+
+        <!-- Slide 0 Visual Artboard: Blue & Pink Circles Preview -->
+        <LinearLayout
+            android:id="@+id/layoutWelcomeVisualTree"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🌳"
-            android:textSize="54sp"
-            android:layout_marginBottom="12dp" />
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/bg_pillar_stage_14"
+            android:paddingTop="14dp"
+            android:paddingBottom="12dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:layout_marginBottom="13dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center_horizontal">
+
+                    <TextView
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:gravity="center"
+                        android:fontFamily="serif"
+                        android:typeface="serif"
+                        android:text="ER"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/trace_male_ink"
+                        android:background="@drawable/bg_pillar_med_slate" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Male · Blue"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_slate"
+                        android:layout_marginTop="3dp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="24dp"
+                    android:layout_height="2dp"
+                    android:background="@color/pillar_accent"
+                    android:layout_marginBottom="14dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_marginEnd="6dp" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center_horizontal">
+
+                    <TextView
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:gravity="center"
+                        android:fontFamily="serif"
+                        android:typeface="serif"
+                        android:text="PM"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/trace_female_ink"
+                        android:background="@drawable/bg_pillar_med_rose" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Female · Pink"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_rose"
+                        android:layout_marginTop="3dp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <View
+                android:layout_width="2dp"
+                android:layout_height="14dp"
+                android:background="@color/pillar_sage"
+                android:layout_marginTop="2dp"
+                android:layout_marginBottom="2dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_spotlight_step_pill"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp"
+                android:text="You · Add photos &amp; grow in any direction"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_accent" />
+        </LinearLayout>
+
+        <!-- Slide 1 Visual Artboard: Center TRACE Preview -->
+        <LinearLayout
+            android:id="@+id/layoutWelcomeVisualTrace"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/bg_pillar_stage_14"
+            android:paddingTop="14dp"
+            android:paddingBottom="12dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:layout_marginBottom="13dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="8dp">
+
+                <TextView
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:gravity="center"
+                    android:fontFamily="serif"
+                    android:text="JR"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/trace_male_ink"
+                    android:background="@drawable/bg_pillar_med_slate" />
+
+                <View
+                    android:layout_width="44dp"
+                    android:layout_height="2dp"
+                    android:background="@color/pillar_accent"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginEnd="8dp" />
+
+                <TextView
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:gravity="center"
+                    android:fontFamily="serif"
+                    android:text="SC"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/trace_female_ink"
+                    android:background="@drawable/bg_pillar_med_rose" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_spotlight_step_pill"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="First Cousins · 12.5% Shared Blood"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_accent" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Includes plain-English Philippine marriage checks"
+                android:textSize="10sp"
+                android:textColor="@color/pillar_ink_3"
+                android:layout_marginTop="5dp" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvSlideTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Welcome to KinTrace"
-            android:textSize="22sp"
+            android:fontFamily="serif"
+            android:typeface="serif"
+            android:text="Build your family tree in minutes"
+            android:textSize="19.5sp"
             android:textStyle="bold"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/pillar_ink"
             android:gravity="center"
-            android:layout_marginBottom="6dp" />
+            android:layout_marginBottom="4dp" />
 
         <TextView
             android:id="@+id/tvSlideTagline"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Ang hindi lumingon sa pinanggalingan, hindi makakarating sa paroroonan."
-            android:textSize="13sp"
-            android:textStyle="italic"
-            android:textColor="@color/text_secondary"
+            android:text="Start with yourself and grow upward, sideways, or downward."
+            android:textSize="12sp"
+            android:textColor="@color/pillar_ink_2"
             android:gravity="center"
-            android:layout_marginBottom="20dp" />
+            android:layout_marginBottom="13dp" />
 
-        <!-- Bullet Container -->
-        <com.google.android.material.card.MaterialCardView
+        <!-- Plain-English Highlights Card -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="1dp"
-            app:strokeColor="@color/border"
-            app:cardBackgroundColor="@color/card_bg"
-            android:layout_marginBottom="12dp">
+            android:orientation="vertical"
+            android:background="@drawable/bg_pillar_card_18"
+            android:padding="13dp">
 
+            <!-- Feature 1 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
+                android:orientation="horizontal"
+                android:gravity="top"
+                android:layout_marginBottom="10dp">
 
-                <!-- Feature 1 -->
+                <TextView
+                    android:id="@+id/tvBullet1Icon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:gravity="center"
+                    android:text="01"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_accent"
+                    android:background="@drawable/bg_spotlight_step_pill"
+                    android:layout_marginEnd="10dp"
+                    android:layout_marginTop="2dp" />
+
                 <LinearLayout
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="top"
-                    android:layout_marginBottom="12dp">
+                    android:layout_weight="1"
+                    android:orientation="vertical">
 
                     <TextView
-                        android:id="@+id/tvBullet1Icon"
-                        android:layout_width="28dp"
+                        android:id="@+id/tvBullet1Title"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="🌿"
-                        android:textSize="16sp" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/tvBullet1Title"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Direct Ancestral Lineage"
-                            android:textSize="14sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_primary" />
-
-                        <TextView
-                            android:id="@+id/tvBullet1Desc"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Document and honor your family roots across generations with permanent cloud preservation."
-                            android:textSize="12sp"
-                            android:textColor="@color/text_secondary"
-                            android:layout_marginTop="2dp" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <!-- Feature 2 -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="top"
-                    android:layout_marginBottom="12dp">
+                        android:text="Blue &amp; Pink Family Circles"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink" />
 
                     <TextView
-                        android:id="@+id/tvBullet2Icon"
-                        android:layout_width="28dp"
+                        android:id="@+id/tvBullet1Desc"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="⚖️"
-                        android:textSize="16sp" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/tvBullet2Title"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Philippine Legal Compliance"
-                            android:textSize="14sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_primary" />
-
-                        <TextView
-                            android:id="@+id/tvBullet2Desc"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Automated consanguinity degree calculation (1° to 6°) and marriage verification under the Family Code."
-                            android:textSize="12sp"
-                            android:textColor="@color/text_secondary"
-                            android:layout_marginTop="2dp" />
-                    </LinearLayout>
+                        android:text="Male relatives use Blue rings and female relatives use Pink rings. Adding a photo shows their face right on the tree."
+                        android:textSize="11.5sp"
+                        android:textColor="@color/pillar_ink_2"
+                        android:layout_marginTop="1dp" />
                 </LinearLayout>
-
-                <!-- Feature 3 -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="top">
-
-                    <TextView
-                        android:id="@+id/tvBullet3Icon"
-                        android:layout_width="28dp"
-                        android:layout_height="wrap_content"
-                        android:text="🛡️"
-                        android:textSize="16sp" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/tvBullet3Title"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Zero-Risk Integrity"
-                            android:textSize="14sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_primary" />
-
-                        <TextView
-                            android:id="@+id/tvBullet3Desc"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Generational validation and biological rules protect your family tree from conflicting relationships."
-                            android:textSize="12sp"
-                            android:textColor="@color/text_secondary"
-                            android:layout_marginTop="2dp" />
-                    </LinearLayout>
-                </LinearLayout>
-
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+
+            <!-- Feature 2 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="top"
+                android:layout_marginBottom="10dp">
+
+                <TextView
+                    android:id="@+id/tvBullet2Icon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:gravity="center"
+                    android:text="02"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_accent"
+                    android:background="@drawable/bg_spotlight_step_pill"
+                    android:layout_marginEnd="10dp"
+                    android:layout_marginTop="2dp" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvBullet2Title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Automatic Family Linking"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink" />
+
+                    <TextView
+                        android:id="@+id/tvBullet2Desc"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Add a parent, spouse, or child once — KinTrace links both sides cleanly and warns you if dates look impossible."
+                        android:textSize="11.5sp"
+                        android:textColor="@color/pillar_ink_2"
+                        android:layout_marginTop="1dp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Feature 3 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="top">
+
+                <TextView
+                    android:id="@+id/tvBullet3Icon"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:gravity="center"
+                    android:text="03"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_accent"
+                    android:background="@drawable/bg_spotlight_step_pill"
+                    android:layout_marginEnd="10dp"
+                    android:layout_marginTop="2dp" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvBullet3Title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Guide Always One Tap Away"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink" />
+
+                    <TextView
+                        android:id="@+id/tvBullet3Desc"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Look for the Guide button at the top right of any screen whenever you want a clear walkthrough."
+                        android:textSize="11.5sp"
+                        android:textColor="@color/pillar_ink_2"
+                        android:layout_marginTop="1dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
 
     </LinearLayout>
 </ScrollView>

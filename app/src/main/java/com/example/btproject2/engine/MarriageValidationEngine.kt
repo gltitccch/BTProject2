@@ -12,7 +12,8 @@ import java.util.Locale
  * Implements the marriage prohibitions and impediments under Philippine Law:
  * - Article 1 & 2 of the Family Code of the Philippines (Essential Requisites & Gender Union)
  * - Article 5 of the Family Code of the Philippines & RA 11596 (Minimum Marriage Age of 18 / Child Marriage Prohibition)
- * - Articles 35(4) & 40 of the Family Code of the Philippines (Bigamy & Prior Existing Marriage)
+ * - Articles 35(4), 40 & 41 of the Family Code of the Philippines (Bigamy & Prior Existing Marriage)
+ * - Article 63(1) of the Family Code of the Philippines (Legal Separation does NOT dissolve marriage bond)
  * - Article 37 of the Family Code of the Philippines (Incestuous Marriages: Lineal & Siblings)
  * - Article 38 of the Family Code of the Philippines (Void for Reasons of Public Policy: Collateral to 4th Degree, Affinity & In-Laws)
  * - Articles 963–967 of the Civil Code of the Philippines (Consanguinity Computation)
@@ -62,7 +63,9 @@ class MarriageValidationEngine(
                             referenceDate
                         }
                         var age = targetCal.get(Calendar.YEAR) - birthCal.get(Calendar.YEAR)
-                        if (targetCal.get(Calendar.DAY_OF_YEAR) < birthCal.get(Calendar.DAY_OF_YEAR)) {
+                        val tMonth = targetCal.get(Calendar.MONTH)
+                        val bMonth = birthCal.get(Calendar.MONTH)
+                        if (tMonth < bMonth || (tMonth == bMonth && targetCal.get(Calendar.DAY_OF_MONTH) < birthCal.get(Calendar.DAY_OF_MONTH))) {
                             age--
                         }
                         return age.coerceAtLeast(0)
@@ -71,8 +74,8 @@ class MarriageValidationEngine(
                 }
             }
 
-            // Fallback for 4-digit year format (e.g., "2010")
-            val yearMatch = Regex("""\b(18|19|20)\d{2}\b""").find(trimmed)
+            // Fallback for 4-digit year format (e.g., "1785" or "2010")
+            val yearMatch = Regex("""\b(1[5-9]\d{2}|20\d{2}|2100)\b""").find(trimmed)
             if (yearMatch != null) {
                 val birthYear = yearMatch.value.toIntOrNull()
                 if (birthYear != null) {
@@ -88,6 +91,46 @@ class MarriageValidationEngine(
             return null
         }
 
+        /**
+         * Evaluates exact chronological age of a birth date string against an exact event date
+         * (such as [marriageDate]), returning negative values when [targetCal] precedes birth.
+         */
+        fun calculateAgeOnEventDate(birthDateStr: String, targetCal: Calendar): Int? {
+            if (birthDateStr.isBlank()) return null
+            val trimmed = birthDateStr.trim()
+            val patterns = listOf(
+                "yyyy-MM-dd",
+                "yyyy/MM/dd",
+                "yyyy.MM.dd",
+                "MMM d, yyyy",
+                "MMM dd, yyyy",
+                "MMMM d, yyyy",
+                "MMMM dd, yyyy",
+                "MM/dd/yyyy",
+                "dd/MM/yyyy",
+                "dd-MM-yyyy"
+            )
+            for (pattern in patterns) {
+                try {
+                    val sdf = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
+                    val parsed = sdf.parse(trimmed)
+                    if (parsed != null) {
+                        val birthCal = Calendar.getInstance().apply { time = parsed }
+                        var age = targetCal.get(Calendar.YEAR) - birthCal.get(Calendar.YEAR)
+                        val tMonth = targetCal.get(Calendar.MONTH)
+                        val bMonth = birthCal.get(Calendar.MONTH)
+                        if (tMonth < bMonth || (tMonth == bMonth && targetCal.get(Calendar.DAY_OF_MONTH) < birthCal.get(Calendar.DAY_OF_MONTH))) {
+                            age--
+                        }
+                        return age
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            val bYear = extractYear(trimmed) ?: return null
+            return targetCal.get(Calendar.YEAR) - bYear
+        }
+
         private fun parseDateToCalendar(dateStr: String): Calendar? {
             val trimmed = dateStr.trim()
             val patterns = listOf(
@@ -99,7 +142,8 @@ class MarriageValidationEngine(
                 "MMMM d, yyyy",
                 "MMMM dd, yyyy",
                 "MM/dd/yyyy",
-                "dd/MM/yyyy"
+                "dd/MM/yyyy",
+                "dd-MM-yyyy"
             )
             for (pattern in patterns) {
                 try {
@@ -111,7 +155,7 @@ class MarriageValidationEngine(
                 } catch (_: Exception) {
                 }
             }
-            val match = Regex("""\b(18|19|20)\d{2}\b""").find(trimmed)
+            val match = Regex("""\b(1[5-9]\d{2}|20\d{2}|2100)\b""").find(trimmed)
             if (match != null) {
                 val yr = match.value.toIntOrNull()
                 if (yr != null) {
@@ -122,7 +166,7 @@ class MarriageValidationEngine(
         }
 
         private fun extractYear(dateStr: String): Int? {
-            val match = Regex("""\b(18|19|20)\d{2}\b""").find(dateStr)
+            val match = Regex("""\b(1[5-9]\d{2}|20\d{2}|2100)\b""").find(dateStr)
             return match?.value?.toIntOrNull()
         }
     }
@@ -138,6 +182,7 @@ class MarriageValidationEngine(
         PARENT_SPOUSE_CONFLICT,
         STEP_RELATIONSHIP,
         AFFINITY_IN_LAW,
+        ADOPTIVE_RELATIONSHIP,
         IMPOSSIBLE_CYCLE,
         MARRIAGE_AFTER_DEATH,
         CHRONOLOGICAL_LIFESPAN_CONFLICT
@@ -223,7 +268,7 @@ class MarriageValidationEngine(
                     "${personB.firstName} ${personB.lastName} does not meet the minimum age requirement for a spouse relationship (minimum age is $minimumSpouseAge years; currently $ageB years old)."
                 }
             }
-            failureMessages.add("$ageMsg Under Article 5 of the Family Code of the Philippines and Republic Act No. 11596, marriage of any person under the age of 18 is void ab initio.")
+            failureMessages.add("$ageMsg Under Article 5 of the Family Code of the Philippines and Republic Act No. 11596, marriage of any person under the age of 18 is void from the beginning.")
             legalBases.add("Article 5, Family Code of the Philippines & Republic Act No. 11596")
         }
 
@@ -243,17 +288,62 @@ class MarriageValidationEngine(
         // ---------------------------------------------------------------------
         // 2b. MARRIAGE DATE VS. DEATH DATE VALIDATION
         // ---------------------------------------------------------------------
+        val recordForPairA = personA.marriageRecordFor(personB.id)
+        val recordForPairB = personB.marriageRecordFor(personA.id)
         val aIsHistoricalOfB = (personB.formerSpouseIds.any { isSameId(it, personA.id) } && !isSameId(personB.spouseId, personA.id)) ||
             ((!personA.isLiving || personA.deathDate.isNotBlank()) && !personB.spouseId.isNullOrBlank() && !isSameId(personB.spouseId, personA.id))
         val bIsHistoricalOfA = (personA.formerSpouseIds.any { isSameId(it, personB.id) } && !isSameId(personA.spouseId, personB.id)) ||
             ((!personB.isLiving || personB.deathDate.isNotBlank()) && !personA.spouseId.isNullOrBlank() && !isSameId(personA.spouseId, personB.id))
         val mDateStr = when {
+            recordForPairA != null && recordForPairA.startDate.isNotBlank() -> recordForPairA.startDate
+            recordForPairB != null && recordForPairB.startDate.isNotBlank() -> recordForPairB.startDate
             aIsHistoricalOfB -> personA.marriageDate
             bIsHistoricalOfA -> personB.marriageDate
             else -> personA.marriageDate.ifBlank { personB.marriageDate }
         }
         if (mDateStr.isNotBlank()) {
             val mCal = parseDateToCalendar(mDateStr)
+            // Enforce marriageDate >= birthDate AND age at marriage >= minimumSpouseAge (RA 11596 & Art. 5 / Art. 35(1))
+            val isYearOnlyM = Regex("""^(?:c\.?\s*)?(1[5-9]\d{2}|20\d{2}|2100)$""", RegexOption.IGNORE_CASE).matches(mDateStr.trim())
+            val isYearOnlyA = Regex("""^(?:c\.?\s*)?(1[5-9]\d{2}|20\d{2}|2100)$""", RegexOption.IGNORE_CASE).matches(personA.birthDate.trim())
+            val isYearOnlyB = Regex("""^(?:c\.?\s*)?(1[5-9]\d{2}|20\d{2}|2100)$""", RegexOption.IGNORE_CASE).matches(personB.birthDate.trim())
+            val mYear = extractYear(mDateStr)
+            val ageAtMarA = when {
+                personA.birthDate.isBlank() -> null
+                (isYearOnlyM || isYearOnlyA) && mYear != null -> extractYear(personA.birthDate)?.let { mYear - it }
+                mCal != null -> Companion.calculateAgeOnEventDate(personA.birthDate, mCal)
+                else -> null
+            }
+            val ageAtMarB = when {
+                personB.birthDate.isBlank() -> null
+                (isYearOnlyM || isYearOnlyB) && mYear != null -> extractYear(personB.birthDate)?.let { mYear - it }
+                mCal != null -> Companion.calculateAgeOnEventDate(personB.birthDate, mCal)
+                else -> null
+            }
+            if (mCal != null || mYear != null) {
+                if ((ageAtMarA != null && ageAtMarA < 0) || (ageAtMarB != null && ageAtMarB < 0)) {
+                    if (!failures.contains(SpouseValidationFailureReason.CHRONOLOGICAL_LIFESPAN_CONFLICT)) {
+                        failures.add(SpouseValidationFailureReason.CHRONOLOGICAL_LIFESPAN_CONFLICT)
+                    }
+                    failureMessages.add("Chronological Conflict: Marriage date ($mDateStr) cannot occur before either spouse's recorded date of birth.")
+                    legalBases.add("Chronological Feasibility & Article 5, Family Code of the Philippines")
+                } else {
+                    val mUnderA = ageAtMarA != null && ageAtMarA < minimumSpouseAge
+                    val mUnderB = ageAtMarB != null && ageAtMarB < minimumSpouseAge
+                    if (mUnderA || mUnderB) {
+                        if (!failures.contains(SpouseValidationFailureReason.MINIMUM_AGE)) {
+                            failures.add(SpouseValidationFailureReason.MINIMUM_AGE)
+                        }
+                        val wedMsg = when {
+                            mUnderA && mUnderB -> "On the wedding date ($mDateStr), ${personA.firstName} ($ageAtMarA yrs) and ${personB.firstName} ($ageAtMarB yrs) were both under the minimum marriage age of $minimumSpouseAge."
+                            mUnderA -> "On the wedding date ($mDateStr), ${personA.firstName} ${personA.lastName} was only $ageAtMarA year(s) old (minimum marriage age is $minimumSpouseAge)."
+                            else -> "On the wedding date ($mDateStr), ${personB.firstName} ${personB.lastName} was only $ageAtMarB year(s) old (minimum marriage age is $minimumSpouseAge)."
+                        }
+                        failureMessages.add("$wedMsg Under Articles 5 and 35 (1) of the Family Code of the Philippines and Republic Act No. 11596, child marriage is void from the beginning.")
+                        legalBases.add("Articles 5 & 35 (1), Family Code of the Philippines & Republic Act No. 11596")
+                    }
+                }
+            }
             if (!personA.isLiving && personA.deathDate.isNotBlank()) {
                 val dCal = parseDateToCalendar(personA.deathDate)
                 val isAfter = if (mCal != null && dCal != null) mCal.after(dCal)
@@ -355,17 +445,26 @@ class MarriageValidationEngine(
             val spouseBName = existingSpouseB?.let { "${it.firstName} ${it.lastName}".trim() } ?: "an existing spouse"
             val activeSpouseMsg = when {
                 hasActiveA && hasActiveB -> {
-                    "Both ${personA.firstName} and ${personB.firstName} are already married (already have active spouse relationships: ${personA.firstName} is married to $spouseAName and ${personB.firstName} is married to $spouseBName). Under Philippine law (Articles 35(4) and 40, Family Code of the Philippines), a person cannot enter into a new spouse relationship while an existing marriage is active unless the previous relationship has been properly ended through death, annulment, divorce, or legal separation."
+                    "Both ${personA.firstName} and ${personB.firstName} already have an undissolved existing marriage (${personA.firstName} with $spouseAName; ${personB.firstName} with $spouseBName). Under Philippine law (Articles 35(4), 40, and 63(1), Family Code of the Philippines), a person cannot remarry unless the prior marriage was ended by death (Widowed), Annulment/Declaration of Nullity, or recognized Foreign/PD 1083 Divorce — Legal Separation (Art. 63(1)) does not sever the marriage bond."
                 }
                 hasActiveA -> {
-                    "${personA.firstName} ${personA.lastName} is already married to $spouseAName (already has an active spouse relationship). Under Philippine law (Articles 35(4) and 40, Family Code of the Philippines), a person cannot enter into a new spouse relationship while an existing marriage is active unless the previous relationship has been properly ended through death, annulment, divorce, or legal separation."
+                    "${personA.firstName} ${personA.lastName} is already married or legally separated with an active marriage bond to $spouseAName. Under Philippine law (Articles 35(4), 40, and 63(1), Family Code of the Philippines), a person cannot remarry while an existing marriage remains undissolved (Legal Separation does not allow remarriage; only death, annulment/nullity, or recognized divorce ends the bond)."
                 }
                 else -> {
-                    "${personB.firstName} ${personB.lastName} is already married to $spouseBName (already has an active spouse relationship). Under Philippine law (Articles 35(4) and 40, Family Code of the Philippines), a person cannot enter into a new spouse relationship while an existing marriage is active unless the previous relationship has been properly ended through death, annulment, divorce, or legal separation."
+                    "${personB.firstName} ${personB.lastName} is already married or legally separated with an active marriage bond to $spouseBName. Under Philippine law (Articles 35(4), 40, and 63(1), Family Code of the Philippines), a person cannot remarry while an existing marriage remains undissolved (Legal Separation does not allow remarriage; only death, annulment/nullity, or recognized divorce ends the bond)."
                 }
             }
             failureMessages.add(activeSpouseMsg)
-            legalBases.add("Articles 35 (4) & 40, Family Code of the Philippines")
+            val basisTag = if (personA.maritalStatus.equals("Separated", ignoreCase = true) ||
+                personB.maritalStatus.equals("Separated", ignoreCase = true) ||
+                existingSpouseA?.maritalStatus.equals("Separated", ignoreCase = true) == true ||
+                existingSpouseB?.maritalStatus.equals("Separated", ignoreCase = true) == true
+            ) {
+                "Articles 35 (4), 40 & 63 (1), Family Code of the Philippines"
+            } else {
+                "Articles 35 (4) & 40, Family Code of the Philippines"
+            }
+            legalBases.add(basisTag)
         }
 
         // ---------------------------------------------------------------------
@@ -376,14 +475,14 @@ class MarriageValidationEngine(
                 failures.add(SpouseValidationFailureReason.ACTIVE_SPOUSE_EXISTS)
             }
             failureMessages.add(chronoConflictMsg)
-            legalBases.add("Articles 35 (4) & 41, Family Code of the Philippines (Chronological Subsistence of Prior Marriage)")
+            legalBases.add("Articles 35 (4) & 41, Family Code of the Philippines (Prior Marriage Still Active)")
         }
         validatePriorMarriageChronology(personB, personA, personMap)?.let { chronoConflictMsg ->
             if (!failures.contains(SpouseValidationFailureReason.ACTIVE_SPOUSE_EXISTS)) {
                 failures.add(SpouseValidationFailureReason.ACTIVE_SPOUSE_EXISTS)
             }
             failureMessages.add(chronoConflictMsg)
-            legalBases.add("Articles 35 (4) & 41, Family Code of the Philippines (Chronological Subsistence of Prior Marriage)")
+            legalBases.add("Articles 35 (4) & 41, Family Code of the Philippines (Prior Marriage Still Active)")
         }
 
         // ---------------------------------------------------------------------
@@ -417,7 +516,7 @@ class MarriageValidationEngine(
                 3 -> "Great-Grandparent and Great-Grandchild"
                 else -> "${bloodResult.degree}-generation Direct Lineal Descendant"
             }
-            failureMessages.add("Marriage between lineal blood relatives of any degree is not allowed. ${personA.firstName} and ${personB.firstName} have a $lineDesc relationship ($degreeStr degree lineal consanguinity). Under Article 37 (1) of the Family Code of the Philippines, marriages between ascendants and descendants of any degree (whether legitimate or illegitimate) are incestuous and void from the beginning (void ab initio).")
+            failureMessages.add("${personA.firstName} and ${personB.firstName} cannot be listed as husband and wife because they belong to the same direct parent-to-child bloodline ($lineDesc — $degreeStr degree).\n\nLegal Note: Under Article 37 (1) of the Family Code of the Philippines, marriages between direct ancestors and descendants of any degree are considered void from the beginning.")
             legalBases.add("Article 37 (1), Family Code of the Philippines")
         }
 
@@ -426,7 +525,7 @@ class MarriageValidationEngine(
             failures.add(SpouseValidationFailureReason.SIBLING_CONSANGUINITY)
             val isFull = isFullSibling(personA, personB)
             val sibType = if (isFull) "Full Siblings" else "Half Siblings"
-            failureMessages.add("Marriage between full siblings or half siblings is not allowed. ${personA.firstName} and ${personB.firstName} are $sibType. Under Article 37 (2) of the Family Code of the Philippines, marriages between brothers and sisters, whether of the full or half blood, are incestuous and void from the beginning (void ab initio).")
+            failureMessages.add("${personA.firstName} and ${personB.firstName} cannot be listed as husband and wife because they are $sibType (sharing a biological parent).\n\nLegal Note: Under Article 37 (2) of the Family Code of the Philippines, marriages between brothers and sisters (whether full or half blood) are void from the beginning.")
             legalBases.add("Article 37 (2), Family Code of the Philippines")
         }
 
@@ -440,41 +539,90 @@ class MarriageValidationEngine(
                 4 -> if (bloodResult.generationsA == 2 && bloodResult.generationsB == 2) "First Cousins" else "Great-Uncle/Aunt & Grandniece/Nephew"
                 else -> bloodResult.relationshipLabel
             }
-            failureMessages.add("Marriage between collateral blood relatives up to the fourth civil degree is not allowed. ${personA.firstName} and ${personB.firstName} are $displayLabel ($degreeStr degree collateral consanguinity sharing $mrcaName). Under Article 38 (1) of the Family Code of the Philippines, marriages between collateral blood relatives, whether legitimate or illegitimate, up to the fourth civil degree are void from the beginning for reasons of public policy (void ab initio).")
+            failureMessages.add("${personA.firstName} and ${personB.firstName} cannot be listed as husband and wife because they are close family relatives ($displayLabel — $degreeStr degree apart through $mrcaName).\n\nLegal Note: Under Article 38 (1) of the Family Code of the Philippines, marriages between close blood relatives up to the 4th civil degree are prohibited for public policy and void from the beginning.")
             legalBases.add("Article 38 (1), Family Code of the Philippines")
         }
 
         // ---------------------------------------------------------------------
-        // 6. AFFINITY AND STEP-RELATIONSHIP VALIDATION (ART. 38(3) & 38(4))
+        // 6. AFFINITY, STEP-RELATIONSHIP & ADOPTIVE VALIDATION (ART. 38(2)-(8))
         // ---------------------------------------------------------------------
-        val aFather = personA.fatherId?.let { personMap[it] ?: personMap[it.trim().lowercase()] }
-        val aMother = personA.motherId?.let { personMap[it] ?: personMap[it.trim().lowercase()] }
-        val bFather = personB.fatherId?.let { personMap[it] ?: personMap[it.trim().lowercase()] }
-        val bMother = personB.motherId?.let { personMap[it] ?: personMap[it.trim().lowercase()] }
+        fun lookupMember(rawId: String?): Person? {
+            val clean = rawId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return personMap[clean] ?: personMap[clean.lowercase()]
+                ?: personMap.values.firstOrNull { isSameId(it.id, clean) }
+        }
 
-        val isBStepParentOfA = (aFather != null && (aFather.hasSpouseId(personB.id) || personB.hasSpouseId(aFather.id))) ||
-                (aMother != null && (aMother.hasSpouseId(personB.id) || personB.hasSpouseId(aMother.id)))
-        val isAStepParentOfB = (bFather != null && (bFather.hasSpouseId(personA.id) || personA.hasSpouseId(bFather.id))) ||
-                (bMother != null && (bMother.hasSpouseId(personA.id) || personA.hasSpouseId(bMother.id)))
+        val aAdoptParents = personA.allAdoptiveParentIds().mapNotNull { lookupMember(it) }
+        val bAdoptParents = personB.allAdoptiveParentIds().mapNotNull { lookupMember(it) }
+        val aBioParents = personA.allBiologicalParentIds().mapNotNull { lookupMember(it) }
+        val bBioParents = personB.allBiologicalParentIds().mapNotNull { lookupMember(it) }
+
+        val isAdopterAndAdopted = aAdoptParents.any { isSameId(it.id, personB.id) } ||
+                bAdoptParents.any { isSameId(it.id, personA.id) }
+        val isSpouseOfAdopterAndAdopted = aAdoptParents.any { p ->
+            !isSameId(p.id, personB.id) && isNonAnnulledSpouseForAffinity(p, personB)
+        } || bAdoptParents.any { p ->
+            !isSameId(p.id, personA.id) && isNonAnnulledSpouseForAffinity(p, personA)
+        }
+        val isAdopterAndSpouseOfAdopted = personMap.values.any { child ->
+            val bAdoptsChild = child.hasAdoptiveParent(personB.id)
+            val aAdoptsChild = child.hasAdoptiveParent(personA.id)
+            (bAdoptsChild && isNonAnnulledSpouseForAffinity(child, personA)) ||
+                    (aAdoptsChild && isNonAnnulledSpouseForAffinity(child, personB))
+        }
+        val isAdoptedAndBioChildOfAdopter = aAdoptParents.any { aP -> bBioParents.any { bP -> isSameId(aP.id, bP.id) } } ||
+                bAdoptParents.any { bP -> aBioParents.any { aP -> isSameId(aP.id, bP.id) } }
+        val areBothAdoptedBySameAdopter = aAdoptParents.any { aP -> bAdoptParents.any { bP -> isSameId(aP.id, bP.id) } }
+
+        val hasAnyAdoptiveImpediment = isAdopterAndAdopted || isSpouseOfAdopterAndAdopted ||
+            isAdopterAndSpouseOfAdopted || isAdoptedAndBioChildOfAdopter || areBothAdoptedBySameAdopter
+
+        // Evaluate Step-Parent (Art. 38(2)) only for biological/step parents (not already Art. 38(4)-(6)),
+        // and ignore annulled unions or former marriages that ended before child's birth.
+        val isBStepParentOfA = !isAdopterAndAdopted && !isSpouseOfAdopterAndAdopted && (
+            aBioParents.any { bp -> isValidStepParentSpouse(bp, personB, personA) } ||
+                (isSameId(personA.fatherId, personB.id) && personA.fatherRelationshipType.equals("Step", true)) ||
+                (isSameId(personA.motherId, personB.id) && personA.motherRelationshipType.equals("Step", true))
+            )
+        val isAStepParentOfB = !isAdopterAndAdopted && !isSpouseOfAdopterAndAdopted && (
+            bBioParents.any { bp -> isValidStepParentSpouse(bp, personA, personB) } ||
+                (isSameId(personB.fatherId, personA.id) && personB.fatherRelationshipType.equals("Step", true)) ||
+                (isSameId(personB.motherId, personA.id) && personB.motherRelationshipType.equals("Step", true))
+            )
 
         if (isBStepParentOfA || isAStepParentOfB) {
             failures.add(SpouseValidationFailureReason.STEP_RELATIONSHIP)
-            failureMessages.add("Marriage between step-parents and step-children is not allowed. ${personA.firstName} and ${personB.firstName} have a step-parent and step-child relationship. Under Article 38 (3) of the Family Code of the Philippines, marriage between step-parents and step-children is void from the beginning for reasons of public policy (void ab initio).")
-            legalBases.add("Article 38 (3), Family Code of the Philippines")
+            failureMessages.add("${personA.firstName} and ${personB.firstName} cannot be listed as husband and wife because one is the step-parent of the other.\n\nLegal Note: Under Article 38 (2) of the Family Code of the Philippines, marriage between step-parents and step-children is not allowed for public policy and is void from the beginning.")
+            legalBases.add("Article 38 (2), Family Code of the Philippines")
         }
 
-        val isBChildInLawOfA = personMap.values.any {
-            (isSameId(it.fatherId, personA.id) || isSameId(it.motherId, personA.id)) &&
-                (it.hasSpouseId(personB.id) || personB.hasSpouseId(it.id))
+        // Parent-in-Law (Art. 38(3)) — skip duplicating Art. 38(6) adoptive spouse bar
+        val isBChildInLawOfA = !isAdopterAndSpouseOfAdopted && personMap.values.any {
+            it.hasBiologicalParent(personA.id) && isNonAnnulledSpouseForAffinity(it, personB)
         }
-        val isAChildInLawOfB = personMap.values.any {
-            (isSameId(it.fatherId, personB.id) || isSameId(it.motherId, personB.id)) &&
-                (it.hasSpouseId(personA.id) || personA.hasSpouseId(it.id))
+        val isAChildInLawOfB = !isAdopterAndSpouseOfAdopted && personMap.values.any {
+            it.hasBiologicalParent(personB.id) && isNonAnnulledSpouseForAffinity(it, personA)
         }
         if (isBChildInLawOfA || isAChildInLawOfB) {
             failures.add(SpouseValidationFailureReason.AFFINITY_IN_LAW)
-            failureMessages.add("Marriage between parents-in-law and children-in-law is not allowed. ${personA.firstName} and ${personB.firstName} have a parent-in-law and child-in-law relationship. Under Article 38 (4) of the Family Code of the Philippines, marriage between parents-in-law and children-in-law is void from the beginning for reasons of public policy (void ab initio).")
-            legalBases.add("Article 38 (4), Family Code of the Philippines")
+            failureMessages.add("${personA.firstName} and ${personB.firstName} cannot be listed as husband and wife because they are parent-in-law and child-in-law.\n\nLegal Note: Under Article 38 (3) of the Family Code of the Philippines, marriage between parents-in-law and children-in-law is not allowed for public policy and is void from the beginning.")
+            legalBases.add("Article 38 (3), Family Code of the Philippines")
+        }
+
+        val bloodSuffix = if (bloodResult.isBloodRelated) "" else " (0% biological blood)"
+        val adoptiveReasonDetail = when {
+            isAdopterAndAdopted -> "one is recorded as the adoptive parent of the other$bloodSuffix"
+            isSpouseOfAdopterAndAdopted -> "one is the spouse or surviving spouse of the other's adoptive parent$bloodSuffix"
+            isAdopterAndSpouseOfAdopted -> "one is the adoptive parent of the other's spouse or late spouse$bloodSuffix"
+            isAdoptedAndBioChildOfAdopter -> "one is an adopted child and the other is a child of the same adoptive parent$bloodSuffix"
+            areBothAdoptedBySameAdopter -> "both were adopted by the same adoptive parent$bloodSuffix"
+            else -> null
+        }
+
+        if (adoptiveReasonDetail != null) {
+            failures.add(SpouseValidationFailureReason.ADOPTIVE_RELATIONSHIP)
+            failureMessages.add("${personA.firstName} and ${personB.firstName} cannot be listed as husband and wife because $adoptiveReasonDetail.\n\nLegal Note: Under Article 38 (4)–(8) of the Family Code of the Philippines, marriage between these adoptive family members is prohibited for public policy and void from the beginning.")
+            legalBases.add("Article 38 (4)–(8), Family Code of the Philippines (Public Policy)")
         }
 
         // ---------------------------------------------------------------------
@@ -485,13 +633,19 @@ class MarriageValidationEngine(
             val primaryLegal = legalBases.distinct().joinToString("; ")
             val relType = buildRelationshipTypeLabel(failures, bloodResult, personA, personB)
             val path = if (bloodResult.familyPath.isNotEmpty()) bloodResult.familyPath else listOf(personA, personB)
+            val resolvedDegree = if (failures.contains(SpouseValidationFailureReason.ADOPTIVE_RELATIONSHIP) &&
+                bloodResult.category == BloodRelationshipEngine.BloodCategory.NO_BLOOD_RELATIONSHIP) {
+                0
+            } else {
+                bloodResult.degree
+            }
 
             return RelationshipValidationResult(
                 isAllowed = false,
                 reason = primaryReason,
                 legalBasis = primaryLegal,
                 relationshipType = relType,
-                degree = bloodResult.degree,
+                degree = resolvedDegree,
                 familyPath = path,
                 failedValidations = failures,
                 failureMessages = failureMessages
@@ -537,17 +691,18 @@ class MarriageValidationEngine(
         Companion.calculateAge(person, referenceDate)
 
     /**
-     * Checks whether [person] already has an active spouse relationship in [personMap].
-     * An existing marriage is not considered active if properly ended through:
+     * Checks whether [person] already has an active/undissolved marriage bond in [personMap].
+     * An existing marriage is dissolved only by:
      * - Death of the spouse (isLiving == false or deathDate set)
-     * - Dissolution (maritalStatus is Divorced, Annulled, Separated, or Widowed)
+     * - Legal dissolution (maritalStatus is Widowed, Annulled, or recognized Divorced)
+     * Note: Legal Separation ("Separated") under Art. 63(1) does NOT sever the marriage bond!
      */
     fun hasActiveSpouse(
         person: Person,
         candidateSpouseId: String,
         personMap: Map<String, Person>
     ): Pair<Boolean, Person?> {
-        val terminatedStatuses = setOf("divorced", "annulled", "separated", "widowed")
+        val dissolvedStatuses = setOf("divorced", "annulled", "widowed")
         val candidateSpouse = personMap[candidateSpouseId] ?: personMap[candidateSpouseId.trim().lowercase()]
             ?: personMap.values.find { isSameId(it.id, candidateSpouseId) }
 
@@ -556,9 +711,48 @@ class MarriageValidationEngine(
         if (candidateSpouse != null && person.formerSpouseIds.any { isSameId(it, candidateSpouseId) }) {
             val isCandidateEnded = !candidateSpouse.isLiving ||
                 candidateSpouse.deathDate.isNotBlank() ||
-                candidateSpouse.maritalStatus.trim().lowercase() in terminatedStatuses
+                candidateSpouse.maritalStatus.trim().lowercase() in dissolvedStatuses
             if (isCandidateEnded) {
                 return Pair(false, null)
+            }
+        }
+
+        // Legal Separation (Art. 63(1)) does NOT dissolve marriage even if spouseId is null/unlisted!
+        // Never block a member from their own separated spouse.
+        val isOwnSeparatedSpouse = isSameId(person.spouseId, candidateSpouseId) ||
+            (candidateSpouse != null && isSameId(candidateSpouse.spouseId, person.id))
+        if (person.maritalStatus.trim().equals("Separated", ignoreCase = true) &&
+            !isOwnSeparatedSpouse
+        ) {
+            val sepSpouse = person.spouseId?.let { sId ->
+                personMap[sId] ?: personMap[sId.lowercase()] ?: personMap.values.find { isSameId(it.id, sId) }
+            }
+            if (sepSpouse == null || (sepSpouse.isLiving && sepSpouse.deathDate.isBlank())) {
+                return Pair(
+                    true,
+                    sepSpouse ?: Person(id = person.spouseId ?: "legally_separated", firstName = "their legally separated", lastName = "spouse")
+                )
+            }
+        }
+
+        // Check per-union marriageRecords for another active/separated marriage first
+        for (rec in person.marriageRecords) {
+            val otherId = rec.spouseId.trim()
+            if (otherId.isEmpty() || isSameId(otherId, candidateSpouseId) || isSameId(otherId, person.id)) continue
+            val recStatus = rec.status.trim().lowercase()
+            if (recStatus in setOf("active", "married", "separated") || recStatus.isBlank()) {
+                val otherPartner = personMap[otherId] ?: personMap[otherId.lowercase()]
+                    ?: personMap.values.find { isSameId(it.id, otherId) }
+                val partnerEnded = otherPartner != null && (
+                    !otherPartner.isLiving ||
+                        otherPartner.deathDate.isNotBlank() ||
+                        otherPartner.maritalStatus.trim().lowercase() in dissolvedStatuses
+                    )
+                val personSelfEnded = person.maritalStatus.trim().lowercase() in dissolvedStatuses &&
+                    !recStatus.equals("separated", ignoreCase = true)
+                if (!partnerEnded && !personSelfEnded && rec.endDate.isBlank()) {
+                    return Pair(true, otherPartner ?: Person(id = otherId, firstName = "existing", lastName = "spouse"))
+                }
             }
         }
 
@@ -568,7 +762,7 @@ class MarriageValidationEngine(
         } else null
 
         val existingSpouse = if (directSpouse != null && directSpouse.isLiving && directSpouse.deathDate.isBlank() &&
-            directSpouse.maritalStatus.trim().lowercase() !in terminatedStatuses
+            directSpouse.maritalStatus.trim().lowercase() !in dissolvedStatuses
         ) {
             directSpouse
         } else {
@@ -580,17 +774,25 @@ class MarriageValidationEngine(
                     !person.formerSpouseIds.any { fId -> isSameId(fId, it.id) } &&
                     it.isLiving &&
                     it.deathDate.isBlank() &&
-                    it.maritalStatus.trim().lowercase() !in terminatedStatuses
+                    it.maritalStatus.trim().lowercase() !in dissolvedStatuses
             } ?: directSpouse
         }
 
         if (existingSpouse == null) {
             // Check if person has an un-ended marriage status with an unknown/unloaded spouse ID
             if (!existingSpouseId.isNullOrBlank() && !isSameId(existingSpouseId, candidateSpouseId)) {
-                if (person.maritalStatus.trim().lowercase() !in terminatedStatuses) {
+                val pairRec = person.marriageRecordFor(existingSpouseId)
+                val pairDissolved = pairRec?.status?.trim()?.lowercase() in dissolvedStatuses
+                if (!pairDissolved && person.maritalStatus.trim().lowercase() !in dissolvedStatuses) {
                     return Pair(true, Person(id = existingSpouseId, firstName = "existing", lastName = "spouse"))
                 }
             }
+            return Pair(false, null)
+        }
+
+        // Check per-union marriageRecord status between person and existingSpouse
+        val existingUnionRec = person.marriageRecordFor(existingSpouse.id) ?: existingSpouse.marriageRecordFor(person.id)
+        if (existingUnionRec != null && existingUnionRec.status.trim().lowercase() in dissolvedStatuses) {
             return Pair(false, null)
         }
 
@@ -600,11 +802,11 @@ class MarriageValidationEngine(
             return Pair(false, null)
         }
 
-        // 2. Check marital status indicating termination
+        // 2. Check marital status indicating true legal dissolution (Art. 63(1): "Separated" does NOT dissolve!)
         val personStatus = person.maritalStatus.trim().lowercase()
         val spouseStatus = existingSpouse.maritalStatus.trim().lowercase()
 
-        if (personStatus in terminatedStatuses || spouseStatus in terminatedStatuses) {
+        if (personStatus in dissolvedStatuses || spouseStatus in dissolvedStatuses) {
             return Pair(false, null)
         }
 
@@ -666,33 +868,74 @@ class MarriageValidationEngine(
         if (priorSpouses.isEmpty()) return null
 
         for (prior in priorSpouses) {
+            val priorRec = remarryingPerson.marriageRecordFor(prior.id) ?: prior.marriageRecordFor(remarryingPerson.id)
+            val proposedRec = remarryingPerson.marriageRecordFor(newPartner.id) ?: newPartner.marriageRecordFor(remarryingPerson.id)
+            val priorMDate = priorRec?.startDate?.takeIf { it.isNotBlank() } ?: prior.marriageDate.trim()
+            val priorEndDate = priorRec?.endDate?.takeIf { it.isNotBlank() } ?: prior.deathDate.trim()
             val proposedMDate = when {
+                proposedRec != null && proposedRec.startDate.isNotBlank() -> proposedRec.startDate.trim()
                 newPartner.marriageDate.isNotBlank() -> newPartner.marriageDate.trim()
                 remarryingPerson.marriageDate.isNotBlank() &&
-                    !remarryingPerson.marriageDate.trim().equals(prior.marriageDate.trim(), ignoreCase = true) ->
+                    !remarryingPerson.marriageDate.trim().equals(priorMDate, ignoreCase = true) ->
                     remarryingPerson.marriageDate.trim()
                 else -> ""
             }
             if (proposedMDate.isBlank()) continue
 
             // Rule 1: Proposed marriage date with new spouse is earlier than or equal to prior marriage date
-            if (prior.marriageDate.isNotBlank()) {
-                val cmpMarriage = compareChronology(proposedMDate, prior.marriageDate)
+            if (priorMDate.isNotBlank()) {
+                val cmpMarriage = compareChronology(proposedMDate, priorMDate)
                 if (cmpMarriage != null && cmpMarriage <= 0) {
-                    return "Chronological & Legal Conflict (Article 35(4), Family Code): The marriage date ($proposedMDate) between ${remarryingPerson.firstName} ${remarryingPerson.lastName} and ${newPartner.firstName} ${newPartner.lastName} cannot be earlier than or on the same date as ${remarryingPerson.firstName}'s prior marriage to ${prior.firstName} ${prior.lastName} (${prior.marriageDate}). Under Philippine law, a remarriage after widowhood must take place after the prior marriage and after the passing of the first spouse."
+                    return "Chronological & Legal Conflict (Article 35(4), Family Code): The marriage date ($proposedMDate) between ${remarryingPerson.firstName} ${remarryingPerson.lastName} and ${newPartner.firstName} ${newPartner.lastName} cannot be earlier than or on the same date as ${remarryingPerson.firstName}'s prior marriage to ${prior.firstName} ${prior.lastName} ($priorMDate). Under Philippine law, a remarriage after widowhood or dissolution must take place after the prior marriage ended."
                 }
             }
 
-            // Rule 2: Proposed marriage date with new spouse is earlier than or on prior spouse's death date
-            if (prior.deathDate.isNotBlank()) {
-                val cmpDeath = compareChronology(proposedMDate, prior.deathDate)
+            // Rule 2: Proposed marriage date with new spouse is earlier than or on prior spouse's passing/dissolution date
+            if (priorEndDate.isNotBlank()) {
+                val cmpDeath = compareChronology(proposedMDate, priorEndDate)
                 if (cmpDeath != null && cmpDeath <= 0) {
-                    val priorMTag = if (prior.marriageDate.isNotBlank()) " (married on ${prior.marriageDate})" else ""
-                    return "Chronological & Legal Conflict (Article 35(4), Family Code): ${remarryingPerson.firstName} ${remarryingPerson.lastName} cannot marry ${newPartner.firstName} ${newPartner.lastName} on $proposedMDate because their prior spouse ${prior.firstName} ${prior.lastName} was still living until ${prior.deathDate}$priorMTag. Under Article 35(4) of the Family Code of the Philippines, a marriage contracted while a prior spouse is still living is bigamous and void from the beginning."
+                    val priorMTag = if (priorMDate.isNotBlank()) " (married on $priorMDate)" else ""
+                    return "Chronological & Legal Conflict (Article 35(4), Family Code): ${remarryingPerson.firstName} ${remarryingPerson.lastName} cannot marry ${newPartner.firstName} ${newPartner.lastName} on $proposedMDate because their prior marriage to ${prior.firstName} ${prior.lastName} remained active until $priorEndDate$priorMTag. Under Article 35(4) of the Family Code of the Philippines, a marriage contracted while a prior marriage remains active is bigamous and void from the beginning."
                 }
             }
         }
         return null
+    }
+
+    private fun isNonAnnulledSpouseForAffinity(a: Person, b: Person): Boolean {
+        if (!a.hasSpouseId(b.id) && !b.hasSpouseId(a.id)) return false
+        val recA = a.marriageRecordFor(b.id)
+        val recB = b.marriageRecordFor(a.id)
+        if (recA?.status.equals("Annulled", ignoreCase = true) ||
+            recB?.status.equals("Annulled", ignoreCase = true)
+        ) {
+            return false
+        }
+        val isFormer = a.formerSpouseIds.any { isSameId(it, b.id) } ||
+            b.formerSpouseIds.any { isSameId(it, a.id) }
+        if (isFormer && (a.maritalStatus.equals("Annulled", ignoreCase = true) ||
+                b.maritalStatus.equals("Annulled", ignoreCase = true))
+        ) {
+            return false
+        }
+        return true
+    }
+
+    private fun isValidStepParentSpouse(parent: Person, spouse: Person, child: Person): Boolean {
+        if (!isNonAnnulledSpouseForAffinity(parent, spouse)) return false
+        if (isSameId(parent.id, spouse.id)) return false
+        if (child.birthDate.isNotBlank()) {
+            val rec = parent.marriageRecordFor(spouse.id) ?: spouse.marriageRecordFor(parent.id)
+            val endDate = rec?.endDate?.takeIf { it.isNotBlank() }
+                ?: spouse.deathDate.takeIf { !spouse.isLiving && it.isNotBlank() }
+                ?: parent.deathDate.takeIf { !parent.isLiving && it.isNotBlank() }
+                ?: ""
+            if (endDate.isNotBlank()) {
+                val cmp = compareChronology(endDate, child.birthDate)
+                if (cmp != null && cmp < 0) return false
+            }
+        }
+        return true
     }
 
     private fun compareChronology(dateA: String, dateB: String): Int? {
@@ -751,6 +994,9 @@ class MarriageValidationEngine(
                 }
                 SpouseValidationFailureReason.STEP_RELATIONSHIP -> "Step-Parent and Step-Child"
                 SpouseValidationFailureReason.AFFINITY_IN_LAW -> "Parent-in-Law and Child-in-Law"
+                SpouseValidationFailureReason.ADOPTIVE_RELATIONSHIP ->
+                    if (bloodResult.isBloodRelated) "Adoptive Family Relationship (Public Policy Bar)"
+                    else "Adoptive Family Relationship (0% Blood · Public Policy Bar)"
                 SpouseValidationFailureReason.IMPOSSIBLE_CYCLE -> "Impossible Ancestry Cycle"
                 SpouseValidationFailureReason.MARRIAGE_AFTER_DEATH -> "Post-Mortem Marriage Error"
                 SpouseValidationFailureReason.CHRONOLOGICAL_LIFESPAN_CONFLICT -> "Chronological Lifespan Conflict"
@@ -770,6 +1016,9 @@ class MarriageValidationEngine(
         if (failures.contains(SpouseValidationFailureReason.COLLATERAL_CONSANGUINITY_4TH_DEGREE)) labels.add("Collateral Relatives (4th Degree or Below)")
         if (failures.contains(SpouseValidationFailureReason.STEP_RELATIONSHIP)) labels.add("Step-Relation")
         if (failures.contains(SpouseValidationFailureReason.AFFINITY_IN_LAW)) labels.add("In-Law Relation")
+        if (failures.contains(SpouseValidationFailureReason.ADOPTIVE_RELATIONSHIP)) {
+            labels.add(if (bloodResult.isBloodRelated) "Adoptive Relation" else "Adoptive Relation (0% Blood)")
+        }
         if (failures.contains(SpouseValidationFailureReason.MARRIAGE_AFTER_DEATH)) labels.add("Marriage After Death")
         if (failures.contains(SpouseValidationFailureReason.CHRONOLOGICAL_LIFESPAN_CONFLICT)) labels.add("Chronological Lifespan Conflict")
         return labels.joinToString(", ").ifEmpty { "Prohibited Spouse Relationship" }
@@ -815,15 +1064,24 @@ class MarriageValidationEngine(
         }
 
         // ---------------------------------------------------------------------
-        // RULE 5: A person cannot be linked as both biological parent and spouse
+        // RULE 5: A person cannot be linked as both parent and spouse
         // ---------------------------------------------------------------------
         val areSpouses = parent.hasSpouseId(child.id) || child.hasSpouseId(parent.id)
-        if (areSpouses && isBiological(relationshipType)) {
+        if (areSpouses) {
+            val isBio = isBiological(relationshipType)
             return RelationshipValidationResult(
                 isAllowed = false,
-                reason = "A person cannot be linked as both biological parent and spouse of the same person. ${parent.firstName} ${parent.lastName} and ${child.firstName} ${child.lastName} are currently registered as spouses.",
-                legalBasis = "Article 37 (1), Family Code of the Philippines & Universal Genealogical Integrity",
-                relationshipType = "Spouse as Biological Parent",
+                reason = if (isBio) {
+                    "A person cannot be linked as both biological parent and spouse of the same person. ${parent.firstName} ${parent.lastName} and ${child.firstName} ${child.lastName} are already registered as spouses."
+                } else {
+                    "A person cannot be linked as both adoptive parent and spouse of the same person. ${parent.firstName} ${parent.lastName} and ${child.firstName} ${child.lastName} have a recorded marital link."
+                },
+                legalBasis = if (isBio) {
+                    "Article 37 (1), Family Code of the Philippines & Universal Genealogical Integrity"
+                } else {
+                    "Article 38 (4), Family Code of the Philippines & Universal Genealogical Integrity"
+                },
+                relationshipType = if (isBio) "Spouse as Biological Parent" else "Spouse as Adoptive Parent",
                 degree = 1,
                 familyPath = listOf(parent, child)
             )
@@ -873,7 +1131,7 @@ class MarriageValidationEngine(
                     return RelationshipValidationResult(
                         isAllowed = false,
                         reason = "A son-in-law or daughter-in-law must be connected as the spouse of an existing child. They must never be connected as a biological child of the parent-in-law. $childName is the $inLawTitle of $parentName (married to $parentName's child, $spouseChildName).",
-                        legalBasis = "Article 38 (4), Family Code of the Philippines & Philippine Family Law on Affinity",
+                        legalBasis = "Article 38 (3), Family Code of the Philippines & Philippine Family Law on Affinity",
                         relationshipType = "$inLawLabel (Affinity)",
                         degree = 1,
                         familyPath = listOf(parent, pChild, child)
@@ -896,7 +1154,7 @@ class MarriageValidationEngine(
                     return RelationshipValidationResult(
                         isAllowed = false,
                         reason = "A son-in-law or daughter-in-law must be connected as the spouse of an existing child. They must never be connected as a biological parent of their parent-in-law. $parentName is the $inLawTitle of $childName (married to $childName's child, $spouseChildName).",
-                        legalBasis = "Article 38 (4), Family Code of the Philippines & Philippine Family Law on Affinity",
+                        legalBasis = "Article 38 (3), Family Code of the Philippines & Philippine Family Law on Affinity",
                         relationshipType = "$inLawLabel (Affinity)",
                         degree = 1,
                         familyPath = listOf(child, cChild, parent)
@@ -945,11 +1203,10 @@ class MarriageValidationEngine(
             val current = queue.removeFirst()
             val currentPerson = current.person
 
-            // Ascend to biological or legal parents
-            val parents = listOfNotNull(
-                currentPerson.fatherId?.let { personMap[it] },
-                currentPerson.motherId?.let { personMap[it] }
-            )
+            // Ascend across both biological and adoptive parents to catch any cycle
+            val parents = currentPerson.allParentIds().mapNotNull { pid ->
+                personMap[pid] ?: personMap.values.firstOrNull { isSameId(it.id, pid) }
+            }
 
             for (p in parents) {
                 if (p.id.trim().lowercase() == targetAncestorId) {
@@ -982,9 +1239,14 @@ class MarriageValidationEngine(
         return relType.isNullOrBlank() || relType.equals("Biological", ignoreCase = true)
     }
 
+    private fun isAdoptive(relType: String?): Boolean {
+        return !relType.isNullOrBlank() &&
+            (relType.equals("Adoptive", ignoreCase = true) || relType.equals("Adopted", ignoreCase = true))
+    }
+
     private fun getOrdinalSuffix(n: Int): String {
         return when {
-            n in 11..13 -> "th"
+            n % 100 in 11..13 -> "th"
             n % 10 == 1 -> "st"
             n % 10 == 2 -> "nd"
             n % 10 == 3 -> "rd"

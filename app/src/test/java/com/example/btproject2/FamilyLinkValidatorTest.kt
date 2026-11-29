@@ -168,7 +168,7 @@ class FamilyLinkValidatorTest {
         val child = Person(id = "c1", firstName = "Child", lastName = "Test", gender = "Male", birthDate = "2000-01-01")
         val result = FamilyLinkValidator.validateParentChild(parent = deceasedMother, child = child, role = "mother")
         assertFalse("Mother giving birth after death must be blocked", result.isValid)
-        assertTrue(result.errors.any { it.title.contains("Post-Mortem Birth") })
+        assertTrue(result.errors.any { it.title.contains("Passing Date") || it.title.contains("Passed Before Birth") })
     }
 
     // ── Candidate Filtering Tests ─────────────────────────────────
@@ -252,8 +252,8 @@ class FamilyLinkValidatorTest {
         val tree = listOf(pedroWithSpouse, claraWithSpouse, renzyOnlyFather, ghillain)
 
         val result = FamilyLinkValidator.validateCoParents(renzyOnlyFather, claraWithSpouse, tree)
-        assertFalse("Stepmother and stepson co-parenting must be blocked under Art. 38(3)", result.isValid)
-        assertTrue("Error must cite Article 38 (3)", result.errors.any { it.legalArticle.contains("38 (3)") })
+        assertFalse("Stepmother and stepson co-parenting must be blocked under Art. 38(2)", result.isValid)
+        assertTrue("Error must cite Article 38 (2)", result.errors.any { it.legalArticle.contains("38 (2)") })
     }
 
     @Test
@@ -264,8 +264,8 @@ class FamilyLinkValidatorTest {
         val tree = listOf(pedroWithSpouse, claraWithSpouse, renzyOnlyFather)
 
         val result = FamilyLinkValidator.validateSpouse(renzyOnlyFather, claraWithSpouse, tree)
-        assertFalse("Marriage between stepmother and stepson must be blocked under Art. 38(3)", result.isValid)
-        assertTrue(result.errors.any { it.legalArticle.contains("38 (3)") })
+        assertFalse("Marriage between stepmother and stepson must be blocked under Art. 38(2)", result.isValid)
+        assertTrue(result.errors.any { it.legalArticle.contains("38 (2)") })
     }
 
     @Test

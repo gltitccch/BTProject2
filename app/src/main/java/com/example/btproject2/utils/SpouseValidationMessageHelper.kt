@@ -39,8 +39,32 @@ object SpouseValidationMessageHelper {
                     val ageA = MarriageValidationEngine.calculateAge(personA)
                     val ageB = MarriageValidationEngine.calculateAge(personB)
                     val minAge = MarriageValidationEngine.DEFAULT_MINIMUM_SPOUSE_AGE
-                    val isAUnderage = ageA != null && ageA < minAge
-                    val isBUnderage = ageB != null && ageB < minAge
+                    var isAUnderage = ageA != null && ageA < minAge
+                    var isBUnderage = ageB != null && ageB < minAge
+
+                    if (!isAUnderage && !isBUnderage) {
+                        val effectiveMDate = personA.marriageRecordFor(personB.id)?.startDate?.takeIf { it.isNotBlank() }
+                            ?: personB.marriageRecordFor(personA.id)?.startDate?.takeIf { it.isNotBlank() }
+                            ?: personA.marriageDate.ifBlank { personB.marriageDate }
+                        val wedCal = com.example.btproject2.engine.FamilyLinkValidator.parseDateToCalendar(effectiveMDate)
+                        val wedAgeA = wedCal?.let { MarriageValidationEngine.calculateAgeOnEventDate(personA.birthDate, it) }
+                        val wedAgeB = wedCal?.let { MarriageValidationEngine.calculateAgeOnEventDate(personB.birthDate, it) }
+                        if (wedAgeA != null || wedAgeB != null) {
+                            isAUnderage = wedAgeA != null && wedAgeA < minAge
+                            isBUnderage = wedAgeB != null && wedAgeB < minAge
+                        } else {
+                            val ageLine = result.failureMessages.firstOrNull {
+                                it.contains("minimum marriage age", ignoreCase = true) ||
+                                    it.contains("minimum age requirement", ignoreCase = true)
+                            }.orEmpty()
+                            if (personA.firstName.isNotBlank() && ageLine.contains(personA.firstName, ignoreCase = true)) {
+                                isAUnderage = true
+                            }
+                            if (personB.firstName.isNotBlank() && ageLine.contains(personB.firstName, ignoreCase = true)) {
+                                isBUnderage = true
+                            }
+                        }
+                    }
 
                     if (isAUnderage && isBUnderage) {
                         bulletPoints.add("Unable to add this person as a spouse because both members do not meet the minimum age requirement.")
@@ -61,25 +85,28 @@ object SpouseValidationMessageHelper {
                 SpouseValidationFailureReason.LINEAL_CONSANGUINITY,
                 SpouseValidationFailureReason.SIBLING_CONSANGUINITY,
                 SpouseValidationFailureReason.COLLATERAL_CONSANGUINITY_4TH_DEGREE -> {
-                    bulletPoints.add("Unable to add this person as a spouse because they are directly related by blood.")
+                    bulletPoints.add("Unable to add this person as a spouse because they are directly related by blood. Close family members within the 4th degree cannot be listed as husband and wife.")
                 }
                 SpouseValidationFailureReason.PARENT_SPOUSE_CONFLICT -> {
-                    bulletPoints.add("Unable to add this person as a spouse because a person cannot be linked as both biological parent and spouse of the same person.")
+                    bulletPoints.add("A parent and child cannot be linked as husband and wife.")
                 }
                 SpouseValidationFailureReason.STEP_RELATIONSHIP -> {
-                    bulletPoints.add("Unable to add this person as a spouse because step-parents and step-children cannot marry under Philippine Family Code Article 38(3).")
+                    bulletPoints.add("A step-parent and step-child cannot be linked as husband and wife under Philippine family law.")
                 }
                 SpouseValidationFailureReason.AFFINITY_IN_LAW -> {
-                    bulletPoints.add("Unable to add this person as a spouse because parents-in-law and children-in-law cannot marry under Philippine Family Code Article 38(4).")
+                    bulletPoints.add("A parent-in-law and child-in-law cannot be linked as husband and wife under Philippine family law.")
+                }
+                SpouseValidationFailureReason.ADOPTIVE_RELATIONSHIP -> {
+                    bulletPoints.add("Members connected by an adoptive parent-child or adoptive sibling bond cannot be linked as husband and wife under Philippine Family Code Article 38.")
                 }
                 SpouseValidationFailureReason.IMPOSSIBLE_CYCLE -> {
-                    bulletPoints.add("Unable to add this person as a spouse because it would create an impossible cyclical relationship.")
+                    bulletPoints.add("Linking these two people as spouses would create a circular family loop (someone ending up as their own ancestor or descendant).")
                 }
                 SpouseValidationFailureReason.MARRIAGE_AFTER_DEATH -> {
-                    bulletPoints.add("Unable to add this person as a spouse because the marriage date cannot occur after either spouse's date of death.")
+                    bulletPoints.add("A marriage date cannot happen after either partner has already passed away.")
                 }
                 SpouseValidationFailureReason.CHRONOLOGICAL_LIFESPAN_CONFLICT -> {
-                    bulletPoints.add("Unable to add this person as a spouse because their recorded birth or death years do not overlap as adults (chronological lifespan conflict).")
+                    bulletPoints.add("Their recorded birth or death years show they did not live at the same time as adults.")
                 }
             }
         }
@@ -89,14 +116,27 @@ object SpouseValidationMessageHelper {
             bulletPoints.add("Unable to add this person as a spouse because: ${result.reason}")
         }
 
-        val mainText = if (bulletPoints.size == 1) {
-            bulletPoints.first()
+        val uniqueBullets = bulletPoints.distinct()
+        val mainText = if (uniqueBullets.size == 1) {
+            uniqueBullets.first()
         } else {
-            bulletPoints.distinct().joinToString("\n• ", prefix = "• ")
+            uniqueBullets.joinToString("\n• ", prefix = "• ")
         }
 
-        val legal = if (result.legalBasis.isNotBlank()) "\n\nLegal Basis: ${result.legalBasis}" else ""
-        val details = if (result.reason.isNotBlank() && !mainText.contains(result.reason)) "\n\nDetails: ${result.reason}" else ""
+        val legal = if (result.legalBasis.isNotBlank()) "\n\nLegal Reference: ${result.legalBasis}" else ""
+        val reasonClean = result.reason.trim()
+        val isReasonRedundant = reasonClean.isBlank() ||
+            mainText.contains(reasonClean, ignoreCase = true) ||
+            (uniqueBullets.size == 1 && (
+                reasonClean.contains("minimum age", ignoreCase = true) && mainText.contains("minimum age", ignoreCase = true) &&
+                    !reasonClean.contains("wedding date", ignoreCase = true) ||
+                reasonClean.contains("gender", ignoreCase = true) && mainText.contains("gender", ignoreCase = true) ||
+                reasonClean.contains("already", ignoreCase = true) && mainText.contains("active spouse", ignoreCase = true) &&
+                    !reasonClean.contains("Legal Separation", ignoreCase = true) &&
+                    !reasonClean.contains("Prior marriage", ignoreCase = true) &&
+                    !reasonClean.contains("remained active", ignoreCase = true)
+            ))
+        val details = if (!isReasonRedundant) "\n\nDetails: $reasonClean" else ""
         val path = if (result.familyPath.isNotEmpty()) {
             "\n\nConnecting Path: " + result.familyPath.joinToString(" ➔ ") { "${it.firstName} ${it.lastName}" }
         } else ""
@@ -133,19 +173,21 @@ object SpouseValidationMessageHelper {
             SpouseValidationFailureReason.LINEAL_CONSANGUINITY,
             SpouseValidationFailureReason.SIBLING_CONSANGUINITY,
             SpouseValidationFailureReason.COLLATERAL_CONSANGUINITY_4TH_DEGREE ->
-                "Unable to add this person as a spouse because they are directly related by blood."
+                "Unable to link as husband and wife because they are closely related by blood."
             SpouseValidationFailureReason.PARENT_SPOUSE_CONFLICT ->
-                "Unable to add this person as a spouse because a person cannot be linked as both biological parent and spouse of the same person."
+                "A parent and child cannot be linked as husband and wife."
             SpouseValidationFailureReason.STEP_RELATIONSHIP ->
-                "Unable to add this person as a spouse because of a prohibited step-relationship."
+                "A step-parent and step-child cannot be linked as husband and wife."
             SpouseValidationFailureReason.AFFINITY_IN_LAW ->
-                "Unable to add this person as a spouse because of a prohibited in-law relationship."
+                "A parent-in-law and child-in-law cannot be linked as husband and wife."
+            SpouseValidationFailureReason.ADOPTIVE_RELATIONSHIP ->
+                "Members in an adoptive parent-child or adoptive sibling family bond cannot be linked as husband and wife."
             SpouseValidationFailureReason.IMPOSSIBLE_CYCLE ->
-                "Unable to add this person as a spouse because it creates an impossible generational loop."
+                "Cannot save because this link creates a circular family loop."
             SpouseValidationFailureReason.MARRIAGE_AFTER_DEATH ->
-                "Unable to add this person as a spouse because the marriage date cannot occur after either spouse's date of death."
+                "A marriage date cannot happen after either partner has passed away."
             SpouseValidationFailureReason.CHRONOLOGICAL_LIFESPAN_CONFLICT ->
-                "Unable to add this person as a spouse because their recorded birth or death years do not overlap as adults."
+                "Their recorded birth or death years do not overlap as adults."
         }
     }
 }

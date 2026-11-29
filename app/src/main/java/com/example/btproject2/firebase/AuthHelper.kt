@@ -85,6 +85,41 @@ class AuthHelper {
             .addOnFailureListener { onFailure(it) }
     }
 
+    /**
+     * Verifies the signed-in user's live login password with Firebase Auth before
+     * sensitive security operations (moving a clan to recovery or resetting Security PIN).
+     */
+    fun reauthenticateWithPassword(
+        password: String,
+        onSuccess: () -> Unit,
+        onFailure: (String) -> Unit
+    ) {
+        val user = auth.currentUser
+        val email = user?.email?.trim().orEmpty()
+        if (user == null || email.isBlank()) {
+            onFailure("Your session expired. Please sign in again.")
+            return
+        }
+        if (password.isEmpty()) {
+            onFailure("Please enter your account password.")
+            return
+        }
+        val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email, password)
+        user.reauthenticate(credential)
+            .addOnSuccessListener { onSuccess() }
+            .addOnFailureListener { err ->
+                val message = when (err) {
+                    is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException ->
+                        "Incorrect password. Please try again."
+                    is com.google.firebase.FirebaseTooManyRequestsException ->
+                        "Too many attempts. Please wait a moment and try again."
+                    else -> err.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: "Could not verify password. Check your connection and try again."
+                }
+                onFailure(message)
+            }
+    }
+
     fun sendEmailVerification(
         onSuccess: () -> Unit,
         onFailure: (Exception) -> Unit

@@ -42,10 +42,10 @@ class KinTraceSpotlightTourTest {
         // Step 10: Organize Mode & Free Move layout customizer
         val organizeStep = steps[9]
         assertEquals("Step 10 must target the organize floating button", R.id.btnToggleOrganizeMode, organizeStep.targetViewId)
-        assertEquals("Free Move & Custom Layout", organizeStep.title)
-        assertEquals("✎", organizeStep.icon)
+        assertEquals("Arrange Cards & Bend Lines", organizeStep.title)
+        assertTrue("Section label must be populated", organizeStep.sectionLabel.isNotBlank())
         assertTrue("Description must explain free dragging", organizeStep.description.contains("drag"))
-        assertTrue("Description must explain ↩ Undo", organizeStep.description.contains("Undo"))
+        assertTrue("Description must explain Undo", organizeStep.description.contains("Undo"))
         assertNotNull("Step 10 must have an onStepEnter callback to dismiss modal", organizeStep.onStepEnter)
     }
 
@@ -76,14 +76,14 @@ class KinTraceSpotlightTourTest {
         // Step 1: Top action bar (Undo, Reset, banner)
         val step1 = editorSteps[0]
         assertEquals(R.id.layoutOrganizeModeBar, step1.targetViewId)
-        assertEquals("Organize Controls & Single-Step Undo", step1.title)
-        assertTrue("Step 1 must explain ↩ Undo", step1.description.contains("Undo"))
-        assertTrue("Step 1 must explain ↺ Reset", step1.description.contains("Reset"))
+        assertEquals("Drag Any Person & Undo Anytime", step1.title)
+        assertTrue("Step 1 must explain Undo", step1.description.contains("Undo"))
+        assertTrue("Step 1 must explain Reset", step1.description.contains("Reset"))
 
         // Step 2: Line handles and Done button
         val step2 = editorSteps[1]
         assertEquals(R.id.btnDoneOrganize, step2.targetViewId)
-        assertEquals("Bend Connector Lines & Save", step2.title)
+        assertEquals("Bend Lines & Save Layout", step2.title)
         assertTrue("Step 2 must explain line handles and saving", step2.description.contains("Done"))
 
         // Viewers are 100% strictly excluded from Organize Mode tutorial

@@ -14,28 +14,72 @@
         android:paddingEnd="20dp"
         android:paddingBottom="36dp">
 
-        <!-- Back Navigation Pill -->
-        <TextView
-            android:id="@+id/btnBack"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:background="@drawable/bg_nav_back_pill"
+        <!-- Top Navigation Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingStart="12dp"
-            android:paddingEnd="14dp"
-            android:text="← Back"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:textColor="@color/primary"
-            android:layout_marginBottom="16dp"
-            android:clickable="true"
-            android:focusable="true" />
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:id="@+id/btnBack"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_nav_back_pill"
+                android:gravity="center_vertical"
+                android:paddingStart="12dp"
+                android:paddingEnd="14dp"
+                android:text="← Back"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="@color/primary"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <LinearLayout
+                android:id="@+id/btnGuidedTourRelTypes"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:background="@drawable/bg_pillar_guide_pill"
+                android:paddingStart="10dp"
+                android:paddingEnd="11dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="Marriage Rules Guide">
+
+                <ImageView
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:src="@drawable/ic_pillar_compass"
+                    android:tint="@color/pillar_accent"
+                    android:layout_marginEnd="4dp"
+                    android:contentDescription="@null" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Guide"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_accent"
+                    android:singleLine="true" />
+            </LinearLayout>
+        </LinearLayout>
 
         <!-- Title Header -->
         <TextView
+            android:id="@+id/tvRelTypesTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Relationship Types &amp; Consanguinity"
+            android:text="Family Relationships &amp; Marriage Rules"
             android:textSize="24sp"
             android:textStyle="bold"
             android:textColor="@color/text_primary"
@@ -44,13 +88,14 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Roman Civil Method &amp; Philippine Family Code Guide"
+            android:text="Simple Philippine Family Code Guide"
             android:textSize="13sp"
             android:textColor="@color/text_secondary"
             android:layout_marginBottom="20dp" />
 
-        <!-- Hero Card: Roman Civil Method (Art. 963 Civil Code) -->
+        <!-- Hero Card -->
         <LinearLayout
+            android:id="@+id/cardRelTypesHero"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
@@ -61,7 +106,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="ROMAN CIVIL METHOD"
+                android:text="HOW STEPS ARE COUNTED"
                 android:textSize="10sp"
                 android:textStyle="bold"
                 android:textColor="@color/mint_text"
@@ -76,7 +121,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Civil Code of the Philippines (Art. 963)"
+                android:text="Philippine Family Law Rules"
                 android:textSize="16sp"
                 android:textStyle="bold"
                 android:textColor="@color/gold_accent"
@@ -85,17 +130,18 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Proximity of relationship is determined by the number of generations. Each generation forms one degree. In the direct line, degrees equal the steps ascending or descending. In the collateral line, degrees equal the steps up to the common ancestor plus steps down to the relative."
+                android:text="Closeness in a family is measured by counting generation steps. Each parent-to-child step counts as 1 degree. For direct parents and children, count the steps up or down. For side relatives like siblings or cousins, count steps up to the shared grandparent and back down to the relative."
                 android:textSize="13sp"
                 android:textColor="@color/text_secondary"
                 android:lineSpacingMultiplier="1.4" />
         </LinearLayout>
 
-        <!-- SECTION 1: LINEAL CONSANGUINITY -->
+        <!-- SECTION 1: DIRECT FAMILY LINE -->
         <TextView
+            android:id="@+id/tvSectionRelDirect"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="1. LINEAL CONSANGUINITY (DIRECT LINE)"
+            android:text="1. DIRECT FAMILY LINE (PARENTS, GRANDPARENTS &amp; CHILDREN)"
             android:textSize="11sp"
             android:textStyle="bold"
             android:textColor="@color/gold_accent"
@@ -340,11 +386,12 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- SECTION 2: COLLATERAL CONSANGUINITY -->
+        <!-- SECTION 2: SIDE RELATIVES -->
         <TextView
+            android:id="@+id/tvSectionRelSide"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="2. COLLATERAL CONSANGUINITY (SHARED ANCESTOR)"
+            android:text="2. SIDE RELATIVES (SIBLINGS, UNCLES, AUNTS &amp; COUSINS)"
             android:textSize="11sp"
             android:textStyle="bold"
             android:textColor="@color/gold_accent"
@@ -362,7 +409,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Degree = Steps Up to MRCA + Steps Down"
+                android:text="Steps = Up to Shared Ancestor + Steps Down"
                 android:textSize="14sp"
                 android:textStyle="bold"
                 android:textColor="@color/text_primary"
@@ -747,11 +794,12 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- SECTION 3: CONSANGUINITY SCOPE REFERENCE -->
+        <!-- SECTION 3: HOW STEPS ARE COUNTED -->
         <TextView
+            android:id="@+id/tvSectionRelCounting"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="3. HOW CONSANGUINITY DEGREES ARE COUNTED (ARTS. 963–966)"
+            android:text="3. HOW FAMILY CLOSENESS STEPS ARE COUNTED"
             android:textSize="11sp"
             android:textStyle="bold"
             android:textColor="@color/gold_accent"
@@ -769,7 +817,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Direct Lineal Consanguinity (1st to 4th Degree)"
+                android:text="Direct Family Line (Parents, Grandparents &amp; Children)"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:textColor="@color/gold_accent"
@@ -778,17 +826,17 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="In the direct line, degrees are counted by the number of generations separating the two family members:\n• 1st Degree: Parent and Child\n• 2nd Degree: Grandparent and Grandchild\n• 3rd Degree: Great-Grandparent and Great-Grandchild\n• 4th Degree: Great-Great-Grandparent and Great-Great-Grandchild"
+                android:text="Count the steps separating two people directly above or below each other:\n• 1 Step (1st Degree): Parent and Child\n• 2 Steps (2nd Degree): Grandparent and Grandchild\n• 3 Steps (3rd Degree): Great-Grandparent and Great-Grandchild\n• 4 Steps (4th Degree): Great-Great-Grandparent and Great-Great-Grandchild"
                 android:textSize="12sp"
                 android:textColor="@color/text_secondary"
                 android:lineSpacingMultiplier="1.3"
                 android:layout_marginBottom="14dp" />
 
-            <!-- Collateral Line -->
+            <!-- Side Relatives -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Collateral Consanguinity Within the 4th Degree"
+                android:text="Side Relatives Within 4 Steps (Marriage Restricted by Law)"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:textColor="@color/gold_accent"
@@ -797,17 +845,17 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="In the collateral line, count the generational steps up from Person A to the Closest Common Ancestor (MRCA), then down to Person B:\n• 2nd Degree: Full / Half Siblings (1 up + 1 down)\n• 3rd Degree: Uncle / Aunt and Niece / Nephew (1 up + 2 down)\n• 4th Degree: First Cousins (2 up + 2 down) &amp; Great-Uncle/Aunt and Grandniece/Nephew (1 up + 3 down)"
+                android:text="Count steps up to your Closest Shared Ancestor, then back down:\n• 2 Steps: Brothers and Sisters (1 up + 1 down)\n• 3 Steps: Uncle / Aunt and Niece / Nephew (1 up + 2 down)\n• 4 Steps: First Cousins (2 up + 2 down) &amp; Great-Uncle/Aunt and Grandniece/Nephew (1 up + 3 down)"
                 android:textSize="12sp"
                 android:textColor="@color/text_secondary"
                 android:lineSpacingMultiplier="1.3"
                 android:layout_marginBottom="14dp" />
 
-            <!-- Beyond 4th Degree -->
+            <!-- Beyond 4 Steps -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Beyond the 4th Degree of Consanguinity (5th Degree+)"
+                android:text="5 Steps or Further (Marriage Allowed by Blood Rules)"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:textColor="@color/mint_text"
@@ -816,7 +864,117 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="In large multi-generational clan trees (up to 200 members), connections requiring 5 or more generational steps (such as First Cousins Once Removed at 5° or Second Cousins at 6°) are traced and labeled as Beyond the 4th Degree of Consanguinity."
+                android:text="Side relatives who are 5 steps or further apart — like First Cousins Once Removed (5 steps) or Second Cousins (6 steps) — are beyond the 4-step blood marriage limit under Philippine family law."
+                android:textSize="12sp"
+                android:textColor="@color/text_secondary"
+                android:lineSpacingMultiplier="1.3" />
+        </LinearLayout>
+
+        <!-- SECTION 4: ADOPTION, IN-LAWS, REMARRIAGE & SPECIAL RULES -->
+        <TextView
+            android:id="@+id/tvSectionRelSpecial"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="4. ADOPTION, IN-LAWS, REMARRIAGE &amp; SPECIAL RULES"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:textColor="@color/gold_accent"
+            android:letterSpacing="0.08"
+            android:layout_marginTop="20dp"
+            android:layout_marginBottom="10dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_forest_card"
+            android:padding="18dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Direct Lineal Bar at Any Degree (Art. 37(1))"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="@color/gold_accent"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Even beyond 4 generational steps (5th degree or higher), direct parents, grandparents, great-grandparents, children, and grandchildren can never marry each other."
+                android:textSize="12sp"
+                android:textColor="@color/text_secondary"
+                android:lineSpacingMultiplier="1.3"
+                android:layout_marginBottom="14dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Legal Adoption &amp; Dual Parentage (Art. 38(4)–(8) &amp; RA 11642)"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="@color/gold_accent"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="A member may record up to 2 birth parents and up to 2 legal adoptive parents (4 parents total) without losing biological history. Adoptive parent-child and adoptive sibling marriages remain barred under Philippine law."
+                android:textSize="12sp"
+                android:textColor="@color/text_secondary"
+                android:lineSpacingMultiplier="1.3"
+                android:layout_marginBottom="14dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Step-Family &amp; Direct In-Laws (Art. 38(2)–(3))"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="@color/gold_accent"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Step-parents and step-children, as well as parents-in-law and children-in-law, cannot marry under Article 38 of the Family Code (unless a prior marriage was annulled, which removes the in-law bar)."
+                android:textSize="12sp"
+                android:textColor="@color/text_secondary"
+                android:lineSpacingMultiplier="1.3"
+                android:layout_marginBottom="14dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Remarriage &amp; Legal Separation (Arts. 35(4), 40, 41 &amp; 63(1))"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="@color/gold_accent"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Legal Separation lets spouses live apart without ending the marriage, so remarriage is still blocked until the prior marriage ends through passing (Widowed), Annulment/Nullity, or recognized Divorce."
+                android:textSize="12sp"
+                android:textColor="@color/text_secondary"
+                android:lineSpacingMultiplier="1.3"
+                android:layout_marginBottom="14dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Verified Biological Births"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="@color/mint_text"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Allows families to record real biological parent-child connections truthfully while keeping any legally prohibited marriage between those parents strictly blocked."
                 android:textSize="12sp"
                 android:textColor="@color/text_secondary"
                 android:lineSpacingMultiplier="1.3" />

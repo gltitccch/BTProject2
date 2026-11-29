@@ -328,5 +328,59 @@ object NotificationHelper {
             timestamp = System.currentTimeMillis()
         )
     }
+
+    fun createClanSoftDeletedNotification(
+        treeId: String,
+        treeName: String,
+        recipientUserId: String,
+        actorName: String,
+        isSharedMemberRecipient: Boolean
+    ): NotificationRecord {
+        val msg = if (isSharedMemberRecipient) {
+            "$actorName moved '$treeName' to the 30-Day Recovery Vault. Nothing has been permanently erased—contact the Owner if this was not expected."
+        } else {
+            "'$treeName' was moved to your 30-Day Recovery Vault by $actorName. Nothing is permanently erased today. If you did not authorize this, open Recovery immediately and update your password and Security PIN."
+        }
+        return NotificationRecord(
+            treeId = treeId,
+            userId = recipientUserId,
+            title = "$treeName Moved to 30-Day Recovery",
+            message = msg,
+            type = CATEGORY_SECURITY,
+            targetId = treeId,
+            timestamp = System.currentTimeMillis()
+        )
+    }
+
+    fun createClanRestoredNotification(
+        treeId: String,
+        treeName: String,
+        recipientUserId: String,
+        actorName: String
+    ): NotificationRecord {
+        return NotificationRecord(
+            treeId = treeId,
+            userId = recipientUserId,
+            title = "$treeName Restored from Recovery",
+            message = "'$treeName' was restored by $actorName. All family profiles, relationships, and keepsakes are active again.",
+            type = CATEGORY_SECURITY,
+            targetId = treeId,
+            timestamp = System.currentTimeMillis()
+        )
+    }
+
+    fun createVaultPinResetNotification(
+        userId: String
+    ): NotificationRecord {
+        return NotificationRecord(
+            treeId = "system",
+            userId = userId,
+            title = "Security PIN Reset",
+            message = "Your 4-digit Clan Security PIN was reset using your login password and secret recovery answer. If this was not you, change your account password right away.",
+            type = CATEGORY_SECURITY,
+            targetId = userId,
+            timestamp = System.currentTimeMillis()
+        )
+    }
 }
 

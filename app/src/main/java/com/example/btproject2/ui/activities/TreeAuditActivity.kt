@@ -51,8 +51,11 @@ class TreeAuditActivity : AppCompatActivity(), SyncEventListener {
     }
 
     private val firestoreHelper = FirestoreHelper()
+    private val authHelper = com.example.btproject2.firebase.AuthHelper()
     private val familyService = FamilyRelationshipService()
     private var treeId: String = ""
+    private var currentTreeName: String = "Family Tree"
+    private var isViewer: Boolean = false
 
     private lateinit var btnBack: TextView
     private lateinit var btnRescan: TextView
@@ -83,12 +86,40 @@ class TreeAuditActivity : AppCompatActivity(), SyncEventListener {
         treeId = intent.getStringExtra("TREE_ID")
             ?: intent.getStringExtra("treeId")
             ?: com.example.btproject2.utils.TreePreferences.getActiveTreeId(this)
+        isViewer = intent.getBooleanExtra("isViewer", false)
 
         initViews()
         setupListeners()
         setupRecyclerView()
+        checkViewerPermissions()
 
         runTreeAudit()
+    }
+
+    private fun checkViewerPermissions() {
+        val currentUserId = authHelper.getCurrentUserId().orEmpty()
+        if (treeId.isBlank() || currentUserId.isBlank()) return
+        firestoreHelper.getTree(
+            treeId = treeId,
+            onSuccess = { tree ->
+                currentTreeName = tree?.name ?: "Family Tree"
+                val isOwner = tree == null || tree.isOwnedBy(currentUserId)
+                if (!isOwner) {
+                    firestoreHelper.getUserMembership(
+                        userId = currentUserId,
+                        treeId = treeId,
+                        onSuccess = { member ->
+                            if (member?.role.equals("Viewer", ignoreCase = true)) {
+                                isViewer = true
+                                runOnUiThread { currentReport?.let { displayAuditReport(it) } }
+                            }
+                        },
+                        onFailure = {}
+                    )
+                }
+            },
+            onFailure = {}
+        )
     }
 
     override fun onStart() {
@@ -135,6 +166,14 @@ class TreeAuditActivity : AppCompatActivity(), SyncEventListener {
         btnRescan.setOnClickListener { runTreeAudit() }
 
         btnLaunchConflictWizard?.setOnClickListener {
+            if (isViewer) {
+                com.example.btproject2.ui.dialogs.ActionRestrictedDialog.newInstance(
+                    treeId = treeId,
+                    treeName = currentTreeName,
+                    actionAttempted = "Resolve Tree Health Issues"
+                ).show(supportFragmentManager, com.example.btproject2.ui.dialogs.ActionRestrictedDialog.TAG)
+                return@setOnClickListener
+            }
             showTreeConflictsDialog(currentWizardConflicts)
         }
 
@@ -239,7 +278,7 @@ class TreeAuditActivity : AppCompatActivity(), SyncEventListener {
         tvCriticalErrorCount.text = effectiveCritical.toString()
         tvWarningCount.text = effectiveWarning.toString()
 
-        if (currentWizardConflicts.isNotEmpty()) {
+        if (currentWizardConflicts.isNotEmpty() && !isViewer) {
             btnLaunchConflictWizard?.visibility = View.VISIBLE
             val count = currentWizardConflicts.size
             btnLaunchConflictWizard?.text = "✨ Start Guided Resolution ($count Issue${if (count > 1) "s" else ""})"
@@ -437,17 +476,48 @@ class TreeAuditActivity : AppCompatActivity(), SyncEventListener {
             btnSkip.text = if (currentIndex < total - 1) "Skip for Now →" else "Close"
 
             btnPrimary.setOnClickListener {
-                val chosen = currentOptions.getOrNull(selectedOptionIndex) ?: currentOptions[0]
-                if (chosen.actionType == com.example.btproject2.engine.ConflictScanner.ResolutionActionType.EDIT_PROFILE) {
+                if (isViewer) {
                     dialog.dismiss()
-                    val targetPersonId = if (item.field == "motherId" && chosen.id.contains("mother")) {
-                        item.relatedPersonId.ifBlank { item.personId }
+                    com.example.btproject2.ui.dialogs.ActionRestrictedDialog.newInstance(
+                        treeId = treeId,
+                        treeName = currentTreeName,
+                        actionAttempted = "Apply Tree Health Fix"
+                    ).show(supportFragmentManager, com.example.btproject2.ui.dialogs.ActionRestrictedDialog.TAG)
+                    return@setOnClickListener
+                }
+                val chosen = currentOptions.getOrNull(selectedOptionIndex) ?: currentOptions[0]
+                if (chosen.actionType == com.example.btproject2.engine.ConflictScanner.ResolutionActionType.INSPECT_PATH &&
+                    item.relatedPersonId.isNotBlank()
+                ) {
+                    dialog.dismiss()
+                    val intent = Intent(this, RelationshipPathActivity::class.java).apply {
+                        putExtra("personAId", item.personId)
+                        putExtra("personBId", item.relatedPersonId)
+                        putExtra("TREE_ID", treeId)
+                    }
+                    startActivity(intent)
+                    return@setOnClickListener
+                }
+                if (chosen.actionType == com.example.btproject2.engine.ConflictScanner.ResolutionActionType.EDIT_PROFILE ||
+                    chosen.actionType == com.example.btproject2.engine.ConflictScanner.ResolutionActionType.INSPECT_PATH
+                ) {
+                    dialog.dismiss()
+                    val relatedExists = item.relatedPersonId.isNotBlank() &&
+                        currentPersons.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, item.relatedPersonId) }
+                    val targetPersonId = if (
+                        item.type != "broken_link" &&
+                        item.field == "motherId" &&
+                        chosen.id.contains("mother") &&
+                        relatedExists
+                    ) {
+                        item.relatedPersonId
                     } else {
                         item.personId
                     }
                     val intent = Intent(this, EditMemberActivity::class.java).apply {
                         putExtra("personId", targetPersonId)
                         putExtra("TREE_ID", treeId)
+                        putExtra("isViewer", isViewer)
                     }
                     startActivity(intent)
                     return@setOnClickListener

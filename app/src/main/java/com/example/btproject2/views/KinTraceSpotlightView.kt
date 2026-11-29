@@ -32,14 +32,15 @@ import com.example.btproject2.utils.ThemePreferences
  */
 data class SpotlightStep(
     val targetViewId: Int = 0,
-    val icon: String = "\u2728",
+    val icon: String = "",
     val title: String,
     val description: String,
     val proTip: String? = null,
     val customViewProvider: (() -> View?)? = null,
     val customCutoutProvider: ((spotlightView: KinTraceSpotlightView) -> Pair<RectF, Float>?)? = null,
     val onStepEnter: (() -> Unit)? = null,
-    val passThroughTouches: Boolean = false
+    val passThroughTouches: Boolean = false,
+    val sectionLabel: String = ""
 )
 
 /**
@@ -105,14 +106,24 @@ class KinTraceSpotlightView @JvmOverloads constructor(
      */
     fun updateAdaptiveThemeColors() {
         val isDark = ThemePreferences.isDarkTheme(context)
+        val copperAccent = androidx.core.content.ContextCompat.getColor(context, R.color.pillar_accent)
+        val copperFg = androidx.core.content.ContextCompat.getColor(context, R.color.pillar_accent_fg)
+        val haloAlphaColor = Color.argb(
+            85,
+            Color.red(copperAccent),
+            Color.green(copperAccent),
+            Color.blue(copperAccent)
+        )
+        borderPaint.color = copperAccent
+        pulseHaloPaint.color = haloAlphaColor
+        beaconBgPaint.color = copperAccent
+        beaconTextPaint.color = copperFg
         if (isDark) {
-            scrimPaint.color = Color.parseColor("#DF060D09")
-            beaconStrokePaint.color = Color.parseColor("#060D09")
-            beaconTextPaint.color = Color.parseColor("#060D09")
+            scrimPaint.color = Color.parseColor("#D6050B08")
+            beaconStrokePaint.color = Color.parseColor("#08130D")
         } else {
-            scrimPaint.color = Color.argb(158, 20, 28, 23) // Soft neutral sage-charcoal focus dim (62%)
-            beaconStrokePaint.color = Color.parseColor("#FFFFFF")
-            beaconTextPaint.color = Color.parseColor("#060D09")
+            scrimPaint.color = Color.argb(173, 26, 20, 14) // Soft warm parchment charcoal focus dim
+            beaconStrokePaint.color = Color.parseColor("#FFFDF8")
         }
     }
 
@@ -141,7 +152,9 @@ class KinTraceSpotlightView @JvmOverloads constructor(
     private val tooltipView: View
     private val layoutBreadcrumbs: LinearLayout
     private val tvStepBadge: TextView
-    private val tvIcon: TextView
+    private val viewProgressTrack: View?
+    private val viewProgressFill: View?
+    private val tvIcon: TextView?
     private val tvTitle: TextView
     private val tvDescription: TextView
     private val layoutProTip: LinearLayout
@@ -162,6 +175,8 @@ class KinTraceSpotlightView @JvmOverloads constructor(
         tooltipView = LayoutInflater.from(context).inflate(R.layout.layout_spotlight_tooltip, this, false)
         layoutBreadcrumbs = tooltipView.findViewById(R.id.layoutSpotlightBreadcrumbs)
         tvStepBadge = tooltipView.findViewById(R.id.tvSpotlightStepBadge)
+        viewProgressTrack = tooltipView.findViewById(R.id.viewSpotlightProgressTrack)
+        viewProgressFill = tooltipView.findViewById(R.id.viewSpotlightProgressFill)
         tvIcon = tooltipView.findViewById(R.id.tvSpotlightIcon)
         tvTitle = tooltipView.findViewById(R.id.tvSpotlightTitle)
         tvDescription = tooltipView.findViewById(R.id.tvSpotlightDescription)
@@ -177,7 +192,7 @@ class KinTraceSpotlightView @JvmOverloads constructor(
             LayoutParams.MATCH_PARENT,
             LayoutParams.WRAP_CONTENT
         ).apply {
-            val hMargin = (16 * density).toInt()
+            val hMargin = (14 * density).toInt()
             leftMargin = hMargin
             rightMargin = hMargin
         }
@@ -191,9 +206,7 @@ class KinTraceSpotlightView @JvmOverloads constructor(
             finishTour()
         }
 
-        btnOptions?.setOnClickListener {
-            showRemoveGuideCrestDialog()
-        }
+        btnOptions?.visibility = View.GONE
 
         btnPrev.setOnClickListener {
             previousStep()
@@ -207,32 +220,9 @@ class KinTraceSpotlightView @JvmOverloads constructor(
         startPulseAnimation()
     }
 
-    private fun showRemoveGuideCrestDialog() {
-        val act = context as? Activity ?: return
-        com.example.btproject2.utils.KinTraceModalDialog.Builder(act)
-            .setTitle("Remove Guide Crest?")
-            .setMessage("Are you sure you want to remove the center Guide Crest from your navigation island?\n\n🎓 You can restore this Guide Crest anytime inside KinAcademy at the top right of your screen.")
-            .setIconCrest("🛡️")
-            .setKicker("NAVIGATION PREFERENCE")
-            .setPositiveButton("Remove Crest", android.content.DialogInterface.OnClickListener { _, _ ->
-                com.example.btproject2.utils.OnboardingPreferences.setGuideCrestDismissed(act, true)
-                com.example.btproject2.ui.navigation.FloatingNavigationCoordinator.updateGuideCrestVisibility(act)
-
-                val uid = com.example.btproject2.firebase.AuthHelper().getCurrentUserId().orEmpty()
-                if (uid.isNotEmpty()) {
-                    val state = com.example.btproject2.utils.OnboardingPreferences.getOnboardingState(act, uid)
-                    com.example.btproject2.firebase.FirestoreHelper().saveOnboardingState(uid, state)
-                }
-
-                finishTour()
-                com.example.btproject2.utils.KinTraceAlert.show(act, "Guide Crest removed. Restore anytime in KinAcademy (🎓)")
-            })
-            .setNegativeButton("Keep on Island", null)
-            .show()
-    }
-
     fun startTour(
         stepList: List<SpotlightStep>,
+        startAtStep: Int = 0,
         onComplete: () -> Unit = {}
     ) {
         if (stepList.isEmpty()) {
@@ -241,11 +231,11 @@ class KinTraceSpotlightView @JvmOverloads constructor(
         }
         this.steps = stepList
         this.onCompleteCallback = onComplete
-        this.currentStepIndex = 0
+        this.currentStepIndex = startAtStep.coerceIn(0, stepList.size - 1)
         alpha = 0f
         animate().alpha(1f).setDuration(240).start()
         post {
-            showStep(0, immediate = true)
+            showStep(this.currentStepIndex, immediate = true)
         }
     }
 
@@ -299,8 +289,13 @@ class KinTraceSpotlightView @JvmOverloads constructor(
             }
 
             // Update Tooltip Texts
-            tvStepBadge.text = "Step " + (currentStepIndex + 1) + " of " + steps.size
-            tvIcon.text = step.icon
+            val stepNumText = "STEP ${currentStepIndex + 1} OF ${steps.size}"
+            tvStepBadge.text = if (step.sectionLabel.isNotBlank()) {
+                "${step.sectionLabel} · $stepNumText"
+            } else {
+                stepNumText
+            }
+            tvIcon?.text = step.icon
             tvTitle.text = step.title
             tvDescription.text = step.description
 
@@ -312,8 +307,9 @@ class KinTraceSpotlightView @JvmOverloads constructor(
             }
 
             btnPrev.visibility = if (currentStepIndex > 0) View.VISIBLE else View.GONE
-            btnNext.text = if (currentStepIndex == steps.size - 1) "Finish Tour 🎉" else "Next Step →"
+            btnNext.text = if (currentStepIndex == steps.size - 1) "Done ✓" else "Next →"
 
+            updateProgressRail()
             renderBreadcrumbs()
 
             val activity = context as? Activity
@@ -395,6 +391,24 @@ class KinTraceSpotlightView @JvmOverloads constructor(
                 postDelayed({ bindStep() }, 120L)
             } else {
                 post { bindStep() }
+            }
+        }
+    }
+
+    private fun updateProgressRail() {
+        val track = viewProgressTrack ?: return
+        val fill = viewProgressFill ?: return
+        val total = steps.size.coerceAtLeast(1)
+        val fraction = ((currentStepIndex + 1).toFloat() / total.toFloat()).coerceIn(0.05f, 1f)
+        track.post {
+            val trackW = track.width
+            if (trackW > 0) {
+                val targetW = (trackW * fraction).toInt().coerceAtLeast((8 * density).toInt())
+                val lp = fill.layoutParams
+                if (lp.width != targetW) {
+                    lp.width = targetW
+                    fill.layoutParams = lp
+                }
             }
         }
     }

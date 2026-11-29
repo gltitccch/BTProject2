@@ -20,21 +20,64 @@
             android:paddingStart="20dp"
             android:paddingEnd="20dp">
 
-            <TextView
-                android:id="@+id/btnBack"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:background="@drawable/bg_nav_back_pill"
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:paddingStart="12dp"
-                android:paddingEnd="14dp"
-                android:text="← Back"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="@color/primary"
-                android:layout_marginBottom="16dp"
-                android:clickable="true"
-                android:focusable="true" />
+                android:layout_marginBottom="16dp">
+
+                <TextView
+                    android:id="@+id/btnBack"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:background="@drawable/bg_nav_back_pill"
+                    android:gravity="center_vertical"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="14dp"
+                    android:text="← Back"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/primary"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <LinearLayout
+                    android:id="@+id/btnGuidedTourMemberDetail"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:background="@drawable/bg_pillar_guide_pill"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="11dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:contentDescription="Member Profile Guide">
+
+                    <ImageView
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:src="@drawable/ic_pillar_compass"
+                        android:tint="@color/pillar_accent"
+                        android:layout_marginEnd="4dp"
+                        android:contentDescription="@null" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Guide"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent"
+                        android:singleLine="true" />
+                </LinearLayout>
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -149,6 +192,17 @@
                             android:textSize="18sp"
                             android:textStyle="bold"
                             android:textColor="@color/text_primary" />
+
+                        <TextView
+                            android:id="@+id/tvMaidenNameBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Born / Maiden: —"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/gold_accent"
+                            android:layout_marginTop="2dp"
+                            android:visibility="gone" />
 
                         <TextView
                             android:id="@+id/tvSubtitle"
@@ -474,6 +528,74 @@
                         android:textColor="@color/text_primary"
                         android:gravity="end" />
                 </LinearLayout>
+                <!-- Legal Adoptive Father Row (Hidden unless dual adoptive father is linked) -->
+                <View
+                    android:id="@+id/dividerAdoptiveFather"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/surface"
+                    android:layout_marginStart="14dp"
+                    android:layout_marginEnd="14dp"
+                    android:visibility="gone" />
+                <LinearLayout
+                    android:id="@+id/rowAdoptiveFather"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp"
+                    android:visibility="gone">
+                    <TextView
+                        android:layout_width="115dp"
+                        android:layout_height="wrap_content"
+                        android:text="Adoptive Father"
+                        android:textSize="13sp"
+                        android:textColor="@color/gold_accent" />
+                    <TextView
+                        android:id="@+id/tvAdoptiveFatherName"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="—"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/gold_accent"
+                        android:gravity="end" />
+                </LinearLayout>
+                <!-- Legal Adoptive Mother Row (Hidden unless dual adoptive mother is linked) -->
+                <View
+                    android:id="@+id/dividerAdoptiveMother"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/surface"
+                    android:layout_marginStart="14dp"
+                    android:layout_marginEnd="14dp"
+                    android:visibility="gone" />
+                <LinearLayout
+                    android:id="@+id/rowAdoptiveMother"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp"
+                    android:visibility="gone">
+                    <TextView
+                        android:layout_width="115dp"
+                        android:layout_height="wrap_content"
+                        android:text="Adoptive Mother"
+                        android:textSize="13sp"
+                        android:textColor="@color/gold_accent" />
+                    <TextView
+                        android:id="@+id/tvAdoptiveMotherName"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="—"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/gold_accent"
+                        android:gravity="end" />
+                </LinearLayout>
                 <View android:layout_width="match_parent" android:layout_height="1dp"
                     android:background="@color/surface" android:layout_marginStart="14dp" android:layout_marginEnd="14dp" />
                 <!-- Spouse Row (clickable) -->
@@ -569,6 +691,41 @@
                     android:layout_marginStart="14dp"
                     android:layout_marginEnd="14dp" />
 
+                <!-- Marriage History Section (shown when >=1 active or past marriage) -->
+                <LinearLayout
+                    android:id="@+id/cardMarriageHistory"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="10dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="MARRIAGE HISTORY"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.06"
+                        android:textColor="@color/gold_accent"
+                        android:layout_marginBottom="6dp" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutMarriageHistoryContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/surface"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+
                 <!-- Children Row (clickable) -->
                 <LinearLayout
                     android:id="@+id/rowChildren"
@@ -614,6 +771,42 @@
                     android:background="@color/surface"
                     android:layout_marginStart="14dp"
                     android:layout_marginEnd="14dp" />
+
+                <!-- Step-Children Row (cleanly separated from biological & adoptive children) -->
+                <LinearLayout
+                    android:id="@+id/rowStepChildren"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp"
+                    android:visibility="gone">
+                    <TextView
+                        android:layout_width="96dp"
+                        android:layout_height="wrap_content"
+                        android:text="Step-Children"
+                        android:textSize="13sp"
+                        android:textColor="@color/text_secondary" />
+                    <TextView
+                        android:id="@+id/tvStepChildrenNames"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="None"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        android:gravity="end" />
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/dividerStepChildren"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/surface"
+                    android:layout_marginStart="14dp"
+                    android:layout_marginEnd="14dp"
+                    android:visibility="gone" />
 
                 <!-- Step-Parents Row -->
                 <LinearLayout
@@ -733,11 +926,11 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- LINEAL CONSANGUINITY Section -->
+            <!-- Direct Bloodline Section -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="LINEAL CONSANGUINITY (DIRECT LINE)"
+                android:text="DIRECT BLOODLINE (STRAIGHT LINE)"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 android:textColor="@color/gold_accent"
@@ -747,7 +940,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Roman Civil Method (Art. 963 Civil Code) · Barred from Marriage (Art. 37 Family Code)"
+                android:text="Parent-to-child straight line · Marriage never allowed (Art. 37 Family Code)"
                 android:textSize="11sp"
                 android:textColor="@color/text_secondary"
                 android:layout_marginBottom="10dp" />

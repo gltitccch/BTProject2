@@ -15,7 +15,8 @@ class ConflictScanner {
         RECIPROCATE_MARRIAGE,
         SYNC_STATUS,
         BREAK_LOOP,
-        EDIT_PROFILE
+        EDIT_PROFILE,
+        INSPECT_PATH
     }
 
     data class ResolutionOption(
@@ -54,6 +55,21 @@ class ConflictScanner {
 
         val checkedCoParentPairs = mutableMapOf<String, FamilyLinkValidator.ValidationResult>()
         val checkedSpousePairs = mutableSetOf<String>()
+
+        fun canMarkAsAdoptive(parent: Person, child: Person, role: String): Boolean {
+            val candidateChild = if (role.equals("father", ignoreCase = true)) {
+                child.copy(fatherRelationshipType = "Adoptive")
+            } else {
+                child.copy(motherRelationshipType = "Adoptive")
+            }
+            return FamilyLinkValidator.validateParentChild(
+                parent = parent,
+                child = candidateChild,
+                role = role,
+                allPersons = allPersons,
+                checkCoParents = false
+            ).isValid
+        }
 
         allPersons.forEach { person ->
             val first = person.firstName.trim().ifBlank { "this member" }
@@ -225,6 +241,56 @@ class ConflictScanner {
                             secondaryActionLabel = "✎ Open $first’s page so I can pick $pronounPossessive spouse",
                             canAutoFix = true,
                             options = opts
+                        )
+                    )
+                }
+            }
+
+            // 3b. Broken or self-referencing former spouse links
+            person.formerSpouseIds.forEach { rawFormerId ->
+                val cleanFormerId = rawFormerId.trim()
+                if (cleanFormerId.isNotEmpty() && (FamilyLinkValidator.isSameId(cleanFormerId, person.id) || findPerson(cleanFormerId) == null)) {
+                    val isSelf = FamilyLinkValidator.isSameId(cleanFormerId, person.id)
+                    val q = "“Can we clean up $first’s prior marriage history?”"
+                    val exp = if (isSelf) {
+                        "$first is listed as their own former spouse."
+                    } else {
+                        "A former spouse on $first’s profile was removed from the tree."
+                    }
+                    conflicts.add(
+                        Conflict(
+                            type = "broken_link",
+                            personId = person.id,
+                            personName = name,
+                            description = "$q $exp",
+                            severity = "error",
+                            field = "formerSpouseIds",
+                            relatedPersonId = cleanFormerId,
+                            questionHeadline = q,
+                            simpleExplanation = exp,
+                            helperPrompt = "💡 Would you like to remove this broken former spouse entry?",
+                            primaryActionLabel = "✨ Remove broken former spouse entry",
+                            secondaryActionLabel = "✎ Open $first’s page to review",
+                            canAutoFix = true,
+                            options = listOf(
+                                ResolutionOption(
+                                    id = "clear_broken_former_spouse",
+                                    title = "Remove Missing Former Spouse Entry",
+                                    tag = "Safe Clean",
+                                    tagType = "safe",
+                                    description = "Removes only the broken former spouse reference without changing any current marriage.",
+                                    actionType = ResolutionActionType.UNLINK,
+                                    targetField = "formerSpouseIds"
+                                ),
+                                ResolutionOption(
+                                    id = "review_former_spouses",
+                                    title = "Open Profile to Review",
+                                    tag = "Edit Profile",
+                                    tagType = "edit",
+                                    description = "Opens $first's profile to inspect family history.",
+                                    actionType = ResolutionActionType.EDIT_PROFILE
+                                )
+                            )
                         )
                     )
                 }
@@ -484,7 +550,137 @@ class ConflictScanner {
                 )
             }
 
-            // 7. Parent younger than child
+            // 6b. Cross-slot duplicate & broken adoptive parent references (Guardrail 2)
+            person.adoptiveFatherId?.takeIf { it.isNotBlank() }?.let { afId ->
+                if (FamilyLinkValidator.isSameId(afId, person.id) || findPerson(afId) == null) {
+                    val isSelf = FamilyLinkValidator.isSameId(afId, person.id)
+                    conflicts.add(
+                        Conflict(
+                            type = if (isSelf) "cycle" else "broken_link",
+                            personId = person.id,
+                            personName = name,
+                            description = if (isSelf) "$first was linked as $pronounPossessive own adoptive father." else "An adoptive father on $first’s profile was removed from the tree.",
+                            severity = "error",
+                            field = "adoptiveFatherId",
+                            relatedPersonId = afId,
+                            questionHeadline = "“Can we clean up $first’s adoptive father link?”",
+                            simpleExplanation = "This clears the invalid adoptive father link while keeping biological parents intact.",
+                            canAutoFix = true,
+                            options = listOf(
+                                ResolutionOption(
+                                    id = "clear_adoptive_father",
+                                    title = "Clear Adoptive Father Link",
+                                    tag = "Safe Fix",
+                                    tagType = "safe",
+                                    description = "Removes only the invalid adoptive father link without changing birth parents.",
+                                    actionType = ResolutionActionType.UNLINK,
+                                    targetField = "adoptiveFatherId"
+                                )
+                            )
+                        )
+                    )
+                }
+            }
+            person.adoptiveMotherId?.takeIf { it.isNotBlank() }?.let { amId ->
+                if (FamilyLinkValidator.isSameId(amId, person.id) || findPerson(amId) == null) {
+                    val isSelf = FamilyLinkValidator.isSameId(amId, person.id)
+                    conflicts.add(
+                        Conflict(
+                            type = if (isSelf) "cycle" else "broken_link",
+                            personId = person.id,
+                            personName = name,
+                            description = if (isSelf) "$first was linked as $pronounPossessive own adoptive mother." else "An adoptive mother on $first’s profile was removed from the tree.",
+                            severity = "error",
+                            field = "adoptiveMotherId",
+                            relatedPersonId = amId,
+                            questionHeadline = "“Can we clean up $first’s adoptive mother link?”",
+                            simpleExplanation = "This clears the invalid adoptive mother link while keeping biological parents intact.",
+                            canAutoFix = true,
+                            options = listOf(
+                                ResolutionOption(
+                                    id = "clear_adoptive_mother",
+                                    title = "Clear Adoptive Mother Link",
+                                    tag = "Safe Fix",
+                                    tagType = "safe",
+                                    description = "Removes only the invalid adoptive mother link without changing birth parents.",
+                                    actionType = ResolutionActionType.UNLINK,
+                                    targetField = "adoptiveMotherId"
+                                )
+                            )
+                        )
+                    )
+                }
+            }
+            if (!person.adoptiveFatherId.isNullOrBlank()) {
+                val afObj = findPerson(person.adoptiveFatherId)
+                if (afObj != null) {
+                    val afCheck = FamilyLinkValidator.validateAdoptiveParentSlot(afObj, person, "adoptive father", allPersons)
+                    if (!afCheck.isValid) {
+                        val msg = afCheck.errors.firstOrNull()?.message ?: "Invalid adoptive father timeline or slot."
+                        conflicts.add(
+                            Conflict(
+                                type = "invalid_parent_child",
+                                personId = person.id,
+                                personName = name,
+                                description = msg,
+                                severity = "error",
+                                field = "adoptiveFatherId",
+                                relatedPersonId = afObj.id,
+                                questionHeadline = "“Can we check $first’s adoptive father ${afObj.firstName}?”",
+                                simpleExplanation = msg,
+                                canAutoFix = true,
+                                options = listOf(
+                                    ResolutionOption(
+                                        id = "unlink_adoptive_father",
+                                        title = "Unlink Adoptive Father",
+                                        tag = "Safe Fix",
+                                        tagType = "safe",
+                                        description = "Removes the adoptive father link while keeping biological lineage untouched.",
+                                        actionType = ResolutionActionType.UNLINK,
+                                        targetField = "adoptiveFatherId"
+                                    )
+                                )
+                            )
+                        )
+                    }
+                }
+            }
+            if (!person.adoptiveMotherId.isNullOrBlank()) {
+                val amObj = findPerson(person.adoptiveMotherId)
+                if (amObj != null) {
+                    val amCheck = FamilyLinkValidator.validateAdoptiveParentSlot(amObj, person, "adoptive mother", allPersons)
+                    if (!amCheck.isValid) {
+                        val msg = amCheck.errors.firstOrNull()?.message ?: "Invalid adoptive mother timeline or slot."
+                        conflicts.add(
+                            Conflict(
+                                type = "invalid_parent_child",
+                                personId = person.id,
+                                personName = name,
+                                description = msg,
+                                severity = "error",
+                                field = "adoptiveMotherId",
+                                relatedPersonId = amObj.id,
+                                questionHeadline = "“Can we check $first’s adoptive mother ${amObj.firstName}?”",
+                                simpleExplanation = msg,
+                                canAutoFix = true,
+                                options = listOf(
+                                    ResolutionOption(
+                                        id = "unlink_adoptive_mother",
+                                        title = "Unlink Adoptive Mother",
+                                        tag = "Safe Fix",
+                                        tagType = "safe",
+                                        description = "Removes the adoptive mother link while keeping biological lineage untouched.",
+                                        actionType = ResolutionActionType.UNLINK,
+                                        targetField = "adoptiveMotherId"
+                                    )
+                                )
+                            )
+                        )
+                    }
+                }
+            }
+
+            // 7. Parent younger than child (chronologically impossible — adoption never makes a parent younger than a child)
             person.fatherId?.takeIf { it.isNotBlank() }?.let { fid ->
                 val father = findPerson(fid)
                 if (father != null && father.birthDate.isNotEmpty() && person.birthDate.isNotEmpty()) {
@@ -493,16 +689,6 @@ class ConflictScanner {
                         val q = "“Can we check $first’s birth year?”"
                         val exp = "Right now $first’s birth year is earlier than $pronounPossessive dad ${father.firstName}’s birth year."
                         val opts = listOf(
-                            ResolutionOption(
-                                id = "set_adoptive_father",
-                                title = "Mark as Adoptive Father",
-                                tag = "Legal Adoption",
-                                tagType = "legal",
-                                description = "Preserves relationship under Philippine Adoption Law (RA 8552) without biological reproduction limits.",
-                                actionType = ResolutionActionType.SET_ADOPTIVE,
-                                targetField = "fatherRelationshipType",
-                                targetValue = "Adoptive"
-                            ),
                             ResolutionOption(
                                 id = "fix_birth_year",
                                 title = "Fix Birth Year Typo",
@@ -550,16 +736,6 @@ class ConflictScanner {
                         val q = "“Can we check $first’s birth year?”"
                         val exp = "Right now $first’s birth year is earlier than $pronounPossessive mom ${mother.firstName}’s birth year."
                         val opts = listOf(
-                            ResolutionOption(
-                                id = "set_adoptive_mother",
-                                title = "Mark as Adoptive Mother",
-                                tag = "Legal Adoption",
-                                tagType = "legal",
-                                description = "Preserves relationship under Philippine Adoption Law (RA 8552) without biological reproduction limits.",
-                                actionType = ResolutionActionType.SET_ADOPTIVE,
-                                targetField = "motherRelationshipType",
-                                targetValue = "Adoptive"
-                            ),
                             ResolutionOption(
                                 id = "fix_birth_year",
                                 title = "Fix Birth Year Typo",
@@ -748,14 +924,6 @@ class ConflictScanner {
                         description = "Removes the spouse connection and keeps civil status as Single.",
                         actionType = ResolutionActionType.UNLINK,
                         targetField = "spouseId"
-                    ),
-                    ResolutionOption(
-                        id = "domestic_partner",
-                        title = "Designate as Domestic Partner",
-                        tag = "Co-habitation",
-                        tagType = "edit",
-                        description = "Opens member profile to record common-law / co-habitation without civil marriage.",
-                        actionType = ResolutionActionType.EDIT_PROFILE
                     )
                 )
                 conflicts.add(
@@ -769,9 +937,9 @@ class ConflictScanner {
                         relatedPersonId = person.spouseId.orEmpty(),
                         questionHeadline = q,
                         simpleExplanation = exp,
-                        helperPrompt = "💡 How would you like to update $first?",
-                        primaryActionLabel = "✨ Update $first’s status to Married",
-                        secondaryActionLabel = "✎ Open $first’s page to edit",
+                        helperPrompt = "How would you like to update $first?",
+                        primaryActionLabel = "Update $first’s status to Married",
+                        secondaryActionLabel = "Open $first’s page to edit",
                         canAutoFix = true,
                         options = opts
                     )
@@ -779,43 +947,40 @@ class ConflictScanner {
             }
 
             // 9. Incestuous / Prohibited Co-Parents validation
-            if (!person.fatherId.isNullOrEmpty() && !person.motherId.isNullOrEmpty()) {
+            if (!person.fatherId.isNullOrEmpty() && !person.motherId.isNullOrEmpty() && !person.isVerifiedConsanguineousBirth) {
                 val father = findPerson(person.fatherId)
                 val mother = findPerson(person.motherId)
-                if (father != null && mother != null) {
+                val fatherBio = person.fatherRelationshipType.isBlank() || person.fatherRelationshipType.equals("Biological", ignoreCase = true)
+                val motherBio = person.motherRelationshipType.isBlank() || person.motherRelationshipType.equals("Biological", ignoreCase = true)
+                if (father != null && mother != null && fatherBio && motherBio) {
                     val pairKey = "${father.id.trim().lowercase()}|${mother.id.trim().lowercase()}"
                     val coParentCheck = checkedCoParentPairs.getOrPut(pairKey) {
                         FamilyLinkValidator.validateCoParents(father, mother, allPersons)
                     }
                     if (!coParentCheck.isValid) {
+                        val firstErr = coParentCheck.errors.firstOrNull()
                         val q = "“Are ${father.firstName} and ${mother.firstName} the right parents for $first?”"
-                        val exp = "${father.firstName} and ${mother.firstName} are already close blood relatives in the tree, so they can’t be set as co-parents."
+                        val exp = firstErr?.message
+                            ?.lineSequence()
+                            ?.map { it.trim() }
+                            ?.firstOrNull { it.isNotBlank() }
+                            ?: "${father.firstName} and ${mother.firstName} cannot be registered together as co-parents under family tree rules."
                         val opts = listOf(
                             ResolutionOption(
                                 id = "unlink_coparent",
                                 title = "Unlink ${mother.firstName} as Mother",
                                 tag = "Enforce Law",
                                 tagType = "safe",
-                                description = "Clears one parent link to restore compliance with lineage laws.",
+                                description = "Clears one parent link to restore compliance with family tree rules.",
                                 actionType = ResolutionActionType.UNLINK,
                                 targetField = "motherId"
                             ),
                             ResolutionOption(
-                                id = "set_adoptive_child",
-                                title = "Designate as Adopted Child",
-                                tag = "Legal Adoption",
-                                tagType = "legal",
-                                description = "Records $first as legally adopted rather than biological issue.",
-                                actionType = ResolutionActionType.SET_ADOPTIVE,
-                                targetField = "motherRelationshipType",
-                                targetValue = "Adoptive"
-                            ),
-                            ResolutionOption(
                                 id = "review_coparents",
-                                title = "Open Pedigree to Review",
+                                title = "Open Profile to Review",
                                 tag = "Inspect",
                                 tagType = "edit",
-                                description = "Opens tree editor to review parent connections.",
+                                description = "Opens $first's profile to inspect or fix parent connections.",
                                 actionType = ResolutionActionType.EDIT_PROFILE
                             )
                         )
@@ -830,9 +995,9 @@ class ConflictScanner {
                                 relatedPersonId = mother.id,
                                 questionHeadline = q,
                                 simpleExplanation = exp,
-                                helperPrompt = "💡 How would you like to fix $first’s parents?",
-                                primaryActionLabel = "✨ Unlink ${mother.firstName} for now",
-                                secondaryActionLabel = "✎ Open $first’s page to choose parents",
+                                helperPrompt = "How would you like to fix $first’s parents?",
+                                primaryActionLabel = "Unlink ${mother.firstName} for now",
+                                secondaryActionLabel = "Open $first’s page to choose parents",
                                 canAutoFix = true,
                                 options = opts
                             )
@@ -849,33 +1014,32 @@ class ConflictScanner {
                     if (checkedSpousePairs.add(coupleKey)) {
                         val sCheck = FamilyLinkValidator.validateSpouse(person, spouse, allPersons)
                         if (!sCheck.isValid) {
+                            val firstErr = sCheck.errors.firstOrNull()
                             val q = "“Can we double-check $first and ${spouse.firstName}’s marriage?”"
-                            val exp = "$first and ${spouse.firstName} are listed as close blood relatives in the tree, so they shouldn’t be connected as spouses."
+                            val exp = firstErr?.message
+                                ?.lineSequence()
+                                ?.map { it.trim() }
+                                ?.firstOrNull { it.isNotBlank() }
+                                ?: "$first and ${spouse.firstName} cannot be connected as spouses under Philippine family law."
+                            val legalDetail = firstErr?.legalArticle?.takeIf { it.isNotBlank() }
+                                ?: "Philippine Family Code (Art. 26(1), Art. 37/38 — void even if celebrated abroad)"
                             val opts = listOf(
                                 ResolutionOption(
                                     id = "unlink_prohibited_spouse",
-                                    title = "Sever Prohibited Marriage Link",
+                                    title = "Remove Prohibited Marriage Link",
                                     tag = "Enforce Law",
                                     tagType = "safe",
-                                    description = "Clears the prohibited marriage link to comply with Philippine Family Code (Art. 37/38).",
+                                    description = "Clears this spouse link to comply with $legalDetail.",
                                     actionType = ResolutionActionType.UNLINK,
                                     targetField = "spouseId"
-                                ),
-                                ResolutionOption(
-                                    id = "annotate_foreign",
-                                    title = "Mark as Foreign Valid Marriage",
-                                    tag = "Foreign Law",
-                                    tagType = "legal",
-                                    description = "Annotate that marriage was validly celebrated abroad under foreign jurisdiction.",
-                                    actionType = ResolutionActionType.EDIT_PROFILE
                                 ),
                                 ResolutionOption(
                                     id = "review_marriage_path",
                                     title = "Inspect Bloodline Path",
                                     tag = "Inspect",
                                     tagType = "edit",
-                                    description = "Opens Relationship Path to verify whether they are actual blood relatives.",
-                                    actionType = ResolutionActionType.EDIT_PROFILE
+                                    description = "Opens the Bloodline Tracer map to inspect how they are connected.",
+                                    actionType = ResolutionActionType.INSPECT_PATH
                                 )
                             )
                             conflicts.add(
@@ -889,9 +1053,9 @@ class ConflictScanner {
                                     relatedPersonId = spouse.id,
                                     questionHeadline = q,
                                     simpleExplanation = exp,
-                                    helperPrompt = "💡 How would you like to fix this?",
-                                    primaryActionLabel = "✨ Unlink spouse ${spouse.firstName} for now",
-                                    secondaryActionLabel = "✎ Open $first’s page to review",
+                                    helperPrompt = "How would you like to fix this?",
+                                    primaryActionLabel = "Unlink spouse ${spouse.firstName} for now",
+                                    secondaryActionLabel = "Open $first’s page to review",
                                     canAutoFix = true,
                                     options = opts
                                 )
@@ -901,9 +1065,12 @@ class ConflictScanner {
                 }
             }
 
-            // 11. Parent-Child validity check (only if not already flagged by earlier specific checks)
+            // 11. Parent-Child validity check (only if not already flagged for parent-child / broken link)
             person.fatherId?.takeIf { it.isNotBlank() }?.let { fid ->
-                val alreadyFlaggedFather = conflicts.any { it.personId == person.id && it.field == "fatherId" }
+                val alreadyFlaggedFather = conflicts.any {
+                    it.personId == person.id && it.field == "fatherId" &&
+                        (it.type == "broken_link" || it.type == "cycle" || it.type == "invalid_parent_child")
+                }
                 val father = findPerson(fid)
                 if (!alreadyFlaggedFather && father != null) {
                     val fCheck = FamilyLinkValidator.validateParentChild(
@@ -917,35 +1084,43 @@ class ConflictScanner {
                         val q = "“Is ${father.firstName} really $first’s father?”"
                         val exp = fCheck.errors.firstOrNull()?.message
                             ?: "${father.firstName}’s birth dates or family connection don’t match being $first’s dad."
-                        val opts = listOf(
-                            ResolutionOption(
-                                id = "unlink_father",
-                                title = "Unlink ${father.firstName} as Father",
-                                tag = "Safe Fix",
-                                tagType = "safe",
-                                description = "Clears the father link so the family tree structure stays valid.",
-                                actionType = ResolutionActionType.UNLINK,
-                                targetField = "fatherId"
-                            ),
-                            ResolutionOption(
-                                id = "set_adoptive_father",
-                                title = "Mark as Adoptive Father",
-                                tag = "Legal Adoption",
-                                tagType = "legal",
-                                description = "Preserves ${father.firstName} as father by recording $first as his adopted child (exempt from 12-yr gestation limits under RA 8552 / RA 11642).",
-                                actionType = ResolutionActionType.SET_ADOPTIVE,
-                                targetField = "fatherRelationshipType",
-                                targetValue = "Adoptive"
-                            ),
-                            ResolutionOption(
-                                id = "edit_father_or_child",
-                                title = "Fix Birth Year Typo",
-                                tag = "Edit Profile",
-                                tagType = "edit",
-                                description = "Opens the profile form to correct ${father.firstName} or $first's recorded birth year.",
-                                actionType = ResolutionActionType.EDIT_PROFILE
+                        val opts = buildList {
+                            add(
+                                ResolutionOption(
+                                    id = "unlink_father",
+                                    title = "Unlink ${father.firstName} as Father",
+                                    tag = "Safe Fix",
+                                    tagType = "safe",
+                                    description = "Clears the father link so the family tree structure stays valid.",
+                                    actionType = ResolutionActionType.UNLINK,
+                                    targetField = "fatherId"
+                                )
                             )
-                        )
+                            if (canMarkAsAdoptive(father, person, "father")) {
+                                add(
+                                    ResolutionOption(
+                                        id = "set_adoptive_father",
+                                        title = "Mark as Adoptive Father",
+                                        tag = "Legal Adoption",
+                                        tagType = "legal",
+                                        description = "Preserves ${father.firstName} as father by recording $first as his adopted child (RA 11642 Sec. 21 generally requires adopters to be 25+ and 16 years older, with statutory exceptions for relative/step-parent adoptions).",
+                                        actionType = ResolutionActionType.SET_ADOPTIVE,
+                                        targetField = "fatherRelationshipType",
+                                        targetValue = "Adoptive"
+                                    )
+                                )
+                            }
+                            add(
+                                ResolutionOption(
+                                    id = "edit_father_or_child",
+                                    title = "Fix Birth Year Typo",
+                                    tag = "Edit Profile",
+                                    tagType = "edit",
+                                    description = "Opens the profile form to correct ${father.firstName} or $first's recorded birth year.",
+                                    actionType = ResolutionActionType.EDIT_PROFILE
+                                )
+                            )
+                        }
                         conflicts.add(
                             Conflict(
                                 type = "invalid_parent_child",
@@ -968,7 +1143,10 @@ class ConflictScanner {
                 }
             }
             person.motherId?.takeIf { it.isNotBlank() }?.let { mid ->
-                val alreadyFlaggedMother = conflicts.any { it.personId == person.id && it.field == "motherId" }
+                val alreadyFlaggedMother = conflicts.any {
+                    it.personId == person.id && it.field == "motherId" &&
+                        (it.type == "broken_link" || it.type == "cycle" || it.type == "invalid_parent_child")
+                }
                 val mother = findPerson(mid)
                 if (!alreadyFlaggedMother && mother != null) {
                     val mCheck = FamilyLinkValidator.validateParentChild(
@@ -982,35 +1160,48 @@ class ConflictScanner {
                         val q = "“Is ${mother.firstName} really $first’s mother?”"
                         val exp = mCheck.errors.firstOrNull()?.message
                             ?: "${mother.firstName}’s birth dates or family connection don’t match being $first’s mom."
-                        val opts = listOf(
-                            ResolutionOption(
-                                id = "unlink_mother",
-                                title = "Unlink ${mother.firstName} as Mother",
-                                tag = "Safe Fix",
-                                tagType = "safe",
-                                description = "Clears the maternal link so the family tree structure stays valid.",
-                                actionType = ResolutionActionType.UNLINK,
-                                targetField = "motherId"
-                            ),
-                            ResolutionOption(
-                                id = "set_adoptive_mother",
-                                title = "Mark as Adoptive Mother",
-                                tag = "Legal Adoption",
-                                tagType = "legal",
-                                description = "Preserves ${mother.firstName} as mother by recording $first as her adopted daughter (exempt from 12-yr gestation limits under RA 8552 / RA 11642).",
-                                actionType = ResolutionActionType.SET_ADOPTIVE,
-                                targetField = "motherRelationshipType",
-                                targetValue = "Adoptive"
-                            ),
-                            ResolutionOption(
-                                id = "edit_mother_or_child",
-                                title = "Fix Birth Year Typo",
-                                tag = "Edit Profile",
-                                tagType = "edit",
-                                description = "Opens the profile form to correct ${mother.firstName} or $first's recorded birth year.",
-                                actionType = ResolutionActionType.EDIT_PROFILE
+                        val opts = buildList {
+                            add(
+                                ResolutionOption(
+                                    id = "unlink_mother",
+                                    title = "Unlink ${mother.firstName} as Mother",
+                                    tag = "Safe Fix",
+                                    tagType = "safe",
+                                    description = "Clears the maternal link so the family tree structure stays valid.",
+                                    actionType = ResolutionActionType.UNLINK,
+                                    targetField = "motherId"
+                                )
                             )
-                        )
+                            if (canMarkAsAdoptive(mother, person, "mother")) {
+                                val adoptedChildNoun = when {
+                                    person.gender.equals("Female", ignoreCase = true) -> "adopted daughter"
+                                    person.gender.equals("Male", ignoreCase = true) -> "adopted son"
+                                    else -> "adopted child"
+                                }
+                                add(
+                                    ResolutionOption(
+                                        id = "set_adoptive_mother",
+                                        title = "Mark as Adoptive Mother",
+                                        tag = "Legal Adoption",
+                                        tagType = "legal",
+                                        description = "Preserves ${mother.firstName} as mother by recording $first as her $adoptedChildNoun (RA 11642 Sec. 21 generally requires adopters to be 25+ and 16 years older, with statutory exceptions for relative/step-parent adoptions).",
+                                        actionType = ResolutionActionType.SET_ADOPTIVE,
+                                        targetField = "motherRelationshipType",
+                                        targetValue = "Adoptive"
+                                    )
+                                )
+                            }
+                            add(
+                                ResolutionOption(
+                                    id = "edit_mother_or_child",
+                                    title = "Fix Birth Year Typo",
+                                    tag = "Edit Profile",
+                                    tagType = "edit",
+                                    description = "Opens the profile form to correct ${mother.firstName} or $first's recorded birth year.",
+                                    actionType = ResolutionActionType.EDIT_PROFILE
+                                )
+                            )
+                        }
                         conflicts.add(
                             Conflict(
                                 type = "invalid_parent_child",

@@ -129,7 +129,7 @@ class Category3LogicAndDatesTest {
             lastName = "Santos",
             gender = "Female",
             birthDate = "1972-08-22",
-            maritalStatus = "Separated"
+            maritalStatus = "Annulled"
         )
         val child = Person(
             id = "child1",

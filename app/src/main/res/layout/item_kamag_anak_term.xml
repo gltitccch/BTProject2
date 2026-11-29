@@ -47,7 +47,7 @@
             android:id="@+id/tvTermCivilDegree"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="4th Degree Collateral"
+            android:text="4th step · Side branch"
             android:textSize="10.5sp"
             android:textStyle="bold"
             android:textColor="@color/text_primary"

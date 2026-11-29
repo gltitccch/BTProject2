@@ -12,9 +12,12 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doOnTextChanged
 import com.example.btproject2.R
+import com.example.btproject2.engine.MemberFormLiveValidator
 import com.example.btproject2.firebase.AuthHelper
 import com.example.btproject2.firebase.FirestoreHelper
 import com.example.btproject2.models.UserProfile
+import com.example.btproject2.ui.views.LiveFieldGuardView
+import com.example.btproject2.utils.LiveGuardMotionHelper
 
 class LoginActivity : AppCompatActivity() {
 
@@ -54,6 +57,8 @@ class LoginActivity : AppCompatActivity() {
         findViewById<com.example.btproject2.ui.views.LoginBotanicalBackdropView>(R.id.loginBotanicalBackdrop)?.refreshThemePalette()
         findViewById<com.example.btproject2.ui.views.KinTraceWrappedHeaderView>(R.id.kinTraceWrappedHeader)?.refreshThemePalette()
 
+        val layoutLoginEmailField = findViewById<android.view.View?>(R.id.layoutLoginEmailField)
+        val guardLoginEmail = findViewById<LiveFieldGuardView?>(R.id.guardLoginEmail)
         val etEmail = findViewById<EditText>(R.id.etEmail)
         val etPassword = findViewById<EditText>(R.id.etPassword)
         val btnTogglePassword = findViewById<ImageView>(R.id.btnTogglePassword)
@@ -64,8 +69,62 @@ class LoginActivity : AppCompatActivity() {
         // Setup password show/hide visibility toggle
         setupPasswordToggle(etPassword, btnTogglePassword)
 
-        // Clear errors in real-time
-        etEmail.doOnTextChanged { _, _, _, _ -> etEmail.error = null }
+        var emailTouched = false
+        var emailHadError = false
+        var wasLoginBlocked = false
+
+        fun validateLoginEmailLive(
+            enforceRequired: Boolean = false,
+            forcePulse: Boolean = false
+        ): Boolean {
+            val raw = etEmail.text?.toString().orEmpty()
+            val trimmed = raw.trim()
+            val hasImmediateBadChar = raw.any { it.isWhitespace() }
+            val shouldEvaluate = enforceRequired || emailTouched || emailHadError || hasImmediateBadChar
+            val issue = if (shouldEvaluate) {
+                MemberFormLiveValidator.validateEmailLive(
+                    email = trimmed,
+                    enforceRequired = enforceRequired || emailTouched,
+                    checkDisposable = false
+                )
+            } else null
+
+            val targetBox = layoutLoginEmailField ?: etEmail
+            if (issue != null) {
+                emailHadError = true
+                guardLoginEmail?.showIssue(issue, targetFieldView = targetBox, forcePulse = forcePulse)
+            } else if (emailHadError && trimmed.isNotBlank()) {
+                emailHadError = false
+                guardLoginEmail?.showVerifiedAndCollapse("Email Valid", "Format ready for sign in.", targetBox)
+            } else {
+                guardLoginEmail?.clearQuietly(targetBox)
+            }
+
+            if (btnLogin.isEnabled) {
+                val isBlocked = issue != null
+                LiveGuardMotionHelper.setPrimaryCtaBlocked(
+                    button = btnLogin,
+                    isBlocked = isBlocked,
+                    normalLabel = "Sign In to KinTrace ➔",
+                    blockedLabel = "Check Email Above",
+                    wasBlockedBefore = wasLoginBlocked
+                )
+                wasLoginBlocked = isBlocked
+            }
+            return MemberFormLiveValidator.validateEmailLive(trimmed, enforceRequired = true, checkDisposable = false) == null
+        }
+
+        // Clear errors & validate calmly in real-time
+        etEmail.doOnTextChanged { _, _, _, _ ->
+            etEmail.error = null
+            validateLoginEmailLive(enforceRequired = false, forcePulse = false)
+        }
+        etEmail.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                emailTouched = true
+                validateLoginEmailLive(enforceRequired = false, forcePulse = false)
+            }
+        }
         etPassword.doOnTextChanged { _, _, _, _ -> etPassword.error = null }
 
         btnForgotPassword.setOnClickListener {
@@ -73,11 +132,12 @@ class LoginActivity : AppCompatActivity() {
         }
 
         btnLogin.setOnClickListener {
+            emailTouched = true
+            val emailValid = validateLoginEmailLive(enforceRequired = true, forcePulse = true)
             val email = etEmail.text.toString().trim()
             val password = etPassword.text.toString().trim()
 
-            if (email.isEmpty()) {
-                etEmail.error = "Email address is required."
+            if (!emailValid) {
                 etEmail.requestFocus()
                 return@setOnClickListener
             }

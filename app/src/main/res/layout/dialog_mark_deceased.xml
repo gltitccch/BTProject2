@@ -45,7 +45,14 @@
         android:hint="YYYY-MM-DD (Tap to pick date)"
         android:focusable="false"
         android:clickable="true"
-        android:layout_marginBottom="12dp" />
+        android:layout_marginBottom="6dp" />
+
+    <com.example.btproject2.ui.views.LiveFieldGuardView
+        android:id="@+id/guardDeceasedDate"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:visibility="gone" />
 
     <TextView
         android:layout_width="wrap_content"

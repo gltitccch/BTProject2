@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="11dp"
+    android:paddingBottom="2dp">
+
+    <!-- Main Clickable Hairline Row -->
+    <LinearLayout
+        android:id="@+id/layoutRowMain"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="?attr/selectableItemBackground"
+        android:paddingTop="3dp"
+        android:paddingBottom="6dp"
+        android:clickable="true"
+        android:focusable="true">
+
+        <TextView
+            android:id="@+id/tvRowMono"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:gravity="center"
+            android:text="LH"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="@color/gold_accent"
+            android:background="@drawable/bg_ledger_circle_idle" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="10dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvRowFullName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Leo Hayes Russell"
+                android:textSize="14.5sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/tvRowMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="b. 2016 · Open Mother slot"
+                android:textSize="11.5sp"
+                android:textColor="@color/text_secondary"
+                android:layout_marginTop="2dp" />
+
+            <TextView
+                android:id="@+id/tvRowMatchBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Matches Mother birth surname"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:textColor="@color/gold_accent"
+                android:layout_marginTop="3dp"
+                android:visibility="gone" />
+
+            <!-- Restricted / Locked Reason Row -->
+            <LinearLayout
+                android:id="@+id/layoutRowLock"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="4dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
+                    android:src="@drawable/ic_kt_lock"
+                    android:contentDescription="Restricted"
+                    android:layout_marginEnd="5dp" />
+
+                <TextView
+                    android:id="@+id/tvRowLockReason"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Locked reason"
+                    android:textSize="11sp"
+                    android:textColor="@color/text_secondary" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Animated Circular Check Ring -->
+        <FrameLayout
+            android:id="@+id/flRowCheckRing"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:background="@drawable/bg_ledger_circle_idle">
+
+            <ImageView
+                android:id="@+id/ivRowCheck"
+                android:layout_width="13dp"
+                android:layout_height="13dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_kt_check"
+                android:contentDescription="Selected"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- Direction 3 Flat Hairline Sub-Tray (Revealed When Selected) -->
+    <LinearLayout
+        android:id="@+id/layoutRowSubTray"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginStart="50dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="6dp"
+        android:visibility="gone">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/card_border_subtle"
+            android:layout_marginBottom="10dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="PARENTAGE"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.06"
+                android:textColor="@color/text_secondary" />
+
+            <TextView
+                android:id="@+id/btnRelBio"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Biological"
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                android:layout_marginEnd="6dp"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <TextView
+                android:id="@+id/btnRelAdoptive"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Adoptive"
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                android:clickable="true"
+                android:focusable="true" />
+        </LinearLayout>
+
+        <CheckBox
+            android:id="@+id/cbOptFillMiddle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Also fill blank middle name with birth surname"
+            android:textSize="11.5sp"
+            android:textColor="@color/text_primary"
+            android:buttonTint="@color/gold_accent"
+            android:layout_marginTop="6dp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvRowEditorialNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:textSize="11.5sp"
+            android:textColor="@color/text_secondary"
+            android:lineSpacingMultiplier="1.25"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Crisp 1dp Hairline Divider -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="4dp"
+        android:background="@color/card_border_subtle" />
+</LinearLayout>

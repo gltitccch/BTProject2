@@ -117,6 +117,12 @@ class ReunionHostActivity : AppCompatActivity() {
         setContentView(R.layout.activity_reunion_host)
 
         initViews()
+        findViewById<View?>(R.id.btnGuidedTourHost)?.setOnClickListener {
+            com.example.btproject2.ui.dialogs.KinTraceQuickAssistBottomSheet.show(
+                this,
+                com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.KIN_CLASH_HOST
+            )
+        }
         initSession()
     }
 

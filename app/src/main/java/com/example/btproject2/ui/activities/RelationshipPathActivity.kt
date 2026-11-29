@@ -1,545 +1,915 @@
 package com.example.btproject2.ui.activities
 
+import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
-import android.widget.Button
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import android.content.res.ColorStateList
-import com.google.android.material.button.MaterialButton
+import androidx.core.content.ContextCompat
 import com.example.btproject2.R
+import com.example.btproject2.engine.BloodlineFlowGraphBuilder
+import com.example.btproject2.engine.BloodlineStateEngine
 import com.example.btproject2.engine.BloodlineTracer
+import com.example.btproject2.engine.FlowGraphModel
+import com.example.btproject2.engine.FlowNode
+import com.example.btproject2.engine.FlowNodeRole
 import com.example.btproject2.firebase.FirestoreHelper
+import com.example.btproject2.models.CustomTreeLayout
 import com.example.btproject2.models.Person
 import com.example.btproject2.models.TraceResult
+import com.example.btproject2.sync.AffectedScreen
+import com.example.btproject2.sync.CentralTreeSynchronizer
+import com.example.btproject2.sync.SyncChangeType
+import com.example.btproject2.sync.SyncEventListener
+import com.example.btproject2.sync.TreeSyncEvent
+import com.example.btproject2.ui.views.BloodlineFlowCanvasView
 import com.example.btproject2.utils.DocumentHelper
 import com.example.btproject2.utils.ThemePreferences
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
+import kotlin.math.roundToInt
 
-class RelationshipPathActivity : AppCompatActivity() {
+class RelationshipPathActivity : AppCompatActivity(), SyncEventListener {
 
     private val firestoreHelper = FirestoreHelper()
+    private val authHelper = com.example.btproject2.firebase.AuthHelper()
     private val bloodlineTracer = BloodlineTracer()
-    private var treeId = ""
-    private var lastTraceResult: TraceResult? = null
+    private var isViewer: Boolean = false
+    private var currentUserRoleLabel: String = "Viewer"
 
+    private var personAId: String = ""
+    private var personBId: String = ""
+    private var treeId: String = ""
+    private var lastTraceResult: TraceResult? = null
+    private var currentFlowModel: FlowGraphModel? = null
+    private var latestPersonMap: Map<String, Person> = emptyMap()
+    private var latestCustomLayout: CustomTreeLayout? = null
+
+    // Toggle states for Floating Heritage Control Capsule
+    private var showNearbyNodes = true
+    private var softHapticEnabled = true
+    private val speedCycle = floatArrayOf(0.75f, 1.0f, 1.5f)
+    private var speedIndex = 1
+    private var lastAppliedStageForDots = -1
+    private var isSummaryExpanded = false
+
+    // Bound views
+    private lateinit var layoutRootContent: ViewGroup
+    private lateinit var btnBack: ImageButton
+    private lateinit var btnQuickAssistPath: ImageButton
+    private lateinit var dividerTreeReport: View
+    private lateinit var dividerReportHelp: View
+    private lateinit var tvSubtitle: TextView
+    private lateinit var tvFlowStageChip: TextView
+    private lateinit var layoutLiveSyncBanner: LinearLayout
+    private lateinit var tvLiveSyncBanner: TextView
+    private lateinit var layoutHeroSummary: View
+    private lateinit var layoutBrokenLinkStrip: LinearLayout
+    private lateinit var tvBrokenLinkStripText: TextView
+    private lateinit var layoutSummaryTrigger: LinearLayout
+    private lateinit var layoutSummaryDrawerBody: LinearLayout
+    private lateinit var ivSummaryChevron: ImageView
+    private lateinit var viewStatusDot: View
+    private lateinit var tvConsanguinityBadge: TextView
+    private lateinit var tvRelationshipHeading: TextView
+    private lateinit var tvLiveBloodCounter: TextView
+    private lateinit var tvSharedAncestorSummary: TextView
+    private lateinit var btnHighlightOnTreeHeader: ImageButton
+    private lateinit var btnViewReport: ImageButton
+    private lateinit var flowCanvas: BloodlineFlowCanvasView
+    private lateinit var tvCanvasModeBadge: TextView
+    private lateinit var btnFlowFit: ImageButton
+    private lateinit var pathContainer: LinearLayout
+    private lateinit var layoutControlCapsule: LinearLayout
+    private lateinit var layoutScrubberTrack: FrameLayout
+    private lateinit var viewLiquidTrackFill: View
+    private lateinit var layoutStepDots: LinearLayout
+    private lateinit var btnToggleNeighbors: ImageButton
+    private lateinit var btnToggleSpeed: TextView
+    private lateinit var btnFlowPrev: ImageButton
+    private lateinit var btnFlowPlayPause: ImageButton
+    private lateinit var btnFlowNext: ImageButton
+    private lateinit var btnToggleHaptic: ImageButton
+    private lateinit var btnFlowReplay: ImageButton
+    private lateinit var btnCameraFollowToggle: LinearLayout
+    private lateinit var viewCameraDot: View
+    private lateinit var tvCameraFollowLabel: TextView
+    private lateinit var btnZoomOut: TextView
+    private lateinit var btnFlowFitText: TextView
+    private lateinit var btnZoomIn: TextView
+    private lateinit var btnJumpStart: TextView
+    private lateinit var btnJumpRoot: TextView
+    private lateinit var btnJumpTarget: TextView
+    private lateinit var tvCurrentGenBadge: TextView
+    private lateinit var btnPlayText: TextView
+    private lateinit var seekBarFlowTimeline: SeekBar
+    private lateinit var btnFlowSkip: TextView
+    private lateinit var viewPathMaleDot: View
+    private lateinit var viewPathFemaleDot: View
+    private lateinit var viewStoryAccentBar: View
+
+    private val stepDotViews = mutableListOf<View>()
+    private var isUserDraggingSeekBar = false
+
+    override val subscriberKey: String
+        get() = "RelationshipPathActivity_${personAId}_${personBId}"
+
+    override val screenType: AffectedScreen
+        get() = AffectedScreen.RELATIONSHIP_PATH
+
+    override val interestedTreeId: String?
+        get() = treeId.ifBlank { null }
+
+    @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_relationship_path)
 
-        val btnBack = findViewById<TextView>(R.id.btnBack)
-        val tvSubtitle = findViewById<TextView>(R.id.tvPathSubtitle)
-        val pathContainer = findViewById<LinearLayout>(R.id.pathContainer)
+        bindViews()
 
-        btnBack.setOnClickListener { finish() }
-
-        val btnQuickAssistPath = findViewById<TextView>(R.id.btnQuickAssistPath)
-        btnQuickAssistPath?.setOnClickListener {
-            com.example.btproject2.ui.dialogs.KinTraceQuickAssistBottomSheet.newInstance(
-                com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.TRACE
-            ).show(supportFragmentManager, "QuickAssistPath")
-        }
-
-        val personAId = intent.getStringExtra("personAId") ?: return
-        val personBId = intent.getStringExtra("personBId") ?: return
+        personAId = intent.getStringExtra("personAId") ?: run { finish(); return }
+        personBId = intent.getStringExtra("personBId") ?: run { finish(); return }
         treeId = intent.getStringExtra("TREE_ID")
             ?: intent.getStringExtra("treeId")
             ?: com.example.btproject2.utils.TreePreferences.getActiveTreeId(this)
 
-        // Instant cache dispatch with network fallback
+        btnBack.setOnClickListener { finish() }
+        btnQuickAssistPath.setOnClickListener {
+            com.example.btproject2.ui.dialogs.KinTraceQuickAssistBottomSheet.newInstance(
+                com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.RELATIONSHIP_PATH
+            ).show(supportFragmentManager, "QuickAssistPath")
+        }
+        layoutSummaryTrigger.setOnClickListener { toggleSummaryDrawer() }
+
+        setupCanvasAndCapsuleListeners()
+        loadUserRole()
+        loadInitialTreeAndRender()
+    }
+
+    private fun loadUserRole() {
+        if (treeId.isBlank()) return
+        val uid = authHelper.getCurrentUserId().orEmpty()
+        firestoreHelper.getTree(treeId,
+            onSuccess = { tree ->
+                if (tree == null || tree.isOwnedBy(uid)) {
+                    isViewer = false
+                    currentUserRoleLabel = "Owner"
+                } else {
+                    firestoreHelper.getUserMembership(uid, treeId,
+                        onSuccess = { member ->
+                            val role = member?.role?.trim().orEmpty()
+                            currentUserRoleLabel = if (role.equals("Editor", true)) "Editor" else "Viewer"
+                            isViewer = !role.equals("Editor", true)
+                        },
+                        onFailure = {
+                            isViewer = true
+                            currentUserRoleLabel = "Viewer"
+                        }
+                    )
+                }
+            },
+            onFailure = {}
+        )
+    }
+
+    override fun onStart() {
+        super.onStart()
+        flowCanvas.updateThemeColors()
+        applyActionButtonsTheme()
+        if (treeId.isNotBlank()) {
+            CentralTreeSynchronizer.getInstance().startRealtimeListener(treeId)
+        }
+        CentralTreeSynchronizer.getInstance().registerListener(this)
+        // Re-check cache silently in case a user edited a relative and returned from MemberDetail / EditMember
+        val cached = FirestoreHelper.getCachedPersons(treeId)
+        if (!cached.isNullOrEmpty() && currentFlowModel != null) {
+            latestPersonMap = cached.associateBy { it.id }
+            latestCustomLayout = FirestoreHelper.getCachedCustomLayout(treeId) ?: latestCustomLayout
+            reEvaluateAndUpdateModel(isFromLiveSync = false, syncNote = null)
+        }
+    }
+
+    override fun onStop() {
+        flowCanvas.pause()
+        CentralTreeSynchronizer.getInstance().unregisterListener(this)
+        super.onStop()
+    }
+
+    private fun bindViews() {
+        layoutRootContent = findViewById(R.id.layoutRootContent)
+        btnBack = findViewById(R.id.btnBack)
+        btnQuickAssistPath = findViewById(R.id.btnQuickAssistPath)
+        dividerTreeReport = findViewById(R.id.dividerTreeReport)
+        dividerReportHelp = findViewById(R.id.dividerReportHelp)
+        tvSubtitle = findViewById(R.id.tvPathSubtitle)
+        tvFlowStageChip = findViewById(R.id.tvFlowStageChip)
+        layoutLiveSyncBanner = findViewById(R.id.layoutLiveSyncBanner)
+        tvLiveSyncBanner = findViewById(R.id.tvLiveSyncBanner)
+        layoutHeroSummary = findViewById(R.id.layoutHeroSummary)
+        layoutBrokenLinkStrip = findViewById(R.id.layoutBrokenLinkStrip)
+        tvBrokenLinkStripText = findViewById(R.id.tvBrokenLinkStripText)
+        layoutSummaryTrigger = findViewById(R.id.layoutSummaryTrigger)
+        layoutSummaryDrawerBody = findViewById(R.id.layoutSummaryDrawerBody)
+        ivSummaryChevron = findViewById(R.id.ivSummaryChevron)
+        viewStatusDot = findViewById(R.id.viewStatusDot)
+        tvConsanguinityBadge = findViewById(R.id.tvConsanguinityBadge)
+        tvRelationshipHeading = findViewById(R.id.tvRelationshipHeading)
+        tvLiveBloodCounter = findViewById(R.id.tvLiveBloodCounter)
+        tvSharedAncestorSummary = findViewById(R.id.tvSharedAncestorSummary)
+        btnHighlightOnTreeHeader = findViewById(R.id.btnHighlightOnTreeHeader)
+        btnViewReport = findViewById(R.id.btnViewReport)
+        flowCanvas = findViewById(R.id.bloodlineFlowCanvas)
+        tvCanvasModeBadge = findViewById(R.id.tvCanvasModeBadge)
+        btnFlowFit = findViewById(R.id.btnFlowFit)
+        pathContainer = findViewById(R.id.pathContainer)
+        layoutControlCapsule = findViewById(R.id.layoutControlCapsule)
+        layoutScrubberTrack = findViewById(R.id.layoutScrubberTrack)
+        viewLiquidTrackFill = findViewById(R.id.viewLiquidTrackFill)
+        layoutStepDots = findViewById(R.id.layoutStepDots)
+        btnToggleNeighbors = findViewById(R.id.btnToggleNeighbors)
+        btnToggleSpeed = findViewById(R.id.btnToggleSpeed)
+        btnFlowPrev = findViewById(R.id.btnFlowPrev)
+        btnFlowPlayPause = findViewById(R.id.btnFlowPlayPause)
+        btnFlowNext = findViewById(R.id.btnFlowNext)
+        btnToggleHaptic = findViewById(R.id.btnToggleHaptic)
+        btnFlowReplay = findViewById(R.id.btnFlowReplay)
+        btnCameraFollowToggle = findViewById(R.id.btnCameraFollowToggle)
+        viewCameraDot = findViewById(R.id.viewCameraDot)
+        tvCameraFollowLabel = findViewById(R.id.tvCameraFollowLabel)
+        btnZoomOut = findViewById(R.id.btnZoomOut)
+        btnFlowFitText = findViewById(R.id.btnFlowFitText)
+        btnZoomIn = findViewById(R.id.btnZoomIn)
+        btnJumpStart = findViewById(R.id.btnJumpStart)
+        btnJumpRoot = findViewById(R.id.btnJumpRoot)
+        btnJumpTarget = findViewById(R.id.btnJumpTarget)
+        tvCurrentGenBadge = findViewById(R.id.tvCurrentGenBadge)
+        btnPlayText = findViewById(R.id.btnPlayText)
+        seekBarFlowTimeline = findViewById(R.id.seekBarFlowTimeline)
+        btnFlowSkip = findViewById(R.id.btnFlowSkip)
+        viewPathMaleDot = findViewById(R.id.viewPathMaleDot)
+        viewPathFemaleDot = findViewById(R.id.viewPathFemaleDot)
+        viewStoryAccentBar = findViewById(R.id.viewStoryAccentBar)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupCanvasAndCapsuleListeners() {
+        flowCanvas.onPlaybackStateChanged = { stageIdx, isPlaying, fraction ->
+            updateLiveStageHud(stageIdx, isPlaying, fraction)
+        }
+        flowCanvas.onCameraFollowChanged = { isFollowing ->
+            updateCameraFollowHud(isFollowing)
+        }
+        flowCanvas.onNodeTapped = { node ->
+            showNodeInspectorSheet(node)
+        }
+
+        btnFlowFit.setOnClickListener { flowCanvas.fitToScreen() }
+        btnFlowFitText.setOnClickListener { flowCanvas.fitToScreen() }
+        btnZoomIn.setOnClickListener { flowCanvas.zoomIn() }
+        btnZoomOut.setOnClickListener { flowCanvas.zoomOut() }
+        btnCameraFollowToggle.setOnClickListener {
+            flowCanvas.setCameraFollowing(!flowCanvas.isCameraFollowing())
+        }
+        btnFlowPlayPause.setOnClickListener { flowCanvas.togglePlay() }
+        btnPlayText.setOnClickListener { flowCanvas.togglePlay() }
+        btnFlowPrev.setOnClickListener { flowCanvas.prevStage() }
+        btnFlowNext.setOnClickListener { flowCanvas.nextStage() }
+        btnFlowReplay.setOnClickListener { flowCanvas.replay() }
+        btnJumpStart.setOnClickListener { flowCanvas.jumpToStage(0) }
+        btnJumpRoot.setOnClickListener { flowCanvas.jumpToSharedRoot() }
+        btnJumpTarget.setOnClickListener { flowCanvas.skipToEnd() }
+        btnFlowSkip.setOnClickListener { flowCanvas.skipToEnd() }
+
+        seekBarFlowTimeline.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    flowCanvas.scrubToFraction(progress / 1000f)
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                isUserDraggingSeekBar = true
+            }
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                isUserDraggingSeekBar = false
+            }
+        })
+
+        btnToggleNeighbors.setOnClickListener {
+            showNearbyNodes = !showNearbyNodes
+            flowCanvas.setShowContextNodes(showNearbyNodes)
+            updateToggleButtonAppearance()
+            Toast.makeText(
+                this,
+                if (showNearbyNodes) "Nearby family shown" else "Nearby family hidden",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        btnToggleHaptic.setOnClickListener {
+            softHapticEnabled = !softHapticEnabled
+            flowCanvas.setSoftHapticEnabled(softHapticEnabled)
+            updateToggleButtonAppearance()
+            Toast.makeText(
+                this,
+                if (softHapticEnabled) "Soft water-drop tap ON" else "Soft water-drop tap OFF",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        btnToggleSpeed.setOnClickListener {
+            speedIndex = (speedIndex + 1) % speedCycle.size
+            val newSpeed = speedCycle[speedIndex]
+            flowCanvas.setSpeedMultiplier(newSpeed)
+            btnToggleSpeed.text = when (newSpeed) {
+                0.75f -> "0.75x"
+                1.5f -> "1.5x"
+                else -> "1x"
+            }
+            updateToggleButtonAppearance()
+        }
+
+        layoutScrubberTrack.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    val frac = (event.x / v.width.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                    flowCanvas.scrubToFraction(frac)
+                    true
+                }
+                else -> false
+            }
+        }
+
+        btnViewReport.setOnClickListener {
+            val result = lastTraceResult ?: return@setOnClickListener
+            val intent = Intent(this, RelationshipReportActivity::class.java).apply {
+                putExtra("personAId", result.personA.id)
+                putExtra("personBId", result.personB.id)
+                putExtra("treeId", treeId)
+            }
+            startActivity(intent)
+        }
+
+        btnHighlightOnTreeHeader.setOnClickListener {
+            openHighlightOnInteractiveTree()
+        }
+
+        updateToggleButtonAppearance()
+    }
+
+    private fun loadInitialTreeAndRender() {
+        latestCustomLayout = FirestoreHelper.getCachedCustomLayout(treeId)
         val cached = FirestoreHelper.getCachedPersons(treeId)
         val cachedMap = cached?.associateBy { it.id }
+
         if (cachedMap != null && cachedMap.containsKey(personAId) && cachedMap.containsKey(personBId)) {
+            latestPersonMap = cachedMap
             val result = bloodlineTracer.trace(personAId, personBId, cachedMap)
-            renderTraceResult(result, tvSubtitle, pathContainer)
+            renderTraceResult(result, cachedMap, latestCustomLayout)
         } else {
-            firestoreHelper.loadEntireTree(treeId,
+            firestoreHelper.loadEntireTree(
+                treeId = treeId,
                 onSuccess = { personMap ->
+                    latestPersonMap = personMap
                     if (personMap.containsKey(personAId) && personMap.containsKey(personBId)) {
                         val result = bloodlineTracer.trace(personAId, personBId, personMap)
-                        renderTraceResult(result, tvSubtitle, pathContainer)
+                        renderTraceResult(result, personMap, latestCustomLayout)
                     }
                 },
-                onFailure = {}
+                onFailure = {
+                    Toast.makeText(this, "Could not load family tree records.", Toast.LENGTH_SHORT).show()
+                }
             )
         }
+
+        if (treeId.isNotBlank()) {
+            firestoreHelper.getCustomTreeLayout(
+                treeId = treeId,
+                onSuccess = { layout ->
+                    if (layout != null) {
+                        latestCustomLayout = layout
+                        if (latestPersonMap.containsKey(personAId) && latestPersonMap.containsKey(personBId)) {
+                            reEvaluateAndUpdateModel(isFromLiveSync = false, syncNote = null)
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    private fun toggleSummaryDrawer() {
+        isSummaryExpanded = !isSummaryExpanded
+        TransitionManager.beginDelayedTransition(
+            layoutRootContent,
+            AutoTransition().apply { duration = 200L }
+        )
+        layoutSummaryDrawerBody.visibility = if (isSummaryExpanded) View.VISIBLE else View.GONE
+        ivSummaryChevron.animate()
+            .rotation(if (isSummaryExpanded) 180f else 0f)
+            .setDuration(200L)
+            .start()
     }
 
     private fun renderTraceResult(
         result: TraceResult,
-        tvSubtitle: TextView,
-        pathContainer: LinearLayout
+        personMap: Map<String, Person>,
+        customLayout: CustomTreeLayout?
     ) {
         lastTraceResult = result
-        pathContainer.removeAllViews()
+        val model = BloodlineFlowGraphBuilder.build(result, personMap, customLayout)
+        currentFlowModel = model
 
-        val layoutHeroSummary = findViewById<LinearLayout>(R.id.layoutHeroSummary)
-        val tvConsanguinityBadge = findViewById<TextView>(R.id.tvConsanguinityBadge)
-        val tvRelationshipHeading = findViewById<TextView>(R.id.tvRelationshipHeading)
-        val tvSharedAncestorSummary = findViewById<TextView>(R.id.tvSharedAncestorSummary)
-        val btnHighlightOnTreeHeader = findViewById<Button>(R.id.btnHighlightOnTreeHeader)
-        val layoutBottomActions = findViewById<LinearLayout>(R.id.layoutBottomActions)
-        val btnHighlightOnTreeBottom = findViewById<Button>(R.id.btnHighlightOnTreeBottom)
-        val btnViewReport = findViewById<Button>(R.id.btnViewReport)
-
-        if (result.isRelated) {
-            tvSubtitle.text = "Step-by-step bloodline connection between ${result.personA.firstName} and ${result.personB.firstName}"
-            layoutHeroSummary.visibility = View.VISIBLE
-            layoutBottomActions.visibility = View.VISIBLE
-
-            val isAffinity = result.relationshipCategory.contains("Affinity", ignoreCase = true) ||
-                result.relationshipCategory.contains("Spousal", ignoreCase = true)
-            val ordSuffix = getOrdinalSuffix(result.degreeOfConsanguinity)
-            val subtypeSuffix = if (result.bloodlineSubtype.isNotBlank()) " · ${result.bloodlineSubtype.uppercase()}" else ""
-            tvConsanguinityBadge.text = if (isAffinity && result.degreeOfConsanguinity == 0) {
-                "0° BLOOD CONSANGUINITY · ${result.relationshipCategory.uppercase()}$subtypeSuffix"
-            } else {
-                "${result.degreeOfConsanguinity}$ordSuffix CIVIL DEGREE · ${result.relationshipCategory.uppercase()} LINE$subtypeSuffix"
-            }
-            tvRelationshipHeading.text = when {
-                result.bloodlineSubtype.isBlank() || result.relationshipCategory != "Collateral" ->
-                    result.relationshipType
-                result.bloodlineSubtype.startsWith(result.relationshipType, ignoreCase = true) ->
-                    result.bloodlineSubtype
-                result.relationshipType.contains(result.bloodlineSubtype, ignoreCase = true) ->
-                    result.relationshipType
-                else ->
-                    "${result.relationshipType} (${result.bloodlineSubtype})"
-            }
-
-            val ancestorName = result.commonAncestorDisplayName.takeIf { it.isNotBlank() }
-            tvSharedAncestorSummary.text = when {
-                isAffinity && result.commonAncestor != null -> {
-                    "💍 Marriage Bridge: ${result.commonAncestor.firstName} ${result.commonAncestor.lastName} (${result.distanceA} step(s) from ${result.personA.firstName}, ${result.distanceB} step(s) from ${result.personB.firstName})"
-                }
-                ancestorName != null -> {
-                    "Nearest Shared Ancestor(s): ★ $ancestorName (${result.distanceA} Gen Up from ${result.personA.firstName}, ${result.distanceB} Gen Down to ${result.personB.firstName})"
-                }
-                else -> result.explanation
-            }
-
-            val openTreeAction = View.OnClickListener {
-                val pathIds = ArrayList<String>()
-                pathIds.addAll(result.pathFromA.map { it.id })
-                result.commonAncestors.forEach { pathIds.add(it.id) }
-                result.commonAncestor?.id?.let { if (!pathIds.contains(it)) pathIds.add(it) }
-                pathIds.addAll(result.pathFromB.map { it.id })
-
-                val mrcaIdList = ArrayList<String>()
-                result.commonAncestors.forEach { mrcaIdList.add(it.id) }
-                result.commonAncestor?.id?.let { if (!mrcaIdList.contains(it)) mrcaIdList.add(it) }
-
-                val intent = Intent(this, InteractiveTreeActivity::class.java).apply {
-                    putExtra("highlightPersonAId", result.personA.id)
-                    putExtra("highlightPersonBId", result.personB.id)
-                    putExtra("mrcaId", result.commonAncestor?.id)
-                    putStringArrayListExtra("mrcaIds", mrcaIdList)
-                    putExtra("isAffinityTrace", isAffinity)
-                    putStringArrayListExtra("highlightPathIds", pathIds)
-                    putExtra("viewMode", "TRACE_HIGHLIGHT")
-                    putExtra("TREE_ID", treeId)
-                }
-                startActivity(intent)
-            }
-
-            btnHighlightOnTreeHeader.setOnClickListener(openTreeAction)
-            btnHighlightOnTreeBottom.setOnClickListener(openTreeAction)
-
-            btnViewReport.setOnClickListener {
-                val intent = Intent(this, RelationshipReportActivity::class.java).apply {
-                    putExtra("personAId", result.personA.id)
-                    putExtra("personBId", result.personB.id)
-                    putExtra("treeId", treeId)
-                }
-                startActivity(intent)
-            }
-
-            val isDark = ThemePreferences.isDarkTheme(this)
-            val density = resources.displayMetrics.density
-
-            listOf(btnHighlightOnTreeHeader, btnHighlightOnTreeBottom).forEach { btn ->
-                (btn as? MaterialButton)?.let { mb ->
-                    if (isDark) {
-                        mb.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#1B2E24"))
-                        mb.strokeColor = ColorStateList.valueOf(Color.parseColor("#D4A359"))
-                        mb.strokeWidth = (1.5f * density).toInt()
-                        mb.cornerRadius = (24 * density).toInt()
-                        mb.setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.gold_accent))
-                    } else {
-                        mb.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FEF3C7"))
-                        mb.strokeColor = ColorStateList.valueOf(Color.parseColor("#B45309"))
-                        mb.strokeWidth = (1.5f * density).toInt()
-                        mb.cornerRadius = (24 * density).toInt()
-                        mb.setTextColor(Color.parseColor("#B45309"))
-                    }
-                }
-            }
-
-            (btnViewReport as? MaterialButton)?.let { mb ->
-                if (isDark) {
-                    mb.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#D4A359"))
-                    mb.strokeWidth = 0
-                    mb.cornerRadius = (14 * density).toInt()
-                    mb.setTextColor(Color.parseColor("#07170E"))
-                } else {
-                    mb.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#B45309"))
-                    mb.strokeWidth = 0
-                    mb.cornerRadius = (14 * density).toInt()
-                    mb.setTextColor(Color.WHITE)
-                }
-            }
-
-            var stepCounter = 1
-            val mrcaIdsSet = result.commonAncestors.map { it.id }.toSet() + setOfNotNull(result.commonAncestor?.id)
-
-            // Build path from Person A up to ancestor / marriage bridge
-            for (i in result.pathFromA.indices) {
-                val person = result.pathFromA[i]
-                val isAncestor = mrcaIdsSet.contains(person.id)
-                val isStarter = i == 0
-                val isDualPeak = !isAffinity && isAncestor && result.commonAncestors.size >= 2
-                val displayNameOverride = if (isDualPeak) result.commonAncestorDisplayName else null
-                val roleTag = when {
-                    isStarter && isAncestor -> if (isAffinity) "Starting Individual & Marriage Bridge" else "Starting Individual & Shared Ancestor"
-                    isStarter -> "Starting Individual (Person A)"
-                    isAncestor && isAffinity -> "💍 Connecting Marriage Bridge"
-                    isDualPeak -> "★ Nearest Shared Ancestor Couple"
-                    isAncestor -> "★ Most Recent Common Ancestor"
-                    else -> "${i} Step${if (i > 1) "s" else ""} from ${result.personA.firstName}"
-                }
-
-                addPathNode(
-                    container = pathContainer,
-                    stepNum = stepCounter++,
-                    person = person,
-                    isAncestor = isAncestor,
-                    isStarter = isStarter,
-                    isTarget = false,
-                    subtitle = roleTag,
-                    isAffinityNode = isAffinity && isAncestor,
-                    displayNameOverride = displayNameOverride
+        tvSubtitle.text = "${result.personA.firstName} ↔ ${result.personB.firstName}"
+        layoutHeroSummary.visibility = View.VISIBLE
+        if (result.brokenLinkWarnings.isNotEmpty()) {
+            layoutBrokenLinkStrip.visibility = View.VISIBLE
+            tvBrokenLinkStripText.text = "Some family links need a quick fix (${result.brokenLinkWarnings.size}) · Tap to repair"
+            layoutBrokenLinkStrip.setOnClickListener {
+                com.example.btproject2.ui.dialogs.LinkIntegrityShieldDialogs.showBrokenLinksRepairSheet(
+                    activity = this,
+                    warnings = result.brokenLinkWarnings,
+                    treeId = treeId
                 )
-
-                if (i < result.pathFromA.size - 1) {
-                    val nextPerson = result.pathFromA[i + 1]
-                    val isSpouseHop = person.hasSpouseId(nextPerson.id) || nextPerson.hasSpouseId(person.id)
-                    val pipeLabel = when {
-                        isSpouseHop -> "💍 Married to (Marriage Bridge)"
-                        person.fatherId == nextPerson.id || person.motherId == nextPerson.id -> "Biological Child of"
-                        else -> "Biological Parent of"
-                    }
-                    addConnectorPipe(pathContainer, isAscending = !isSpouseHop && (person.fatherId == nextPerson.id || person.motherId == nextPerson.id), label = pipeLabel)
-                }
-            }
-
-            // Path from ancestor / marriage bridge down to Person B
-            if (result.pathFromB.size > 1) {
-                val lastA = result.pathFromA.lastOrNull()
-                val pathDown = result.pathFromB.reversed()
-                val firstDown = pathDown.getOrNull(1)
-                val firstIsSpouseHop = lastA != null && firstDown != null && (lastA.hasSpouseId(firstDown.id) || firstDown.hasSpouseId(lastA.id))
-                addConnectorPipe(
-                    pathContainer,
-                    isAscending = false,
-                    label = if (firstIsSpouseHop) "💍 Married to (Marriage Bridge)" else "Biological Parent of"
-                )
-
-                for (i in 1 until pathDown.size) {
-                    val person = pathDown[i]
-                    val isLast = i == pathDown.size - 1
-                    val stepsRemaining = pathDown.size - 1 - i
-                    val isBridgeNode = mrcaIdsSet.contains(person.id)
-                    val roleTag = when {
-                        isLast -> "Target Individual (Person B)"
-                        isBridgeNode && isAffinity -> "💍 Connecting Marriage Bridge"
-                        else -> "${stepsRemaining} Step${if (stepsRemaining > 1) "s" else ""} from ${result.personB.firstName}"
-                    }
-
-                    addPathNode(
-                        container = pathContainer,
-                        stepNum = stepCounter++,
-                        person = person,
-                        isAncestor = isBridgeNode,
-                        isStarter = false,
-                        isTarget = isLast,
-                        subtitle = roleTag,
-                        isAffinityNode = isAffinity && isBridgeNode
-                    )
-
-                    if (i < pathDown.size - 1) {
-                        val nextDown = pathDown[i + 1]
-                        val isSpouseHop = person.hasSpouseId(nextDown.id) || nextDown.hasSpouseId(person.id)
-                        addConnectorPipe(
-                            pathContainer,
-                            isAscending = false,
-                            label = if (isSpouseHop) "💍 Married to (Marriage Bridge)" else "Biological Parent of"
-                        )
-                    }
-                }
             }
         } else {
-            tvSubtitle.text = "No biological blood connection found"
-            layoutHeroSummary.visibility = View.GONE
-            layoutBottomActions.visibility = View.GONE
+            layoutBrokenLinkStrip.visibility = View.GONE
+            layoutBrokenLinkStrip.setOnClickListener(null)
+        }
+        pathContainer.visibility = View.GONE
+        flowCanvas.visibility = View.VISIBLE
 
-            val noResultCard = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setBackgroundResource(R.drawable.result_card_danger_bg)
-                setPadding(32, 32, 32, 32)
-                val params = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-                params.topMargin = 16
-                layoutParams = params
+        val genSpan = model.generationBands.size
+        tvCanvasModeBadge.text = if (genSpan >= 5) {
+            "Living River · $genSpan Generations (Drag scrollbar)"
+        } else {
+            "Living River · Tap any person"
+        }
+
+        val ordSuffix = getOrdinalSuffix(result.degreeOfConsanguinity)
+        val subtypeSuffix = if (result.bloodlineSubtype.isNotBlank()) " · ${result.bloodlineSubtype.uppercase()}" else ""
+        val warningBadge = if (model.hasConsanguineousWarning) " · VERIFIED BIOLOGICAL (NOT MARRIED)" else ""
+
+        tvConsanguinityBadge.text = if (!result.isBiologicalBloodRelated) {
+            "${result.relationshipCategory.uppercase()}$subtypeSuffix$warningBadge"
+        } else {
+            "${result.degreeOfConsanguinity}$ordSuffix DEGREE · ${result.confidenceScore}% CONF.$subtypeSuffix$warningBadge"
+        }
+
+        tvRelationshipHeading.text = when {
+            result.bloodlineSubtype.isBlank() || result.relationshipCategory != "Collateral" -> result.relationshipType
+            result.bloodlineSubtype.startsWith(result.relationshipType, ignoreCase = true) -> result.bloodlineSubtype
+            result.relationshipType.contains(result.bloodlineSubtype, ignoreCase = true) -> result.relationshipType
+            else -> "${result.relationshipType} (${result.bloodlineSubtype})"
+        }
+
+        val showTree = result.isRelated && !model.isDisconnectedBranch
+        val showReport = result.isRelated
+        btnHighlightOnTreeHeader.visibility = if (showTree) View.VISIBLE else View.GONE
+        btnViewReport.visibility = if (showReport) View.VISIBLE else View.GONE
+        dividerTreeReport.visibility = if (showTree && showReport) View.VISIBLE else View.GONE
+        dividerReportHelp.visibility = if (showTree || showReport) View.VISIBLE else View.GONE
+        layoutControlCapsule.visibility = if (model.stages.size > 1) View.VISIBLE else View.GONE
+
+        applyActionButtonsTheme()
+        buildStepDots(model.stages.size)
+
+        flowCanvas.setShowContextNodes(showNearbyNodes)
+        flowCanvas.setSoftHapticEnabled(softHapticEnabled)
+        flowCanvas.setSpeedMultiplier(speedCycle[speedIndex])
+        flowCanvas.setGraph(model, startAtStage = 0, autoPlay = model.stages.size > 1)
+    }
+
+    private fun buildStepDots(count: Int) {
+        layoutStepDots.removeAllViews()
+        stepDotViews.clear()
+        lastAppliedStageForDots = -1
+        if (count <= 1) return
+
+        val dotSize = (10 * resources.displayMetrics.density).roundToInt()
+        for (i in 0 until count) {
+            val dot = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dotSize, dotSize)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { flowCanvas.jumpToStage(i) }
             }
-
-            val tvNoIcon = TextView(this).apply {
-                text = "⚠️"
-                textSize = 28f
-                gravity = Gravity.CENTER
-                val p = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                p.bottomMargin = 8
-                layoutParams = p
+            stepDotViews.add(dot)
+            layoutStepDots.addView(dot)
+            if (i < count - 1) {
+                val spacer = View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                }
+                layoutStepDots.addView(spacer)
             }
-            noResultCard.addView(tvNoIcon)
-
-            val tvNoTitle = TextView(this).apply {
-                text = "No Common Ancestor Detected"
-                textSize = 16f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.danger))
-                gravity = Gravity.CENTER
-                val p = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                p.bottomMargin = 6
-                layoutParams = p
-            }
-            noResultCard.addView(tvNoTitle)
-
-            val tvNoDesc = TextView(this).apply {
-                text = result.explanation.ifBlank { "These two individuals do not share a common ancestor within the registered family tree records." }
-                textSize = 13f
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.text_secondary))
-                gravity = Gravity.CENTER
-                setLineSpacing(0f, 1.3f)
-            }
-            noResultCard.addView(tvNoDesc)
-
-            pathContainer.addView(noResultCard)
         }
     }
 
-    private fun addPathNode(
-        container: LinearLayout,
-        stepNum: Int,
-        person: Person,
-        isAncestor: Boolean,
-        isStarter: Boolean,
-        isTarget: Boolean,
-        subtitle: String,
-        isAffinityNode: Boolean = false,
-        displayNameOverride: String? = null
-    ) {
-        val nodeLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(32, 24, 32, 24)
-            val params = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            params.bottomMargin = 0
-            layoutParams = params
+    private fun updateLiveStageHud(stageIdx: Int, isPlaying: Boolean, timelineFraction: Float) {
+        val m = currentFlowModel ?: return
+        val safeIdx = stageIdx.coerceIn(0, maxOf(0, m.stages.lastIndex))
+        val stage = m.stages.getOrNull(safeIdx) ?: return
 
-            if (isAncestor) {
-                setBackgroundResource(R.drawable.path_node_ancestor_bg)
-            } else {
-                setBackgroundResource(R.drawable.bg_forest_card)
+        val cleanStepLabel = stage.shortLabel.replace(" (0%)", "").trim()
+        val focusGen = stage.focusNodeIds.lastOrNull()
+            ?.let { id -> (m.primaryNodes + m.contextNodes).firstOrNull { it.id == id }?.generationNumber }
+            ?: 1
+        tvFlowStageChip.text = if (m.stages.size > 1) {
+            "STEP $safeIdx OF ${m.stages.lastIndex} · GEN $focusGen"
+        } else {
+            cleanStepLabel.uppercase()
+        }
+        tvCurrentGenBadge.text = "Gen $focusGen"
+
+        // Calm Story Headline + Plain-English Subtitle (Prototype State 3 Ribbon)
+        val mainTargetNode = stage.focusNodeIds.lastOrNull()
+            ?.let { id -> m.primaryNodes.firstOrNull { it.id == id } }
+        val isRootStage = safeIdx == m.rootStageIndex &&
+            safeIdx > 0 &&
+            safeIdx < m.stages.lastIndex &&
+            mainTargetNode?.role == FlowNodeRole.PEAK_ANCESTOR
+        tvRelationshipHeading.text = when {
+            safeIdx == 0 -> "Start at ${mainTargetNode?.fullName ?: m.traceResult.personA.firstName}"
+            safeIdx == m.stages.lastIndex -> "${m.headlineTitle} (${mainTargetNode?.shortName ?: m.traceResult.personB.firstName})"
+            isRootStage && mainTargetNode != null -> {
+                val spouseUnion = m.coupleUnions.firstOrNull { it.leftNodeId == mainTargetNode.id || it.rightNodeId == mainTargetNode.id }
+                val partnerId = if (spouseUnion?.leftNodeId == mainTargetNode.id) spouseUnion?.rightNodeId else spouseUnion?.leftNodeId
+                val partnerName = partnerId?.let { pid -> (m.primaryNodes + m.contextNodes).firstOrNull { it.id == pid }?.shortName }
+                if (!partnerName.isNullOrBlank()) "Shared Root: ${mainTargetNode.shortName} & $partnerName" else "Shared Root: ${mainTargetNode.shortName}"
             }
+            mainTargetNode != null -> "${mainTargetNode.shortName}: ${mainTargetNode.kinshipToA.replace(Regex("^\\d+°\\s*"), "")}"
+            else -> cleanStepLabel
+        }
+        tvSharedAncestorSummary.text = stage.narrationText
+        tvLiveBloodCounter.text = when {
+            isRootStage -> "SHARED ROOT"
+            stage.bloodBadgeText == "Start" -> "START"
+            else -> stage.bloodBadgeText.uppercase()
+        }
 
-            if (person.id.isNotBlank()) {
-                isClickable = true
-                isFocusable = true
+        val toneColor = when (stage.badgeTone) {
+            "warn" -> ContextCompat.getColor(this, R.color.danger)
+            else -> ContextCompat.getColor(this, R.color.trace_accent)
+        }
+        tvLiveBloodCounter.setTextColor(toneColor)
+        viewStoryAccentBar.setBackgroundColor(toneColor)
+
+        if (!isUserDraggingSeekBar) {
+            val targetProgress = (timelineFraction.coerceIn(0f, 1f) * 1000f).roundToInt()
+            if (seekBarFlowTimeline.progress != targetProgress) {
+                seekBarFlowTimeline.progress = targetProgress
+            }
+        }
+
+        // Sync Play/Pause/Replay button label & orb icon
+        val atEnd = !isPlaying && timelineFraction >= 0.99f
+        btnPlayText.text = when {
+            isPlaying -> "Pause"
+            atEnd -> "Replay"
+            else -> "Play"
+        }
+
+        when {
+            isPlaying -> btnFlowPlayPause.setImageResource(R.drawable.ic_flow_pause)
+            atEnd -> btnFlowPlayPause.setImageResource(R.drawable.ic_flow_replay)
+            else -> btnFlowPlayPause.setImageResource(R.drawable.ic_flow_play)
+        }
+        val orbIconTint = ContextCompat.getColor(this, R.color.btn_gold_text)
+        btnFlowPlayPause.imageTintList = ColorStateList.valueOf(orbIconTint)
+    }
+
+    private fun updateToggleButtonAppearance() {
+        val goldTint = ContextCompat.getColor(this, R.color.gold_accent)
+        val mutedTint = ContextCompat.getColor(this, R.color.text_secondary)
+
+        btnToggleNeighbors.setBackgroundResource(
+            if (showNearbyNodes) R.drawable.bg_flow_icon_active else android.R.color.transparent
+        )
+        btnToggleNeighbors.imageTintList = ColorStateList.valueOf(if (showNearbyNodes) goldTint else mutedTint)
+
+        btnToggleHaptic.setBackgroundResource(
+            if (softHapticEnabled) R.drawable.bg_flow_icon_active else android.R.color.transparent
+        )
+        btnToggleHaptic.imageTintList = ColorStateList.valueOf(if (softHapticEnabled) goldTint else mutedTint)
+
+        val boosted = speedCycle[speedIndex] != 1.0f
+        btnToggleSpeed.setTextColor(if (boosted) goldTint else mutedTint)
+    }
+
+    private fun showNodeInspectorSheet(node: FlowNode) {
+        val dialog = BottomSheetDialog(this)
+        val pad = (18 * resources.displayMetrics.density).roundToInt()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(this@RelationshipPathActivity, R.color.forest_card))
+            setPadding(pad, pad, pad, pad + (8 * resources.displayMetrics.density).roundToInt())
+        }
+
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val medSize = (42 * resources.displayMetrics.density).roundToInt()
+        val isF = node.gender.equals("Female", ignoreCase = true)
+        val isM = node.gender.equals("Male", ignoreCase = true)
+        val medRing = ContextCompat.getColor(
+            this,
+            when { isF -> R.color.trace_female_ring; isM -> R.color.trace_male_ring; else -> R.color.gold_accent }
+        )
+        val medFill = ContextCompat.getColor(
+            this,
+            when { isF -> R.color.trace_female_fill; isM -> R.color.trace_male_fill; else -> R.color.trace_accent_soft }
+        )
+        val medInk = ContextCompat.getColor(
+            this,
+            when { isF -> R.color.trace_female_ink; isM -> R.color.trace_male_ink; else -> R.color.trace_accent_deep }
+        )
+        val medallionTv = TextView(this).apply {
+            text = node.initials
+            textSize = 13f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(medInk)
+            layoutParams = LinearLayout.LayoutParams(medSize, medSize).apply {
+                marginEnd = (12 * resources.displayMetrics.density).roundToInt()
+            }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(medFill)
+                setStroke((2f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1), medRing)
+            }
+        }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val nameTv = TextView(this).apply {
+            text = node.fullName
+            textSize = 17f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(ContextCompat.getColor(this@RelationshipPathActivity, R.color.text_primary))
+        }
+        val subTv = TextView(this).apply {
+            text = "GEN ${node.generationNumber} · ${node.kinshipToA} · ${node.shareLabel}"
+            textSize = 12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(ContextCompat.getColor(this@RelationshipPathActivity, R.color.gold_accent))
+        }
+        titleCol.addView(nameTv)
+        titleCol.addView(subTv)
+        headerRow.addView(medallionTv)
+        headerRow.addView(titleCol)
+        root.addView(headerRow)
+
+        if (node.isVerifiedConsanguineousBirth) {
+            val warnBanner = TextView(this).apply {
+                text = "Verified Biological · Not Married"
+                textSize = 12f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@RelationshipPathActivity, R.color.danger))
+                val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                lp.topMargin = (10 * resources.displayMetrics.density).roundToInt()
+                layoutParams = lp
+            }
+            root.addView(warnBanner)
+        }
+
+        val evidenceTitle = TextView(this).apply {
+            text = "Why KinTrace Checked This Person"
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@RelationshipPathActivity, R.color.text_secondary))
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = (12 * resources.displayMetrics.density).roundToInt()
+            layoutParams = lp
+        }
+        root.addView(evidenceTitle)
+
+        val evidenceBody = TextView(this).apply {
+            text = "${node.evidenceText}\nSide: ${node.lineageSide}"
+            textSize = 13.5f
+            setLineSpacing(0f, 1.3f)
+            setTextColor(ContextCompat.getColor(this@RelationshipPathActivity, R.color.text_primary))
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = (4 * resources.displayMetrics.density).roundToInt()
+            layoutParams = lp
+        }
+        root.addView(evidenceBody)
+
+        // Action CTA button: Add Missing Parent (ghost slot) OR View Full Profile (real person)
+        val ctaTargetId = if (node.isMissingParentGhost) node.missingSlotForPersonId else node.person?.id
+        if (!ctaTargetId.isNullOrBlank()) {
+            val btnAction = MaterialButton(this).apply {
+                text = if (node.isMissingParentGhost) {
+                    val slotWord = if (node.missingSlotRole == "mother") "Mother" else "Father"
+                    "Add Missing $slotWord →"
+                } else {
+                    "View Full Profile →"
+                }
+                isAllCaps = false
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this@RelationshipPathActivity, R.color.gold_accent))
+                setTextColor(ContextCompat.getColor(this@RelationshipPathActivity, R.color.btn_gold_text))
+                cornerRadius = (16 * resources.displayMetrics.density).roundToInt()
+                val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                lp.topMargin = (16 * resources.displayMetrics.density).roundToInt()
+                layoutParams = lp
                 setOnClickListener {
-                    val intent = Intent(this@RelationshipPathActivity, MemberDetailActivity::class.java).apply {
-                        putExtra("personId", person.id)
+                    dialog.dismiss()
+                    if (node.isMissingParentGhost && isViewer) {
+                        com.example.btproject2.ui.dialogs.ActionRestrictedDialog.newInstance(
+                            treeId = treeId,
+                            treeName = "",
+                            actionAttempted = "Add Missing Parent Link",
+                            currentRole = currentUserRoleLabel,
+                            requiredRole = "Editor"
+                        ).show(supportFragmentManager, com.example.btproject2.ui.dialogs.ActionRestrictedDialog.TAG)
+                        return@setOnClickListener
+                    }
+                    val destClass = if (node.isMissingParentGhost) {
+                        EditMemberActivity::class.java
+                    } else {
+                        MemberDetailActivity::class.java
+                    }
+                    val navIntent = Intent(this@RelationshipPathActivity, destClass).apply {
+                        putExtra("personId", ctaTargetId)
                         putExtra("TREE_ID", treeId)
                         putExtra("treeId", treeId)
                     }
-                    startActivity(intent)
+                    startActivity(navIntent)
                 }
             }
+            root.addView(btnAction)
         }
 
-        // Top Step Badge Pill
-        val badgeContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            val p = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            p.bottomMargin = 10
-            layoutParams = p
-        }
-
-        val stepBadge = TextView(this).apply {
-            text = "STEP $stepNum"
-            textSize = 9f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.text_secondary))
-            setBackgroundResource(R.drawable.badge_pill_dark)
-            setPadding(16, 4, 16, 4)
-            gravity = Gravity.CENTER
-            isSingleLine = true
-            maxLines = 1
-        }
-        badgeContainer.addView(stepBadge)
-
-        val rolePill = TextView(this).apply {
-            val pillText = when {
-                isAffinityNode -> "💍 MARRIAGE BRIDGE"
-                isAncestor && !displayNameOverride.isNullOrBlank() -> "★ COMMON ANCESTORS"
-                isAncestor -> "★ MOST RECENT COMMON ANCESTOR"
-                isStarter -> "🚩 PERSON A"
-                isTarget -> "🎯 PERSON B"
-                else -> "⚡ BLOODLINE LINK"
-            }
-            text = pillText
-            textSize = 9f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(16, 4, 16, 4)
-            gravity = Gravity.CENTER
-            isSingleLine = true
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.marginStart = 8
-            layoutParams = lp
-
-            if (isAncestor) {
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.btn_gold_text))
-                setBackgroundResource(R.drawable.badge_pill_gold)
-            } else if (isStarter || isTarget) {
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.gold_accent))
-                setBackgroundResource(R.drawable.badge_pill_dark)
-            } else {
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.status_mint_text))
-                setBackgroundResource(R.drawable.badge_pill_dark)
-            }
-        }
-        badgeContainer.addView(rolePill)
-
-        nodeLayout.addView(badgeContainer)
-
-        // Avatar Initials Circle
-        val avatarView = TextView(this).apply {
-            val f = person.firstName.firstOrNull()?.uppercaseChar() ?: '?'
-            val l = person.lastName.firstOrNull()?.uppercaseChar() ?: '?'
-            text = "$f$l"
-            textSize = 15f
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            if (isAncestor) {
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.btn_gold_text))
-                setBackgroundResource(R.drawable.circle_gold_btn)
-            } else if (person.gender.equals("Female", ignoreCase = true)) {
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.pink))
-                setBackgroundResource(R.drawable.avatar_circle_dark)
-            } else {
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.status_mint_text))
-                setBackgroundResource(R.drawable.avatar_circle_dark)
-            }
-            val sizePx = (44 * resources.displayMetrics.density).toInt()
-            layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
-                bottomMargin = 8
-            }
-        }
-        nodeLayout.addView(avatarView)
-
-        // Full Name
-        val nameView = TextView(this).apply {
-            text = displayNameOverride ?: "${person.firstName} ${person.lastName}".trim()
-            textSize = 16f
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            if (isAncestor) {
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.gold_accent))
-            } else {
-                setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.text_primary))
-            }
-        }
-        nodeLayout.addView(nameView)
-
-        // Subtitle / Generational Role
-        val subtitleView = TextView(this).apply {
-            text = subtitle
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(if (isAncestor) androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.gold_accent) else androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.status_mint_text))
-            val p = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            p.topMargin = 4
-            layoutParams = p
-        }
-        nodeLayout.addView(subtitleView)
-
-        // Vital Life Details & Document Badge
-        val ageStr = DocumentHelper.calculateAge(person.birthDate, person.deathDate, person.isLiving)
-        val detailsRow = TextView(this).apply {
-            val details = mutableListOf<String>()
-            if (person.gender.isNotBlank()) details.add(person.gender)
-            if (ageStr.isNotBlank()) details.add(ageStr)
-            if (person.documents.isNotEmpty()) details.add("✓ Verified (${person.documents.size} Docs)")
-            text = details.joinToString(" · ")
-            textSize = 11f
-            gravity = Gravity.CENTER
-            setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.text_secondary))
-            val p = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            p.topMargin = 4
-            layoutParams = p
-        }
-        nodeLayout.addView(detailsRow)
-
-        container.addView(nodeLayout)
+        dialog.setContentView(root)
+        dialog.show()
     }
 
-    private fun addConnectorPipe(container: LinearLayout, isAscending: Boolean, label: String) {
-        val connectorLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            val params = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            params.topMargin = 6
-            params.bottomMargin = 6
-            layoutParams = params
+    private fun openHighlightOnInteractiveTree() {
+        val result = lastTraceResult ?: return
+        val model = currentFlowModel
+        val pathIds = LinkedHashSet<String>()
+        result.pathFromA.forEach { pathIds.add(it.id) }
+        result.commonAncestors.forEach { pathIds.add(it.id) }
+        result.commonAncestor?.id?.let { pathIds.add(it) }
+        result.pathFromB.forEach { pathIds.add(it.id) }
+        result.allBloodlineRoutes.forEach { r ->
+            r.pathFromA.forEach { pathIds.add(it.id) }
+            r.pathFromB.forEach { pathIds.add(it.id) }
+            pathIds.add(r.peakAncestor.id)
+        }
+        // Also include every recovered primary node (e.g., BOTH Clara & Walter on a marriage bridge sub-leg)
+        model?.primaryNodes?.forEach { n -> pathIds.add(n.id) }
+
+        val mrcaIdList = ArrayList<String>()
+        result.commonAncestors.forEach { mrcaIdList.add(it.id) }
+        result.commonAncestor?.id?.let { if (!mrcaIdList.contains(it)) mrcaIdList.add(it) }
+
+        val isAffinity = result.relationshipCategory.contains("Affinity", ignoreCase = true) ||
+            result.relationshipCategory.contains("Spousal", ignoreCase = true)
+
+        val intent = Intent(this, InteractiveTreeActivity::class.java).apply {
+            putExtra("highlightPersonAId", result.personA.id)
+            putExtra("highlightPersonBId", result.personB.id)
+            putExtra("mrcaId", result.commonAncestor?.id)
+            putStringArrayListExtra("mrcaIds", mrcaIdList)
+            putExtra("isAffinityTrace", isAffinity)
+            putStringArrayListExtra("highlightPathIds", ArrayList(pathIds))
+            putExtra("viewMode", "TRACE_HIGHLIGHT")
+            putExtra("TREE_ID", treeId)
+        }
+        startActivity(intent)
+    }
+
+    override fun onSyncEvent(event: TreeSyncEvent) {
+        if (event.changeType == SyncChangeType.TREE_DELETED && event.treeId == treeId) {
+            runOnUiThread {
+                flowCanvas.pause()
+                layoutLiveSyncBanner.visibility = View.VISIBLE
+                tvLiveSyncBanner.text = "Notice: This family tree was removed."
+            }
+            return
         }
 
-        // Connector Arrow & Label Pill
-        val pill = TextView(this).apply {
-            text = if (isAscending) "▲  $label" else "▼  $label"
-            textSize = 10f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(androidx.core.content.ContextCompat.getColor(this@RelationshipPathActivity, R.color.gold_accent))
-            setBackgroundResource(R.drawable.badge_pill_dark)
-            setPadding(20, 6, 20, 6)
-            gravity = Gravity.CENTER
-        }
-        connectorLayout.addView(pill)
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            if (event.changeType == SyncChangeType.TREE_LAYOUT_CHANGED) {
+                latestCustomLayout = FirestoreHelper.getCachedCustomLayout(treeId)
+                reEvaluateAndUpdateModel(isFromLiveSync = true, syncNote = "Tree layout order updated")
+                return@runOnUiThread
+            }
 
-        container.addView(connectorLayout)
+            if (event.changeType == SyncChangeType.MEMBER_DELETED &&
+                (event.deletedPersonId == personAId || event.deletedPersonId == personBId)
+            ) {
+                flowCanvas.pause()
+                com.example.btproject2.utils.KinTraceAlert.show(this, "A traced family member was just removed from this tree.")
+                finish()
+                return@runOnUiThread
+            }
+
+            val cached = FirestoreHelper.getCachedPersons(treeId).orEmpty()
+            val updatedMap = cached.associateBy { it.id }
+            if (!updatedMap.containsKey(personAId) || !updatedMap.containsKey(personBId)) {
+                flowCanvas.pause()
+                com.example.btproject2.utils.KinTraceAlert.show(this, "A traced family member was just removed from this tree.")
+                finish()
+                return@runOnUiThread
+            }
+            latestPersonMap = updatedMap
+            val note = when (event.changeType) {
+                SyncChangeType.MEMBER_ADDED -> {
+                    val nm = event.primaryPerson?.let { "${it.firstName} ${it.lastName}".trim() } ?: "a new relative"
+                    "Live Update · Added $nm — bloodline updated"
+                }
+                else -> "Live Update · Family records synced"
+            }
+            reEvaluateAndUpdateModel(isFromLiveSync = true, syncNote = note)
+        }
+    }
+
+    private fun reEvaluateAndUpdateModel(isFromLiveSync: Boolean, syncNote: String?) {
+        val map = latestPersonMap
+        if (!map.containsKey(personAId) || !map.containsKey(personBId)) return
+        val newResult = bloodlineTracer.trace(personAId, personBId, map)
+        val newModel = BloodlineFlowGraphBuilder.build(newResult, map, latestCustomLayout)
+        val oldSig = currentFlowModel?.signature
+        if (oldSig != null && oldSig == newModel.signature) {
+            // Unrelated change far away in the tree — keep animation calm without interrupting!
+            return
+        }
+        if (isFromLiveSync && !syncNote.isNullOrBlank()) {
+            layoutLiveSyncBanner.visibility = View.VISIBLE
+            tvLiveSyncBanner.text = syncNote
+        }
+        renderTraceResult(newResult, map, latestCustomLayout)
+    }
+
+    private fun updateCameraFollowHud(isFollowing: Boolean) {
+        val activeCol = ContextCompat.getColor(this, R.color.trace_accent)
+        val idleCol = ContextCompat.getColor(this, R.color.trace_ink_2)
+        val surfaceCol = ContextCompat.getColor(this, R.color.trace_surface)
+        val idleBorder = ContextCompat.getColor(this, R.color.trace_border)
+        val col = if (isFollowing) activeCol else idleCol
+        val strokePx = (1f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
+        tvCameraFollowLabel.text = if (isFollowing) "Camera Following" else "Free Pan"
+        tvCameraFollowLabel.setTextColor(col)
+        btnCameraFollowToggle.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 99f * resources.displayMetrics.density
+            setColor(surfaceCol)
+            setStroke(strokePx, if (isFollowing) activeCol else idleBorder)
+        }
+        viewCameraDot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(col)
+        }
+    }
+
+    private fun applyActionButtonsTheme() {
+        val textPrimary = ContextCompat.getColor(this, R.color.trace_ink)
+        val textSecondary = ContextCompat.getColor(this, R.color.trace_ink_2)
+        val accentTint = ContextCompat.getColor(this, R.color.trace_accent)
+        val dangerTint = ContextCompat.getColor(this, R.color.danger)
+
+        btnBack.imageTintList = ColorStateList.valueOf(textPrimary)
+        btnHighlightOnTreeHeader.imageTintList = ColorStateList.valueOf(accentTint)
+        btnViewReport.imageTintList = ColorStateList.valueOf(accentTint)
+        btnQuickAssistPath.imageTintList = ColorStateList.valueOf(accentTint)
+        ivSummaryChevron.imageTintList = ColorStateList.valueOf(textSecondary)
+
+        viewPathMaleDot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(ContextCompat.getColor(this@RelationshipPathActivity, R.color.trace_male_ring))
+        }
+        viewPathFemaleDot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(ContextCompat.getColor(this@RelationshipPathActivity, R.color.trace_female_ring))
+        }
+        updateCameraFollowHud(flowCanvas.isCameraFollowing())
+
+        val dotColor = if (currentFlowModel?.hasConsanguineousWarning == true) dangerTint else accentTint
+        val dotDrawable = (viewStatusDot.background as? GradientDrawable) ?: GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+        }
+        dotDrawable.setColor(dotColor)
+        viewStatusDot.background = dotDrawable
     }
 
     private fun getOrdinalSuffix(number: Int): String {

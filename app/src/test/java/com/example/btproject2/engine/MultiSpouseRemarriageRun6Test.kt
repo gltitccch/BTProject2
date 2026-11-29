@@ -139,9 +139,9 @@ class MultiSpouseRemarriageRun6Test {
         // Jose must reference both FAMS @F1@ and FAMS @F2@
         assertTrue(gedcom.contains("1 FAMS @F1@"))
         assertTrue(gedcom.contains("1 FAMS @F2@"))
-        // Both marriage dates must be preserved in the GEDCOM output
-        assertTrue(gedcom.contains("2 DATE 1995-05-01"))
-        assertTrue(gedcom.contains("2 DATE 2006-06-01"))
+        // Both marriage dates must be preserved in strict GEDCOM 5.5.1 format
+        assertTrue(gedcom.contains("2 DATE 1 MAY 1995"))
+        assertTrue(gedcom.contains("2 DATE 1 JUN 2006"))
     }
 
     @Test

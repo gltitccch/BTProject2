@@ -5,6 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
+    android:scrollbars="none"
     tools:theme="@style/Theme.BTProject2">
 
     <LinearLayout
@@ -12,65 +13,83 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center_horizontal"
-        android:padding="20dp">
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="18dp"
+        android:paddingBottom="14dp">
+
+        <FrameLayout
+            android:layout_width="54dp"
+            android:layout_height="54dp"
+            android:background="@drawable/bg_pillar_ic_copper"
+            android:layout_marginBottom="12dp">
+
+            <ImageView
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_pillar_tree"
+                app:tint="@color/pillar_accent"
+                android:contentDescription="@null" />
+        </FrameLayout>
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="🌱"
-            android:textSize="50sp"
-            android:layout_marginBottom="10dp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="How will you begin?"
-            android:textSize="22sp"
+            android:fontFamily="serif"
+            android:typeface="serif"
+            android:text="How would you like to begin?"
+            android:textSize="20sp"
             android:textStyle="bold"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/pillar_ink"
             android:gravity="center"
             android:layout_marginBottom="4dp" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Choose your starting path to jump directly into action:"
-            android:textSize="13sp"
-            android:textColor="@color/text_secondary"
+            android:text="Choose an option below to get started right away:"
+            android:textSize="12sp"
+            android:textColor="@color/pillar_ink_2"
             android:gravity="center"
-            android:layout_marginBottom="18dp" />
+            android:layout_marginBottom="16dp" />
 
-        <!-- Card A: Plant a New Family Tree -->
+        <!-- Card A: Start My Family Tree -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardPlantTree"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="2dp"
-            app:strokeWidth="1.5dp"
-            app:strokeColor="@color/primary"
-            app:cardBackgroundColor="@color/card_bg"
+            app:cardCornerRadius="18dp"
+            app:cardElevation="1dp"
+            app:strokeWidth="1.4dp"
+            app:strokeColor="@color/pillar_accent"
+            app:cardBackgroundColor="@color/pillar_surface_tint"
             android:clickable="true"
             android:focusable="true"
             android:foreground="?attr/selectableItemBackground"
-            android:layout_marginBottom="14dp">
+            android:layout_marginBottom="11dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:padding="16dp">
+                android:padding="15dp">
 
-                <TextView
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:text="🌿"
-                    android:textSize="24sp"
-                    android:gravity="center"
-                    android:background="@drawable/bg_circle_icon"
-                    android:backgroundTint="@color/primary_light"
-                    android:layout_marginEnd="14dp" />
+                <FrameLayout
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/bg_pillar_ic_copper"
+                    android:layout_marginEnd="13dp">
+
+                    <ImageView
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_pillar_plus"
+                        app:tint="@color/pillar_accent"
+                        android:contentDescription="@null" />
+                </FrameLayout>
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -81,62 +100,67 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Plant a New Family Tree"
-                        android:textSize="15sp"
+                        android:text="Start My Family Tree"
+                        android:textSize="14.5sp"
                         android:textStyle="bold"
-                        android:textColor="@color/text_primary" />
+                        android:textColor="@color/pillar_ink" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Found your clan as Patriarch, Matriarch, or Member. Name your tree and set initial roots."
-                        android:textSize="12sp"
-                        android:textColor="@color/text_secondary"
+                        android:text="Confirm your own card first and name your tree in two quick steps."
+                        android:textSize="11.5sp"
+                        android:textColor="@color/pillar_ink_2"
                         android:layout_marginTop="2dp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Create Tree ➔"
-                        android:textSize="12sp"
+                        android:text="Create Tree →"
+                        android:textSize="11.5sp"
                         android:textStyle="bold"
-                        android:textColor="@color/primary"
-                        android:layout_marginTop="6dp" />
+                        android:textColor="@color/pillar_accent"
+                        android:layout_marginTop="5dp" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Card B: Join an Existing Clan Tree -->
+        <!-- Card B: Join With an Invite Code -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardJoinClan"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="2dp"
+            app:cardCornerRadius="18dp"
+            app:cardElevation="1dp"
             app:strokeWidth="1dp"
-            app:strokeColor="@color/border"
-            app:cardBackgroundColor="@color/card_bg"
+            app:strokeColor="@color/pillar_border"
+            app:cardBackgroundColor="@color/pillar_surface_tint"
             android:clickable="true"
             android:focusable="true"
             android:foreground="?attr/selectableItemBackground"
-            android:layout_marginBottom="14dp">
+            android:layout_marginBottom="12dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:padding="16dp">
+                android:padding="15dp">
 
-                <TextView
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:text="🤝"
-                    android:textSize="24sp"
-                    android:gravity="center"
-                    android:background="@drawable/bg_circle_icon"
-                    android:backgroundTint="@color/border"
-                    android:layout_marginEnd="14dp" />
+                <FrameLayout
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/bg_pillar_ic_sage"
+                    android:layout_marginEnd="13dp">
+
+                    <ImageView
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_pillar_tree"
+                        app:tint="@color/pillar_sage"
+                        android:contentDescription="@null" />
+                </FrameLayout>
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -147,27 +171,27 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Join an Existing Clan Tree"
-                        android:textSize="15sp"
+                        android:text="Join With an Invite Code"
+                        android:textSize="14.5sp"
                         android:textStyle="bold"
-                        android:textColor="@color/text_primary" />
+                        android:textColor="@color/pillar_ink" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Connect with relatives using a shared 6-character clan code."
-                        android:textSize="12sp"
-                        android:textColor="@color/text_secondary"
+                        android:text="Already got a 6-letter code from a relative? Enter it here to connect."
+                        android:textSize="11.5sp"
+                        android:textColor="@color/pillar_ink_2"
                         android:layout_marginTop="2dp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Enter Code ➔"
-                        android:textSize="12sp"
+                        android:text="Enter Code →"
+                        android:textSize="11.5sp"
                         android:textStyle="bold"
-                        android:textColor="@color/text_secondary"
-                        android:layout_marginTop="6dp" />
+                        android:textColor="@color/pillar_sage"
+                        android:layout_marginTop="5dp" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -176,10 +200,10 @@
             android:id="@+id/tvExploreFirst"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Or explore the dashboard first ➔"
+            android:text="Take a quick guided tour of Home first →"
             android:textSize="12sp"
             android:textStyle="bold"
-            android:textColor="@color/text_hint"
+            android:textColor="@color/pillar_accent"
             android:padding="8dp"
             android:clickable="true"
             android:focusable="true" />

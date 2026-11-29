@@ -61,17 +61,17 @@
             <TextView
                 android:id="@+id/btnQuickAssistAudit"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
+                android:layout_height="30dp"
                 android:gravity="center_vertical"
-                android:drawableStart="@drawable/ic_help_minimal"
+                android:drawableStart="@drawable/ic_pillar_compass_sm"
                 android:drawablePadding="5dp"
-                android:text="Help"
-                android:textSize="11.5sp"
+                android:text="Guide"
+                android:textSize="11sp"
                 android:textStyle="bold"
-                android:textColor="@color/primary"
-                android:background="@drawable/bg_nav_back_pill"
-                android:paddingStart="10dp"
-                android:paddingEnd="12dp"
+                android:textColor="@color/pillar_accent"
+                android:background="@drawable/bg_pillar_guide_pill"
+                android:paddingStart="9dp"
+                android:paddingEnd="10dp"
                 android:layout_marginStart="8dp"
                 android:clickable="true"
                 android:focusable="true" />
@@ -80,7 +80,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Lineage Integrity &amp; Conflict Audit"
+            android:text="Family Tree Health Check"
             android:textSize="21sp"
             android:textStyle="bold"
             android:textColor="@color/text_primary"
@@ -90,7 +90,7 @@
             android:id="@+id/tvAuditSubtitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Guided Family Connection &amp; Lineage Integrity Checker"
+            android:text="Step-by-step helper to fix missing links and date mistakes"
             android:textSize="12sp"
             android:textColor="@color/text_secondary" />
     </LinearLayout>

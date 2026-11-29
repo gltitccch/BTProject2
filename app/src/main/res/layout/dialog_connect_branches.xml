@@ -90,16 +90,23 @@
             android:background="@drawable/badge_pill_dark"
             android:padding="12dp"
             android:visibility="gone"
-            android:layout_marginBottom="16dp">
+            android:layout_marginBottom="12dp">
 
             <TextView
                 android:id="@+id/tvCycleWarningText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="⚠️ Biological conflict detected: Connecting these members would create a genealogical loop."
+                android:text="Biological conflict detected: Connecting these members would create a genealogical loop."
                 android:textSize="12sp"
                 android:textColor="@color/danger" />
         </LinearLayout>
+
+        <com.example.btproject2.ui.views.LiveFieldGuardView
+            android:id="@+id/guardBranchConnection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:visibility="gone" />
 
         <!-- Action Buttons -->
         <Button

@@ -1,38 +1,59 @@
 package com.example.btproject2.ui.activities
 
-import android.app.DatePickerDialog
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
-import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.Spinner
+import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
-import android.widget.Toast
-import com.example.btproject2.utils.KinTraceAlert
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.widget.doOnTextChanged
 import com.example.btproject2.R
+import com.example.btproject2.engine.BloodlineTracer
+import com.example.btproject2.engine.ChildLinkingEligibilityEngine
+import com.example.btproject2.engine.FamilyLinkValidator
+import com.example.btproject2.engine.MemberFormLiveValidator
+import com.example.btproject2.engine.MemberFormLiveValidator.FieldValidationIssue
+import com.example.btproject2.engine.MemberFormLiveValidator.FixActionType
+import com.example.btproject2.engine.MemberFormLiveValidator.MemberFormDraft
+import com.example.btproject2.engine.MemberFormLiveValidator.MemberFormValidationSummary
+import com.example.btproject2.engine.MemberLinkingEligibilityEngine
+import com.example.btproject2.engine.MemberLinkingEligibilityEngine.LinkRole
 import com.example.btproject2.firebase.AuthHelper
 import com.example.btproject2.firebase.FirestoreHelper
+import com.example.btproject2.models.MarriageRecord
 import com.example.btproject2.models.Person
+import com.example.btproject2.service.FamilyRelationshipService
 import com.example.btproject2.ui.dialogs.ActionRestrictedDialog
+import com.example.btproject2.ui.dialogs.ChildPickerBottomSheet
+import com.example.btproject2.ui.dialogs.KinTraceQuickAssistBottomSheet
+import com.example.btproject2.ui.dialogs.LinkIntegrityShieldDialogs
+import com.example.btproject2.ui.dialogs.MemberPickerBottomSheet
+import com.example.btproject2.ui.views.BranchWaxSealOverlayView
+import com.example.btproject2.ui.views.GrowingBranchStepperView
+import com.example.btproject2.utils.DocumentHelper
+import com.example.btproject2.utils.KinTraceAlert
+import com.example.btproject2.utils.KinTraceModalDialog
+import com.example.btproject2.utils.LiveGuardMotionHelper
+import com.example.btproject2.utils.MemberFormGuardBinder
+import com.example.btproject2.utils.MemberFormUiHelper
 import com.example.btproject2.utils.NotificationHelper
+import com.example.btproject2.utils.PhilippineNameRules
+import com.example.btproject2.utils.SpouseValidationMessageHelper
 import com.example.btproject2.utils.TreePreferences
-import com.example.btproject2.utils.setDarkAdapter
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
 
 class EditMemberActivity : AppCompatActivity() {
 
     private val firestoreHelper = FirestoreHelper()
     private val authHelper = AuthHelper()
-    private val familyRelationshipService = com.example.btproject2.service.FamilyRelationshipService()
-    private val relationshipCoordinator = com.example.btproject2.engine.FamilyRelationshipCoordinator()
+    private val familyRelationshipService = FamilyRelationshipService()
+
     private var personId: String = ""
     private var currentPerson: Person? = null
     private var allMembers: List<Person> = emptyList()
@@ -41,34 +62,82 @@ class EditMemberActivity : AppCompatActivity() {
     private var femaleMembers: List<Person> = emptyList()
     private var eligibleSpouses: List<Person> = emptyList()
 
+    private var selectedFather: Person? = null
+    private var selectedMother: Person? = null
+    private var selectedAdoptiveFather: Person? = null
+    private var selectedAdoptiveMother: Person? = null
+    private var lockingAdoptedChildren: List<Person> = emptyList()
+    private var selectedSpouse: Person? = null
+    private var fatherRelationshipType: String = "Biological"
+    private var motherRelationshipType: String = "Biological"
+    private var selectedGender: String = "Male"
+    private var selectedCivilStatus: String = "Single"
+    private var selectedSurnameStyle: PhilippineNameRules.SurnameStyle = PhilippineNameRules.SurnameStyle.CUSTOM
+
     private var selectedBirthDate = ""
     private var selectedDeathDate = ""
     private var selectedMarriageDate = ""
     private var isSaving = false
     private var isViewer = false
+    private var isProgrammaticNameUpdate = false
+    private var isProgrammaticSuffixUpdate = false
+    private var isLawBasisExpanded = false
     private var currentTreeName = "Family Tree"
 
+    // 3-Step Heritage Folio Navigation & Children Management
+    private var currentStepIndex: Int = 0
+    private lateinit var tvEditSubtitleHeader: TextView
+    private lateinit var tvStepIndicator: TextView
+    private lateinit var branchStepper: GrowingBranchStepperView
+    private lateinit var paneStepIdentity: ScrollView
+    private lateinit var paneStepLinks: ScrollView
+    private lateinit var paneStepTimeline: ScrollView
+    private lateinit var btnStepPrev: TextView
+    private lateinit var btnStepNext: TextView
+    private lateinit var btnEditSelectChildren: View
+    private lateinit var tvEditSelectedChildren: TextView
+    private var initialChildLinksById: Map<String, ChildLinkingEligibilityEngine.ChildLinkSelection> = emptyMap()
+    private val selectedChildLinks = mutableListOf<ChildLinkingEligibilityEngine.ChildLinkSelection>()
+
+    // Passport Hero & Form Views
+    private lateinit var tvPassportInitials: TextView
+    private lateinit var ivPassportAvatar: ImageView
+    private lateinit var tvPassportFullName: TextView
+    private lateinit var tvPassportMeta: TextView
+    private lateinit var tvPassportLineagePill: TextView
+
+    private lateinit var layoutSurnamePreference: View
+    private lateinit var chipStyleStandardPh: TextView
+    private lateinit var chipStyleFatherOnly: TextView
+    private lateinit var chipStyleMotherOnly: TextView
+    private lateinit var chipStyleCustom: TextView
     private lateinit var etFirstName: EditText
     private lateinit var etMiddleName: EditText
     private lateinit var etLastName: EditText
     private lateinit var etSuffix: EditText
-    private lateinit var spinnerGender: Spinner
-    private lateinit var spinnerCivilStatus: Spinner
-    private lateinit var switchIsLiving: Switch
-    private lateinit var tvVitalStatusDesc: TextView
-    private lateinit var etBirthDate: EditText
-    private lateinit var etBirthPlace: EditText
-    private lateinit var layoutDeathDetails: LinearLayout
-    private lateinit var etDeathDate: EditText
-    private lateinit var etDeathPlace: EditText
-    private lateinit var spinnerFather: Spinner
-    private lateinit var spinnerFatherType: Spinner
-    private lateinit var spinnerMother: Spinner
-    private lateinit var spinnerMotherType: Spinner
-    private lateinit var spinnerSpouse: Spinner
-    private lateinit var etMarriageDate: EditText
-    private lateinit var etBiography: EditText
-    private lateinit var btnSave: Button
+    private lateinit var layoutMaidenName: View
+    private lateinit var etMaidenName: EditText
+    private lateinit var chipSuffixNone: TextView
+    private lateinit var chipSuffixJr: TextView
+    private lateinit var chipSuffixSr: TextView
+    private lateinit var chipSuffixII: TextView
+    private lateinit var chipSuffixIII: TextView
+    private lateinit var chipSuffixIV: TextView
+    private lateinit var tvSuffixNotice: TextView
+
+    private lateinit var rowFatherSelector: View
+    private lateinit var tvFatherSelected: TextView
+    private lateinit var pillFatherRelType: TextView
+    private lateinit var rowMotherSelector: View
+    private lateinit var tvMotherSelected: TextView
+    private lateinit var pillMotherRelType: TextView
+    private var rowAdoptiveFatherSelector: View? = null
+    private var tvAdoptiveFatherSelected: TextView? = null
+    private var rowAdoptiveMotherSelector: View? = null
+    private var tvAdoptiveMotherSelected: TextView? = null
+    private var tvParentSlotCounter: TextView? = null
+    private var layoutGenderLockBanner: View? = null
+    private var tvGenderLockMessage: TextView? = null
     private var layoutSmartCoParentBanner: View? = null
     private var tvSmartCoParentTitle: TextView? = null
     private var tvSmartCoParentSubtitle: TextView? = null
@@ -80,6 +149,39 @@ class EditMemberActivity : AppCompatActivity() {
     private var activeCoParentAssistMode: String = "BIO"
     private var primarySelectedParentRole: String? = null
 
+    private lateinit var btnGenderMale: TextView
+    private lateinit var btnGenderFemale: TextView
+    private lateinit var etBirthDate: EditText
+    private lateinit var etBirthPlace: EditText
+    private lateinit var switchIsLiving: Switch
+    private lateinit var tvVitalStatusDesc: TextView
+    private lateinit var layoutDeathDetails: View
+    private lateinit var etDeathDate: EditText
+    private lateinit var etDeathPlace: EditText
+    private lateinit var chipCivilSingle: TextView
+    private lateinit var chipCivilMarried: TextView
+    private lateinit var chipCivilWidowed: TextView
+    private lateinit var chipCivilSeparated: TextView
+    private lateinit var chipCivilAnnulled: TextView
+    private lateinit var chipCivilDivorced: TextView
+    private lateinit var layoutLegalSeparationNotice: View
+    private lateinit var rowSpouseSelector: View
+    private lateinit var tvSpouseSelected: TextView
+    private lateinit var etMarriageDate: EditText
+    private lateinit var layoutEditMarriageHistory: View
+    private lateinit var layoutEditMarriageHistoryItems: LinearLayout
+    private lateinit var btnToggleLawBasis: TextView
+    private lateinit var tvLawBasisBody: TextView
+
+    private lateinit var etBiography: EditText
+    private lateinit var btnSave: Button
+    private lateinit var branchWaxSealOverlay: BranchWaxSealOverlayView
+    private lateinit var guardBinder: MemberFormGuardBinder
+    private val touchedFields = mutableSetOf<String>()
+    private var latestValidationSummary = MemberFormValidationSummary(emptyMap())
+    private var wasStepNextBlocked = false
+    private var wasSaveCtaBlocked = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_edit_member)
@@ -90,45 +192,69 @@ class EditMemberActivity : AppCompatActivity() {
             return
         }
 
-        val passedIsViewer = intent.getBooleanExtra("isViewer", false)
-        if (passedIsViewer) {
+        if (intent.getBooleanExtra("isViewer", false)) {
             isViewer = true
             interceptViewerAccess()
             return
         }
 
         checkViewerPermissions()
+        bindViews()
+        setupListeners()
+        goToStep(0, animate = false)
+        loadMemberData()
+    }
 
-        findViewById<TextView>(R.id.btnBack).setOnClickListener { finish() }
+    private fun bindViews() {
+        tvEditSubtitleHeader = findViewById(R.id.tvEditSubtitleHeader)
+        tvStepIndicator = findViewById(R.id.tvStepIndicator)
+        branchStepper = findViewById(R.id.branchStepper)
+        paneStepIdentity = findViewById(R.id.paneStepIdentity)
+        paneStepLinks = findViewById(R.id.paneStepLinks)
+        paneStepTimeline = findViewById(R.id.paneStepTimeline)
+        btnStepPrev = findViewById(R.id.btnStepPrev)
+        btnStepNext = findViewById(R.id.btnStepNext)
+        btnEditSelectChildren = findViewById(R.id.btnEditSelectChildren)
+        tvEditSelectedChildren = findViewById(R.id.tvEditSelectedChildren)
 
-        findViewById<TextView>(R.id.btnQuickAssistEditMember)?.setOnClickListener {
-            com.example.btproject2.ui.dialogs.KinTraceQuickAssistBottomSheet.show(
-                this,
-                com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.EDIT_MEMBER
-            )
-        }
+        tvPassportInitials = findViewById(R.id.tvPassportInitials)
+        ivPassportAvatar = findViewById(R.id.ivPassportAvatar)
+        tvPassportFullName = findViewById(R.id.tvPassportFullName)
+        tvPassportMeta = findViewById(R.id.tvPassportMeta)
+        tvPassportLineagePill = findViewById(R.id.tvPassportLineagePill)
 
+        layoutSurnamePreference = findViewById(R.id.layoutSurnamePreference)
+        chipStyleStandardPh = findViewById(R.id.chipStyleStandardPh)
+        chipStyleFatherOnly = findViewById(R.id.chipStyleFatherOnly)
+        chipStyleMotherOnly = findViewById(R.id.chipStyleMotherOnly)
+        chipStyleCustom = findViewById(R.id.chipStyleCustom)
         etFirstName = findViewById(R.id.etFirstName)
         etMiddleName = findViewById(R.id.etMiddleName)
         etLastName = findViewById(R.id.etLastName)
         etSuffix = findViewById(R.id.etSuffix)
-        spinnerGender = findViewById(R.id.spinnerGender)
-        spinnerCivilStatus = findViewById(R.id.spinnerCivilStatus)
-        switchIsLiving = findViewById(R.id.switchIsLiving)
-        tvVitalStatusDesc = findViewById(R.id.tvVitalStatusDesc)
-        etBirthDate = findViewById(R.id.etBirthDate)
-        etBirthPlace = findViewById(R.id.etBirthPlace)
-        layoutDeathDetails = findViewById(R.id.layoutDeathDetails)
-        etDeathDate = findViewById(R.id.etDeathDate)
-        etDeathPlace = findViewById(R.id.etDeathPlace)
-        spinnerFather = findViewById(R.id.spinnerFather)
-        spinnerFatherType = findViewById(R.id.spinnerFatherType)
-        spinnerMother = findViewById(R.id.spinnerMother)
-        spinnerMotherType = findViewById(R.id.spinnerMotherType)
-        spinnerSpouse = findViewById(R.id.spinnerSpouse)
-        etMarriageDate = findViewById(R.id.etMarriageDate)
-        etBiography = findViewById(R.id.etBiography)
-        btnSave = findViewById(R.id.btnSaveMember)
+        layoutMaidenName = findViewById(R.id.layoutMaidenName)
+        etMaidenName = findViewById(R.id.etMaidenName)
+        chipSuffixNone = findViewById(R.id.chipSuffixNone)
+        chipSuffixJr = findViewById(R.id.chipSuffixJr)
+        chipSuffixSr = findViewById(R.id.chipSuffixSr)
+        chipSuffixII = findViewById(R.id.chipSuffixII)
+        chipSuffixIII = findViewById(R.id.chipSuffixIII)
+        chipSuffixIV = findViewById(R.id.chipSuffixIV)
+        tvSuffixNotice = findViewById(R.id.tvSuffixNotice)
+
+        rowFatherSelector = findViewById(R.id.rowFatherSelector)
+        tvFatherSelected = findViewById(R.id.tvFatherSelected)
+        pillFatherRelType = findViewById(R.id.pillFatherRelType)
+        rowMotherSelector = findViewById(R.id.rowMotherSelector)
+        tvMotherSelected = findViewById(R.id.tvMotherSelected)
+        pillMotherRelType = findViewById(R.id.pillMotherRelType)
+        rowAdoptiveFatherSelector = findViewById(R.id.rowAdoptiveFatherSelector)
+        tvAdoptiveFatherSelected = findViewById(R.id.tvAdoptiveFatherSelected)
+        rowAdoptiveMotherSelector = findViewById(R.id.rowAdoptiveMotherSelector)
+        tvAdoptiveMotherSelected = findViewById(R.id.tvAdoptiveMotherSelected)
+        tvParentSlotCounter = findViewById(R.id.tvParentSlotCounter)
+        layoutGenderLockBanner = findViewById(R.id.layoutGenderLockBanner)
+        tvGenderLockMessage = findViewById(R.id.tvGenderLockMessage)
         layoutSmartCoParentBanner = findViewById(R.id.layoutSmartCoParentBanner)
         tvSmartCoParentTitle = findViewById(R.id.tvSmartCoParentTitle)
         tvSmartCoParentSubtitle = findViewById(R.id.tvSmartCoParentSubtitle)
@@ -138,12 +264,204 @@ class EditMemberActivity : AppCompatActivity() {
         chipCoParentOther = findViewById(R.id.chipCoParentOther)
         tvSmartCoParentStatusNote = findViewById(R.id.tvSmartCoParentStatusNote)
 
-        spinnerGender.setDarkAdapter(this, listOf("Male", "Female"))
-        spinnerCivilStatus.setDarkAdapter(this, listOf("Single", "Married", "Widowed", "Separated"))
-        spinnerFatherType.setDarkAdapter(this, listOf("Biological", "Adoptive", "Step"))
-        spinnerMotherType.setDarkAdapter(this, listOf("Biological", "Adoptive", "Step"))
+        btnGenderMale = findViewById(R.id.btnGenderMale)
+        btnGenderFemale = findViewById(R.id.btnGenderFemale)
+        etBirthDate = findViewById(R.id.etBirthDate)
+        etBirthPlace = findViewById(R.id.etBirthPlace)
+        switchIsLiving = findViewById(R.id.switchIsLiving)
+        tvVitalStatusDesc = findViewById(R.id.tvVitalStatusDesc)
+        layoutDeathDetails = findViewById(R.id.layoutDeathDetails)
+        etDeathDate = findViewById(R.id.etDeathDate)
+        etDeathPlace = findViewById(R.id.etDeathPlace)
+        chipCivilSingle = findViewById(R.id.chipCivilSingle)
+        chipCivilMarried = findViewById(R.id.chipCivilMarried)
+        chipCivilWidowed = findViewById(R.id.chipCivilWidowed)
+        chipCivilSeparated = findViewById(R.id.chipCivilSeparated)
+        chipCivilAnnulled = findViewById(R.id.chipCivilAnnulled)
+        chipCivilDivorced = findViewById(R.id.chipCivilDivorced)
+        layoutLegalSeparationNotice = findViewById(R.id.layoutLegalSeparationNotice)
+        rowSpouseSelector = findViewById(R.id.rowSpouseSelector)
+        tvSpouseSelected = findViewById(R.id.tvSpouseSelected)
+        etMarriageDate = findViewById(R.id.etMarriageDate)
+        layoutEditMarriageHistory = findViewById(R.id.layoutEditMarriageHistory)
+        layoutEditMarriageHistoryItems = findViewById(R.id.layoutEditMarriageHistoryItems)
+        btnToggleLawBasis = findViewById(R.id.btnToggleLawBasis)
+        tvLawBasisBody = findViewById(R.id.tvLawBasisBody)
+        tvLawBasisBody.text = MemberFormUiHelper.buildPhilippineLawBasisSummary()
 
-        // Living / Deceased toggle
+        etBiography = findViewById(R.id.etBiography)
+        btnSave = findViewById(R.id.btnSaveMember)
+        branchWaxSealOverlay = findViewById(R.id.branchWaxSealOverlay)
+        guardBinder = MemberFormGuardBinder(this)
+    }
+
+    private fun setupListeners() {
+        findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
+        findViewById<View>(R.id.btnQuickAssistEditMember)?.setOnClickListener {
+            KinTraceQuickAssistBottomSheet.show(
+                this,
+                com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.EDIT_MEMBER
+            )
+        }
+
+        etFirstName.doOnTextChanged { _, _, _, _ ->
+            updatePassportPreview()
+            runLiveValidation()
+        }
+        etFirstName.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                touchedFields.add(MemberFormLiveValidator.FIELD_FIRST_NAME)
+                runLiveValidation()
+            }
+        }
+        etMiddleName.doOnTextChanged { _, _, _, _ ->
+            if (!isProgrammaticNameUpdate) {
+                selectedSurnameStyle = PhilippineNameRules.SurnameStyle.CUSTOM
+                updateSurnamePreferenceUi()
+            }
+            updatePassportPreview()
+            runLiveValidation()
+        }
+        etLastName.doOnTextChanged { _, _, _, _ ->
+            if (!isProgrammaticNameUpdate) {
+                selectedSurnameStyle = PhilippineNameRules.SurnameStyle.CUSTOM
+                updateSurnamePreferenceUi()
+            }
+            updatePassportPreview()
+            runLiveValidation()
+        }
+        etLastName.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                touchedFields.add(MemberFormLiveValidator.FIELD_LAST_NAME)
+                runLiveValidation()
+            }
+        }
+        etMaidenName.doOnTextChanged { _, _, _, _ ->
+            updatePassportPreview()
+            runLiveValidation()
+        }
+        etSuffix.doOnTextChanged { _, _, _, _ ->
+            if (!isProgrammaticSuffixUpdate) updateSuffixChipUi()
+            updatePassportPreview()
+            runLiveValidation()
+        }
+
+        chipStyleStandardPh.setOnClickListener { applySurnameStyle(PhilippineNameRules.SurnameStyle.STANDARD_PH) }
+        chipStyleFatherOnly.setOnClickListener { applySurnameStyle(PhilippineNameRules.SurnameStyle.FATHER_ONLY) }
+        chipStyleMotherOnly.setOnClickListener { applySurnameStyle(PhilippineNameRules.SurnameStyle.MOTHER_ONLY) }
+        chipStyleCustom.setOnClickListener { applySurnameStyle(PhilippineNameRules.SurnameStyle.CUSTOM) }
+
+        listOf(
+            chipSuffixNone to "",
+            chipSuffixJr to "Jr.",
+            chipSuffixSr to "Sr.",
+            chipSuffixII to "II",
+            chipSuffixIII to "III",
+            chipSuffixIV to "IV"
+        ).forEach { (chip, valStr) ->
+            chip.setOnClickListener {
+                isProgrammaticSuffixUpdate = true
+                etSuffix.setText(valStr)
+                isProgrammaticSuffixUpdate = false
+                updateSuffixChipUi()
+                updatePassportPreview()
+                runLiveValidation()
+            }
+        }
+
+        rowFatherSelector.setOnClickListener { openFatherPicker() }
+        rowMotherSelector.setOnClickListener { openMotherPicker() }
+        rowAdoptiveFatherSelector?.setOnClickListener { openAdoptiveParentPicker(isMother = false) }
+        rowAdoptiveMotherSelector?.setOnClickListener { openAdoptiveParentPicker(isMother = true) }
+        rowSpouseSelector.setOnClickListener { openSpousePicker() }
+        btnEditSelectChildren.setOnClickListener { openChildrenPicker() }
+
+        branchStepper.onStepSelected = { step -> goToStep(step, animate = true) }
+        btnStepPrev.setOnClickListener { if (currentStepIndex > 0) goToStep(currentStepIndex - 1, animate = true) }
+        btnStepNext.setOnClickListener {
+            if (currentStepIndex == 0) {
+                touchedFields.add(MemberFormLiveValidator.FIELD_FIRST_NAME)
+                touchedFields.add(MemberFormLiveValidator.FIELD_LAST_NAME)
+            }
+            val summary = runLiveValidation(enforceStep = currentStepIndex)
+            val stepIssue = summary.blockingForStep(currentStepIndex).firstOrNull()
+            if (stepIssue != null) {
+                runLiveValidation(enforceStep = currentStepIndex, forceRecoilFieldKey = stepIssue.fieldKey)
+                guardBinder.scrollToIssue(stepIssue, listOf(paneStepIdentity, paneStepLinks, paneStepTimeline))
+                return@setOnClickListener
+            }
+            if (currentStepIndex < 2) goToStep(currentStepIndex + 1, animate = true)
+        }
+
+        pillFatherRelType.setOnClickListener {
+            val orig = currentPerson
+            val isLegacyLocked = orig != null && orig.fatherId == selectedFather?.id &&
+                orig.fatherRelationshipType.equals("Step", true)
+            if (isLegacyLocked) return@setOnClickListener
+            fatherRelationshipType = if (fatherRelationshipType.equals("Adoptive", true)) "Biological" else "Adoptive"
+            updateParentSelectorTextUi()
+            updateSmartCoParentBannerUI()
+            runLiveValidation()
+        }
+        pillMotherRelType.setOnClickListener {
+            val orig = currentPerson
+            val isLegacyLocked = orig != null && orig.motherId == selectedMother?.id &&
+                orig.motherRelationshipType.equals("Step", true)
+            if (isLegacyLocked) return@setOnClickListener
+            motherRelationshipType = if (motherRelationshipType.equals("Adoptive", true)) "Biological" else "Adoptive"
+            updateParentSelectorTextUi()
+            updateSmartCoParentBannerUI()
+            runLiveValidation()
+        }
+
+        btnGenderMale.setOnClickListener {
+            if (lockingAdoptedChildren.isNotEmpty() && !selectedGender.equals("Male", ignoreCase = true)) {
+                KinTraceAlert.warning(this, "Gender Locked", "Unlink legal adoptive child records before switching gender.")
+                return@setOnClickListener
+            }
+            selectedGender = "Male"
+            updateGenderUi()
+            refreshCandidateLists()
+            updatePassportPreview()
+            runLiveValidation()
+        }
+        btnGenderFemale.setOnClickListener {
+            if (lockingAdoptedChildren.isNotEmpty() && !selectedGender.equals("Female", ignoreCase = true)) {
+                KinTraceAlert.warning(this, "Gender Locked", "Unlink legal adoptive child records before switching gender.")
+                return@setOnClickListener
+            }
+            selectedGender = "Female"
+            updateGenderUi()
+            refreshCandidateLists()
+            updatePassportPreview()
+            runLiveValidation()
+        }
+
+        etBirthDate.setOnClickListener {
+            MemberFormUiHelper.showDateOrYearPickerDialog(this, "Birthdate", selectedBirthDate, maxToday = true) { raw, disp ->
+                selectedBirthDate = raw
+                etBirthDate.setText(disp)
+                refreshCandidateLists()
+                updatePassportPreview()
+                runLiveValidation()
+            }
+        }
+        etDeathDate.setOnClickListener {
+            MemberFormUiHelper.showDateOrYearPickerDialog(this, "Date of Passing", selectedDeathDate, maxToday = true) { raw, disp ->
+                selectedDeathDate = raw
+                etDeathDate.setText(disp)
+                updatePassportPreview()
+                runLiveValidation()
+            }
+        }
+        etMarriageDate.setOnClickListener {
+            MemberFormUiHelper.showDateOrYearPickerDialog(this, "Marriage Date", selectedMarriageDate, maxToday = true) { raw, disp ->
+                selectedMarriageDate = raw
+                etMarriageDate.setText(disp)
+                runLiveValidation()
+            }
+        }
+
         switchIsLiving.setOnCheckedChangeListener { _, isChecked ->
             if (isChecked) {
                 tvVitalStatusDesc.text = "Person is currently living"
@@ -155,403 +473,72 @@ class EditMemberActivity : AppCompatActivity() {
                 tvVitalStatusDesc.text = "Person is deceased"
                 layoutDeathDetails.visibility = View.VISIBLE
             }
+            updatePassportPreview()
+            runLiveValidation()
         }
 
-        // Birth Date Picker
-        etBirthDate.setOnClickListener {
-            val cal = Calendar.getInstance()
-            DatePickerDialog(
-                this,
-                { _, y, m, d ->
-                    val c = Calendar.getInstance().also { it.set(y, m, d) }
-                    selectedBirthDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(c.time)
-                    etBirthDate.setText(
-                        SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(c.time)
-                    )
-                    refreshCandidateSpinners()
-                },
-                cal.get(Calendar.YEAR),
-                cal.get(Calendar.MONTH),
-                cal.get(Calendar.DAY_OF_MONTH)
-            ).also {
-                it.datePicker.maxDate = System.currentTimeMillis()
-            }.show()
+        listOf(
+            chipCivilSingle to "Single",
+            chipCivilMarried to "Married",
+            chipCivilWidowed to "Widowed",
+            chipCivilSeparated to "Separated",
+            chipCivilAnnulled to "Annulled",
+            chipCivilDivorced to "Divorced"
+        ).forEach { (chip, status) ->
+            chip.setOnClickListener {
+                selectedCivilStatus = status
+                updateCivilStatusUi()
+                updateParentSelectorTextUi()
+                updatePassportPreview()
+                runLiveValidation()
+            }
         }
 
-        // Death Date Picker
-        etDeathDate.setOnClickListener {
-            val cal = Calendar.getInstance()
-            DatePickerDialog(
-                this,
-                { _, y, m, d ->
-                    val c = Calendar.getInstance().also { it.set(y, m, d) }
-                    selectedDeathDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(c.time)
-                    etDeathDate.setText(
-                        SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(c.time)
-                    )
-                },
-                cal.get(Calendar.YEAR),
-                cal.get(Calendar.MONTH),
-                cal.get(Calendar.DAY_OF_MONTH)
-            ).also {
-                it.datePicker.maxDate = System.currentTimeMillis()
-            }.show()
+        btnToggleLawBasis.setOnClickListener {
+            isLawBasisExpanded = !isLawBasisExpanded
+            tvLawBasisBody.visibility = if (isLawBasisExpanded) View.VISIBLE else View.GONE
+            btnToggleLawBasis.text = if (isLawBasisExpanded) "Philippine Law Basis (Hide Guide)" else "Philippine Law Basis (Show Guide)"
         }
 
-        // Marriage Date Picker
-        etMarriageDate.setOnClickListener {
-            val cal = Calendar.getInstance()
-            DatePickerDialog(
-                this,
-                { _, y, m, d ->
-                    val c = Calendar.getInstance().also { it.set(y, m, d) }
-                    selectedMarriageDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(c.time)
-                    etMarriageDate.setText(
-                        SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(c.time)
-                    )
-                },
-                cal.get(Calendar.YEAR),
-                cal.get(Calendar.MONTH),
-                cal.get(Calendar.DAY_OF_MONTH)
-            ).also {
-                it.datePicker.maxDate = System.currentTimeMillis()
-            }.show()
-        }
-
-        loadMemberData()
-
-        btnSave.setOnClickListener {
-            if (isViewer) {
-                interceptViewerAccess()
-                return@setOnClickListener
-            }
-            if (isSaving) return@setOnClickListener
-
-            val firstName = etFirstName.text.toString().trim()
-            val middleName = etMiddleName.text.toString().trim()
-            val lastName = etLastName.text.toString().trim()
-            val suffix = etSuffix.text.toString().trim()
-            val gender = spinnerGender.selectedItem.toString()
-            val civil = spinnerCivilStatus.selectedItem.toString()
-            val birthPlace = etBirthPlace.text.toString().trim()
-            val isLiving = switchIsLiving.isChecked
-            val bio = etBiography.text.toString().trim()
-
-            if (firstName.isEmpty() || lastName.isEmpty()) {
-                showMessage("Validation Error", "First and last name are required.")
-                return@setOnClickListener
-            }
-
-            val deathPlace = etDeathPlace.text.toString().trim()
-            val enteredDeathDate = etDeathDate.text.toString().trim()
-            val effectiveDeathDate = if (selectedDeathDate.isNotBlank()) selectedDeathDate else enteredDeathDate
-
-            if (!isLiving && selectedBirthDate.isNotBlank() && effectiveDeathDate.isNotBlank()) {
-                val cmp = com.example.btproject2.engine.FamilyLinkValidator.compareDatesChronologically(effectiveDeathDate, selectedBirthDate)
-                if (cmp != null && cmp < 0) {
-                    showMessage("Invalid Date", "Date of passing cannot be earlier than birthdate.")
-                    return@setOnClickListener
-                }
-            }
-
-            val fatherIdx = spinnerFather.selectedItemPosition
-            val motherIdx = spinnerMother.selectedItemPosition
-            val spouseIdx = spinnerSpouse.selectedItemPosition
-
-            val fatherId = if (fatherIdx > 0 && fatherIdx - 1 < maleMembers.size) maleMembers[fatherIdx - 1].id else null
-            val motherId = if (motherIdx > 0 && motherIdx - 1 < femaleMembers.size) femaleMembers[motherIdx - 1].id else null
-            val spouseId = if (spouseIdx > 0 && spouseIdx - 1 < eligibleSpouses.size) eligibleSpouses[spouseIdx - 1].id else null
-
-            val fatherRelationshipType = if (fatherId != null) spinnerFatherType.selectedItem?.toString() ?: "Biological" else "Biological"
-            val motherRelationshipType = if (motherId != null) spinnerMotherType.selectedItem?.toString() ?: "Biological" else "Biological"
-
-            val enteredMarriageDate = etMarriageDate.text.toString().trim()
-            val effectiveMarriageDate = if (!spouseId.isNullOrEmpty()) {
-                if (selectedMarriageDate.isNotBlank()) selectedMarriageDate else enteredMarriageDate
-            } else ""
-
-            val originalPerson = currentPerson ?: return@setOnClickListener
-
-            val effectiveTree = currentPerson?.treeId.orEmpty().ifBlank {
-                intent.getStringExtra("TREE_ID")
-                    ?: intent.getStringExtra("treeId")
-                    ?: com.example.btproject2.utils.TreePreferences.getActiveTreeId(this)
-            }
-            val cachedForTree = if (effectiveTree.isNotBlank()) {
-                FirestoreHelper.getCachedPersons(effectiveTree).orEmpty()
-            } else emptyList()
-            val effectiveMembers = (allMembers + cachedForTree)
-                .filter { person ->
-                    if (effectiveTree.isNotBlank()) {
-                        if (effectiveTree == "default_tree") {
-                            person.treeId.isBlank() || person.treeId == "default_tree"
-                        } else {
-                            person.treeId == effectiveTree
-                        }
-                    } else true
-                }
-                .distinctBy { it.id.trim().lowercase() }
-
-            val selectedSpouseObj = spouseId?.let { sid -> effectiveMembers.find { it.id == sid } }
-            val resolvedMaritalStatus = if (!spouseId.isNullOrEmpty()) {
-                if (selectedSpouseObj != null && (!selectedSpouseObj.isLiving || selectedSpouseObj.deathDate.isNotBlank())) {
-                    if (isLiving) "Widowed" else "Married"
-                } else if (civil.equals("Separated", ignoreCase = true) ||
-                    civil.equals("Annulled", ignoreCase = true) ||
-                    civil.equals("Divorced", ignoreCase = true)
-                ) {
-                    civil
-                } else {
-                    "Married"
-                }
-            } else civil
-
-            val updated = originalPerson.copy(
-                firstName = firstName,
-                middleName = middleName,
-                lastName = lastName,
-                suffix = suffix,
-                gender = gender,
-                birthDate = selectedBirthDate,
-                birthPlace = birthPlace,
-                isLiving = isLiving,
-                deathDate = if (!isLiving) effectiveDeathDate else "",
-                deathPlace = if (!isLiving) deathPlace else "",
-                maritalStatus = resolvedMaritalStatus,
-                marriageDate = effectiveMarriageDate,
-                fatherId = fatherId,
-                fatherRelationshipType = fatherRelationshipType,
-                motherId = motherId,
-                motherRelationshipType = motherRelationshipType,
-                spouseId = spouseId,
-                biography = bio
-            )
-
-            val treeMap = effectiveMembers.associateBy { it.id }.toMutableMap()
-            // Keep originalPerson.spouseId & maritalStatus in treeMap during pre-flight spouse check
-            // so changing a living active spouse is properly evaluated against bigamy rules.
-            treeMap[updated.id] = updated.copy(
-                spouseId = originalPerson.spouseId,
-                maritalStatus = originalPerson.maritalStatus
-            )
-
-            // Mandatory Step-Parent Rule: Step-parent cannot be saved as biological parent
-            if ((fatherId != null && fatherRelationshipType.equals("Step", ignoreCase = true)) ||
-                (motherId != null && motherRelationshipType.equals("Step", ignoreCase = true))
-            ) {
-                com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                    .setTitle("Cannot Save Step-Parent as Direct Parent")
-                    .setMessage("Under Philippine family law and application rules, a step-parent must not be saved as a biological parent. A step-parent relationship arises automatically from marriage to the child's biological parent.\n\nA step-parent can only be recorded as a direct parent if there is an explicit legal adoption. If this person was legally adopted, please select 'Adoptive'.")
-                    .setPositiveButton("Understood", null)
-                    .show()
-                return@setOnClickListener
-            }
-
-            // Central Service Father Validation
-            if (fatherId != null) {
-                val fType = if (fatherRelationshipType.equals("Adoptive", ignoreCase = true))
-                    com.example.btproject2.service.FamilyRelationshipService.ProposedRelationshipType.ADOPTIVE_PARENT
-                else
-                    com.example.btproject2.service.FamilyRelationshipService.ProposedRelationshipType.BIOLOGICAL_PARENT
-                val fValidation = familyRelationshipService.checkProposedRelationship(
-                    type = fType,
-                    primaryPersonId = updated.id,
-                    secondaryPersonId = fatherId,
-                    tree = treeMap,
-                    role = com.example.btproject2.service.FamilyRelationshipService.ParentRole.FATHER
-                )
-                if (!fValidation.isAllowed) {
-                    com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                        .setTitle("Cannot Link Father")
-                        .setMessage("${fValidation.reason}\n\n${fValidation.legalBasis}")
-                        .setPositiveButton("Understood", null)
-                        .show()
-                    return@setOnClickListener
-                }
-            }
-
-            // Central Service Mother Validation
-            if (motherId != null) {
-                val mType = if (motherRelationshipType.equals("Adoptive", ignoreCase = true))
-                    com.example.btproject2.service.FamilyRelationshipService.ProposedRelationshipType.ADOPTIVE_PARENT
-                else
-                    com.example.btproject2.service.FamilyRelationshipService.ProposedRelationshipType.BIOLOGICAL_PARENT
-                val mValidation = familyRelationshipService.checkProposedRelationship(
-                    type = mType,
-                    primaryPersonId = updated.id,
-                    secondaryPersonId = motherId,
-                    tree = treeMap,
-                    role = com.example.btproject2.service.FamilyRelationshipService.ParentRole.MOTHER
-                )
-                if (!mValidation.isAllowed) {
-                    com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                        .setTitle("Cannot Link Mother")
-                        .setMessage("${mValidation.reason}\n\n${mValidation.legalBasis}")
-                        .setPositiveButton("Understood", null)
-                        .show()
-                    return@setOnClickListener
-                }
-            }
-
-            // Central Service Spouse Validation
-            if (spouseId != null) {
-                val sValidation = familyRelationshipService.checkProposedRelationship(
-                    type = com.example.btproject2.service.FamilyRelationshipService.ProposedRelationshipType.SPOUSE,
-                    primaryPersonId = updated.id,
-                    secondaryPersonId = spouseId,
-                    tree = treeMap
-                )
-                if (!sValidation.isAllowed) {
-                    val spouseCandidate = effectiveMembers.find { it.id == spouseId } ?: Person(id = spouseId)
-                    val errorMsg = com.example.btproject2.utils.SpouseValidationMessageHelper.formatErrorMessage(updated, spouseCandidate, sValidation)
-                    com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                        .setTitle("Cannot Link Spouse")
-                        .setMessage(errorMsg)
-                        .setPositiveButton("Understood", null)
-                        .show()
-                    return@setOnClickListener
-                }
-            }
-
-            // 1. Authoritative Genealogical Validation (Incestuous co-parents/spouse, biological age gaps)
-            val fatherObj = com.example.btproject2.engine.FamilyLinkValidator.findPersonInList(fatherId, effectiveMembers)
-            val motherObj = com.example.btproject2.engine.FamilyLinkValidator.findPersonInList(motherId, effectiveMembers)
-            if (fatherObj != null && motherObj != null) {
-                val coParentCheck = com.example.btproject2.engine.FamilyLinkValidator.validateCoParents(fatherObj, motherObj, effectiveMembers)
-                if (!coParentCheck.isValid) {
-                    val firstError = coParentCheck.errors.first()
-                    val allErrors = coParentCheck.errors.joinToString("\n\n") { "❌ ${it.message}" }
-                    val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                    val notif = NotificationHelper.createValidationConflictNotification(
-                        treeId = updated.treeId.ifEmpty { TreePreferences.getActiveTreeId(this) },
-                        userId = currentUserId,
-                        memberName = "${updated.firstName} ${updated.lastName}".trim(),
-                        conflictDetails = "Prohibited Co-Parents: ${firstError.message}"
-                    )
-                    firestoreHelper.addNotification(notif)
-                    com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                        .setTitle(firstError.title)
-                        .setMessage(allErrors)
-                        .setPositiveButton("Understood", null)
-                        .show()
-                    return@setOnClickListener
-                }
-            }
-
-            if (spouseId != null) {
-                val spouseObj = com.example.btproject2.engine.FamilyLinkValidator.findPersonInList(spouseId, effectiveMembers)
-                val spouseCheck = com.example.btproject2.engine.FamilyLinkValidator.validateSpouse(updated, spouseObj, effectiveMembers)
-                if (!spouseCheck.isValid) {
-                    val firstError = spouseCheck.errors.first()
-                    val allErrors = spouseCheck.errors.joinToString("\n\n") { "❌ ${it.message}" }
-                    val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                    val notif = NotificationHelper.createValidationConflictNotification(
-                        treeId = updated.treeId.ifEmpty { TreePreferences.getActiveTreeId(this) },
-                        userId = currentUserId,
-                        memberName = "${updated.firstName} ${updated.lastName}".trim(),
-                        conflictDetails = "Prohibited Spouse: ${firstError.message}"
-                    )
-                    firestoreHelper.addNotification(notif)
-                    com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                        .setTitle(firstError.title)
-                        .setMessage(allErrors)
-                        .setPositiveButton("Understood", null)
-                        .show()
-                    return@setOnClickListener
-                }
-            }
-
-            val linkResult = com.example.btproject2.engine.FamilyLinkValidator.validatePersonComprehensive(
-                updated,
-                effectiveMembers
-            )
-
-            if (!linkResult.isValid) {
-                val firstError = linkResult.errors.first()
-                val allErrors = linkResult.errors.joinToString("\n\n") { "❌ ${it.message}" }
-                val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                val notif = NotificationHelper.createValidationConflictNotification(
-                    treeId = updated.treeId.ifEmpty { TreePreferences.getActiveTreeId(this) },
-                    userId = currentUserId,
-                    memberName = "${updated.firstName} ${updated.lastName}".trim(),
-                    conflictDetails = "Genealogical Conflict: ${firstError.message}"
-                )
-                firestoreHelper.addNotification(notif)
-                com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                    .setTitle(firstError.title)
-                    .setMessage(allErrors)
-                    .setPositiveButton("Understood", null)
-                    .show()
-                return@setOnClickListener
-            }
-
-            val validatedUpdated = if (!spouseId.isNullOrEmpty()) {
-                val linked = originalPerson.withLinkedSpouse(spouseId, updated.maritalStatus)
-                updated.copy(formerSpouseIds = linked.formerSpouseIds)
-            } else {
-                updated
-            }
-
-            if (linkResult.hasWarnings) {
-                val hasPosthumousWarning = linkResult.warnings.any { it.title.contains("Posthumous", ignoreCase = true) }
-                val warningText = linkResult.warnings.joinToString("\n") { "⚠️ ${it.message}" }
-                com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                    .setTitle("Warnings Found")
-                    .setMessage("$warningText\n\nDo you still want to save?")
-                    .setPositiveButton("Save Anyway") { _, _ ->
-                        val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                        val conflictMsg = linkResult.warnings.firstOrNull()?.message ?: "Biological relationship warning."
-                        val notif = NotificationHelper.createValidationConflictNotification(
-                            treeId = validatedUpdated.treeId.ifEmpty { TreePreferences.getActiveTreeId(this) },
-                            userId = currentUserId,
-                            memberName = "${validatedUpdated.firstName} ${validatedUpdated.lastName}".trim(),
-                            conflictDetails = conflictMsg
-                        )
-                        firestoreHelper.addNotification(notif)
-                        val personToSave = if (hasPosthumousWarning) validatedUpdated.copy(hasTimelineConflict = true) else validatedUpdated
-                        saveUpdatedMember(personToSave, originalPerson)
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
-                return@setOnClickListener
-            }
-
-            saveUpdatedMember(validatedUpdated, originalPerson)
-        }
+        btnSave.setOnClickListener { onSaveClicked() }
     }
 
     private fun loadMemberData() {
         val preferredTreeId = intent.getStringExtra("TREE_ID")
             ?: intent.getStringExtra("treeId")
-            ?: com.example.btproject2.utils.TreePreferences.getActiveTreeId(this)
+            ?: TreePreferences.getActiveTreeId(this)
 
         val processMembers: (List<Person>) -> Unit = { rawMembers ->
             val sanitized = FirestoreHelper.sanitizeTreeRecords(rawMembers)
-            val target = sanitized.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, personId) }
-                ?: FirestoreHelper.getCachedPersons(preferredTreeId.ifBlank { null })?.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, personId) }
+            val target = sanitized.find { FamilyLinkValidator.isSameId(it.id, personId) }
+                ?: FirestoreHelper.getCachedPersons(preferredTreeId.ifBlank { null })?.find { FamilyLinkValidator.isSameId(it.id, personId) }
             if (target == null) {
                 KinTraceAlert.warning(this, "Not Found", "Member not found")
                 finish()
             } else {
                 val effectiveTreeId = target.treeId.ifBlank { preferredTreeId }
                 allMembers = if (effectiveTreeId.isNotBlank()) {
-                    if (effectiveTreeId == "default_tree") {
-                        sanitized.filter { it.treeId.isBlank() || it.treeId == "default_tree" }
-                    } else {
-                        sanitized.filter { it.treeId == effectiveTreeId }
-                    }
+                    if (effectiveTreeId == "default_tree") sanitized.filter { it.treeId.isBlank() || it.treeId == "default_tree" }
+                    else sanitized.filter { it.treeId == effectiveTreeId }
                 } else sanitized
 
-                // Mutual spouse resolution: If target's spouseId is missing, resolve from partner pointing to target
                 val resolvedSpouseId = target.spouseId?.ifEmpty { null }
-                    ?: allMembers.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, target.id) }?.id
+                    ?: allMembers.find { FamilyLinkValidator.isSameId(it.spouseId, target.id) }?.id
                 val effectiveTarget = if (resolvedSpouseId != null && target.spouseId.isNullOrEmpty()) {
-                    target.copy(spouseId = resolvedSpouseId, maritalStatus = "Married")
+                    val preserved = setOf("separated", "widowed", "annulled", "divorced")
+                    val targetStatus = if (target.maritalStatus.trim().lowercase() in preserved) target.maritalStatus else "Married"
+                    target.copy(spouseId = resolvedSpouseId, maritalStatus = targetStatus)
                 } else target
 
                 currentPerson = effectiveTarget
                 populateFields(effectiveTarget)
-                refreshCandidateSpinners()
+                refreshCandidateLists()
+                updateParentSelectorTextUi()
+                updateSmartCoParentBannerUI()
+                updateSurnamePreferenceUi()
+                updatePassportPreview()
+                renderMarriageHistory(effectiveTarget)
+                runLiveValidation()
             }
         }
 
@@ -559,7 +546,7 @@ class EditMemberActivity : AppCompatActivity() {
             firestoreHelper.getPersonsByTree(
                 treeId = preferredTreeId,
                 onSuccess = { members ->
-                    if (members.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, personId) }) {
+                    if (members.any { FamilyLinkValidator.isSameId(it.id, personId) }) {
                         processMembers(members)
                     } else {
                         firestoreHelper.getAllPersons(processMembers) {
@@ -584,20 +571,33 @@ class EditMemberActivity : AppCompatActivity() {
     }
 
     private fun populateFields(p: Person) {
+        selectedSurnameStyle = PhilippineNameRules.SurnameStyle.CUSTOM
+        isProgrammaticNameUpdate = true
         etFirstName.setText(p.firstName)
         etMiddleName.setText(p.middleName)
         etLastName.setText(p.lastName)
-        etSuffix.setText(p.suffix)
+        etMaidenName.setText(p.maidenName)
+        isProgrammaticNameUpdate = false
 
-        if (p.gender.equals("Female", ignoreCase = true)) {
-            spinnerGender.setSelection(1)
-        } else {
-            spinnerGender.setSelection(0)
+        isProgrammaticSuffixUpdate = true
+        etSuffix.setText(p.suffix)
+        isProgrammaticSuffixUpdate = false
+        updateSuffixChipUi()
+
+        if (p.photoBase64.isNotBlank()) {
+            val bmp = DocumentHelper.getCachedCircularAvatar(p.photoBase64, 54)
+            if (bmp != null) {
+                ivPassportAvatar.setImageBitmap(bmp)
+                ivPassportAvatar.visibility = View.VISIBLE
+                tvPassportInitials.visibility = View.GONE
+            }
         }
 
-        val civilOptions = listOf("Single", "Married", "Widowed", "Separated")
-        val civilIdx = civilOptions.indexOfFirst { it.equals(p.maritalStatus, ignoreCase = true) }
-        if (civilIdx >= 0) spinnerCivilStatus.setSelection(civilIdx)
+        selectedGender = if (p.gender.equals("Female", ignoreCase = true)) "Female" else "Male"
+        updateGenderUi()
+
+        val supportedStatuses = listOf("Single", "Married", "Widowed", "Separated", "Annulled", "Divorced")
+        selectedCivilStatus = supportedStatuses.firstOrNull { it.equals(p.maritalStatus, ignoreCase = true) } ?: "Single"
 
         switchIsLiving.isChecked = p.isLiving
         if (p.isLiving) {
@@ -609,93 +609,643 @@ class EditMemberActivity : AppCompatActivity() {
         }
 
         selectedBirthDate = p.birthDate
-        etBirthDate.setText(p.birthDate)
+        etBirthDate.setText(MemberFormUiHelper.formatDisplayDate(p.birthDate))
         etBirthPlace.setText(p.birthPlace)
 
         selectedDeathDate = p.deathDate
-        etDeathDate.setText(p.deathDate)
+        etDeathDate.setText(MemberFormUiHelper.formatDisplayDate(p.deathDate))
         etDeathPlace.setText(p.deathPlace)
 
         selectedMarriageDate = p.marriageDate
-        etMarriageDate.setText(p.marriageDate)
+        etMarriageDate.setText(MemberFormUiHelper.formatDisplayDate(p.marriageDate))
 
-        val relOptions = listOf("Biological", "Adoptive", "Step")
-        val fatherRelIdx = relOptions.indexOfFirst { it.equals(p.fatherRelationshipType, ignoreCase = true) }
-        spinnerFatherType.setSelection(if (fatherRelIdx >= 0) fatherRelIdx else 0)
+        selectedFather = allMembers.find { FamilyLinkValidator.isSameId(it.id, p.fatherId) }
+        fatherRelationshipType = p.fatherRelationshipType.ifBlank { "Biological" }
+        selectedMother = allMembers.find { FamilyLinkValidator.isSameId(it.id, p.motherId) }
+        motherRelationshipType = p.motherRelationshipType.ifBlank { "Biological" }
+        selectedAdoptiveFather = allMembers.find { FamilyLinkValidator.isSameId(it.id, p.adoptiveFatherId) }
+        selectedAdoptiveMother = allMembers.find { FamilyLinkValidator.isSameId(it.id, p.adoptiveMotherId) }
+        selectedSpouse = allMembers.find { FamilyLinkValidator.isSameId(it.id, p.spouseId) }
+        lockingAdoptedChildren = FamilyLinkValidator.findAdoptiveChildrenLockingGender(p.id, allMembers).map { it.first }
+        updateGenderUi()
 
-        val motherRelIdx = relOptions.indexOfFirst { it.equals(p.motherRelationshipType, ignoreCase = true) }
-        spinnerMotherType.setSelection(if (motherRelIdx >= 0) motherRelIdx else 0)
+        val linkedChildren = allMembers.filter { child -> child.hasAnyParent(p.id) }
+        val initMap = linkedChildren.associate { child ->
+            val relType = if (child.hasAdoptiveParent(p.id)) "Adoptive" else "Biological"
+            child.id to ChildLinkingEligibilityEngine.ChildLinkSelection(
+                child = child,
+                relationshipType = relType
+            )
+        }
+        initialChildLinksById = initMap
+        selectedChildLinks.clear()
+        selectedChildLinks.addAll(initMap.values)
+        updateSelectedChildrenText()
 
         etBiography.setText(p.biography)
+        updateCivilStatusUi()
     }
 
-    private fun formatMotherOptionLabel(candidate: Person, selectedFather: Person?, allMembers: List<Person>): String {
-        val base = "${candidate.firstName} ${candidate.lastName}".trim()
-        if (selectedFather == null) return base
-        return when {
-            com.example.btproject2.engine.FamilyLinkValidator.isSameId(candidate.id, selectedFather.spouseId) ->
-                "$base (Spouse of ${selectedFather.firstName})"
-            selectedFather.formerSpouseIds.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(candidate.id, it) } ||
-                com.example.btproject2.engine.FamilyLinkValidator.findLinkedSpouses(selectedFather, allMembers).any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(candidate.id, it.id) } ->
-                "$base (Prior Spouse of ${selectedFather.firstName})"
-            else -> base
+    private fun renderMarriageHistory(p: Person) {
+        val spouseIds = (listOfNotNull(p.spouseId?.takeIf { it.isNotBlank() }) +
+            p.formerSpouseIds +
+            p.marriageRecords.map { it.spouseId })
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+
+        if (spouseIds.isEmpty()) {
+            layoutEditMarriageHistory.visibility = View.GONE
+            return
+        }
+
+        layoutEditMarriageHistory.visibility = View.VISIBLE
+        layoutEditMarriageHistoryItems.removeAllViews()
+        for (sid in spouseIds) {
+            val partner = allMembers.find { FamilyLinkValidator.isSameId(it.id, sid) } ?: continue
+            val rec = p.marriageRecordFor(sid)
+            val isPrimary = FamilyLinkValidator.isSameId(p.spouseId, sid)
+            val rawStatus = when {
+                rec != null && rec.status.isNotBlank() -> rec.status
+                isPrimary && p.maritalStatus.equals("Separated", true) -> "Separated"
+                !partner.isLiving || partner.deathDate.isNotBlank() -> "Widowed"
+                isPrimary -> "Active"
+                p.maritalStatus.equals("Annulled", true) -> "Annulled"
+                p.maritalStatus.equals("Divorced", true) -> "Divorced"
+                else -> "Former"
+            }
+            val mDate = rec?.startDate?.takeIf { it.isNotBlank() }
+                ?: if (isPrimary) p.marriageDate else ""
+            val dateNote = if (mDate.isNotBlank()) " · m. ${MemberFormUiHelper.formatDisplayDate(mDate)}" else ""
+            val rowTv = TextView(this).apply {
+                text = "${partner.standardDisplayName} · $rawStatus$dateNote"
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(this@EditMemberActivity, R.color.text_primary))
+                setPadding(0, 4, 0, 4)
+            }
+            layoutEditMarriageHistoryItems.addView(rowTv)
         }
     }
 
-    private fun formatFatherOptionLabel(candidate: Person, selectedMother: Person?, allMembers: List<Person>): String {
-        val base = "${candidate.firstName} ${candidate.lastName}".trim()
-        if (selectedMother == null) return base
-        return when {
-            com.example.btproject2.engine.FamilyLinkValidator.isSameId(candidate.id, selectedMother.spouseId) ->
-                "$base (Spouse of ${selectedMother.firstName})"
-            selectedMother.formerSpouseIds.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(candidate.id, it) } ||
-                com.example.btproject2.engine.FamilyLinkValidator.findLinkedSpouses(selectedMother, allMembers).any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(candidate.id, it.id) } ->
-                "$base (Prior Spouse of ${selectedMother.firstName})"
-            else -> base
+    private fun refreshCandidateLists() {
+        val draft = buildCurrentFormDraft().toDraftPerson()
+        val fPart = MemberLinkingEligibilityEngine.evaluateCandidates(
+            role = LinkRole.FATHER,
+            draftPerson = draft,
+            allMembers = allMembers,
+            selectedChildLinks = selectedChildLinks,
+            currentSelectedId = selectedFather?.id,
+            otherParent = selectedMother,
+            preferredOtherParentId = currentPerson?.fatherId,
+            allowConsanguineousCoParentsForReview = true
+        )
+        maleMembers = fPart.eligible.map { it.person }
+
+        val mPart = MemberLinkingEligibilityEngine.evaluateCandidates(
+            role = LinkRole.MOTHER,
+            draftPerson = draft,
+            allMembers = allMembers,
+            selectedChildLinks = selectedChildLinks,
+            currentSelectedId = selectedMother?.id,
+            otherParent = selectedFather,
+            preferredOtherParentId = currentPerson?.motherId,
+            allowConsanguineousCoParentsForReview = true
+        )
+        femaleMembers = mPart.eligible.map { it.person }
+
+        eligibleSpouses = MemberLinkingEligibilityEngine.evaluateCandidates(
+            role = LinkRole.SPOUSE,
+            draftPerson = draft,
+            allMembers = allMembers,
+            selectedChildLinks = selectedChildLinks,
+            currentSelectedId = selectedSpouse?.id
+        ).eligible.map { it.person }
+    }
+
+    private fun openFatherPicker() {
+        refreshCandidateLists()
+        val draft = buildCurrentFormDraft().toDraftPerson()
+        val partition = MemberLinkingEligibilityEngine.evaluateCandidates(
+            role = LinkRole.FATHER,
+            draftPerson = draft,
+            allMembers = allMembers,
+            selectedChildLinks = selectedChildLinks,
+            currentSelectedId = selectedFather?.id,
+            otherParent = selectedMother,
+            preferredOtherParentId = currentPerson?.fatherId,
+            allowConsanguineousCoParentsForReview = true
+        )
+        val subs = maleMembers.associate { it.id to formatFatherOptionLabel(it, selectedMother, allMembers) }
+        val sheet = MemberPickerBottomSheet.newInstance(
+            roleKind = MemberPickerBottomSheet.RoleKind.FATHER,
+            treeId = currentPerson?.treeId.orEmpty().ifBlank { TreePreferences.getActiveTreeId(this) },
+            selectedPersonId = selectedFather?.id,
+            defaultLastName = etLastName.text?.toString()?.trim().orEmpty()
+        )
+        sheet.eligibilityPartition = partition
+        sheet.allTreeMembers = allMembers
+        sheet.candidates = maleMembers
+        sheet.optionSubtitles = subs
+        sheet.skipButtonLabel = if (selectedFather != null) "Clear Father" else "Skip / Add Later"
+        sheet.onMemberPicked = { picked -> onFatherPicked(picked) }
+        sheet.onQuickCreated = { created ->
+            allMembers = (allMembers + created).distinctBy { it.id.trim().lowercase() }
+            refreshCandidateLists()
+            onFatherPicked(created)
+        }
+        sheet.show(supportFragmentManager, MemberPickerBottomSheet.TAG)
+    }
+
+    private fun openAdoptiveParentPicker(isMother: Boolean) {
+        refreshCandidateLists()
+        val effectiveMembers = allMembers
+        val draft = buildDraftEditedPerson()
+        val role = if (isMother) LinkRole.ADOPTIVE_MOTHER else LinkRole.ADOPTIVE_FATHER
+        val currentSel = if (isMother) selectedAdoptiveMother else selectedAdoptiveFather
+        val partition = MemberLinkingEligibilityEngine.evaluateCandidates(
+            role = role,
+            draftPerson = draft,
+            allMembers = effectiveMembers,
+            selectedChildLinks = selectedChildLinks,
+            currentSelectedId = currentSel?.id,
+            otherParent = if (isMother) selectedAdoptiveFather else selectedAdoptiveMother
+        )
+        val candidates = if (isMother) femaleMembers else maleMembers
+        val sheet = MemberPickerBottomSheet.newInstance(
+            roleKind = if (isMother) MemberPickerBottomSheet.RoleKind.ADOPTIVE_MOTHER else MemberPickerBottomSheet.RoleKind.ADOPTIVE_FATHER,
+            treeId = draft.treeId,
+            selectedPersonId = currentSel?.id,
+            startInQuickCreate = false
+        )
+        sheet.eligibilityPartition = partition
+        sheet.allTreeMembers = effectiveMembers
+        sheet.candidates = candidates
+        sheet.optionSubtitles = emptyMap()
+        sheet.skipButtonLabel = if (currentSel != null) {
+            if (isMother) "Clear Adoptive Mother" else "Clear Adoptive Father"
+        } else {
+            "None / Skip"
+        }
+        sheet.onMemberPicked = { picked ->
+            val applyPicked: (Person?) -> Unit = { chosen ->
+                if (chosen != null) {
+                    val alreadyInOtherSlot = FamilyLinkValidator.isSameId(chosen.id, selectedFather?.id) ||
+                        FamilyLinkValidator.isSameId(chosen.id, selectedMother?.id) ||
+                        (if (isMother) FamilyLinkValidator.isSameId(chosen.id, selectedAdoptiveFather?.id) else FamilyLinkValidator.isSameId(chosen.id, selectedAdoptiveMother?.id))
+                    if (alreadyInOtherSlot) {
+                        KinTraceModalDialog.Builder(this)
+                            .setTitle("Already Linked as Parent")
+                            .setMessage("${chosen.standardDisplayName} is already selected in another parent slot for this member.")
+                            .setPositiveButton("Understood", null)
+                            .show()
+                    } else {
+                        if (isMother) selectedAdoptiveMother = chosen else selectedAdoptiveFather = chosen
+                        updateParentSelectorTextUi()
+                        runLiveValidation()
+                    }
+                } else {
+                    if (isMother) selectedAdoptiveMother = null else selectedAdoptiveFather = null
+                    updateParentSelectorTextUi()
+                    runLiveValidation()
+                }
+            }
+            if (picked != null && currentSel != null && !FamilyLinkValidator.isSameId(picked.id, currentSel.id)) {
+                val roleTitle = if (isMother) "Adoptive Mother" else "Adoptive Father"
+                KinTraceModalDialog.Builder(this)
+                    .setTitle("Replace $roleTitle?")
+                    .setMessage("Replace ${currentSel.standardDisplayName} with ${picked.standardDisplayName} as $roleTitle? Recorded birth parents stay intact (max 4 parents total).")
+                    .setPositiveButton("Replace") { _, _ -> applyPicked(picked) }
+                    .setNegativeButton("Keep Existing", null)
+                    .show()
+            } else {
+                applyPicked(picked)
+            }
+        }
+        sheet.show(supportFragmentManager, MemberPickerBottomSheet.TAG)
+    }
+
+    private fun openMotherPicker() {
+        refreshCandidateLists()
+        val draft = buildCurrentFormDraft().toDraftPerson()
+        val partition = MemberLinkingEligibilityEngine.evaluateCandidates(
+            role = LinkRole.MOTHER,
+            draftPerson = draft,
+            allMembers = allMembers,
+            selectedChildLinks = selectedChildLinks,
+            currentSelectedId = selectedMother?.id,
+            otherParent = selectedFather,
+            preferredOtherParentId = currentPerson?.motherId,
+            allowConsanguineousCoParentsForReview = true
+        )
+        val subs = femaleMembers.associate { it.id to formatMotherOptionLabel(it, selectedFather, allMembers) }
+        val sheet = MemberPickerBottomSheet.newInstance(
+            roleKind = MemberPickerBottomSheet.RoleKind.MOTHER,
+            treeId = currentPerson?.treeId.orEmpty().ifBlank { TreePreferences.getActiveTreeId(this) },
+            selectedPersonId = selectedMother?.id
+        )
+        sheet.eligibilityPartition = partition
+        sheet.allTreeMembers = allMembers
+        sheet.candidates = femaleMembers
+        sheet.optionSubtitles = subs
+        sheet.skipButtonLabel = if (selectedMother != null) "Clear Mother" else "Skip / Add Later"
+        sheet.onMemberPicked = { picked -> onMotherPicked(picked) }
+        sheet.onQuickCreated = { created ->
+            allMembers = (allMembers + created).distinctBy { it.id.trim().lowercase() }
+            refreshCandidateLists()
+            onMotherPicked(created)
+        }
+        sheet.show(supportFragmentManager, MemberPickerBottomSheet.TAG)
+    }
+
+    private fun openSpousePicker() {
+        val orig = currentPerson
+        if (selectedCivilStatus.equals("Separated", ignoreCase = true) && !orig?.spouseId.isNullOrBlank()) {
+            KinTraceModalDialog.Builder(this)
+                .setTitle("Legal Separation Active (Art. 63(1))")
+                .setMessage("Legal separation separates spouses without dissolving marriage bonds. Change Civil Status to Annulled, Divorced, or Widowed if legally ended before linking a new spouse.")
+                .setPositiveButton("Understood", null)
+                .show()
+            return
+        }
+        refreshCandidateLists()
+        val draft = buildCurrentFormDraft().toDraftPerson()
+        val partition = MemberLinkingEligibilityEngine.evaluateCandidates(
+            role = LinkRole.SPOUSE,
+            draftPerson = draft,
+            allMembers = allMembers,
+            selectedChildLinks = selectedChildLinks,
+            currentSelectedId = selectedSpouse?.id
+        )
+        val defaultOpposite = if (selectedGender.equals("Male", ignoreCase = true)) "Female" else "Male"
+        val sheet = MemberPickerBottomSheet.newInstance(
+            roleKind = MemberPickerBottomSheet.RoleKind.SPOUSE,
+            treeId = currentPerson?.treeId.orEmpty().ifBlank { TreePreferences.getActiveTreeId(this) },
+            selectedPersonId = selectedSpouse?.id,
+            defaultSpouseGender = defaultOpposite
+        )
+        sheet.eligibilityPartition = partition
+        sheet.allTreeMembers = allMembers
+        sheet.draftSubjectPerson = draft
+        sheet.candidates = eligibleSpouses
+        sheet.skipButtonLabel = if (selectedSpouse != null) "Clear Spouse" else "Skip / Add Later"
+        sheet.onMemberPicked = { picked -> onSpousePicked(picked) }
+        sheet.onQuickCreated = { created ->
+            allMembers = (allMembers + created).distinctBy { it.id.trim().lowercase() }
+            refreshCandidateLists()
+            onSpousePicked(created)
+        }
+        sheet.show(supportFragmentManager, MemberPickerBottomSheet.TAG)
+    }
+
+    private fun onFatherPicked(picked: Person?) {
+        selectedFather = picked
+        if (picked != null && selectedMother == null) primarySelectedParentRole = "FATHER"
+        else if (picked == null && selectedMother != null) primarySelectedParentRole = "MOTHER"
+        if (picked == null) fatherRelationshipType = "Biological"
+        refreshCandidateLists()
+        val linkedSpouse = FamilyLinkValidator.findLinkedSpouse(picked, allMembers)
+        if (picked != null && selectedMother == null && linkedSpouse != null && activeCoParentAssistMode != "STEP" && activeCoParentAssistMode != "OTHER") {
+            if (femaleMembers.any { FamilyLinkValidator.isSameId(it.id, linkedSpouse.id) }) {
+                selectedMother = linkedSpouse
+            }
+        } else if (picked != null && selectedMother != null &&
+            femaleMembers.none { FamilyLinkValidator.isSameId(it.id, selectedMother!!.id) }
+        ) {
+            val removed = selectedMother!!.standardDisplayName
+            selectedMother = null
+            KinTraceAlert.warning(this, "Rule Blocked", "$removed removed as mother (co-parenting prohibited)")
+        }
+        if (selectedSurnameStyle != PhilippineNameRules.SurnameStyle.CUSTOM) applySurnameStyle(selectedSurnameStyle)
+        updateSurnamePreferenceUi()
+        updateParentSelectorTextUi()
+        updateSmartCoParentBannerUI()
+        updatePassportPreview()
+        runLiveValidation()
+    }
+
+    private fun onMotherPicked(picked: Person?) {
+        selectedMother = picked
+        if (picked != null && selectedFather == null) primarySelectedParentRole = "MOTHER"
+        else if (picked == null && selectedFather != null) primarySelectedParentRole = "FATHER"
+        if (picked == null) motherRelationshipType = "Biological"
+        refreshCandidateLists()
+        val linkedSpouse = FamilyLinkValidator.findLinkedSpouse(picked, allMembers)
+        if (picked != null && selectedFather == null && linkedSpouse != null && activeCoParentAssistMode != "STEP" && activeCoParentAssistMode != "OTHER") {
+            if (maleMembers.any { FamilyLinkValidator.isSameId(it.id, linkedSpouse.id) }) {
+                selectedFather = linkedSpouse
+            }
+        } else if (picked != null && selectedFather != null &&
+            maleMembers.none { FamilyLinkValidator.isSameId(it.id, selectedFather!!.id) }
+        ) {
+            val removed = selectedFather!!.standardDisplayName
+            selectedFather = null
+            KinTraceAlert.warning(this, "Rule Blocked", "$removed removed as father (co-parenting prohibited)")
+        }
+        if (selectedSurnameStyle != PhilippineNameRules.SurnameStyle.CUSTOM) applySurnameStyle(selectedSurnameStyle)
+        updateSurnamePreferenceUi()
+        updateParentSelectorTextUi()
+        updateSmartCoParentBannerUI()
+        updatePassportPreview()
+        runLiveValidation()
+    }
+
+    private fun onSpousePicked(picked: Person?) {
+        val orig = currentPerson
+        if (picked != null && selectedCivilStatus.equals("Separated", true) &&
+            orig?.spouseId != null && !FamilyLinkValidator.isSameId(picked.id, orig.spouseId)
+        ) {
+            KinTraceModalDialog.Builder(this)
+                .setTitle("Legal Separation Active (Art. 63(1))")
+                .setMessage("Cannot replace spouse with a new partner while legally Separated.")
+                .setPositiveButton("Understood", null)
+                .show()
+            return
+        }
+        selectedSpouse = picked
+        if (picked != null) {
+            val targetStatus = if ((!picked.isLiving || picked.deathDate.isNotBlank()) && switchIsLiving.isChecked) "Widowed" else "Married"
+            if (selectedCivilStatus.equals("Single", true)) selectedCivilStatus = targetStatus
+        } else if (selectedCivilStatus.equals("Married", true)) {
+            selectedCivilStatus = "Single"
+        }
+        updateParentSelectorTextUi()
+        updateCivilStatusUi()
+        updatePassportPreview()
+        runLiveValidation()
+    }
+
+    private fun goToStep(targetStep: Int, animate: Boolean = true) {
+        val clamped = targetStep.coerceIn(0, 2)
+        val panes = listOf(paneStepIdentity, paneStepLinks, paneStepTimeline)
+        val previous = currentStepIndex
+        currentStepIndex = clamped
+
+        tvStepIndicator.text = "Step ${clamped + 1} of 3"
+        branchStepper.setStep(clamped, animate = animate)
+
+        btnStepPrev.visibility = if (clamped == 0) View.GONE else View.VISIBLE
+        btnStepNext.visibility = if (clamped < 2) View.VISIBLE else View.GONE
+        updateActionButtonsLockState(latestValidationSummary)
+
+        if (!animate || previous == clamped || panes[previous].width == 0) {
+            panes.forEachIndexed { idx, view ->
+                view.animate().cancel()
+                view.translationX = 0f
+                view.alpha = 1f
+                view.visibility = if (idx == clamped) View.VISIBLE else View.GONE
+            }
+            return
+        }
+
+        val dir = if (clamped > previous) 1f else -1f
+        val outView = panes[previous]
+        val inView = panes[clamped]
+        val width = (outView.width.takeIf { it > 0 } ?: 400).toFloat()
+
+        outView.animate().cancel()
+        inView.animate().cancel()
+
+        inView.visibility = View.VISIBLE
+        inView.translationX = dir * width * 0.25f
+        inView.alpha = 0f
+        inView.animate()
+            .translationX(0f)
+            .alpha(1f)
+            .setDuration(230L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+
+        outView.animate()
+            .translationX(-dir * width * 0.18f)
+            .alpha(0f)
+            .setDuration(190L)
+            .withEndAction {
+                if (currentStepIndex != previous) {
+                    outView.visibility = View.GONE
+                }
+                outView.translationX = 0f
+                outView.alpha = 1f
+            }
+            .start()
+    }
+
+    private fun buildDraftEditedPerson(): Person {
+        val base = currentPerson ?: Person(id = personId)
+        val isLiving = switchIsLiving.isChecked
+        val effDeathDate = if (!isLiving) selectedDeathDate.ifBlank { etDeathDate.text?.toString()?.trim().orEmpty() } else ""
+        return base.copy(
+            firstName = PhilippineNameRules.toTitleCaseName(etFirstName.text?.toString()?.trim().orEmpty()),
+            middleName = PhilippineNameRules.toTitleCaseName(etMiddleName.text?.toString()?.trim().orEmpty()),
+            lastName = PhilippineNameRules.toTitleCaseName(etLastName.text?.toString()?.trim().orEmpty()),
+            maidenName = if (selectedGender.equals("Female", true)) {
+                PhilippineNameRules.toTitleCaseName(etMaidenName.text?.toString()?.trim().orEmpty())
+            } else "",
+            suffix = PhilippineNameRules.normalizeSuffix(etSuffix.text?.toString().orEmpty()),
+            gender = selectedGender,
+            birthDate = selectedBirthDate,
+            isLiving = isLiving,
+            deathDate = effDeathDate,
+            maritalStatus = selectedCivilStatus,
+            fatherId = selectedFather?.id,
+            fatherRelationshipType = if (selectedFather != null) fatherRelationshipType else "Biological",
+            motherId = selectedMother?.id,
+            motherRelationshipType = if (selectedMother != null) motherRelationshipType else "Biological",
+            adoptiveFatherId = selectedAdoptiveFather?.id,
+            adoptiveMotherId = selectedAdoptiveMother?.id,
+            spouseId = selectedSpouse?.id
+        )
+    }
+
+    private fun openChildrenPicker() {
+        val sheet = ChildPickerBottomSheet.newInstance(
+            parentPerson = buildDraftEditedPerson(),
+            allMembers = allMembers,
+            initialSelections = selectedChildLinks,
+            alreadyLinkedIds = initialChildLinksById.keys,
+            isManageMode = true
+        )
+        sheet.onCreateNewChildRequested = null
+        sheet.onSelectionConfirmed = { selections ->
+            selectedChildLinks.clear()
+            selectedChildLinks.addAll(selections)
+            updateSelectedChildrenText()
+            runLiveValidation()
+        }
+        sheet.show(supportFragmentManager, ChildPickerBottomSheet.TAG)
+    }
+
+    private fun updateSelectedChildrenText() {
+        if (selectedChildLinks.isEmpty()) {
+            tvEditSelectedChildren.text = "None linked (Tap to manage)"
+            tvEditSelectedChildren.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        } else {
+            val names = selectedChildLinks.mapNotNull { sel ->
+                val child = allMembers.find { FamilyLinkValidator.isSameId(it.id, sel.child.id) } ?: sel.child
+                if (sel.relationshipType.equals("Adoptive", true)) "${child.standardDisplayName} (Adoptive)" else child.standardDisplayName
+            }
+            tvEditSelectedChildren.text = names.ifEmpty { listOf("${selectedChildLinks.size} selected") }.joinToString(", ")
+            tvEditSelectedChildren.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+        }
+    }
+
+    private fun updateGenderUi() {
+        val isFemale = selectedGender.equals("Female", ignoreCase = true)
+        styleSegmentedOption(btnGenderMale, !isFemale)
+        val isLocked = lockingAdoptedChildren.isNotEmpty()
+        btnGenderMale.alpha = if (isLocked && isFemale) 0.45f else 1f
+        btnGenderFemale.alpha = if (isLocked && !isFemale) 0.45f else 1f
+        if (isLocked) {
+            layoutGenderLockBanner?.visibility = View.VISIBLE
+            val roleLabel = if (isFemale) "Adoptive Mother" else "Adoptive Father"
+            val names = lockingAdoptedChildren.joinToString(", ") { it.standardDisplayName.ifBlank { it.firstName } }
+            tvGenderLockMessage?.text = "Gender locked: Recorded as Legal $roleLabel of $names. Unlink adoptive parentage first to change gender."
+        } else {
+            layoutGenderLockBanner?.visibility = View.GONE
+        }
+        styleSegmentedOption(btnGenderFemale, isFemale)
+        layoutMaidenName.visibility = if (isFemale) View.VISIBLE else View.GONE
+    }
+
+    private fun styleSegmentedOption(view: TextView, isActive: Boolean) {
+        if (isActive) {
+            view.setBackgroundResource(R.drawable.bg_ledger_seg_thumb)
+            view.setTextColor(ContextCompat.getColor(this, R.color.gold_accent))
+            view.setTypeface(null, android.graphics.Typeface.BOLD)
+        } else {
+            view.background = null
+            view.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            view.setTypeface(null, android.graphics.Typeface.NORMAL)
+        }
+    }
+
+    private fun updateCivilStatusUi() {
+        MemberFormUiHelper.styleSelectableChip(chipCivilSingle, selectedCivilStatus.equals("Single", true))
+        MemberFormUiHelper.styleSelectableChip(chipCivilMarried, selectedCivilStatus.equals("Married", true))
+        MemberFormUiHelper.styleSelectableChip(chipCivilWidowed, selectedCivilStatus.equals("Widowed", true))
+        MemberFormUiHelper.styleSelectableChip(chipCivilSeparated, selectedCivilStatus.equals("Separated", true))
+        MemberFormUiHelper.styleSelectableChip(chipCivilAnnulled, selectedCivilStatus.equals("Annulled", true))
+        MemberFormUiHelper.styleSelectableChip(chipCivilDivorced, selectedCivilStatus.equals("Divorced", true))
+        layoutLegalSeparationNotice.visibility = if (selectedCivilStatus.equals("Separated", true)) View.VISIBLE else View.GONE
+        etMarriageDate.visibility = if (selectedSpouse != null || !selectedCivilStatus.equals("Single", true)) View.VISIBLE else View.GONE
+    }
+
+    private fun updateSuffixChipUi() {
+        val normalized = PhilippineNameRules.normalizeSuffix(etSuffix.text?.toString().orEmpty())
+        MemberFormUiHelper.styleSelectableChip(chipSuffixNone, normalized.isBlank())
+        MemberFormUiHelper.styleSelectableChip(chipSuffixJr, normalized == "Jr.")
+        MemberFormUiHelper.styleSelectableChip(chipSuffixSr, normalized == "Sr.")
+        MemberFormUiHelper.styleSelectableChip(chipSuffixII, normalized == "II")
+        MemberFormUiHelper.styleSelectableChip(chipSuffixIII, normalized == "III")
+        MemberFormUiHelper.styleSelectableChip(chipSuffixIV, normalized == "IV")
+    }
+
+    private fun applySurnameStyle(style: PhilippineNameRules.SurnameStyle) {
+        selectedSurnameStyle = style
+        updateSurnamePreferenceUi()
+        if (style == PhilippineNameRules.SurnameStyle.CUSTOM) return
+        val (suggestedMid, suggestedLast) = PhilippineNameRules.suggestChildNames(selectedFather, selectedMother, style)
+        isProgrammaticNameUpdate = true
+        if (suggestedMid.isNotBlank() || style == PhilippineNameRules.SurnameStyle.FATHER_ONLY || style == PhilippineNameRules.SurnameStyle.MOTHER_ONLY) {
+            etMiddleName.setText(suggestedMid)
+        }
+        if (suggestedLast.isNotBlank()) {
+            etLastName.setText(suggestedLast)
+        }
+        isProgrammaticNameUpdate = false
+        updatePassportPreview()
+    }
+
+    private fun updateSurnamePreferenceUi() {
+        val hasParent = selectedFather != null || selectedMother != null
+        layoutSurnamePreference.visibility = if (hasParent) View.VISIBLE else View.GONE
+        MemberFormUiHelper.styleSelectableChip(chipStyleStandardPh, selectedSurnameStyle == PhilippineNameRules.SurnameStyle.STANDARD_PH)
+        MemberFormUiHelper.styleSelectableChip(chipStyleFatherOnly, selectedSurnameStyle == PhilippineNameRules.SurnameStyle.FATHER_ONLY)
+        MemberFormUiHelper.styleSelectableChip(chipStyleMotherOnly, selectedSurnameStyle == PhilippineNameRules.SurnameStyle.MOTHER_ONLY)
+        MemberFormUiHelper.styleSelectableChip(chipStyleCustom, selectedSurnameStyle == PhilippineNameRules.SurnameStyle.CUSTOM)
+    }
+
+    private fun updateParentSelectorTextUi() {
+        val f = selectedFather
+        if (f != null) {
+            tvFatherSelected.text = f.standardDisplayName
+            tvFatherSelected.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+            pillFatherRelType.visibility = View.VISIBLE
+            pillFatherRelType.text = fatherRelationshipType.ifBlank { "Biological" }
+        } else {
+            tvFatherSelected.text = "None (Tap to search or quick-create)"
+            tvFatherSelected.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            pillFatherRelType.visibility = View.GONE
+        }
+
+        val m = selectedMother
+        if (m != null) {
+            tvMotherSelected.text = m.standardDisplayName
+            tvMotherSelected.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+            pillMotherRelType.visibility = View.VISIBLE
+            pillMotherRelType.text = motherRelationshipType.ifBlank { "Biological" }
+        } else {
+            tvMotherSelected.text = "None (Tap to search or quick-create)"
+            tvMotherSelected.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            pillMotherRelType.visibility = View.GONE
+        }
+
+        val af = selectedAdoptiveFather
+        if (af != null) {
+            tvAdoptiveFatherSelected?.text = "${af.standardDisplayName} (Adoptive)"
+            tvAdoptiveFatherSelected?.setTextColor(ContextCompat.getColor(this, R.color.gold_accent))
+        } else {
+            tvAdoptiveFatherSelected?.text = "None (Optional · Keeps Birth Father)"
+            tvAdoptiveFatherSelected?.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        }
+
+        val am = selectedAdoptiveMother
+        if (am != null) {
+            tvAdoptiveMotherSelected?.text = "${am.standardDisplayName} (Adoptive)"
+            tvAdoptiveMotherSelected?.setTextColor(ContextCompat.getColor(this, R.color.gold_accent))
+        } else {
+            tvAdoptiveMotherSelected?.text = "None (Optional · Keeps Birth Mother)"
+            tvAdoptiveMotherSelected?.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        }
+
+        val filledSlotCount = listOfNotNull(selectedFather?.id, selectedMother?.id, af?.id, am?.id)
+            .map { it.trim().lowercase() }
+            .distinct()
+            .size
+        tvParentSlotCounter?.text = "$filledSlotCount / 4 Parents"
+
+        val sp = selectedSpouse
+        if (sp != null) {
+            tvSpouseSelected.text = sp.standardDisplayName
+            tvSpouseSelected.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+        } else {
+            tvSpouseSelected.text = "None (Tap to search or quick-create)"
+            tvSpouseSelected.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
         }
     }
 
     private fun updateSmartCoParentBannerUI() {
         val banner = layoutSmartCoParentBanner ?: return
-        val fIdx = spinnerFather.selectedItemPosition
-        val mIdx = spinnerMother.selectedItemPosition
-        val selectedFather = if (fIdx > 0 && fIdx - 1 < maleMembers.size) maleMembers[fIdx - 1] else null
-        val selectedMother = if (mIdx > 0 && mIdx - 1 < femaleMembers.size) femaleMembers[mIdx - 1] else null
+        val curFather = selectedFather
+        val curMother = selectedMother
+        val fSpouse = FamilyLinkValidator.findLinkedSpouse(curFather, allMembers)
+        val mSpouse = FamilyLinkValidator.findLinkedSpouse(curMother, allMembers)
 
-        if (selectedFather == null && selectedMother == null) {
-            banner.visibility = View.GONE
-            primarySelectedParentRole = null
-            return
-        }
-
-        val anchorParent: Person?
-        val spouseOfAnchor: Person?
+        val anchorParent: Person
+        val spouseOfAnchor: Person
         val isAnchorFather: Boolean
-
-        val fSpouse = com.example.btproject2.engine.FamilyLinkValidator.findLinkedSpouse(selectedFather, allMembers)
-        val mSpouse = com.example.btproject2.engine.FamilyLinkValidator.findLinkedSpouse(selectedMother, allMembers)
-
         when {
-            primarySelectedParentRole == "FATHER" && selectedFather != null && fSpouse != null -> {
-                anchorParent = selectedFather
-                spouseOfAnchor = fSpouse
-                isAnchorFather = true
+            primarySelectedParentRole == "FATHER" && curFather != null && fSpouse != null -> {
+                anchorParent = curFather; spouseOfAnchor = fSpouse; isAnchorFather = true
             }
-            primarySelectedParentRole == "MOTHER" && selectedMother != null && mSpouse != null -> {
-                anchorParent = selectedMother
-                spouseOfAnchor = mSpouse
-                isAnchorFather = false
+            primarySelectedParentRole == "MOTHER" && curMother != null && mSpouse != null -> {
+                anchorParent = curMother; spouseOfAnchor = mSpouse; isAnchorFather = false
             }
-            selectedFather != null && fSpouse != null -> {
-                anchorParent = selectedFather
-                spouseOfAnchor = fSpouse
-                isAnchorFather = true
+            curFather != null && fSpouse != null -> {
+                anchorParent = curFather; spouseOfAnchor = fSpouse; isAnchorFather = true
                 primarySelectedParentRole = "FATHER"
             }
-            selectedMother != null && mSpouse != null -> {
-                anchorParent = selectedMother
-                spouseOfAnchor = mSpouse
-                isAnchorFather = false
+            curMother != null && mSpouse != null -> {
+                anchorParent = curMother; spouseOfAnchor = mSpouse; isAnchorFather = false
                 primarySelectedParentRole = "MOTHER"
             }
             else -> {
@@ -705,416 +1255,676 @@ class EditMemberActivity : AppCompatActivity() {
         }
 
         banner.visibility = View.VISIBLE
-        val anchorName = "${anchorParent.firstName} ${anchorParent.lastName}".trim()
-        val spouseName = "${spouseOfAnchor.firstName} ${spouseOfAnchor.lastName}".trim()
+        val anchorName = anchorParent.standardDisplayName
+        val spouseName = spouseOfAnchor.standardDisplayName
         val stepRoleWord = if (isAnchorFather) "Step-Mother" else "Step-Father"
-
-        tvSmartCoParentTitle?.text = "💡 $anchorName is married to $spouseName"
+        tvSmartCoParentTitle?.text = "$anchorName is married to $spouseName"
         tvSmartCoParentSubtitle?.text = "How is $spouseName related to this member?"
 
-        val otherSelected = if (isAnchorFather) selectedMother else selectedFather
-        val otherRelType = if (isAnchorFather) {
-            spinnerMotherType.selectedItem?.toString() ?: "Biological"
-        } else {
-            spinnerFatherType.selectedItem?.toString() ?: "Biological"
-        }
-
+        val otherSelected = if (isAnchorFather) curMother else curFather
         activeCoParentAssistMode = when {
-            otherSelected == null -> {
-                if (activeCoParentAssistMode == "OTHER") "OTHER" else "STEP"
-            }
-            com.example.btproject2.engine.FamilyLinkValidator.isSameId(otherSelected.id, spouseOfAnchor.id) -> {
-                when {
-                    otherRelType.equals("Adoptive", ignoreCase = true) -> "ADOPTIVE"
-                    otherRelType.equals("Step", ignoreCase = true) -> "STEP"
-                    else -> "BIO"
-                }
-            }
+            otherSelected == null -> if (activeCoParentAssistMode == "OTHER") "OTHER" else "STEP"
+            FamilyLinkValidator.isSameId(otherSelected.id, spouseOfAnchor.id) -> "BIO"
             else -> "OTHER"
         }
+        MemberFormUiHelper.styleSelectableChip(chipCoParentBio, activeCoParentAssistMode == "BIO")
+        MemberFormUiHelper.styleSelectableChip(chipCoParentStep, activeCoParentAssistMode == "STEP")
+        chipCoParentAdoptive?.visibility = View.GONE
+        MemberFormUiHelper.styleSelectableChip(chipCoParentOther, activeCoParentAssistMode == "OTHER")
 
-        val goldColor = androidx.core.content.ContextCompat.getColor(this, R.color.gold_accent)
-        val secondaryColor = androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary)
-        val mintColor = androidx.core.content.ContextCompat.getColor(this, R.color.status_mint_text)
-
-        fun styleChip(chip: TextView?, isActive: Boolean) {
-            chip ?: return
-            chip.setTextColor(if (isActive) goldColor else secondaryColor)
-            chip.alpha = if (isActive) 1.0f else 0.72f
-        }
-
-        styleChip(chipCoParentBio, activeCoParentAssistMode == "BIO")
-        styleChip(chipCoParentStep, activeCoParentAssistMode == "STEP")
-        styleChip(chipCoParentAdoptive, activeCoParentAssistMode == "ADOPTIVE")
-        styleChip(chipCoParentOther, activeCoParentAssistMode == "OTHER")
-
+        val secondaryColor = ContextCompat.getColor(this, R.color.text_secondary)
+        val goldColor = ContextCompat.getColor(this, R.color.gold_accent)
         when (activeCoParentAssistMode) {
             "BIO" -> {
-                tvSmartCoParentStatusNote?.text = "🧬 Both ${anchorParent.firstName} and ${spouseOfAnchor.firstName} will be connected as Biological parents."
+                tvSmartCoParentStatusNote?.text = "Both ${anchorParent.firstName} and ${spouseOfAnchor.firstName} will be connected as Biological parents."
                 tvSmartCoParentStatusNote?.setTextColor(secondaryColor)
             }
             "STEP" -> {
-                tvSmartCoParentStatusNote?.text = "🤝 Only ${anchorParent.firstName} is connected as direct parent. $spouseName will automatically be recognized as $stepRoleWord through marriage."
-                tvSmartCoParentStatusNote?.setTextColor(mintColor)
-            }
-            "ADOPTIVE" -> {
-                tvSmartCoParentStatusNote?.text = "💜 $spouseName will be connected as an Adoptive parent (draws a dashed adoption line on the family tree)."
+                tvSmartCoParentStatusNote?.text = "Only ${anchorParent.firstName} is connected as direct parent. $spouseName is recognized as $stepRoleWord."
                 tvSmartCoParentStatusNote?.setTextColor(goldColor)
             }
             "OTHER" -> {
-                val chosenOther = if (otherSelected != null) "${otherSelected.firstName} ${otherSelected.lastName}".trim() else "None / Another person"
-                tvSmartCoParentStatusNote?.text = "🔍 Co-parent unlocked ($chosenOther). $spouseName is recognized as $stepRoleWord by marriage."
+                val chosenOther = otherSelected?.standardDisplayName ?: "None / Another person"
+                tvSmartCoParentStatusNote?.text = "Co-parent unlocked ($chosenOther). $spouseName is recognized as $stepRoleWord."
                 tvSmartCoParentStatusNote?.setTextColor(secondaryColor)
             }
         }
 
         chipCoParentBio?.setOnClickListener {
             activeCoParentAssistMode = "BIO"
-            isUpdatingSpinners = true
             if (isAnchorFather) {
-                val idx = femaleMembers.indexOfFirst { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, spouseOfAnchor.id) }
-                if (idx >= 0) {
-                    spinnerMother.setSelection(idx + 1)
-                    lastSelectedMotherId = femaleMembers[idx].id
-                }
-                spinnerMotherType.setSelection(0)
+                selectedMother = spouseOfAnchor; motherRelationshipType = "Biological"
             } else {
-                val idx = maleMembers.indexOfFirst { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, spouseOfAnchor.id) }
-                if (idx >= 0) {
-                    spinnerFather.setSelection(idx + 1)
-                    lastSelectedFatherId = maleMembers[idx].id
-                }
-                spinnerFatherType.setSelection(0)
+                selectedFather = spouseOfAnchor; fatherRelationshipType = "Biological"
             }
-            isUpdatingSpinners = false
-            updateSmartCoParentBannerUI()
+            updateParentSelectorTextUi(); updateSmartCoParentBannerUI(); updatePassportPreview(); runLiveValidation()
         }
-
         chipCoParentStep?.setOnClickListener {
             activeCoParentAssistMode = "STEP"
-            isUpdatingSpinners = true
-            if (isAnchorFather) {
-                spinnerMother.setSelection(0)
-                lastSelectedMotherId = null
-                spinnerMotherType.setSelection(0)
-            } else {
-                spinnerFather.setSelection(0)
-                lastSelectedFatherId = null
-                spinnerFatherType.setSelection(0)
-            }
-            isUpdatingSpinners = false
-            updateSmartCoParentBannerUI()
+            if (isAnchorFather) selectedMother = null else selectedFather = null
+            updateParentSelectorTextUi(); updateSmartCoParentBannerUI(); updatePassportPreview(); runLiveValidation()
         }
-
-        chipCoParentAdoptive?.setOnClickListener {
-            activeCoParentAssistMode = "ADOPTIVE"
-            isUpdatingSpinners = true
-            if (isAnchorFather) {
-                val idx = femaleMembers.indexOfFirst { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, spouseOfAnchor.id) }
-                if (idx >= 0) {
-                    spinnerMother.setSelection(idx + 1)
-                    lastSelectedMotherId = femaleMembers[idx].id
-                }
-                spinnerMotherType.setSelection(1) // Adoptive
-            } else {
-                val idx = maleMembers.indexOfFirst { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, spouseOfAnchor.id) }
-                if (idx >= 0) {
-                    spinnerFather.setSelection(idx + 1)
-                    lastSelectedFatherId = maleMembers[idx].id
-                }
-                spinnerFatherType.setSelection(1) // Adoptive
-            }
-            isUpdatingSpinners = false
-            updateSmartCoParentBannerUI()
-        }
-
         chipCoParentOther?.setOnClickListener {
             activeCoParentAssistMode = "OTHER"
-            isUpdatingSpinners = true
-            if (isAnchorFather) {
-                if (otherSelected != null && com.example.btproject2.engine.FamilyLinkValidator.isSameId(otherSelected.id, spouseOfAnchor.id)) {
-                    spinnerMother.setSelection(0)
-                    lastSelectedMotherId = null
-                }
-                spinnerMotherType.setSelection(0)
-            } else {
-                if (otherSelected != null && com.example.btproject2.engine.FamilyLinkValidator.isSameId(otherSelected.id, spouseOfAnchor.id)) {
-                    spinnerFather.setSelection(0)
-                    lastSelectedFatherId = null
-                }
-                spinnerFatherType.setSelection(0)
+            if (isAnchorFather && selectedMother != null && FamilyLinkValidator.isSameId(selectedMother!!.id, spouseOfAnchor.id)) {
+                selectedMother = null
+            } else if (!isAnchorFather && selectedFather != null && FamilyLinkValidator.isSameId(selectedFather!!.id, spouseOfAnchor.id)) {
+                selectedFather = null
             }
-            isUpdatingSpinners = false
-            updateSmartCoParentBannerUI()
-            if (isAnchorFather) spinnerMother.performClick() else spinnerFather.performClick()
+            updateParentSelectorTextUi(); updateSmartCoParentBannerUI(); runLiveValidation()
+            if (isAnchorFather) openMotherPicker() else openFatherPicker()
         }
     }
 
-    private fun refreshCandidateSpinners() {
-        val target = currentPerson ?: return
-        val targetWithDate = target.copy(
+    private fun buildCurrentFormDraft(): MemberFormDraft {
+        val orig = currentPerson
+        val enteredMarriage = etMarriageDate.text?.toString()?.trim().orEmpty()
+        return MemberFormDraft(
+            existingPersonId = personId,
+            treeId = orig?.treeId.orEmpty().ifBlank { TreePreferences.getActiveTreeId(this) },
+            firstName = etFirstName.text?.toString().orEmpty(),
+            middleName = etMiddleName.text?.toString().orEmpty(),
+            lastName = etLastName.text?.toString().orEmpty(),
+            suffix = etSuffix.text?.toString().orEmpty(),
+            maidenName = etMaidenName.text?.toString().orEmpty(),
+            gender = selectedGender,
             birthDate = selectedBirthDate,
-            fatherId = null,
-            motherId = null,
-            fatherRelationshipType = spinnerFatherType.selectedItem?.toString() ?: target.fatherRelationshipType.ifBlank { "Biological" },
-            motherRelationshipType = spinnerMotherType.selectedItem?.toString() ?: target.motherRelationshipType.ifBlank { "Biological" }
+            isLiving = switchIsLiving.isChecked,
+            deathDate = if (switchIsLiving.isChecked) "" else selectedDeathDate,
+            maritalStatus = selectedCivilStatus,
+            marriageDate = if (selectedSpouse != null) selectedMarriageDate.ifBlank { enteredMarriage } else "",
+            father = selectedFather,
+            mother = selectedMother,
+            adoptiveFather = selectedAdoptiveFather,
+            adoptiveMother = selectedAdoptiveMother,
+            spouse = selectedSpouse,
+            fatherRelationshipType = fatherRelationshipType,
+            motherRelationshipType = motherRelationshipType,
+            selectedChildren = selectedChildLinks.toList(),
+            isVerifiedConsanguineousBirth = orig?.isVerifiedConsanguineousBirth == true,
+            formerSpouseIds = orig?.formerSpouseIds.orEmpty(),
+            marriageRecords = orig?.marriageRecords.orEmpty(),
+            lineageRole = orig?.lineageRole.orEmpty()
         )
-
-        val currentFather = allMembers.find { it.id == target.fatherId }
-        val currentMother = allMembers.find { it.id == target.motherId }
-
-        isUpdatingSpinners = true
-
-        // Eligible Fathers using FamilyLinkValidator
-        maleMembers = com.example.btproject2.engine.FamilyLinkValidator.getEligibleFathers(
-            targetWithDate,
-            currentMother,
-            allMembers,
-            preferredOtherParentId = target.fatherId
-        )
-        val fatherNames = mutableListOf("-- None --")
-        fatherNames.addAll(maleMembers.map { formatFatherOptionLabel(it, currentMother, allMembers) })
-        spinnerFather.setDarkAdapter(this, fatherNames)
-        val selectedFatherIdx = maleMembers.indexOfFirst { it.id == currentPerson?.fatherId }
-        if (selectedFatherIdx >= 0) spinnerFather.setSelection(selectedFatherIdx + 1)
-
-        // Eligible Mothers using FamilyLinkValidator
-        femaleMembers = com.example.btproject2.engine.FamilyLinkValidator.getEligibleMothers(
-            targetWithDate,
-            currentFather,
-            allMembers,
-            preferredOtherParentId = target.motherId
-        )
-        val motherNames = mutableListOf("-- None --")
-        motherNames.addAll(femaleMembers.map { formatMotherOptionLabel(it, currentFather, allMembers) })
-        spinnerMother.setDarkAdapter(this, motherNames)
-        val selectedMotherIdx = femaleMembers.indexOfFirst { it.id == currentPerson?.motherId }
-        if (selectedMotherIdx >= 0) spinnerMother.setSelection(selectedMotherIdx + 1)
-
-        // Eligible Spouses using FamilyLinkValidator
-        eligibleSpouses = com.example.btproject2.engine.FamilyLinkValidator.getEligibleSpouses(targetWithDate, allMembers)
-        val spouseNames = mutableListOf("-- None --")
-        spouseNames.addAll(eligibleSpouses.map { "${it.firstName} ${it.lastName}" })
-        spinnerSpouse.setDarkAdapter(this, spouseNames)
-        val selectedSpouseIdx = eligibleSpouses.indexOfFirst { it.id == currentPerson?.spouseId }
-        if (selectedSpouseIdx >= 0) spinnerSpouse.setSelection(selectedSpouseIdx + 1)
-
-        lastSelectedFatherId = if (selectedFatherIdx >= 0) maleMembers[selectedFatherIdx].id else null
-        lastSelectedMotherId = if (selectedMotherIdx >= 0) femaleMembers[selectedMotherIdx].id else null
-
-        isUpdatingSpinners = false
-
-        updateSmartCoParentBannerUI()
-        setupCoParentSpinnerListeners(targetWithDate)
-        setupAdditionalSpinnerListeners()
     }
 
-    private var isUpdatingSpinners = false
-    private var lastSelectedFatherId: String? = null
-    private var lastSelectedMotherId: String? = null
+    private fun runLiveValidation(
+        enforceStep: Int? = null,
+        forceRecoilFieldKey: String? = null
+    ): MemberFormValidationSummary {
+        val summary = MemberFormLiveValidator.validateMemberFormLive(
+            draft = buildCurrentFormDraft(),
+            allMembers = allMembers,
+            touchedFields = touchedFields,
+            enforceAllRequiredOnStep = enforceStep
+        )
+        latestValidationSummary = summary
+        guardBinder.applySummary(summary, forceRecoilFieldKey) { issue ->
+            applyLiveFix(issue)
+        }
+        branchStepper.setErrorSteps(summary.errorSteps)
+        updateActionButtonsLockState(summary)
+        return summary
+    }
 
-    private fun setupCoParentSpinnerListeners(targetWithDate: Person) {
-        spinnerFather.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (isUpdatingSpinners) return
-                val selectedFather = if (position > 0 && position - 1 < maleMembers.size) maleMembers[position - 1] else null
-                if (selectedFather?.id == lastSelectedFatherId) return
-                lastSelectedFatherId = selectedFather?.id
+    private fun updateActionButtonsLockState(summary: MemberFormValidationSummary) {
+        val stepCount = summary.blockingForStep(currentStepIndex).size
+        val totalCount = summary.blockingIssues.size
 
-                val currentMother = if (spinnerMother.selectedItemPosition > 0 && spinnerMother.selectedItemPosition - 1 < femaleMembers.size) femaleMembers[spinnerMother.selectedItemPosition - 1] else null
-
-                isUpdatingSpinners = true
-                val effectiveTarget = targetWithDate.copy(
-                    fatherRelationshipType = spinnerFatherType.selectedItem?.toString() ?: "Biological",
-                    motherRelationshipType = spinnerMotherType.selectedItem?.toString() ?: "Biological"
-                )
-                if (selectedFather != null && currentMother == null) primarySelectedParentRole = "FATHER" else if (selectedFather == null && currentMother != null) primarySelectedParentRole = "MOTHER"
-                femaleMembers = com.example.btproject2.engine.FamilyLinkValidator.getEligibleMothers(effectiveTarget, selectedFather, allMembers)
-                val motherNames = mutableListOf("-- None --")
-                motherNames.addAll(femaleMembers.map { formatMotherOptionLabel(it, selectedFather, allMembers) })
-                val currentMotherAdapter = spinnerMother.adapter as? ArrayAdapter<String>
-                val isSameMotherList = currentMotherAdapter != null && currentMotherAdapter.count == motherNames.size &&
-                    (0 until currentMotherAdapter.count).all { currentMotherAdapter.getItem(it) == motherNames[it] }
-
-                if (!isSameMotherList) {
-                    spinnerMother.setDarkAdapter(this@EditMemberActivity, motherNames)
-                }
-
-                val linkedSpouse = com.example.btproject2.engine.FamilyLinkValidator.findLinkedSpouse(selectedFather, allMembers)
-                val linkedSpouseIdx = if (linkedSpouse != null) {
-                    femaleMembers.indexOfFirst { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, linkedSpouse.id) }
-                } else -1
-
-                if (currentMother == null && selectedFather != null && linkedSpouseIdx >= 0 && activeCoParentAssistMode != "STEP" && activeCoParentAssistMode != "OTHER") {
-                    spinnerMother.setSelection(linkedSpouseIdx + 1)
-                    lastSelectedMotherId = femaleMembers[linkedSpouseIdx].id
-                } else if (currentMother != null) {
-                    val newIdx = femaleMembers.indexOfFirst { it.id == currentMother.id }
-                    if (newIdx >= 0) {
-                        spinnerMother.setSelection(newIdx + 1)
-                        lastSelectedMotherId = femaleMembers[newIdx].id
-                    } else {
-                        spinnerMother.setSelection(0)
-                        lastSelectedMotherId = null
-                        if (selectedFather != null && linkedSpouse == null) {
-                            val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                            val notif = NotificationHelper.createValidationConflictNotification(
-                                treeId = currentPerson?.treeId?.ifEmpty { TreePreferences.getActiveTreeId(this@EditMemberActivity) } ?: TreePreferences.getActiveTreeId(this@EditMemberActivity),
-                                userId = currentUserId,
-                                memberName = "${currentMother.firstName} ${currentMother.lastName}".trim(),
-                                conflictDetails = "Co-parenting blocked: ${currentMother.firstName} removed as mother because co-parenting is prohibited with ${selectedFather.firstName} under Family Code Arts. 37/38."
-                            )
-                            firestoreHelper.addNotification(notif)
-                            KinTraceAlert.warning(this@EditMemberActivity, "Rule Blocked", "${currentMother.firstName} removed as mother (co-parenting prohibited with ${selectedFather.firstName})")
-                        }
-                    }
-                } else {
-                    spinnerMother.setSelection(0)
-                    lastSelectedMotherId = null
-                }
-                isUpdatingSpinners = false
-                updateSmartCoParentBannerUI()
-            }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        // Direction 3 (Focused Swiss Utility): Eliminate conflicting "Fix 1 Issue" vs "Resolve 2 Issues"
+        // counts by collapsing Next when blocking issues exist and showing one clear padded CTA.
+        if (currentStepIndex < 2 && totalCount == 0) {
+            btnStepNext.visibility = View.VISIBLE
+            LiveGuardMotionHelper.setPrimaryCtaBlocked(
+                button = btnStepNext,
+                isBlocked = false,
+                normalLabel = "Next",
+                blockedLabel = "Next",
+                wasBlockedBefore = wasStepNextBlocked
+            )
+            wasStepNextBlocked = false
+        } else {
+            btnStepNext.visibility = View.GONE
+            wasStepNextBlocked = stepCount > 0
         }
 
-        spinnerMother.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (isUpdatingSpinners) return
-                val selectedMother = if (position > 0 && position - 1 < femaleMembers.size) femaleMembers[position - 1] else null
-                if (selectedMother?.id == lastSelectedMotherId) return
-                lastSelectedMotherId = selectedMother?.id
-
-                // Matrilineal auto-inheritance under Philippine Civil Code & RA 11642 adoption
-                if (selectedMother != null) {
-                    val momSurname = selectedMother.lastName.trim()
-                    if (momSurname.isNotBlank() && etMiddleName.text.isNullOrBlank()) {
-                        etMiddleName.setText(momSurname)
-                    }
-                }
-
-                val currentFather = if (spinnerFather.selectedItemPosition > 0 && spinnerFather.selectedItemPosition - 1 < maleMembers.size) maleMembers[spinnerFather.selectedItemPosition - 1] else null
-
-                isUpdatingSpinners = true
-                val effectiveTarget = targetWithDate.copy(
-                    fatherRelationshipType = spinnerFatherType.selectedItem?.toString() ?: "Biological",
-                    motherRelationshipType = spinnerMotherType.selectedItem?.toString() ?: "Biological"
-                )
-                if (selectedMother != null && currentFather == null) primarySelectedParentRole = "MOTHER" else if (selectedMother == null && currentFather != null) primarySelectedParentRole = "FATHER"
-                maleMembers = com.example.btproject2.engine.FamilyLinkValidator.getEligibleFathers(effectiveTarget, selectedMother, allMembers)
-                val fatherNames = mutableListOf("-- None --")
-                fatherNames.addAll(maleMembers.map { formatFatherOptionLabel(it, selectedMother, allMembers) })
-                val currentFatherAdapter = spinnerFather.adapter as? ArrayAdapter<String>
-                val isSameFatherList = currentFatherAdapter != null && currentFatherAdapter.count == fatherNames.size &&
-                    (0 until currentFatherAdapter.count).all { currentFatherAdapter.getItem(it) == fatherNames[it] }
-
-                if (!isSameFatherList) {
-                    spinnerFather.setDarkAdapter(this@EditMemberActivity, fatherNames)
-                }
-
-                val linkedSpouse = com.example.btproject2.engine.FamilyLinkValidator.findLinkedSpouse(selectedMother, allMembers)
-                val linkedSpouseIdx = if (linkedSpouse != null) {
-                    maleMembers.indexOfFirst { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, linkedSpouse.id) }
-                } else -1
-
-                if (currentFather == null && selectedMother != null && linkedSpouseIdx >= 0 && activeCoParentAssistMode != "STEP" && activeCoParentAssistMode != "OTHER") {
-                    spinnerFather.setSelection(linkedSpouseIdx + 1)
-                    lastSelectedFatherId = maleMembers[linkedSpouseIdx].id
-                } else if (currentFather != null) {
-                    val newIdx = maleMembers.indexOfFirst { it.id == currentFather.id }
-                    if (newIdx >= 0) {
-                        spinnerFather.setSelection(newIdx + 1)
-                        lastSelectedFatherId = maleMembers[newIdx].id
-                    } else {
-                        spinnerFather.setSelection(0)
-                        lastSelectedFatherId = null
-                        if (selectedMother != null && linkedSpouse == null) {
-                            val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                            val notif = NotificationHelper.createValidationConflictNotification(
-                                treeId = currentPerson?.treeId?.ifEmpty { TreePreferences.getActiveTreeId(this@EditMemberActivity) } ?: TreePreferences.getActiveTreeId(this@EditMemberActivity),
-                                userId = currentUserId,
-                                memberName = "${currentFather.firstName} ${currentFather.lastName}".trim(),
-                                conflictDetails = "Co-parenting blocked: ${currentFather.firstName} removed as father because co-parenting is prohibited with ${selectedMother.firstName} under Family Code Arts. 37/38."
-                            )
-                            firestoreHelper.addNotification(notif)
-                            KinTraceAlert.warning(this@EditMemberActivity, "Rule Blocked", "${currentFather.firstName} removed as father (co-parenting prohibited with ${selectedMother.firstName})")
-                        }
-                    }
-                } else {
-                    spinnerFather.setSelection(0)
-                    lastSelectedFatherId = null
-                }
-                isUpdatingSpinners = false
-                updateSmartCoParentBannerUI()
+        if (!isSaving) {
+            val blockedSaveLabel = if (totalCount == 0) {
+                "Update Member"
+            } else if (stepCount > 0) {
+                if (totalCount == 1) "Review 1 Issue" else "Review $totalCount Issues"
+            } else {
+                if (totalCount == 1) "Fix 1 Issue" else "Fix $totalCount Issues"
             }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            LiveGuardMotionHelper.setPrimaryCtaBlocked(
+                button = btnSave,
+                isBlocked = totalCount > 0,
+                normalLabel = "Update Member",
+                blockedLabel = blockedSaveLabel,
+                wasBlockedBefore = wasSaveCtaBlocked
+            )
+            wasSaveCtaBlocked = totalCount > 0
         }
     }
 
-    private fun setupAdditionalSpinnerListeners() {
-        val typeListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (isUpdatingSpinners) return
-                val selectedType = parent?.getItemAtPosition(position)?.toString() ?: "Biological"
-                val isFatherSpinner = parent?.id == R.id.spinnerFatherType
-                if (selectedType.equals("Step", ignoreCase = true)) {
-                    val fIdx = spinnerFather.selectedItemPosition
-                    val mIdx = spinnerMother.selectedItemPosition
-                    val fObj = if (fIdx > 0 && fIdx - 1 < maleMembers.size) maleMembers[fIdx - 1] else null
-                    val mObj = if (mIdx > 0 && mIdx - 1 < femaleMembers.size) femaleMembers[mIdx - 1] else null
-                    if (fObj != null && mObj != null) {
-                        isUpdatingSpinners = true
-                        if (isFatherSpinner) {
-                            primarySelectedParentRole = "MOTHER"
-                            activeCoParentAssistMode = "STEP"
-                            spinnerFather.setSelection(0)
-                            lastSelectedFatherId = null
-                            spinnerFatherType.setSelection(0)
-                        } else {
-                            primarySelectedParentRole = "FATHER"
-                            activeCoParentAssistMode = "STEP"
-                            spinnerMother.setSelection(0)
-                            lastSelectedMotherId = null
-                            spinnerMotherType.setSelection(0)
-                        }
-                        isUpdatingSpinners = false
-                        updateSmartCoParentBannerUI()
-                        return
+    private fun applyLiveFix(issue: FieldValidationIssue) {
+        when (issue.fixType) {
+            FixActionType.CLEAN_NAME -> {
+                val cleaned = issue.fixPayload ?: return
+                isProgrammaticNameUpdate = true
+                when (issue.fieldKey) {
+                    MemberFormLiveValidator.FIELD_FIRST_NAME -> {
+                        etFirstName.setText(cleaned); etFirstName.setSelection(cleaned.length)
+                    }
+                    MemberFormLiveValidator.FIELD_MIDDLE_NAME -> {
+                        etMiddleName.setText(cleaned); etMiddleName.setSelection(cleaned.length)
+                    }
+                    MemberFormLiveValidator.FIELD_LAST_NAME -> {
+                        etLastName.setText(cleaned); etLastName.setSelection(cleaned.length)
+                    }
+                    MemberFormLiveValidator.FIELD_MAIDEN_NAME -> {
+                        etMaidenName.setText(cleaned); etMaidenName.setSelection(cleaned.length)
+                    }
+                    MemberFormLiveValidator.FIELD_SUFFIX -> {
+                        etSuffix.setText(cleaned); etSuffix.setSelection(cleaned.length)
                     }
                 }
-                updateSmartCoParentBannerUI()
+                isProgrammaticNameUpdate = false
+                updatePassportPreview()
+                runLiveValidation()
             }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            FixActionType.CLEAR_FATHER -> onFatherPicked(null)
+            FixActionType.CLEAR_MOTHER -> onMotherPicked(null)
+            FixActionType.CLEAR_ADOPTIVE_FATHER -> {
+                selectedAdoptiveFather = null
+                updateParentSelectorTextUi()
+                runLiveValidation()
+            }
+            FixActionType.CLEAR_ADOPTIVE_MOTHER -> {
+                selectedAdoptiveMother = null
+                updateParentSelectorTextUi()
+                runLiveValidation()
+            }
+            FixActionType.CLEAR_SPOUSE -> onSpousePicked(null)
+            FixActionType.REMOVE_CONFLICTING_CHILD -> {
+                val cid = issue.fixPayload ?: return
+                selectedChildLinks.removeAll { FamilyLinkValidator.isSameId(it.child.id, cid) }
+                updateSelectedChildrenText()
+                updatePassportPreview()
+                runLiveValidation()
+            }
+            FixActionType.SWITCH_TO_ADOPTIVE -> {
+                val cid = issue.fixPayload ?: return
+                for (i in selectedChildLinks.indices) {
+                    if (FamilyLinkValidator.isSameId(selectedChildLinks[i].child.id, cid)) {
+                        selectedChildLinks[i] = selectedChildLinks[i].copy(relationshipType = "Adoptive")
+                    }
+                }
+                updateSelectedChildrenText()
+                runLiveValidation()
+            }
+            FixActionType.MARK_DECEASED -> switchIsLiving.isChecked = false
+            FixActionType.SET_MARITAL_MARRIED -> {
+                selectedCivilStatus = "Married"
+                updateCivilStatusUi()
+                updateParentSelectorTextUi()
+                updatePassportPreview()
+                runLiveValidation()
+            }
+            FixActionType.SET_MARITAL_WIDOWED -> {
+                selectedCivilStatus = "Widowed"
+                updateCivilStatusUi()
+                updateParentSelectorTextUi()
+                updatePassportPreview()
+                runLiveValidation()
+            }
+            FixActionType.CLEAR_DEATH_DATE -> {
+                selectedDeathDate = ""
+                etDeathDate.text?.clear()
+                updatePassportPreview()
+                runLiveValidation()
+            }
+            FixActionType.CLEAR_MARRIAGE_DATE -> {
+                selectedMarriageDate = ""
+                etMarriageDate.text?.clear()
+                runLiveValidation()
+            }
+            FixActionType.NONE -> Unit
         }
-        spinnerFatherType.onItemSelectedListener = typeListener
-        spinnerMotherType.onItemSelectedListener = typeListener
+    }
 
-        spinnerSpouse.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (isUpdatingSpinners) return
-                val selectedSpouse = if (position > 0 && position - 1 < eligibleSpouses.size) eligibleSpouses[position - 1] else null
-                val currentCivil = spinnerCivilStatus.selectedItem?.toString() ?: "Single"
-                if (selectedSpouse != null) {
-                    val targetStatus = if ((!selectedSpouse.isLiving || selectedSpouse.deathDate.isNotBlank()) && switchIsLiving.isChecked) {
-                        "Widowed"
-                    } else {
-                        "Married"
-                    }
-                    if (currentCivil.equals("Single", ignoreCase = true)) {
-                        val idx = (0 until spinnerCivilStatus.count).firstOrNull {
-                            spinnerCivilStatus.getItemAtPosition(it).toString().equals(targetStatus, ignoreCase = true)
-                        } ?: -1
-                        if (idx >= 0) spinnerCivilStatus.setSelection(idx)
-                    }
-                } else if (currentCivil.equals("Married", ignoreCase = true)) {
-                    val singleIdx = (0 until spinnerCivilStatus.count).firstOrNull {
-                        spinnerCivilStatus.getItemAtPosition(it).toString().equals("Single", ignoreCase = true)
-                    } ?: -1
-                    if (singleIdx >= 0) spinnerCivilStatus.setSelection(singleIdx)
+    private fun updatePassportPreview() {
+        val base = currentPerson ?: Person(id = personId)
+        val draft = base.copy(
+            firstName = PhilippineNameRules.toTitleCaseName(etFirstName.text?.toString()?.trim().orEmpty()),
+            middleName = PhilippineNameRules.toTitleCaseName(etMiddleName.text?.toString()?.trim().orEmpty()),
+            lastName = PhilippineNameRules.toTitleCaseName(etLastName.text?.toString()?.trim().orEmpty()),
+            maidenName = if (selectedGender.equals("Female", true)) PhilippineNameRules.toTitleCaseName(etMaidenName.text?.toString()?.trim().orEmpty()) else "",
+            suffix = PhilippineNameRules.normalizeSuffix(etSuffix.text?.toString().orEmpty()),
+            gender = selectedGender,
+            birthDate = selectedBirthDate,
+            isLiving = switchIsLiving.isChecked,
+            maritalStatus = selectedCivilStatus
+        )
+        tvPassportFullName.text = draft.standardDisplayName.ifBlank { "Edit Family Member" }
+        val fInit = draft.firstName.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+        val lInit = draft.lastName.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+        tvPassportInitials.text = (fInit + lInit).ifBlank { "KT" }
+
+        val vital = if (draft.isLiving) "Living" else "Late"
+        val yr = FamilyLinkValidator.extractYear(draft.birthDate)?.toString()
+        tvPassportMeta.text = buildList {
+            add(selectedGender); add(vital); add(selectedCivilStatus)
+            if (yr != null) add("b. $yr")
+        }.joinToString(" · ")
+
+        val curFather = selectedFather
+        val curMother = selectedMother
+        tvPassportLineagePill.text = when {
+            curFather != null && curMother != null ->
+                "Child of ${curFather.firstName} & ${curMother.firstName}"
+            curFather != null -> "Child of ${curFather.standardDisplayName}"
+            curMother != null -> "Child of ${curMother.standardDisplayName}"
+            else -> "Clan Anchor / Root"
+        }
+
+        val softWarn = PhilippineNameRules.softSuffixWarning(
+            childFirstName = draft.firstName,
+            gender = draft.gender,
+            suffix = draft.suffix,
+            father = curFather
+        )
+        if (softWarn != null) {
+            tvSuffixNotice.text = softWarn
+            tvSuffixNotice.visibility = View.VISIBLE
+        } else {
+            tvSuffixNotice.visibility = View.GONE
+        }
+    }
+
+    private fun onSaveClicked() {
+        if (isViewer) {
+            interceptViewerAccess()
+            return
+        }
+        if (isSaving) return
+        touchedFields.add(MemberFormLiveValidator.FIELD_FIRST_NAME)
+        touchedFields.add(MemberFormLiveValidator.FIELD_LAST_NAME)
+        val liveSummary = runLiveValidation(enforceStep = -1)
+        val firstBlocking = liveSummary.blockingIssues.firstOrNull()
+        if (firstBlocking != null) {
+            if (firstBlocking.stepIndex != currentStepIndex) {
+                goToStep(firstBlocking.stepIndex, animate = true)
+            }
+            runLiveValidation(enforceStep = -1, forceRecoilFieldKey = firstBlocking.fieldKey)
+            guardBinder.scrollToIssue(firstBlocking, listOf(paneStepIdentity, paneStepLinks, paneStepTimeline))
+            return
+        }
+
+        val firstRaw = etFirstName.text?.toString()?.trim().orEmpty()
+        val middleRaw = etMiddleName.text?.toString()?.trim().orEmpty()
+        val lastRaw = etLastName.text?.toString()?.trim().orEmpty()
+        val suffixRaw = etSuffix.text?.toString()?.trim().orEmpty()
+        val maidenRaw = etMaidenName.text?.toString()?.trim().orEmpty()
+
+        val firstErr = PhilippineNameRules.validateNameField(firstRaw, "First name", required = true)
+        val lastErr = PhilippineNameRules.validateNameField(lastRaw, "Last name", required = true)
+        val midErr = PhilippineNameRules.validateNameField(middleRaw, "Middle name", required = false)
+        if (firstErr != null || lastErr != null || midErr != null) {
+            goToStep(0, animate = true)
+            when {
+                firstErr != null -> etFirstName.requestFocus()
+                lastErr != null -> etLastName.requestFocus()
+                else -> etMiddleName.requestFocus()
+            }
+            showMessage("Check Name", firstErr ?: lastErr ?: midErr ?: "First and last name are required.")
+            return
+        }
+        if (suffixRaw.length > 10) {
+            showMessage("Validation Error", "Suffix must be 10 characters or fewer.")
+            return
+        }
+
+        val originalPerson = currentPerson ?: return
+        val firstName = PhilippineNameRules.toTitleCaseName(firstRaw)
+        val middleName = PhilippineNameRules.toTitleCaseName(middleRaw)
+        val lastName = PhilippineNameRules.toTitleCaseName(lastRaw)
+        val suffix = PhilippineNameRules.normalizeSuffix(suffixRaw)
+        val maidenName = if (selectedGender.equals("Female", ignoreCase = true)) PhilippineNameRules.toTitleCaseName(maidenRaw) else ""
+        val birthPlace = etBirthPlace.text?.toString()?.trim().orEmpty()
+        val isLiving = switchIsLiving.isChecked
+        val bio = etBiography.text?.toString()?.trim().orEmpty()
+        val deathPlace = etDeathPlace.text?.toString()?.trim().orEmpty()
+        val effectiveDeathDate = if (!isLiving) selectedDeathDate.ifBlank { etDeathDate.text?.toString()?.trim().orEmpty() } else ""
+
+        if (!isLiving && selectedBirthDate.isNotBlank() && effectiveDeathDate.isNotBlank()) {
+            val cmp = FamilyLinkValidator.compareDatesChronologically(effectiveDeathDate, selectedBirthDate)
+            if (cmp != null && cmp < 0) {
+                showMessage("Invalid Date", "Date of passing cannot be earlier than birthdate.")
+                return
+            }
+        }
+
+        val effectiveTree = originalPerson.treeId.ifBlank {
+            intent.getStringExtra("TREE_ID") ?: intent.getStringExtra("treeId") ?: TreePreferences.getActiveTreeId(this)
+        }
+        val cachedForTree = if (effectiveTree.isNotBlank()) FirestoreHelper.getCachedPersons(effectiveTree).orEmpty() else emptyList()
+        val effectiveMembers = (allMembers + cachedForTree)
+            .filter { p ->
+                if (effectiveTree.isNotBlank()) {
+                    if (effectiveTree == "default_tree") p.treeId.isBlank() || p.treeId == "default_tree"
+                    else p.treeId == effectiveTree
+                } else true
+            }
+            .distinctBy { it.id.trim().lowercase() }
+
+        if (!selectedGender.equals(originalPerson.gender, ignoreCase = true)) {
+            val linkedInSlot = if (originalPerson.gender.equals("Male", ignoreCase = true)) {
+                effectiveMembers.filter { FamilyLinkValidator.isSameId(it.fatherId, originalPerson.id) }
+            } else {
+                effectiveMembers.filter { FamilyLinkValidator.isSameId(it.motherId, originalPerson.id) }
+            }
+            if (linkedInSlot.isNotEmpty()) {
+                val slotName = if (originalPerson.gender.equals("Male", true)) "Father" else "Mother"
+                val childNames = linkedInSlot.take(3).joinToString(", ") { it.standardDisplayName }
+                KinTraceModalDialog.Builder(this)
+                    .setTitle("Cannot Change Gender Yet")
+                    .setMessage("${originalPerson.firstName} is currently listed in the $slotName slot for $childNames.\n\nUpdate or unlink those parent connections first before changing gender.")
+                    .setPositiveButton("Understood", null)
+                    .show()
+                return
+            }
+        }
+
+        val fatherId = selectedFather?.id
+        val motherId = selectedMother?.id
+        val spouseId = selectedSpouse?.id
+        val effectiveMarriageDate = if (!spouseId.isNullOrEmpty()) {
+            selectedMarriageDate.ifBlank { etMarriageDate.text?.toString()?.trim().orEmpty() }
+        } else ""
+        val selectedSpouseObj = spouseId?.let { sid -> effectiveMembers.find { it.id == sid } ?: selectedSpouse }
+        val resolvedMaritalStatus = if (!spouseId.isNullOrEmpty()) {
+            if (selectedSpouseObj != null && (!selectedSpouseObj.isLiving || selectedSpouseObj.deathDate.isNotBlank()) && isLiving) {
+                "Widowed"
+            } else if (selectedCivilStatus.equals("Separated", true) ||
+                selectedCivilStatus.equals("Annulled", true) ||
+                selectedCivilStatus.equals("Divorced", true)
+            ) {
+                selectedCivilStatus
+            } else {
+                "Married"
+            }
+        } else selectedCivilStatus
+
+        val parentsChanged = !FamilyLinkValidator.isSameId(fatherId, originalPerson.fatherId) ||
+            !FamilyLinkValidator.isSameId(motherId, originalPerson.motherId)
+
+        val updated = originalPerson.copy(
+            firstName = firstName,
+            middleName = middleName,
+            lastName = lastName,
+            maidenName = maidenName,
+            suffix = suffix,
+            gender = selectedGender,
+            birthDate = selectedBirthDate,
+            birthPlace = birthPlace,
+            isLiving = isLiving,
+            deathDate = effectiveDeathDate,
+            deathPlace = if (!isLiving) deathPlace else "",
+            maritalStatus = resolvedMaritalStatus,
+            marriageDate = effectiveMarriageDate,
+            fatherId = fatherId,
+            fatherRelationshipType = if (fatherId != null) fatherRelationshipType else "Biological",
+            motherId = motherId,
+            motherRelationshipType = if (motherId != null) motherRelationshipType else "Biological",
+            adoptiveFatherId = selectedAdoptiveFather?.id?.takeIf { !FamilyLinkValidator.isSameId(it, fatherId) && !FamilyLinkValidator.isSameId(it, motherId) },
+            adoptiveMotherId = selectedAdoptiveMother?.id?.takeIf { !FamilyLinkValidator.isSameId(it, fatherId) && !FamilyLinkValidator.isSameId(it, motherId) && !FamilyLinkValidator.isSameId(it, selectedAdoptiveFather?.id) },
+            spouseId = spouseId,
+            biography = bio,
+            isVerifiedConsanguineousBirth = if (parentsChanged || fatherId == null || motherId == null) false else originalPerson.isVerifiedConsanguineousBirth,
+            consanguineousParentageNote = if (parentsChanged || fatherId == null || motherId == null) "" else originalPerson.consanguineousParentageNote
+        )
+
+        val fatherObj = FamilyLinkValidator.findPersonInList(fatherId, effectiveMembers)
+        val motherObj = FamilyLinkValidator.findPersonInList(motherId, effectiveMembers)
+        val bothBioCoParents = (updated.fatherRelationshipType.isBlank() || updated.fatherRelationshipType.equals("Biological", true)) &&
+            (updated.motherRelationshipType.isBlank() || updated.motherRelationshipType.equals("Biological", true))
+        if (fatherObj != null && motherObj != null && bothBioCoParents && !updated.isVerifiedConsanguineousBirth) {
+            val coParentCheck = FamilyLinkValidator.validateCoParents(fatherObj, motherObj, effectiveMembers)
+            if (!coParentCheck.isValid) {
+                val firstError = coParentCheck.errors.first()
+                if (FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coParentCheck)) {
+                    val traceRel = runCatching {
+                        BloodlineTracer().trace(fatherObj.id, motherObj.id, effectiveMembers.associateBy { it.id }).relationshipType
+                    }.getOrDefault("")
+                    val relSummary = traceRel.ifBlank { firstError.title.removePrefix("Prohibited Co-Parents").trim(' ', '(', ')') }
+                    KinTraceModalDialog.Builder(this)
+                        .setTitle("Close Family Parents Detected")
+                        .setMessage(FamilyLinkValidator.buildPlainEnglishConsanguineousParentagePrompt(fatherObj, motherObj, relSummary))
+                        .setPositiveButton("Yes, Record Real Child (Not Married)") { _, _ ->
+                            val confirmed = updated.copy(
+                                isVerifiedConsanguineousBirth = true,
+                                consanguineousParentageNote = "Biological child confirmed without marriage ($relSummary)"
+                            )
+                            continueEditMemberSaveValidation(confirmed, originalPerson, effectiveMembers)
+                        }
+                        .setNegativeButton("Go Back & Fix Names", null)
+                        .show()
+                    return
+                } else {
+                    firestoreHelper.addNotification(
+                        NotificationHelper.createValidationConflictNotification(
+                            treeId = updated.treeId.ifEmpty { TreePreferences.getActiveTreeId(this) },
+                            userId = authHelper.getCurrentUserId().orEmpty(),
+                            memberName = updated.standardDisplayName,
+                            conflictDetails = "Prohibited Co-Parents: ${firstError.message}"
+                        )
+                    )
+                    KinTraceModalDialog.Builder(this)
+                        .setTitle(firstError.title)
+                        .setMessage(coParentCheck.errors.joinToString("\n\n") { it.message })
+                        .setPositiveButton("Understood", null)
+                        .show()
+                    return
                 }
             }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
         }
+
+        continueEditMemberSaveValidation(updated, originalPerson, effectiveMembers)
+    }
+
+    private fun continueEditMemberSaveValidation(
+        updated: Person,
+        originalPerson: Person,
+        effectiveMembers: List<Person>
+    ) {
+        val fatherId = updated.fatherId
+        val motherId = updated.motherId
+        val spouseId = updated.spouseId
+        val allowCoParents = !fatherId.isNullOrBlank() && !motherId.isNullOrBlank()
+        val treeMap = effectiveMembers.associateBy { it.id }.toMutableMap()
+        treeMap[updated.id] = updated.copy(spouseId = originalPerson.spouseId, maritalStatus = originalPerson.maritalStatus)
+
+        if (fatherId != null) {
+            val fType = if (updated.fatherRelationshipType.equals("Adoptive", ignoreCase = true))
+                FamilyRelationshipService.ProposedRelationshipType.ADOPTIVE_PARENT
+            else FamilyRelationshipService.ProposedRelationshipType.BIOLOGICAL_PARENT
+            val fValidation = familyRelationshipService.checkProposedRelationship(
+                type = fType,
+                primaryPersonId = updated.id,
+                secondaryPersonId = fatherId,
+                tree = treeMap,
+                role = FamilyRelationshipService.ParentRole.FATHER,
+                allowSpouseCoParent = allowCoParents
+            )
+            if (!fValidation.isAllowed) {
+                KinTraceModalDialog.Builder(this)
+                    .setTitle("Cannot Link Father")
+                    .setMessage("${fValidation.reason}\n\n${fValidation.legalBasis}")
+                    .setPositiveButton("Understood", null)
+                    .show()
+                return
+            }
+        }
+
+        if (motherId != null) {
+            val mType = if (updated.motherRelationshipType.equals("Adoptive", ignoreCase = true))
+                FamilyRelationshipService.ProposedRelationshipType.ADOPTIVE_PARENT
+            else FamilyRelationshipService.ProposedRelationshipType.BIOLOGICAL_PARENT
+            val mValidation = familyRelationshipService.checkProposedRelationship(
+                type = mType,
+                primaryPersonId = updated.id,
+                secondaryPersonId = motherId,
+                tree = treeMap,
+                role = FamilyRelationshipService.ParentRole.MOTHER,
+                allowSpouseCoParent = allowCoParents
+            )
+            if (!mValidation.isAllowed) {
+                KinTraceModalDialog.Builder(this)
+                    .setTitle("Cannot Link Mother")
+                    .setMessage("${mValidation.reason}\n\n${mValidation.legalBasis}")
+                    .setPositiveButton("Understood", null)
+                    .show()
+                return
+            }
+        }
+
+        if (spouseId != null) {
+            val sValidation = familyRelationshipService.checkProposedRelationship(
+                type = FamilyRelationshipService.ProposedRelationshipType.SPOUSE,
+                primaryPersonId = updated.id,
+                secondaryPersonId = spouseId,
+                tree = treeMap
+            )
+            if (!sValidation.isAllowed) {
+                val spouseCandidate = effectiveMembers.find { it.id == spouseId } ?: Person(id = spouseId)
+                KinTraceModalDialog.Builder(this)
+                    .setTitle("Cannot Link Spouse")
+                    .setMessage(SpouseValidationMessageHelper.formatErrorMessage(updated, spouseCandidate, sValidation))
+                    .setPositiveButton("Understood", null)
+                    .show()
+                return
+            }
+            val spouseObj = FamilyLinkValidator.findPersonInList(spouseId, effectiveMembers)
+            val spouseCheck = FamilyLinkValidator.validateSpouse(updated, spouseObj, effectiveMembers)
+            if (!spouseCheck.isValid) {
+                val firstError = spouseCheck.errors.first()
+                firestoreHelper.addNotification(
+                    NotificationHelper.createValidationConflictNotification(
+                        treeId = updated.treeId.ifEmpty { TreePreferences.getActiveTreeId(this) },
+                        userId = authHelper.getCurrentUserId().orEmpty(),
+                        memberName = updated.standardDisplayName,
+                        conflictDetails = "Prohibited Spouse: ${firstError.message}"
+                    )
+                )
+                KinTraceModalDialog.Builder(this)
+                    .setTitle(firstError.title)
+                    .setMessage(spouseCheck.errors.joinToString("\n\n") { it.message })
+                    .setPositiveButton("Understood", null)
+                    .show()
+                return
+            }
+        }
+
+        for (sel in selectedChildLinks) {
+            val child = sel.child
+            val proposedType = if (sel.relationshipType.equals("Adoptive", ignoreCase = true)) {
+                FamilyRelationshipService.ProposedRelationshipType.ADOPTIVE_CHILD
+            } else {
+                FamilyRelationshipService.ProposedRelationshipType.BIOLOGICAL_CHILD
+            }
+            val cValidation = familyRelationshipService.checkProposedRelationship(
+                type = proposedType,
+                primaryPersonId = updated.id,
+                secondaryPersonId = child.id,
+                tree = treeMap,
+                allowSpouseCoParent = sel.allowSpouseCoParent
+            )
+            if (!cValidation.isAllowed) {
+                KinTraceModalDialog.Builder(this)
+                    .setTitle("Cannot Link Child (${child.firstName})")
+                    .setMessage(cValidation.reason)
+                    .setPositiveButton("Understood", null)
+                    .show()
+                return
+            }
+        }
+
+        val linkResult = FamilyLinkValidator.validatePersonComprehensive(
+            updated,
+            effectiveMembers,
+            selectedChildLinks.map { it.child }
+        )
+        if (!linkResult.isValid) {
+            val firstError = linkResult.errors.first()
+            firestoreHelper.addNotification(
+                NotificationHelper.createValidationConflictNotification(
+                    treeId = updated.treeId.ifEmpty { TreePreferences.getActiveTreeId(this) },
+                    userId = authHelper.getCurrentUserId().orEmpty(),
+                    memberName = updated.standardDisplayName,
+                    conflictDetails = "Genealogical Conflict: ${firstError.message}"
+                )
+            )
+            KinTraceModalDialog.Builder(this)
+                .setTitle(firstError.title)
+                .setMessage(linkResult.errors.joinToString("\n\n") { it.message })
+                .setPositiveButton("Understood", null)
+                .show()
+            return
+        }
+
+        val validatedUpdated = if (!spouseId.isNullOrEmpty()) {
+            val linked = originalPerson.withLinkedSpouse(spouseId, updated.maritalStatus)
+            val recordStatus = when {
+                updated.maritalStatus.equals("Annulled", true) -> "Annulled"
+                updated.maritalStatus.equals("Divorced", true) -> "Divorced"
+                updated.maritalStatus.equals("Widowed", true) -> "Widowed"
+                updated.maritalStatus.equals("Separated", true) -> "Separated"
+                else -> "Active"
+            }
+            val existingRec = linked.marriageRecordFor(spouseId)
+            val withDates = linked.withUpdatedMarriageRecord(
+                MarriageRecord(
+                    spouseId = spouseId,
+                    startDate = updated.marriageDate.ifBlank { existingRec?.startDate.orEmpty() },
+                    endDate = existingRec?.endDate.orEmpty(),
+                    status = recordStatus
+                )
+            )
+            updated.copy(
+                formerSpouseIds = withDates.formerSpouseIds,
+                marriageRecords = withDates.marriageRecords
+            )
+        } else {
+            updated
+        }
+
+        if (linkResult.hasWarnings) {
+            val hasPosthumousWarning = linkResult.warnings.any { it.title.contains("Posthumous", ignoreCase = true) }
+            val warningText = linkResult.warnings.joinToString("\n") { "• ${it.message}" }
+            KinTraceModalDialog.Builder(this)
+                .setTitle("Warnings Found")
+                .setMessage("$warningText\n\nDo you still want to save?")
+                .setPositiveButton("Save Anyway") { _, _ ->
+                    firestoreHelper.addNotification(
+                        NotificationHelper.createValidationConflictNotification(
+                            treeId = validatedUpdated.treeId.ifEmpty { TreePreferences.getActiveTreeId(this) },
+                            userId = authHelper.getCurrentUserId().orEmpty(),
+                            memberName = validatedUpdated.standardDisplayName,
+                            conflictDetails = linkResult.warnings.firstOrNull()?.message ?: "Biological relationship warning."
+                        )
+                    )
+                    saveUpdatedMember(
+                        if (hasPosthumousWarning) validatedUpdated.copy(hasTimelineConflict = true) else validatedUpdated,
+                        originalPerson
+                    )
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+
+        saveUpdatedMember(validatedUpdated, originalPerson)
     }
 
     private fun saveUpdatedMember(updatedPerson: Person, originalPerson: Person) {
@@ -1123,65 +1933,181 @@ class EditMemberActivity : AppCompatActivity() {
         val onSaveCompleted = {
             val currentUserId = authHelper.getCurrentUserId() ?: ""
             val currentUserName = authHelper.getCurrentUser()?.displayName ?: "User"
+            val effectiveTree = updatedPerson.treeId.ifEmpty { TreePreferences.getActiveTreeId(this) }
 
-            // Log Activity (D8)
             firestoreHelper.logActivity(
-                treeId = updatedPerson.treeId.ifEmpty { TreePreferences.getActiveTreeId(this) },
+                treeId = effectiveTree,
                 userId = currentUserId,
                 userName = currentUserName,
                 type = "UPDATE",
-                description = "Updated details for ${updatedPerson.firstName} ${updatedPerson.lastName}",
+                description = "Updated details for ${updatedPerson.standardDisplayName}",
                 targetId = updatedPerson.id,
-                targetName = "${updatedPerson.firstName} ${updatedPerson.lastName}"
+                targetName = updatedPerson.standardDisplayName
             )
-
-            // Add Notification (D7)
             firestoreHelper.addNotification(
-                treeId = updatedPerson.treeId.ifEmpty { TreePreferences.getActiveTreeId(this) },
+                treeId = effectiveTree,
                 userId = currentUserId,
                 title = "Member Record Updated",
-                message = "${updatedPerson.firstName} ${updatedPerson.lastName}'s information was updated.",
+                message = "${updatedPerson.standardDisplayName}'s information was updated.",
                 type = "RECORDS",
                 targetId = updatedPerson.id
             )
 
             setSavingState(false)
-            KinTraceAlert.show(this, "Member updated successfully")
-            val returnIntent = Intent().apply {
-                putExtra("updatedPersonId", updatedPerson.id)
+            val birthYear = FamilyLinkValidator.extractYear(updatedPerson.birthDate)?.toString()
+            val meta = buildList {
+                add(updatedPerson.gender)
+                add(if (updatedPerson.isLiving) "Living" else "Late")
+                if (birthYear != null) add("b. $birthYear")
+            }.joinToString(" · ")
+
+            branchWaxSealOverlay.playCelebration(
+                fullName = updatedPerson.standardDisplayName,
+                metaLine = meta,
+                lineageNote = "Heritage record updated & synced",
+                isUpdate = true
+            ) {
+                setResult(RESULT_OK, Intent().apply { putExtra("updatedPersonId", updatedPerson.id) })
+                finish()
             }
-            setResult(RESULT_OK, returnIntent)
-            finish()
         }
 
         val vitalStatusChanged = updatedPerson.isLiving != originalPerson.isLiving ||
-                updatedPerson.deathDate != originalPerson.deathDate ||
-                updatedPerson.deathPlace != originalPerson.deathPlace
+            updatedPerson.deathDate != originalPerson.deathDate ||
+            updatedPerson.deathPlace != originalPerson.deathPlace
+
+        val applyChildLinkDiffs: () -> Unit = {
+            val selectedById = selectedChildLinks.associateBy { it.child.id.trim() }
+            val toRemoveIds = initialChildLinksById.keys.filter { initId ->
+                selectedById.keys.none { FamilyLinkValidator.isSameId(it, initId) }
+            }
+            val toUpsert = selectedChildLinks.filter { sel ->
+                val initEntry = initialChildLinksById.entries.firstOrNull {
+                    FamilyLinkValidator.isSameId(it.key, sel.child.id)
+                }?.value
+                initEntry == null ||
+                    !initEntry.relationshipType.equals(sel.relationshipType, ignoreCase = true) ||
+                    !sel.optFillMiddleName.isNullOrBlank()
+            }
+
+            if (toRemoveIds.isEmpty() && toUpsert.isEmpty()) {
+                onSaveCompleted()
+            } else {
+                var pendingOps = toUpsert.size + toRemoveIds.sumOf { cid ->
+                    val child = allMembers.find { FamilyLinkValidator.isSameId(it.id, cid) }
+                    val matchesF = child != null && FamilyLinkValidator.isSameId(child.fatherId, updatedPerson.id)
+                    val matchesM = child != null && FamilyLinkValidator.isSameId(child.motherId, updatedPerson.id)
+                    ((if (matchesF) 1 else 0) + (if (matchesM) 1 else 0)).coerceAtLeast(1)
+                }
+                var concurrentConflictMsg: String? = null
+                var generalErrorMsg: String? = null
+
+                fun checkChildOpDone(error: Exception? = null) {
+                    if (error is FirestoreHelper.ConcurrentLinkConflictException && concurrentConflictMsg == null) {
+                        concurrentConflictMsg = error.message.orEmpty()
+                    } else if (error != null && generalErrorMsg == null) {
+                        generalErrorMsg = error.message ?: "Failed to update a child relationship."
+                    }
+                    pendingOps--
+                    if (pendingOps <= 0) {
+                        val conflict = concurrentConflictMsg
+                        val otherErr = generalErrorMsg
+                        when {
+                            conflict != null -> {
+                                setSavingState(false)
+                                LinkIntegrityShieldDialogs.showConcurrentConflictSheet(this, conflict) {
+                                    loadMemberData()
+                                }
+                            }
+                            otherErr != null -> {
+                                setSavingState(false)
+                                showMessage(
+                                    "Child Link Notice",
+                                    "${updatedPerson.standardDisplayName}'s details were saved, but one child link could not be updated:\n\n$otherErr"
+                                )
+                            }
+                            else -> onSaveCompleted()
+                        }
+                    }
+                }
+
+                val effectiveTree = updatedPerson.treeId.ifEmpty { TreePreferences.getActiveTreeId(this) }
+                val currentUserId = authHelper.getCurrentUserId().orEmpty()
+                val currentUserName = authHelper.getCurrentUser()?.displayName ?: "User"
+
+                toRemoveIds.forEach { cid ->
+                    val child = allMembers.find { FamilyLinkValidator.isSameId(it.id, cid) }
+                    if (child != null) {
+                        firestoreHelper.logActivity(
+                            treeId = effectiveTree,
+                            userId = currentUserId,
+                            userName = currentUserName,
+                            type = "LINK",
+                            description = "Removed ${child.standardDisplayName} as child of ${updatedPerson.standardDisplayName}",
+                            targetId = child.id,
+                            targetName = child.standardDisplayName
+                        )
+                    }
+                    val matchedFather = child != null && FamilyLinkValidator.isSameId(child.fatherId, updatedPerson.id)
+                    val matchedMother = child != null && FamilyLinkValidator.isSameId(child.motherId, updatedPerson.id)
+                    val matchedAdoptFather = child != null && FamilyLinkValidator.isSameId(child.adoptiveFatherId, updatedPerson.id)
+                    val matchedAdoptMother = child != null && FamilyLinkValidator.isSameId(child.adoptiveMotherId, updatedPerson.id)
+                    if (matchedFather) {
+                        firestoreHelper.updateFather(cid, null, onSuccess = { checkChildOpDone() }, onFailure = { err -> checkChildOpDone(err) })
+                    }
+                    if (matchedMother) {
+                        firestoreHelper.updateMother(cid, null, onSuccess = { checkChildOpDone() }, onFailure = { err -> checkChildOpDone(err) })
+                    }
+                    if (matchedAdoptFather) {
+                        firestoreHelper.updateAdoptiveParent(cid, null, isFemaleParent = false, onSuccess = { checkChildOpDone() }, onFailure = { err -> checkChildOpDone(err) })
+                    }
+                    if (matchedAdoptMother) {
+                        firestoreHelper.updateAdoptiveParent(cid, null, isFemaleParent = true, onSuccess = { checkChildOpDone() }, onFailure = { err -> checkChildOpDone(err) })
+                    }
+                    if (!matchedFather && !matchedMother && !matchedAdoptFather && !matchedAdoptMother) {
+                        checkChildOpDone()
+                    }
+                }
+
+                toUpsert.forEach { sel ->
+                    val child = allMembers.find { FamilyLinkValidator.isSameId(it.id, sel.child.id) } ?: sel.child
+                    firestoreHelper.logActivity(
+                        treeId = effectiveTree,
+                        userId = currentUserId,
+                        userName = currentUserName,
+                        type = "LINK",
+                        description = "Linked ${child.standardDisplayName} (${sel.relationshipType}) as child of ${updatedPerson.standardDisplayName}",
+                        targetId = child.id,
+                        targetName = child.standardDisplayName
+                    )
+                    val optFill = sel.optFillMiddleName?.trim()?.takeIf { it.isNotBlank() }
+                    firestoreHelper.setChildParent(
+                        childId = sel.child.id,
+                        parentId = updatedPerson.id,
+                        parentGender = updatedPerson.gender,
+                        relationshipType = sel.relationshipType,
+                        allowSpouseCoParent = sel.allowSpouseCoParent,
+                        optFillMiddleName = optFill,
+                        onSuccess = { checkChildOpDone() },
+                        onFailure = { err -> checkChildOpDone(err) }
+                    )
+                }
+            }
+        }
 
         val proceedWithUpdatePerson = {
             firestoreHelper.updatePerson(
                 updatedPerson,
-                onSuccess = {
-                    // Ensure reciprocal spouse links are atomically synchronized and awaited
-                    val spouseChanged = updatedPerson.spouseId != originalPerson.spouseId
-                    val hasSpouse = !updatedPerson.spouseId.isNullOrEmpty()
-
-                    if (spouseChanged || hasSpouse) {
-                        firestoreHelper.updateSpouse(
-                            personId = updatedPerson.id,
-                            spouseId = updatedPerson.spouseId,
-                            maritalStatus = updatedPerson.maritalStatus,
-                            marriageDate = updatedPerson.marriageDate,
-                            onSuccess = { onSaveCompleted() },
-                            onFailure = { onSaveCompleted() } // Always complete gracefully
-                        )
-                    } else {
-                        onSaveCompleted()
-                    }
-                },
+                onSuccess = { applyChildLinkDiffs() },
                 onFailure = { error ->
                     setSavingState(false)
-                    showMessage("Error", "Failed to update member: ${error.message}")
+                    if (error is FirestoreHelper.ConcurrentLinkConflictException) {
+                        LinkIntegrityShieldDialogs.showConcurrentConflictSheet(this, error.message.orEmpty()) {
+                            loadMemberData()
+                        }
+                    } else {
+                        showMessage("Error", "Failed to update member: ${error.message}")
+                    }
                 }
             )
         }
@@ -1193,9 +2119,7 @@ class EditMemberActivity : AppCompatActivity() {
                 deathDate = updatedPerson.deathDate,
                 deathPlace = updatedPerson.deathPlace,
                 hasTimelineConflict = updatedPerson.hasTimelineConflict,
-                onSuccess = {
-                    proceedWithUpdatePerson()
-                },
+                onSuccess = { proceedWithUpdatePerson() },
                 onFailure = { error ->
                     setSavingState(false)
                     showMessage("Error", "Failed to update vital status: ${error.message}")
@@ -1206,33 +2130,44 @@ class EditMemberActivity : AppCompatActivity() {
         }
     }
 
-    private fun isAncestorOf(ancestorId: String, personId: String): Boolean {
-        if (ancestorId.isBlank() || personId.isBlank()) return false
-        val visited = mutableSetOf<String>()
-        val queue = ArrayDeque<String>()
-        queue.add(personId)
-
-        while (queue.isNotEmpty()) {
-            val currentId = queue.removeFirst()
-            if (!visited.add(currentId)) continue
-            val current = allMembers.firstOrNull { it.id == currentId } ?: continue
-            val parentIds = listOfNotNull(current.fatherId, current.motherId)
-            for (parentId in parentIds) {
-                if (parentId == ancestorId) return true
-                queue.add(parentId)
-            }
+    private fun formatMotherOptionLabel(candidate: Person, selectedFather: Person?, allMembers: List<Person>): String {
+        if (selectedFather == null) return ""
+        val relCheck = FamilyLinkValidator.validateCoParents(selectedFather, candidate, allMembers, skipDeepTraces = true)
+        val relatedSuffix = if (!relCheck.isValid && FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(relCheck)) "Close Family" else ""
+        return when {
+            FamilyLinkValidator.isSameId(candidate.id, selectedFather.spouseId) -> "Spouse of ${selectedFather.firstName}"
+            selectedFather.formerSpouseIds.any { FamilyLinkValidator.isSameId(candidate.id, it) } ||
+                FamilyLinkValidator.findLinkedSpouses(selectedFather, allMembers).any { FamilyLinkValidator.isSameId(candidate.id, it.id) } ->
+                "Prior Spouse of ${selectedFather.firstName}"
+            else -> relatedSuffix
         }
-        return false
+    }
+
+    private fun formatFatherOptionLabel(candidate: Person, selectedMother: Person?, allMembers: List<Person>): String {
+        if (selectedMother == null) return ""
+        val relCheck = FamilyLinkValidator.validateCoParents(candidate, selectedMother, allMembers, skipDeepTraces = true)
+        val relatedSuffix = if (!relCheck.isValid && FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(relCheck)) "Close Family" else ""
+        return when {
+            FamilyLinkValidator.isSameId(candidate.id, selectedMother.spouseId) -> "Spouse of ${selectedMother.firstName}"
+            selectedMother.formerSpouseIds.any { FamilyLinkValidator.isSameId(candidate.id, it) } ||
+                FamilyLinkValidator.findLinkedSpouses(selectedMother, allMembers).any { FamilyLinkValidator.isSameId(candidate.id, it.id) } ->
+                "Prior Spouse of ${selectedMother.firstName}"
+            else -> relatedSuffix
+        }
     }
 
     private fun setSavingState(saving: Boolean) {
         isSaving = saving
         btnSave.isEnabled = !saving
-        btnSave.text = if (saving) "Saving..." else "Save Changes"
+        if (saving) {
+            btnSave.text = "Saving..."
+        } else {
+            updateActionButtonsLockState(latestValidationSummary)
+        }
     }
 
     private fun showMessage(title: String, message: String) {
-        com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
+        KinTraceModalDialog.Builder(this)
             .setTitle(title)
             .setMessage(message)
             .setPositiveButton("OK", null)
@@ -1242,31 +2177,35 @@ class EditMemberActivity : AppCompatActivity() {
     private fun interceptViewerAccess() {
         val effectiveTree = intent.getStringExtra("TREE_ID")
             ?: intent.getStringExtra("treeId")
-            ?: com.example.btproject2.utils.TreePreferences.getActiveTreeId(this)
+            ?: TreePreferences.getActiveTreeId(this)
         val dialog = ActionRestrictedDialog.newInstance(
             treeId = effectiveTree,
             treeName = currentTreeName,
             actionAttempted = "Edit Member Record"
         )
-        dialog.onDismissAction = {
-            if (!isFinishing) finish()
-        }
+        dialog.onDismissAction = { if (!isFinishing) finish() }
         dialog.show(supportFragmentManager, ActionRestrictedDialog.TAG)
     }
 
     private fun checkViewerPermissions() {
         val effectiveTree = intent.getStringExtra("TREE_ID")
             ?: intent.getStringExtra("treeId")
-            ?: com.example.btproject2.utils.TreePreferences.getActiveTreeId(this)
+            ?: TreePreferences.getActiveTreeId(this)
         val currentUserId = authHelper.getCurrentUserId().orEmpty()
         if (effectiveTree.isBlank() || currentUserId.isBlank()) return
 
-        firestoreHelper.getTree(effectiveTree,
+        firestoreHelper.getTree(
+            effectiveTree,
             onSuccess = { tree ->
                 currentTreeName = tree?.name ?: "Family Tree"
+                if (!isFinishing && !isDestroyed) {
+                    tvEditSubtitleHeader.text = "$currentTreeName · Living Branch Record"
+                }
                 val isOwner = tree == null || tree.isOwnedBy(currentUserId)
                 if (!isOwner) {
-                    firestoreHelper.getUserMembership(currentUserId, effectiveTree,
+                    firestoreHelper.getUserMembership(
+                        currentUserId,
+                        effectiveTree,
                         onSuccess = { member ->
                             if (member?.role.equals("Viewer", ignoreCase = true)) {
                                 isViewer = true
@@ -1281,4 +2220,3 @@ class EditMemberActivity : AppCompatActivity() {
         )
     }
 }
-

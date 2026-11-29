@@ -168,9 +168,25 @@ class BloodRelationshipEngine {
             }
         }
 
-        val mrca = personMap[bestMrcaId]!!
-        val pathA = ancestorsA[bestMrcaId]!!.second // [personA, ..., MRCA]
-        val pathB = ancestorsB[bestMrcaId]!!.second // [personB, ..., MRCA]
+        val mrca = personMap[bestMrcaId] ?: personMap.values.firstOrNull { it.id == bestMrcaId }
+        val pairA = ancestorsA[bestMrcaId]
+        val pairB = ancestorsB[bestMrcaId]
+        if (mrca == null || pairA == null || pairB == null) {
+            return BloodRelationshipResult(
+                personA = personA,
+                personB = personB,
+                category = BloodCategory.NO_BLOOD_RELATIONSHIP,
+                degree = 0,
+                relationshipLabel = "No blood relationship",
+                familyPath = emptyList(),
+                commonAncestor = null,
+                generationsA = 0,
+                generationsB = 0,
+                explanation = "No complete biological ancestor path could be verified between ${personA.firstName} and ${personB.firstName}."
+            )
+        }
+        val pathA = pairA.second // [personA, ..., MRCA]
+        val pathB = pairB.second // [personB, ..., MRCA]
 
         // Full connecting path: A up to MRCA, then down to B
         // pathA is [A, ..., MRCA]
@@ -183,7 +199,7 @@ class BloodRelationshipEngine {
         val explanation = "${personA.firstName} and ${personB.firstName} share ${mrca.firstName} ${mrca.lastName} as their closest biological ancestor. " +
                 "Ascending ${bestDa} generation${if (bestDa > 1) "s" else ""} from ${personA.firstName} to ${mrca.firstName}, " +
                 "then descending ${bestDb} generation${if (bestDb > 1) "s" else ""} to ${personB.firstName} yields a total collateral degree of $degree " +
-                "(${label}) under Philippine Civil Code Art. 967."
+                "(${label}) under Philippine Civil Code Art. 966."
 
         return BloodRelationshipResult(
             personA = personA,
@@ -205,50 +221,17 @@ class BloodRelationshipEngine {
     fun findBiologicalAncestors(
         personId: String,
         personMap: Map<String, Person>,
-        maxDepth: Int = 15
+        maxDepth: Int = BloodlineStateEngine.MAX_GENERATION_DEPTH
     ): Map<String, Pair<Int, List<Person>>> {
-        val ancestors = mutableMapOf<String, Pair<Int, List<Person>>>()
-        val startPerson = personMap[personId] ?: return ancestors
-
-        data class QueueItem(val person: Person, val depth: Int, val path: List<Person>)
-        val visited = mutableSetOf(startPerson.id)
-        val queue = ArrayDeque<QueueItem>()
-        queue.add(QueueItem(startPerson, 0, listOf(startPerson)))
-
-        while (queue.isNotEmpty()) {
-            val current = queue.removeFirst()
-            if (current.depth >= maxDepth) continue
-
-            // 1. Biological Mother
-            val isMotherBio = isBiological(current.person.motherRelationshipType)
-            if (isMotherBio && !current.person.motherId.isNullOrBlank()) {
-                val mother = personMap[current.person.motherId]
-                if (mother != null && visited.add(mother.id) && !ancestors.containsKey(mother.id)) {
-                    val nextDepth = current.depth + 1
-                    val nextPath = current.path + mother
-                    ancestors[mother.id] = Pair(nextDepth, nextPath)
-                    queue.add(QueueItem(mother, nextDepth, nextPath))
-                }
-            }
-
-            // 2. Biological Father
-            val isFatherBio = isBiological(current.person.fatherRelationshipType)
-            if (isFatherBio && !current.person.fatherId.isNullOrBlank()) {
-                val father = personMap[current.person.fatherId]
-                if (father != null && visited.add(father.id) && !ancestors.containsKey(father.id)) {
-                    val nextDepth = current.depth + 1
-                    val nextPath = current.path + father
-                    ancestors[father.id] = Pair(nextDepth, nextPath)
-                    queue.add(QueueItem(father, nextDepth, nextPath))
-                }
-            }
-        }
-
-        return ancestors
+        return BloodlineStateEngine.findNearestBiologicalAncestors(
+            personId = personId,
+            personMap = personMap,
+            maxDepth = maxDepth
+        )
     }
 
     private fun isBiological(relType: String?): Boolean {
-        return relType.isNullOrBlank() || relType.equals("Biological", ignoreCase = true)
+        return BloodlineStateEngine.isBiologicalEdge(relType)
     }
 
     private fun getLinealLabel(distance: Int): String {
@@ -316,19 +299,29 @@ class BloodRelationshipEngine {
         val person = personMap[personId] ?: return emptyList()
         val parentIds = mutableSetOf<String>()
 
-        if (!person.fatherId.isNullOrBlank() && (!biologicalOnly || isBiological(person.fatherRelationshipType))) {
-            parentIds.add(person.fatherId)
+        person.fatherId?.trim()?.takeIf { it.isNotEmpty() && it != person.id && personMap.containsKey(it) }?.let { fId ->
+            if (!biologicalOnly || isBiological(person.fatherRelationshipType)) parentIds.add(fId)
         }
-        if (!person.motherId.isNullOrBlank() && (!biologicalOnly || isBiological(person.motherRelationshipType))) {
-            parentIds.add(person.motherId)
+        person.motherId?.trim()?.takeIf { it.isNotEmpty() && it != person.id && personMap.containsKey(it) }?.let { mId ->
+            if (!biologicalOnly || isBiological(person.motherRelationshipType)) parentIds.add(mId)
+        }
+        if (!biologicalOnly) {
+            person.adoptiveFatherId?.trim()?.takeIf { it.isNotEmpty() && it != person.id && personMap.containsKey(it) }?.let { parentIds.add(it) }
+            person.adoptiveMotherId?.trim()?.takeIf { it.isNotEmpty() && it != person.id && personMap.containsKey(it) }?.let { parentIds.add(it) }
         }
 
         if (parentIds.isEmpty()) return emptyList()
 
         return personMap.values.filter { candidate ->
+            val candFather = candidate.fatherId?.trim()?.takeIf { it.isNotEmpty() && it != candidate.id && personMap.containsKey(it) }
+            val candMother = candidate.motherId?.trim()?.takeIf { it.isNotEmpty() && it != candidate.id && personMap.containsKey(it) }
+            val candAdoptF = candidate.adoptiveFatherId?.trim()?.takeIf { it.isNotEmpty() && it != candidate.id && personMap.containsKey(it) }
+            val candAdoptM = candidate.adoptiveMotherId?.trim()?.takeIf { it.isNotEmpty() && it != candidate.id && personMap.containsKey(it) }
             candidate.id != person.id && (
-                (!candidate.fatherId.isNullOrBlank() && parentIds.contains(candidate.fatherId) && (!biologicalOnly || isBiological(candidate.fatherRelationshipType))) ||
-                (!candidate.motherId.isNullOrBlank() && parentIds.contains(candidate.motherId) && (!biologicalOnly || isBiological(candidate.motherRelationshipType)))
+                (candFather != null && parentIds.contains(candFather) && (!biologicalOnly || isBiological(candidate.fatherRelationshipType))) ||
+                (candMother != null && parentIds.contains(candMother) && (!biologicalOnly || isBiological(candidate.motherRelationshipType))) ||
+                (!biologicalOnly && candAdoptF != null && parentIds.contains(candAdoptF)) ||
+                (!biologicalOnly && candAdoptM != null && parentIds.contains(candAdoptM))
             )
         }.distinctBy { it.id }
     }
@@ -343,14 +336,14 @@ class BloodRelationshipEngine {
     ): List<Person> {
         val person = personMap[personId] ?: return emptyList()
         val parents = listOfNotNull(
-            person.fatherId?.let { if (!biologicalOnly || isBiological(person.fatherRelationshipType)) personMap[it] else null },
-            person.motherId?.let { if (!biologicalOnly || isBiological(person.motherRelationshipType)) personMap[it] else null }
+            person.fatherId?.trim()?.takeIf { it.isNotEmpty() && it != person.id }?.let { if (!biologicalOnly || isBiological(person.fatherRelationshipType)) personMap[it] else null },
+            person.motherId?.trim()?.takeIf { it.isNotEmpty() && it != person.id }?.let { if (!biologicalOnly || isBiological(person.motherRelationshipType)) personMap[it] else null }
         )
 
         return parents.flatMap { parent ->
             listOfNotNull(
-                parent.fatherId?.let { if (!biologicalOnly || isBiological(parent.fatherRelationshipType)) personMap[it] else null },
-                parent.motherId?.let { if (!biologicalOnly || isBiological(parent.motherRelationshipType)) personMap[it] else null }
+                parent.fatherId?.trim()?.takeIf { it.isNotEmpty() && it != parent.id && it != person.id }?.let { if (!biologicalOnly || isBiological(parent.fatherRelationshipType)) personMap[it] else null },
+                parent.motherId?.trim()?.takeIf { it.isNotEmpty() && it != parent.id && it != person.id }?.let { if (!biologicalOnly || isBiological(parent.motherRelationshipType)) personMap[it] else null }
             )
         }.distinctBy { it.id }
     }
@@ -366,7 +359,7 @@ class BloodRelationshipEngine {
         val children = findChildren(personId, personMap, biologicalOnly)
         return children.flatMap { child ->
             findChildren(child.id, personMap, biologicalOnly)
-        }.distinctBy { it.id }
+        }.filter { it.id != personId }.distinctBy { it.id }
     }
 
     /**
@@ -377,11 +370,14 @@ class BloodRelationshipEngine {
         personMap: Map<String, Person>,
         biologicalOnly: Boolean = false
     ): List<Person> {
+        if (personId.isBlank()) return emptyList()
         return personMap.values.filter { candidate ->
-            val isFather = candidate.fatherId == personId && (!biologicalOnly || isBiological(candidate.fatherRelationshipType))
-            val isMother = candidate.motherId == personId && (!biologicalOnly || isBiological(candidate.motherRelationshipType))
-            isFather || isMother
-        }
+            if (candidate.id == personId) return@filter false
+            val isFather = candidate.fatherId?.trim() == personId && (!biologicalOnly || isBiological(candidate.fatherRelationshipType))
+            val isMother = candidate.motherId?.trim() == personId && (!biologicalOnly || isBiological(candidate.motherRelationshipType))
+            val isAdoptive = !biologicalOnly && candidate.hasAdoptiveParent(personId)
+            isFather || isMother || isAdoptive
+        }.distinctBy { it.id }
     }
 
     /**
@@ -394,13 +390,13 @@ class BloodRelationshipEngine {
     ): List<Person> {
         val person = personMap[personId] ?: return emptyList()
         val parents = listOfNotNull(
-            person.fatherId?.let { if (!biologicalOnly || isBiological(person.fatherRelationshipType)) personMap[it] else null },
-            person.motherId?.let { if (!biologicalOnly || isBiological(person.motherRelationshipType)) personMap[it] else null }
+            person.fatherId?.trim()?.takeIf { it.isNotEmpty() && it != person.id }?.let { if (!biologicalOnly || isBiological(person.fatherRelationshipType)) personMap[it] else null },
+            person.motherId?.trim()?.takeIf { it.isNotEmpty() && it != person.id }?.let { if (!biologicalOnly || isBiological(person.motherRelationshipType)) personMap[it] else null }
         )
 
         return parents.flatMap { parent ->
             findSiblings(parent.id, personMap, biologicalOnly)
-        }.distinctBy { it.id }
+        }.filter { it.id != person.id }.distinctBy { it.id }
     }
 
     /**
@@ -414,7 +410,7 @@ class BloodRelationshipEngine {
         val siblings = findSiblings(personId, personMap, biologicalOnly)
         return siblings.flatMap { sibling ->
             findChildren(sibling.id, personMap, biologicalOnly)
-        }.distinctBy { it.id }
+        }.filter { it.id != personId }.distinctBy { it.id }
     }
 
     /**
@@ -440,12 +436,12 @@ class BloodRelationshipEngine {
     ): List<Person> {
         val person = personMap[personId] ?: return emptyList()
         val spouses = (person.allSpouseIds().mapNotNull { personMap[it] } +
-            personMap.values.filter { it.hasSpouseId(personId) }).distinctBy { it.id }
+            personMap.values.filter { it.hasSpouseId(personId) }).filter { it.id != personId }.distinctBy { it.id }
 
         return spouses.flatMap { spouse ->
             listOfNotNull(
-                spouse.fatherId?.let { personMap[it] },
-                spouse.motherId?.let { personMap[it] }
+                spouse.fatherId?.trim()?.takeIf { it.isNotEmpty() && it != spouse.id && it != personId }?.let { personMap[it] },
+                spouse.motherId?.trim()?.takeIf { it.isNotEmpty() && it != spouse.id && it != personId }?.let { personMap[it] }
             )
         }.distinctBy { it.id }
     }
@@ -459,8 +455,9 @@ class BloodRelationshipEngine {
     ): List<Person> {
         val children = findChildren(personId, personMap, biologicalOnly = false)
         return children.flatMap { child ->
-            child.allSpouseIds().mapNotNull { personMap[it] } +
-                personMap.values.filter { it.hasSpouseId(child.id) }
+            (child.allSpouseIds().mapNotNull { personMap[it] } +
+                personMap.values.filter { it.hasSpouseId(child.id) })
+                .filter { it.id != child.id && it.id != personId }
         }.distinctBy { it.id }
     }
 
@@ -476,23 +473,26 @@ class BloodRelationshipEngine {
 
         // 1. Siblings of spouse(s)
         val spouseIds = (person.allSpouseIds() +
-            personMap.values.filter { it.hasSpouseId(personId) }.map { it.id }).distinct()
+            personMap.values.filter { it.hasSpouseId(personId) }.map { it.id })
+            .map { it.trim() }
+            .filter { it.isNotBlank() && it != person.id && personMap.containsKey(it) }
+            .distinct()
         for (spouseId in spouseIds) {
-            if (spouseId.isNotBlank()) {
-                val spouseSiblings = findSiblings(spouseId, personMap, biologicalOnly = false)
-                result.addAll(spouseSiblings)
-            }
+            val spouseSiblings = findSiblings(spouseId, personMap, biologicalOnly = false)
+                .filter { it.id != person.id }
+            result.addAll(spouseSiblings)
         }
 
         // 2. Spouses of siblings
         val siblings = findSiblings(person.id, personMap, biologicalOnly = false)
         for (sibling in siblings) {
             val sSpouseIds = (sibling.allSpouseIds() +
-                personMap.values.filter { it.hasSpouseId(sibling.id) }.map { it.id }).distinct()
+                personMap.values.filter { it.hasSpouseId(sibling.id) }.map { it.id })
+                .map { it.trim() }
+                .filter { it.isNotBlank() && it != sibling.id && it != person.id }
+                .distinct()
             for (sSpouseId in sSpouseIds) {
-                if (sSpouseId.isNotBlank() && sSpouseId != person.id) {
-                    personMap[sSpouseId]?.let { result.add(it) }
-                }
+                personMap[sSpouseId]?.let { result.add(it) }
             }
         }
 

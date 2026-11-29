@@ -619,6 +619,9 @@ class CentralTreeSynchronizer private constructor() {
      * the cache, then updates the cache authoritatively and broadcasts added/edited/deleted events.
      */
     fun processRealtimeSnapshotUpdate(treeId: String, updatedPersons: List<Person>) {
+        val activeTree = currentActiveTreeId
+        if (!activeTree.isNullOrBlank() && activeTree != treeId) return
+
         val oldList = FirestoreHelper.getCachedPersons(treeId).orEmpty()
         FirestoreHelper.setCachedPersons(
             updatedPersons,
@@ -673,24 +676,140 @@ class CentralTreeSynchronizer private constructor() {
             }
         }
 
+        fun idChanged(oldId: String?, newId: String?): Boolean {
+            val a = oldId?.trim()?.takeIf { it.isNotEmpty() }
+            val b = newId?.trim()?.takeIf { it.isNotEmpty() }
+            if (a == null && b == null) return false
+            if (a == null || b == null) return true
+            return !a.equals(b, ignoreCase = true)
+        }
+
+        fun hasParentDiff(person: Person, prev: Person): Boolean {
+            return idChanged(prev.fatherId, person.fatherId) ||
+                idChanged(prev.motherId, person.motherId) ||
+                idChanged(prev.adoptiveFatherId, person.adoptiveFatherId) ||
+                idChanged(prev.adoptiveMotherId, person.adoptiveMotherId) ||
+                prev.fatherRelationshipType.trim() != person.fatherRelationshipType.trim() ||
+                prev.motherRelationshipType.trim() != person.motherRelationshipType.trim()
+        }
+
+        fun hasSpouseDiff(person: Person, prev: Person): Boolean {
+            val oldFormer = prev.formerSpouseIds.mapNotNull { it.trim().takeIf { s -> s.isNotEmpty() }?.lowercase() }
+            val newFormer = person.formerSpouseIds.mapNotNull { it.trim().takeIf { s -> s.isNotEmpty() }?.lowercase() }
+            return idChanged(prev.spouseId, person.spouseId) || oldFormer != newFormer
+        }
+
         if (modifiedPairs.size > 3) {
-            // Coalesce bulk edits into a single event to prevent O(N^2) UI relayout storms
-            val (primary, prevPrimary) = modifiedPairs.first()
-            val scope = SyncScopeResolver.resolveProfileEdited(primary, prevPrimary, normalizedNewList)
-            publishConfirmedEvent(
-                TreeSyncEvent(
-                    changeType = SyncChangeType.PROFILE_EDITED,
-                    treeId = primary.treeId.ifBlank { treeId },
-                    scope = scope,
-                    primaryPerson = primary,
-                    affectedPersons = modifiedPairs.map { it.first },
-                    sourceScreenDescription = "RealtimeListenerBulkEdit",
-                    isConfirmedSave = true
+            val structuralPair = modifiedPairs.firstOrNull { (person, prev) ->
+                hasParentDiff(person, prev) || hasSpouseDiff(person, prev)
+            }
+            if (structuralPair != null) {
+                val (primary, prevPrimary) = structuralPair
+                val role = if (idChanged(prevPrimary.fatherId, primary.fatherId) ||
+                    prevPrimary.fatherRelationshipType.trim() != primary.fatherRelationshipType.trim()
+                ) "father" else "mother"
+                val parentId = if (role == "father") {
+                    primary.fatherId ?: prevPrimary.fatherId
+                } else {
+                    primary.motherId ?: prevPrimary.motherId
+                }
+                val parentObj = parentId?.let { pid -> newMap[pid] ?: oldMap[pid] }
+                val scope = SyncScopeResolver.resolveParentChildChanged(
+                    child = primary,
+                    parent = parentObj,
+                    role = role,
+                    isAdoptive = false,
+                    isRemoval = false
                 )
-            )
+                publishConfirmedEvent(
+                    TreeSyncEvent(
+                        changeType = SyncChangeType.PARENT_CHILD_RELATIONSHIP_CHANGED,
+                        treeId = primary.treeId.ifBlank { treeId },
+                        scope = scope,
+                        primaryPerson = primary,
+                        affectedPersons = modifiedPairs.map { it.first },
+                        sourceScreenDescription = "RealtimeListenerBulkLinkEdit",
+                        isConfirmedSave = true
+                    )
+                )
+            } else {
+                // Coalesce bulk profile-only edits into a single event to prevent O(N^2) UI relayout storms
+                val (primary, prevPrimary) = modifiedPairs.first()
+                val scope = SyncScopeResolver.resolveProfileEdited(primary, prevPrimary, normalizedNewList)
+                publishConfirmedEvent(
+                    TreeSyncEvent(
+                        changeType = SyncChangeType.PROFILE_EDITED,
+                        treeId = primary.treeId.ifBlank { treeId },
+                        scope = scope,
+                        primaryPerson = primary,
+                        affectedPersons = modifiedPairs.map { it.first },
+                        sourceScreenDescription = "RealtimeListenerBulkEdit",
+                        isConfirmedSave = true
+                    )
+                )
+            }
         } else {
             for ((person, prev) in modifiedPairs) {
-                notifyProfileEdited(person, previousPerson = prev, sourceScreen = "RealtimeListener")
+                val fatherChanged = idChanged(prev.fatherId, person.fatherId) ||
+                    prev.fatherRelationshipType.trim() != person.fatherRelationshipType.trim()
+                val motherChanged = idChanged(prev.motherId, person.motherId) ||
+                    prev.motherRelationshipType.trim() != person.motherRelationshipType.trim()
+                val adoptFatherChanged = idChanged(prev.adoptiveFatherId, person.adoptiveFatherId)
+                val adoptMotherChanged = idChanged(prev.adoptiveMotherId, person.adoptiveMotherId)
+                val spouseChanged = hasSpouseDiff(person, prev)
+
+                if (fatherChanged) {
+                    val fatherObj = (person.fatherId ?: prev.fatherId)?.let { fid -> newMap[fid] ?: oldMap[fid] }
+                    notifyParentChildChanged(
+                        child = person,
+                        parent = fatherObj,
+                        role = "father",
+                        isRemoval = person.fatherId.isNullOrBlank(),
+                        sourceScreen = "RealtimeListener"
+                    )
+                }
+                if (motherChanged) {
+                    val motherObj = (person.motherId ?: prev.motherId)?.let { mid -> newMap[mid] ?: oldMap[mid] }
+                    notifyParentChildChanged(
+                        child = person,
+                        parent = motherObj,
+                        role = "mother",
+                        isRemoval = person.motherId.isNullOrBlank(),
+                        sourceScreen = "RealtimeListener"
+                    )
+                }
+                if (adoptFatherChanged) {
+                    val adoptFatherObj = (person.adoptiveFatherId ?: prev.adoptiveFatherId)?.let { fid -> newMap[fid] ?: oldMap[fid] }
+                    notifyAdoptiveChanged(
+                        child = person,
+                        parent = adoptFatherObj,
+                        role = "adoptive_father",
+                        isRemoval = person.adoptiveFatherId.isNullOrBlank(),
+                        sourceScreen = "RealtimeListener"
+                    )
+                }
+                if (adoptMotherChanged) {
+                    val adoptMotherObj = (person.adoptiveMotherId ?: prev.adoptiveMotherId)?.let { mid -> newMap[mid] ?: oldMap[mid] }
+                    notifyAdoptiveChanged(
+                        child = person,
+                        parent = adoptMotherObj,
+                        role = "adoptive_mother",
+                        isRemoval = person.adoptiveMotherId.isNullOrBlank(),
+                        sourceScreen = "RealtimeListener"
+                    )
+                }
+                if (spouseChanged) {
+                    val spouseObj = (person.spouseId ?: prev.spouseId)?.let { sid -> newMap[sid] ?: oldMap[sid] }
+                    notifySpouseChanged(
+                        personA = person,
+                        personB = spouseObj,
+                        isRemoval = person.spouseId.isNullOrBlank(),
+                        sourceScreen = "RealtimeListener"
+                    )
+                }
+                if (!fatherChanged && !motherChanged && !adoptFatherChanged && !adoptMotherChanged && !spouseChanged) {
+                    notifyProfileEdited(person, previousPerson = prev, sourceScreen = "RealtimeListener")
+                }
             }
         }
 

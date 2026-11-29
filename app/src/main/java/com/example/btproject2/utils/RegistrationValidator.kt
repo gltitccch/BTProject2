@@ -13,8 +13,10 @@ object RegistrationValidator {
     )
 
     private val NAME_PATTERN: Pattern = Pattern.compile(
-        "^[A-Za-zÀ-ÖØ-öø-ÿ' -]+$"
+        "^[A-Za-zÀ-ÖØ-öø-ÿ.' -]+$"
     )
+
+    private val ALLOWED_SHORT_SUFFIX_TOKENS = setOf("i", "v", "x", "jr.", "sr.", "jr", "sr", "ii", "iii", "iv", "vi")
 
     // Curated list of known disposable and temporary email domains to reject burner accounts
     private val DISPOSABLE_DOMAINS = setOf(
@@ -126,7 +128,23 @@ object RegistrationValidator {
         if (parts.size < 2) {
             return FieldResult.Invalid("Please enter both your first and last name.")
         }
-        if (parts.any { it.length < 2 }) {
+        val coreParts = if (parts.size >= 3 && parts.last().lowercase() in ALLOWED_SHORT_SUFFIX_TOKENS) {
+            parts.dropLast(1)
+        } else {
+            parts
+        }
+        if (coreParts.size < 2) {
+            return FieldResult.Invalid("Please enter both your first and last name.")
+        }
+        // Reject short non-initial first/last names (e.g. "R Tan"), while allowing valid middle initials ("R.") and trailing Roman numerals/suffixes ("Jr.", "I", "V")
+        val invalidToken = coreParts.withIndex().any { (idx, tok) ->
+            val lettersOnly = tok.filter { it.isLetter() }
+            val isMiddlePosition = idx in 1 until coreParts.lastIndex
+            val isMiddleInitial = isMiddlePosition && lettersOnly.length == 1 && tok.endsWith(".")
+            val isParticle = isMiddlePosition && tok.lowercase() in setOf("o", "y", "de", "la")
+            !isMiddleInitial && !isParticle && lettersOnly.length < 2
+        }
+        if (invalidToken) {
             return FieldResult.Invalid("Each name must be at least 2 characters.")
         }
         return FieldResult.Valid

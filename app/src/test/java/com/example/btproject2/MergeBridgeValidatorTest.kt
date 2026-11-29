@@ -171,7 +171,7 @@ class MergeBridgeValidatorTest {
 
         val result = validator.validateParentChildLink(youngerParent, olderChild, map)
         assertFalse(result.isAllowed)
-        assertTrue(result.reason.contains("Chronological Inversion", ignoreCase = true))
+        assertTrue(result.reason.contains("Birth Order Conflict", ignoreCase = true))
     }
 
     @Test
@@ -195,7 +195,7 @@ class MergeBridgeValidatorTest {
 
         val result = validator.validateParentChildLink(proposedParent = grandson, proposedChild = grandfather, combinedMap = map)
         assertFalse("Circular lineage loop must be blocked", result.isAllowed)
-        assertTrue(result.reason.contains("Circular Ancestry Paradox", ignoreCase = true))
+        assertTrue(result.reason.contains("Circular Family Loop", ignoreCase = true))
     }
 
     // =========================================================================

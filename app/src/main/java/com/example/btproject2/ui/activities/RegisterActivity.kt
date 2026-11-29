@@ -15,11 +15,14 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doOnTextChanged
 import com.example.btproject2.R
+import com.example.btproject2.engine.MemberFormLiveValidator
 import com.example.btproject2.firebase.AuthHelper
 import com.example.btproject2.firebase.FirestoreHelper
 import com.example.btproject2.models.UserProfile
 import com.example.btproject2.sync.CentralTreeSynchronizer
 import com.example.btproject2.ui.dialogs.TermsOfServiceBottomSheet
+import com.example.btproject2.ui.views.LiveFieldGuardView
+import com.example.btproject2.utils.LiveGuardMotionHelper
 import com.example.btproject2.utils.RegistrationValidator
 import com.example.btproject2.utils.TreePreferences
 
@@ -53,6 +56,8 @@ class RegisterActivity : AppCompatActivity() {
         val tvCovenantCheckIcon = findViewById<TextView>(R.id.tvCovenantCheckIcon)
         val btnCreate = findViewById<Button>(R.id.btnCreateAccount)
         val tvGoToLogin = findViewById<TextView>(R.id.tvGoToLogin)
+        val guardNames = findViewById<LiveFieldGuardView?>(R.id.guardRegisterNames)
+        val guardEmail = findViewById<LiveFieldGuardView?>(R.id.guardRegisterEmail)
 
         btnBack.setOnClickListener { finish() }
 
@@ -75,6 +80,8 @@ class RegisterActivity : AppCompatActivity() {
                 etLastName?.setText(tokens.last())
             }
         }
+
+        var refreshRegisterCtaCallback: (() -> Unit)? = null
 
         // Must-Scroll-To-Bottom Terms of Service BottomSheet invocation
         val openTermsBottomSheet = {
@@ -104,6 +111,7 @@ class RegisterActivity : AppCompatActivity() {
 
                     btnCreate.isEnabled = true
                     btnCreate.setBackgroundResource(R.drawable.btn_primary_bg)
+                    refreshRegisterCtaCallback?.invoke()
                 }
             ).show(supportFragmentManager, TermsOfServiceBottomSheet.TAG)
         }
@@ -127,13 +135,216 @@ class RegisterActivity : AppCompatActivity() {
             )
         }
 
-        // Clear errors in real-time as user types
+        // Clear errors & evaluate live guards in real-time as user types / blurs
+        var firstTouched = false
+        var middleTouched = false
+        var lastTouched = false
+        var suffixTouched = false
+        var emailTouched = false
+        var namesHadError = false
+        var emailHadError = false
+        var isProgrammaticNameChange = false
+        var wasCreateBlocked = false
+
+        fun updateRegisterCtaVisualLock(hasLiveFieldError: Boolean) {
+            if (!isTosAccepted) {
+                btnCreate.text = "Create Account"
+                return
+            }
+            LiveGuardMotionHelper.setPrimaryCtaBlocked(
+                button = btnCreate,
+                isBlocked = hasLiveFieldError,
+                normalLabel = "Create Account",
+                blockedLabel = "Fix Issue Above",
+                wasBlockedBefore = wasCreateBlocked
+            )
+            wasCreateBlocked = hasLiveFieldError
+        }
+
+        fun validateNamesLive(
+            enforceRequired: Boolean = false,
+            forcePulse: Boolean = false
+        ): EditText? {
+            if (etFirstName == null) return null
+            val firstVal = etFirstName.text?.toString().orEmpty()
+            val midVal = etMiddleName?.text?.toString().orEmpty()
+            val lastVal = etLastName?.text?.toString().orEmpty()
+            val sufVal = etSuffix?.text?.toString().orEmpty()
+
+            val firstIssue = MemberFormLiveValidator.validatePersonalNameLive(
+                fieldKey = MemberFormLiveValidator.FIELD_FIRST_NAME,
+                value = firstVal,
+                fieldLabel = "First Name",
+                required = true,
+                enforceRequired = enforceRequired || firstTouched
+            )
+            val midIssue = MemberFormLiveValidator.validatePersonalNameLive(
+                fieldKey = MemberFormLiveValidator.FIELD_MIDDLE_NAME,
+                value = midVal,
+                fieldLabel = "Middle Name",
+                required = false,
+                enforceRequired = enforceRequired || middleTouched
+            )
+            val lastIssue = MemberFormLiveValidator.validatePersonalNameLive(
+                fieldKey = MemberFormLiveValidator.FIELD_LAST_NAME,
+                value = lastVal,
+                fieldLabel = "Last Name",
+                required = true,
+                enforceRequired = enforceRequired || lastTouched
+            )
+            val sufIssue = MemberFormLiveValidator.validatePersonalNameLive(
+                fieldKey = MemberFormLiveValidator.FIELD_SUFFIX,
+                value = sufVal,
+                fieldLabel = "Suffix",
+                required = false,
+                enforceRequired = enforceRequired || suffixTouched
+            )
+
+            val activeIssue = firstIssue ?: lastIssue ?: midIssue ?: sufIssue
+            val targetField = when (activeIssue?.fieldKey) {
+                MemberFormLiveValidator.FIELD_FIRST_NAME -> etFirstName
+                MemberFormLiveValidator.FIELD_LAST_NAME -> etLastName
+                MemberFormLiveValidator.FIELD_MIDDLE_NAME -> etMiddleName
+                MemberFormLiveValidator.FIELD_SUFFIX -> etSuffix
+                else -> etFirstName
+            }
+
+            // Restore halos on non-offending name boxes so previous error border disappears cleanly
+            listOf(etFirstName, etMiddleName, etLastName, etSuffix).forEach { box ->
+                if (box != null && box !== targetField) {
+                    LiveGuardMotionHelper.restoreFieldBackground(box)
+                }
+            }
+
+            if (activeIssue != null) {
+                namesHadError = true
+                guardNames?.showIssue(activeIssue, targetFieldView = targetField, forcePulse = forcePulse) {
+                    val cleaned = activeIssue.fixPayload ?: return@showIssue
+                    isProgrammaticNameChange = true
+                    targetField?.setText(cleaned)
+                    targetField?.setSelection(cleaned.length)
+                    isProgrammaticNameChange = false
+                    validateNamesLive(enforceRequired = enforceRequired)
+                }
+                return targetField
+            }
+
+            if (namesHadError) {
+                namesHadError = false
+                guardNames?.showVerifiedAndCollapse(
+                    title = "Names Verified",
+                    message = "Name formatting looks clean and valid.",
+                    targetFieldView = etLastName ?: etFirstName
+                )
+            } else {
+                guardNames?.clearQuietly(etFirstName)
+                LiveGuardMotionHelper.restoreFieldBackground(etMiddleName)
+                LiveGuardMotionHelper.restoreFieldBackground(etLastName)
+                LiveGuardMotionHelper.restoreFieldBackground(etSuffix)
+            }
+            return null
+        }
+
+        fun validateEmailLiveField(
+            enforceRequired: Boolean = false,
+            forcePulse: Boolean = false
+        ): Boolean {
+            val raw = etEmail.text?.toString().orEmpty()
+            val trimmed = raw.trim()
+            val hasImmediateTypo = raw.any { it.isWhitespace() }
+            val shouldEvaluate = enforceRequired || emailTouched || emailHadError || hasImmediateTypo
+            val issue = if (shouldEvaluate) {
+                MemberFormLiveValidator.validateEmailLive(
+                    email = trimmed,
+                    enforceRequired = enforceRequired || emailTouched,
+                    checkDisposable = true
+                )
+            } else null
+
+            if (issue != null) {
+                emailHadError = true
+                guardEmail?.showIssue(issue, targetFieldView = etEmail, forcePulse = forcePulse)
+                return false
+            }
+
+            if (emailHadError && trimmed.isNotBlank()) {
+                emailHadError = false
+                guardEmail?.showVerifiedAndCollapse(
+                    title = "Email Verified",
+                    message = "Ready for verification and account security alerts.",
+                    targetFieldView = etEmail
+                )
+            } else if (!emailHadError) {
+                guardEmail?.clearQuietly(etEmail)
+            }
+            return true
+        }
+
+        fun refreshRegisterCta() {
+            val f = etFirstName?.text?.toString().orEmpty()
+            val m = etMiddleName?.text?.toString().orEmpty()
+            val l = etLastName?.text?.toString().orEmpty()
+            val s = etSuffix?.text?.toString().orEmpty()
+            val e = etEmail.text?.toString().orEmpty()
+            val hasNameErr = etFirstName != null && (
+                MemberFormLiveValidator.validatePersonalNameLive(MemberFormLiveValidator.FIELD_FIRST_NAME, f, "First Name", true, firstTouched) != null ||
+                    MemberFormLiveValidator.validatePersonalNameLive(MemberFormLiveValidator.FIELD_MIDDLE_NAME, m, "Middle Name", false, middleTouched) != null ||
+                    MemberFormLiveValidator.validatePersonalNameLive(MemberFormLiveValidator.FIELD_LAST_NAME, l, "Last Name", true, lastTouched) != null ||
+                    MemberFormLiveValidator.validatePersonalNameLive(MemberFormLiveValidator.FIELD_SUFFIX, s, "Suffix", false, suffixTouched) != null
+                )
+            val hasEmailErr = (emailTouched || emailHadError || e.any { it.isWhitespace() }) &&
+                MemberFormLiveValidator.validateEmailLive(e, emailTouched, checkDisposable = true) != null
+            updateRegisterCtaVisualLock(hasNameErr || hasEmailErr)
+        }
+        refreshRegisterCtaCallback = { refreshRegisterCta() }
+
         etFullName.doOnTextChanged { _, _, _, _ -> etFullName.error = null }
-        etFirstName?.doOnTextChanged { _, _, _, _ -> etFirstName?.error = null }
-        etMiddleName?.doOnTextChanged { _, _, _, _ -> etMiddleName?.error = null }
-        etLastName?.doOnTextChanged { _, _, _, _ -> etLastName?.error = null }
-        etSuffix?.doOnTextChanged { _, _, _, _ -> etSuffix?.error = null }
-        etEmail.doOnTextChanged { _, _, _, _ -> etEmail.error = null }
+        etFirstName?.doOnTextChanged { _, _, _, _ ->
+            etFirstName.error = null
+            if (!isProgrammaticNameChange) {
+                validateNamesLive()
+                refreshRegisterCta()
+            }
+        }
+        etMiddleName?.doOnTextChanged { _, _, _, _ ->
+            etMiddleName.error = null
+            if (!isProgrammaticNameChange) {
+                validateNamesLive()
+                refreshRegisterCta()
+            }
+        }
+        etLastName?.doOnTextChanged { _, _, _, _ ->
+            etLastName.error = null
+            if (!isProgrammaticNameChange) {
+                validateNamesLive()
+                refreshRegisterCta()
+            }
+        }
+        etSuffix?.doOnTextChanged { _, _, _, _ ->
+            etSuffix.error = null
+            if (!isProgrammaticNameChange) {
+                validateNamesLive()
+                refreshRegisterCta()
+            }
+        }
+        etFirstName?.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) { firstTouched = true; validateNamesLive(); refreshRegisterCta() }
+        }
+        etMiddleName?.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) { middleTouched = true; validateNamesLive(); refreshRegisterCta() }
+        }
+        etLastName?.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) { lastTouched = true; validateNamesLive(); refreshRegisterCta() }
+        }
+        etSuffix?.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) { suffixTouched = true; validateNamesLive(); refreshRegisterCta() }
+        }
+
+        etEmail.doOnTextChanged { _, _, _, _ ->
+            etEmail.error = null
+            validateEmailLiveField()
+            refreshRegisterCta()
+        }
         etPassword.doOnTextChanged { _, _, _, _ -> etPassword.error = null }
         etConfirmPassword.doOnTextChanged { _, _, _, _ -> etConfirmPassword.error = null }
 
@@ -151,6 +362,7 @@ class RegisterActivity : AppCompatActivity() {
                 currentText
             }
             if (username.isNotBlank()) {
+                emailTouched = true
                 etEmail.setText("$username$domainSuffix")
                 etEmail.setSelection(etEmail.text.length)
             } else {
@@ -158,6 +370,8 @@ class RegisterActivity : AppCompatActivity() {
                 etEmail.setSelection(0)
             }
             etEmail.error = null
+            validateEmailLiveField()
+            refreshRegisterCta()
         }
 
         chipGmail?.setOnClickListener { attachDomainToEmail("@gmail.com") }
@@ -168,21 +382,26 @@ class RegisterActivity : AppCompatActivity() {
         // Live validation on focus loss
         etEmail.setOnFocusChangeListener { _, hasFocus ->
             if (!hasFocus) {
-                val input = etEmail.text.toString().trim()
-                if (input.isNotEmpty()) {
-                    val result = RegistrationValidator.validateEmail(input)
-                    if (result is RegistrationValidator.FieldResult.Invalid) {
-                        etEmail.error = result.errorMessage
-                    }
-                }
+                emailTouched = true
+                validateEmailLiveField()
+                refreshRegisterCta()
             }
         }
 
         btnCreate.setOnClickListener {
+            firstTouched = true
+            middleTouched = true
+            lastTouched = true
+            suffixTouched = true
+            emailTouched = true
+            val nameGuardTarget = validateNamesLive(enforceRequired = true, forcePulse = true)
+            val emailValid = validateEmailLiveField(enforceRequired = true, forcePulse = true)
+            refreshRegisterCta()
             val first = etFirstName?.text?.toString()?.trim().orEmpty()
             val mid = etMiddleName?.text?.toString()?.trim().orEmpty()
             val last = etLastName?.text?.toString()?.trim().orEmpty()
-            val suf = etSuffix?.text?.toString()?.trim().orEmpty()
+            val rawSuf = etSuffix?.text?.toString()?.trim().orEmpty()
+            val suf = com.example.btproject2.utils.PhilippineNameRules.normalizeSuffix(rawSuf)
             val structuredName = listOf(first, mid, last, suf).filter { it.isNotBlank() }.joinToString(" ")
             val fullName = if (structuredName.isNotBlank()) structuredName else etFullName.text.toString().trim().replace("\\s+".toRegex(), " ")
 
@@ -197,7 +416,15 @@ class RegisterActivity : AppCompatActivity() {
                 confirmPassword = confirmPassword
             )
 
-            if (!validation.isValid) {
+            // Also validate individual visible fields accurately so errors never target a GONE legacy view
+            val firstErr = com.example.btproject2.utils.PhilippineNameRules.validateNameField(first, "First name", required = true)
+            val midErr = com.example.btproject2.utils.PhilippineNameRules.validateNameField(mid, "Middle name", required = false)
+            val lastErr = com.example.btproject2.utils.PhilippineNameRules.validateNameField(last, "Last name", required = true)
+            val sufErr = if (rawSuf.isNotBlank() && suf.equals(rawSuf, ignoreCase = true)) {
+                com.example.btproject2.utils.PhilippineNameRules.validateNameField(suf, "Suffix", required = false)
+            } else null
+
+            if (!validation.isValid || (etFirstName != null && (firstErr != null || midErr != null || lastErr != null || sufErr != null))) {
                 var firstErrorField: EditText? = null
 
                 if (validation.confirmPasswordResult is RegistrationValidator.FieldResult.Invalid) {
@@ -209,52 +436,48 @@ class RegisterActivity : AppCompatActivity() {
                     firstErrorField = etPassword
                 }
                 if (validation.emailResult is RegistrationValidator.FieldResult.Invalid) {
-                    etEmail.error = validation.emailResult.errorMessage
+                    if (guardEmail == null) {
+                        etEmail.error = validation.emailResult.errorMessage
+                    }
                     firstErrorField = etEmail
                 }
-                if (validation.fullNameResult is RegistrationValidator.FieldResult.Invalid) {
-                    if (etFirstName != null && etFirstName.text.isNullOrBlank()) {
-                        etFirstName.error = "First name is required."
-                        firstErrorField = etFirstName
-                    } else if (etLastName != null && etLastName.text.isNullOrBlank()) {
-                        etLastName.error = "Last name is required."
-                        firstErrorField = etLastName
-                    } else {
-                        etFullName.error = validation.fullNameResult.errorMessage
-                        firstErrorField = etFirstName ?: etFullName
-                    }
+                if (nameGuardTarget != null) {
+                    firstErrorField = nameGuardTarget
+                } else if (etFirstName != null && firstErr != null) {
+                    etFirstName.error = firstErr
+                    firstErrorField = etFirstName
+                } else if (etLastName != null && lastErr != null) {
+                    etLastName.error = lastErr
+                    firstErrorField = etLastName
+                } else if (etMiddleName != null && midErr != null) {
+                    etMiddleName.error = midErr
+                    firstErrorField = etMiddleName
+                } else if (etSuffix != null && sufErr != null) {
+                    etSuffix.error = sufErr
+                    firstErrorField = etSuffix
+                } else if (validation.fullNameResult is RegistrationValidator.FieldResult.Invalid) {
+                    val visibleTarget = etLastName?.takeIf { last.count { ch -> ch.isLetter() } < 2 }
+                        ?: etFirstName
+                        ?: etFullName
+                    visibleTarget.error = validation.fullNameResult.errorMessage
+                    firstErrorField = visibleTarget
+                }
+
+                if (!emailValid) {
+                    firstErrorField = etEmail
                 }
 
                 firstErrorField?.requestFocus()
+                return@setOnClickListener
+            }
+
+            if (!emailValid || nameGuardTarget != null) {
+                (nameGuardTarget ?: etEmail).requestFocus()
                 return@setOnClickListener
             }
 
             if (!isTosAccepted) {
                 openTermsBottomSheet()
-                return@setOnClickListener
-            }
-
-            if (!validation.isValid) {
-                var firstErrorField: EditText? = null
-
-                if (validation.confirmPasswordResult is RegistrationValidator.FieldResult.Invalid) {
-                    etConfirmPassword.error = validation.confirmPasswordResult.errorMessage
-                    firstErrorField = etConfirmPassword
-                }
-                if (validation.passwordResult is RegistrationValidator.FieldResult.Invalid) {
-                    etPassword.error = validation.passwordResult.errorMessage
-                    firstErrorField = etPassword
-                }
-                if (validation.emailResult is RegistrationValidator.FieldResult.Invalid) {
-                    etEmail.error = validation.emailResult.errorMessage
-                    firstErrorField = etEmail
-                }
-                if (validation.fullNameResult is RegistrationValidator.FieldResult.Invalid) {
-                    etFullName.error = validation.fullNameResult.errorMessage
-                    firstErrorField = etFullName
-                }
-
-                firstErrorField?.requestFocus()
                 return@setOnClickListener
             }
 

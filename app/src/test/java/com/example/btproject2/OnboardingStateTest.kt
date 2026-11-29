@@ -143,7 +143,7 @@ class OnboardingStateTest {
         assertTrue(state.seenTutorialKeys.isEmpty())
 
         val allKeys = com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.values()
-        assertEquals(16, allKeys.size)
+        assertEquals(28, allKeys.size)
 
         for (feature in allKeys) {
             val steps = com.example.btproject2.utils.KinTraceSpotlightManager.getPresetSteps(feature)
@@ -203,24 +203,27 @@ class OnboardingStateTest {
     }
 
     @Test
-    fun testHomeStage2DashboardPresetSteps_has13StepsStartingFromTopBar() {
+    fun testHomeStage2DashboardPresetSteps_has16StepsStartingFromTopBar() {
         val steps = com.example.btproject2.utils.KinTraceSpotlightManager.getPresetSteps(
             com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.HOME_STAGE2_DASHBOARD
         )
-        assertEquals("Home Stage 2 Dashboard tutorial must have exactly 13 steps", 13, steps.size)
+        assertEquals("Home Stage 2 Dashboard tutorial must have all 16 steps", 16, steps.size)
         assertEquals("Step 1 must target Profile Avatar", R.id.tvProfileInitial, steps[0].targetViewId)
-        assertEquals("Step 2 must target KinAcademy Button", R.id.btnKinAcademy, steps[1].targetViewId)
-        assertEquals("Step 3 must target Notifications Bell", R.id.btnNotificationBell, steps[2].targetViewId)
-        assertEquals("Step 4 must target Active Tree Title Pill", R.id.tvTreeTitle, steps[3].targetViewId)
-        assertEquals("Step 5 must target Theme Toggle", R.id.btnThemeToggle, steps[4].targetViewId)
+        assertEquals("Step 2 must target Theme Toggle", R.id.btnThemeToggle, steps[1].targetViewId)
+        assertEquals("Step 3 must target Copper Guide Pill", R.id.btnGuidedTour, steps[2].targetViewId)
+        assertEquals("Step 4 must target Notifications Bell", R.id.btnNotificationBell, steps[3].targetViewId)
+        assertEquals("Step 5 must target Active Tree Title Pill", R.id.tvTreeTitle, steps[4].targetViewId)
         assertEquals("Step 6 must target Add Member Hero", R.id.btnAddMemberHero, steps[5].targetViewId)
         assertEquals("Step 7 must target Family Insights Hero", R.id.btnFamilyInsightsHero, steps[6].targetViewId)
-        assertEquals("Step 8 must target View Tree", R.id.cardViewTree, steps[7].targetViewId)
+        assertEquals("Step 8 must target Bloodline Storybook Card", R.id.cardStorybookStream, steps[7].targetViewId)
         assertEquals("Step 9 must target Records", R.id.cardRecords, steps[8].targetViewId)
-        assertEquals("Step 10 must target Trace", R.id.cardTrace, steps[9].targetViewId)
-        assertEquals("Step 11 must target Merge", R.id.cardMerge, steps[10].targetViewId)
-        assertEquals("Step 12 must target Privacy", R.id.btnPrivacy, steps[11].targetViewId)
-        assertEquals("Step 13 must target Export Tree", R.id.cardExportTree, steps[12].targetViewId)
+        assertEquals("Step 10 must target Learn & Trivia Card", R.id.cardLearnStream, steps[9].targetViewId)
+        assertEquals("Step 11 must target Recent Trace Card", R.id.cardRecentStream, steps[10].targetViewId)
+        assertEquals("Step 12 must target Home Tab", R.id.navHome, steps[11].targetViewId)
+        assertEquals("Step 13 must target Tree Tab", R.id.navTree, steps[12].targetViewId)
+        assertEquals("Step 14 must target Trace Center Tab", R.id.navTrace, steps[13].targetViewId)
+        assertEquals("Step 15 must target Learn Tab", R.id.navLearn, steps[14].targetViewId)
+        assertEquals("Step 16 must target Manage Tab", R.id.navManage, steps[15].targetViewId)
 
         steps.forEach { step ->
             assertTrue("Step title must be in layman terms", step.title.isNotBlank())
@@ -236,7 +239,7 @@ class OnboardingStateTest {
         )
         assertEquals("Add Member must have exactly 3 progressive steps", 3, steps.size)
         assertEquals(R.id.etFirstName, steps[0].targetViewId)
-        assertEquals(R.id.spinnerFather, steps[1].targetViewId)
+        assertEquals(R.id.rowFatherSelector, steps[1].targetViewId)
         assertEquals(R.id.btnSaveMember, steps[2].targetViewId)
 
         steps.forEach { step ->
