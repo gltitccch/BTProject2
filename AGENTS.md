@@ -135,3 +135,13 @@ Whenever the user signals either mode or cue, immediately shift mental operation
   - Always run complete verification (`.\gradlew.bat testDebugUnitTest`, debug compilation, and zero regression audit) after every change.
   - No remote pushes to GitHub without the explicit `/push` command.
 
+### 3. `Update Mode` Cue:
+- **Core Focus**: Bump the app version, push to GitHub, and build a fresh signed `app-release.apk` so the user can upload it to GitHub Releases and publish via Admin Citadel.
+- **Execution Protocol**:
+  1. Bump `versionCode` by `+1` and increment `versionName` (e.g., `1.6.0` -> `1.6.1`, or use a custom version if specified by the user) in `app/build.gradle.kts` so Android & Admin Citadel recognize it as a newer update.
+  2. Run all unit tests (`.\gradlew.bat testDebugUnitTest`) and verify there are **0 failures** and **0 secret keys** in tracked files.
+  3. Check local git status, commit the version bump and any pending verified changes, and push to `origin` (`main` and `master` on `https://github.com/gltitccch/BTProject2.git`).
+  4. Build the signed release APK (`.\gradlew.bat assembleRelease`) to generate `app/build/outputs/apk/release/app-release.apk`.
+  5. Report the new `versionCode`, `versionName`, remote commit hash, and exact clickable link/folder path to `app-release.apk` (so the user can upload it straight to GitHub Releases and Admin Citadel).
+
+
