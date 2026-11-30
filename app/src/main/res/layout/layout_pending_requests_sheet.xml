@@ -4,172 +4,208 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@drawable/bg_bottom_sheet_dialog"
-    android:padding="20dp">
+    android:background="@drawable/bg_pillar_card_24"
+    android:paddingBottom="22dp">
 
-    <!-- Top Drag Handle -->
+    <!-- Drag Bar -->
     <View
-        android:layout_width="48dp"
+        android:layout_width="38dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
-        android:background="@drawable/bg_bottom_sheet_handle"
-        android:layout_marginBottom="16dp" />
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_pillar_drag_handle" />
 
-    <!-- Header Row -->
+    <!-- Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:layout_marginBottom="4dp">
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="12dp">
 
-        <TextView
-            android:id="@+id/tvSheetHeaderIcon"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="🔑"
-            android:textSize="20sp"
-            android:layout_marginEnd="8dp" />
-
-        <TextView
-            android:id="@+id/tvSheetTitle"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Pending Access &amp; Role Requests"
-            android:textSize="16.5sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_primary" />
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/tvSheetCountBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="0 Pending"
-            android:textSize="11.5sp"
-            android:textStyle="bold"
-            android:textColor="@color/btn_gold_text"
-            android:background="@drawable/badge_pill_gold"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="3dp"
-            android:layout_marginEnd="10dp" />
+            <TextView
+                android:id="@+id/tvSheetTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Pending Requests"
+                android:fontFamily="serif"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_ink" />
 
-        <TextView
-            android:id="@+id/btnSheetClose"
+            <TextView
+                android:id="@+id/tvSheetSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Approve who enters or edits the tree"
+                android:textSize="11.5sp"
+                android:textColor="@color/pillar_ink_2"
+                android:layout_marginTop="2dp" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/btnCloseSheet"
             android:layout_width="32dp"
             android:layout_height="32dp"
-            android:gravity="center"
-            android:text="✕"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_secondary"
-            android:background="?attr/selectableItemBackgroundBorderless" />
+            android:background="@drawable/bg_pillar_chip"
+            android:clickable="true"
+            android:focusable="true">
+
+            <ImageView
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_pillar_close"
+                app:tint="@color/pillar_ink_2"
+                android:contentDescription="Close" />
+        </FrameLayout>
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/tvSheetSubtitle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Review relatives requesting to join via invite code or asking for Editor upgrade."
-        android:textSize="12.5sp"
-        android:textColor="@color/text_secondary"
-        android:lineSpacingExtra="2dp"
-        android:layout_marginBottom="14dp" />
-
-    <!-- Two-Tab Switcher: Join Requests vs Role Upgrades -->
+    <!-- Editorial Underline Tabs (Join Requests | Role Upgrades) -->
     <LinearLayout
         android:id="@+id/layoutSheetTabs"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:background="@drawable/badge_pill_dark"
-        android:padding="3dp"
-        android:layout_marginBottom="14dp">
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp">
 
-        <TextView
-            android:id="@+id/btnTabJoinRequests"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="🔑 Join Requests (0)"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:textColor="@color/btn_gold_text"
-            android:background="@drawable/badge_pill_gold"
+        <LinearLayout
+            android:id="@+id/tabPendingJoins"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginEnd="20dp"
             android:clickable="true"
-            android:focusable="true" />
+            android:focusable="true">
 
-        <TextView
-            android:id="@+id/btnTabRoleUpgrades"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="🍃 Role Upgrades (0)"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_secondary"
-            android:background="@android:color/transparent"
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingTop="6dp"
+                android:paddingBottom="8dp">
+
+                <TextView
+                    android:id="@+id/tvTabJoinLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Join Requests (0)"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink" />
+
+                <View
+                    android:id="@+id/viewTabJoinDot"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_live_indicator_green"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <View
+                android:id="@+id/viewTabJoinUnderline"
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:background="@color/pillar_accent" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tabPendingUpgrades"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
             android:clickable="true"
-            android:focusable="true" />
+            android:focusable="true">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingTop="6dp"
+                android:paddingBottom="8dp">
+
+                <TextView
+                    android:id="@+id/tvTabUpgradeLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Role Upgrades (0)"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink_3" />
+
+                <View
+                    android:id="@+id/viewTabUpgradeDot"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_live_indicator_green"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <View
+                android:id="@+id/viewTabUpgradeUnderline"
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:background="@color/pillar_accent"
+                android:visibility="invisible" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- Batch Approve All Action Button -->
-    <androidx.appcompat.widget.AppCompatButton
-        android:id="@+id/btnApproveAllRequests"
+    <View
         android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:text="✓ Accept All to Tree"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:textColor="@color/btn_gold_text"
-        android:background="@drawable/btn_primary_bg"
-        android:textAllCaps="false"
-        android:layout_marginBottom="14dp" />
-
-    <!-- Scrollable Pending Requests List -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvSheetPendingRequests"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:nestedScrollingEnabled="true"
-        android:maxHeight="360dp" />
+        android:layout_height="1dp"
+        android:background="@color/pillar_border_hair" />
 
     <!-- Empty State -->
     <LinearLayout
-        android:id="@+id/layoutSheetEmptyState"
+        android:id="@+id/layoutPendingSheetEmpty"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
-        android:paddingVertical="30dp"
+        android:padding="28dp"
         android:visibility="gone">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="✨"
-            android:textSize="32sp"
-            android:layout_marginBottom="8dp" />
 
         <TextView
             android:id="@+id/tvSheetEmptyTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="All Caught Up!"
-            android:textSize="15sp"
+            android:text="No pending requests"
+            android:textSize="14sp"
             android:textStyle="bold"
-            android:textColor="@color/text_primary"
-            android:layout_marginBottom="4dp" />
+            android:textColor="@color/pillar_ink" />
 
         <TextView
-            android:id="@+id/tvSheetEmptySub"
+            android:id="@+id/tvSheetEmptyDesc"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="No pending requests in this tab right now."
-            android:textSize="12.5sp"
-            android:textColor="@color/text_secondary" />
+            android:text="Everything here has been reviewed."
+            android:textSize="12sp"
+            android:textColor="@color/pillar_ink_2"
+            android:gravity="center"
+            android:layout_marginTop="4dp" />
     </LinearLayout>
 
+    <!-- Live List -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvPendingRequestsSheet"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="14dp"
+        android:clipToPadding="false" />
 </LinearLayout>

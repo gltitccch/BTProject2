@@ -96,7 +96,10 @@ class FamilyTreeActivity : AppCompatActivity() {
     private var latestGenMap: Map<String, Int> = emptyMap()
     private var selectedFanPersonId: String? = null
     private var pendingFocusMemberId: String? = null
-    private var isViewer = false
+    private var treePrivacy: com.example.btproject2.models.PrivacySettings = com.example.btproject2.models.PrivacySettings()
+    private var effectiveRole: com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole =
+        com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+    private var isViewer = true
     fun isViewerUser(): Boolean = isViewer
 
     internal val syncCoordinator by lazy {
@@ -206,49 +209,85 @@ class FamilyTreeActivity : AppCompatActivity() {
         val authHelper = com.example.btproject2.firebase.AuthHelper()
         val currentUserId = authHelper.getCurrentUserId() ?: ""
 
+        fun applyRoleAndPrivacyToUi() {
+            val isOwnerRole = effectiveRole.isOwnerOrCoOwner
+            val isEditorRole = effectiveRole.hasEditRights && !isOwnerRole
+            isViewer = !effectiveRole.hasEditRights
+            when {
+                isOwnerRole -> {
+                    tvTreeRoleBadge.text = "★ Owner • Full access"
+                    layoutViewerBanner.visibility = View.GONE
+                }
+                isEditorRole -> {
+                    tvTreeRoleBadge.text = "✎ Editor - Edit access"
+                    layoutViewerBanner.visibility = View.GONE
+                }
+                else -> {
+                    tvTreeRoleBadge.text = "Viewer • Read-only access"
+                    layoutViewerBanner.visibility = View.VISIBLE
+                }
+            }
+            if (::treeAdapter.isInitialized) {
+                treeAdapter.privacySettings = treePrivacy
+                treeAdapter.effectiveRole = effectiveRole
+                treeAdapter.notifyDataSetChanged()
+            }
+            if (::fanChartView.isInitialized) {
+                fanChartView.isViewerPrivacyMode = isViewer
+                fanChartView.hideDeceasedStatus = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, effectiveRole)
+                fanChartView.hideBirthDates = isViewer && (treePrivacy.hideBirthDates || treePrivacy.protectLivingRelatives)
+                fanChartView.invalidate()
+            }
+            if (::chipLensVital.isInitialized) {
+                chipLensVital.visibility = if (com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, effectiveRole)) {
+                    View.GONE
+                } else {
+                    View.VISIBLE
+                }
+            }
+            applyViewerStateToFanAction()
+        }
+
+        applyRoleAndPrivacyToUi()
+
+        firestoreHelper.getPrivacySettings(treeId,
+            onSuccess = { privacy ->
+                treePrivacy = privacy
+                applyRoleAndPrivacyToUi()
+            },
+            onFailure = {}
+        )
+
         firestoreHelper.getTree(treeId,
             onSuccess = { tree ->
                 if (tree != null && tree.name.isNotBlank()) {
                     currentTreeName = tree.name
                 }
-                val isOwner = tree == null || tree.isOwnedBy(currentUserId)
-                if (isOwner) {
-                    isViewer = false
-                    tvTreeRoleBadge.text = "★ Owner • Full access"
-                    layoutViewerBanner.visibility = View.GONE
-                    applyViewerStateToFanAction()
+                if (tree == null) {
+                    effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                    applyRoleAndPrivacyToUi()
                 } else {
                     firestoreHelper.getUserMembership(currentUserId, treeId,
                         onSuccess = { member ->
-                            val role = member?.role ?: "Viewer"
-                            when (role.lowercase()) {
-                                "editor" -> {
-                                    isViewer = false
-                                    tvTreeRoleBadge.text = "✎ Editor - Edit access"
-                                    layoutViewerBanner.visibility = View.GONE
-                                }
-                                else -> {
-                                    isViewer = true
-                                    tvTreeRoleBadge.text = "Viewer • Read-only access"
-                                    layoutViewerBanner.visibility = View.VISIBLE
-                                }
-                            }
-                            applyViewerStateToFanAction()
+                            effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(
+                                currentUserId = currentUserId,
+                                tree = tree,
+                                member = member,
+                                privacy = treePrivacy,
+                                networkFailed = false
+                            )
+                            applyRoleAndPrivacyToUi()
                         },
                         onFailure = {
-                            isViewer = true
-                            tvTreeRoleBadge.text = "Viewer • Read-only access"
-                            layoutViewerBanner.visibility = View.VISIBLE
-                            applyViewerStateToFanAction()
+                            effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                            applyRoleAndPrivacyToUi()
                         }
                     )
                 }
             },
             onFailure = {
-                isViewer = false
-                tvTreeRoleBadge.text = "★ Owner • Full access"
-                layoutViewerBanner.visibility = View.GONE
-                applyViewerStateToFanAction()
+                effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                applyRoleAndPrivacyToUi()
             }
         )
 
@@ -361,11 +400,20 @@ class FamilyTreeActivity : AppCompatActivity() {
         }
     }
 
+    private val accessGuard = com.example.btproject2.sync.ActiveTreeAccessGuard()
+
     override fun onStart() {
         super.onStart()
         syncCoordinator.register()
         com.example.btproject2.utils.NetworkStateMonitor.startMonitoring(this)
         com.example.btproject2.utils.NetworkStateMonitor.addListener(networkListener)
+        val effectiveTreeId = treeId.ifBlank { com.example.btproject2.utils.TreePreferences.getActiveTreeId(this) }
+        accessGuard.attach(this, effectiveTreeId) { loadTree() }
+    }
+
+    override fun onStop() {
+        accessGuard.detach()
+        super.onStop()
     }
 
     override fun onResume() {
@@ -838,7 +886,14 @@ class FamilyTreeActivity : AppCompatActivity() {
             cardFanSearchResults.visibility = View.GONE
             return
         }
-        val matches = FanChartLayoutEngine.findSearchMatches(trimmed, allPersons, latestGenMap, limit = 6)
+        val matches = FanChartLayoutEngine.findSearchMatches(
+            query = trimmed,
+            persons = allPersons,
+            genMap = latestGenMap,
+            limit = 6,
+            privacy = treePrivacy,
+            role = effectiveRole
+        )
         containerFanSearchResults.removeAllViews()
 
         val density = resources.displayMetrics.density
@@ -865,14 +920,16 @@ class FamilyTreeActivity : AppCompatActivity() {
                     setOnClickListener { jumpToFanSearchResult(p) }
                 }
                 val nameTv = TextView(this).apply {
-                    text = p.standardDisplayName.ifBlank { "${p.firstName} ${p.lastName}".trim() }
+                    text = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayNameFor(p, treePrivacy, effectiveRole)
                     textSize = 12f
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(textPrimary)
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
                 val gen = latestGenMap[p.id] ?: 1
-                val yrs = FanChartLayoutEngine.formatYearsLabel(p)
+                val hideBirth = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideBirthDate(p, treePrivacy, effectiveRole)
+                val hideVital = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, effectiveRole)
+                val yrs = if (hideBirth || hideVital) "" else FanChartLayoutEngine.formatYearsLabel(p)
                 val metaTv = TextView(this).apply {
                     text = if (yrs.isNotBlank()) "Gen $gen · $yrs" else "Gen $gen"
                     textSize = 10.5f
@@ -910,11 +967,13 @@ class FamilyTreeActivity : AppCompatActivity() {
     }
 
     private fun updateFanActionCardContent(person: Person, slice: FanSlice?) {
-        val initials = person.avatarMonogram
-        val fullName = person.standardDisplayName.ifBlank { "${person.firstName} ${person.lastName}".trim() }
-        val memorialSuffix = if (!person.isLiving) " †" else ""
+        val initials = if (com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideIdentity(person, treePrivacy, effectiveRole)) "PR" else person.avatarMonogram
+        val fullName = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayNameFor(person, treePrivacy, effectiveRole)
+        val hideVital = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, effectiveRole)
+        val hideBirth = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideBirthDate(person, treePrivacy, effectiveRole)
+        val memorialSuffix = if (!person.isLiving && !hideVital) " †" else ""
         val gen = slice?.generationNumber ?: latestGenMap[person.id] ?: 1
-        val years = FanChartLayoutEngine.formatYearsLabel(person)
+        val years = if (hideBirth || hideVital) "" else FanChartLayoutEngine.formatYearsLabel(person)
         val kidCount = allPersons.count { it.fatherId == person.id || it.motherId == person.id }
         val kidsText = if (kidCount == 1) "1 child" else "$kidCount children"
         val role = slice?.roleLabel?.takeIf { it.isNotBlank() && !it.startsWith("Gen ") }

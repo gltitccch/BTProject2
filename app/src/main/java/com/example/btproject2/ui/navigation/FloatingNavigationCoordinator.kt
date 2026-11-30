@@ -21,13 +21,33 @@ import com.example.btproject2.ui.activities.LearnHubActivity
 import com.example.btproject2.ui.activities.ManageVaultActivity
 import com.example.btproject2.ui.activities.TraceActivity
 import com.example.btproject2.ui.activities.TreeHubActivity
+import com.example.btproject2.utils.ManagePrivacyBadgeCoordinator
 import com.example.btproject2.utils.TreePreferences
+import java.util.WeakHashMap
 
 /**
  * Single source of truth coordinator for the Five-Pillar Floating Heritage Island bottom navigation
  * (`Home · Tree · Trace [Center Spotlight] · Learn · Manage`).
  */
 object FloatingNavigationCoordinator {
+
+    private val manageBadgeBindings = WeakHashMap<View, ManagePrivacyBadgeCoordinator.BadgeBinding>()
+
+    private fun bindManageTabLiveBadge(navManage: LinearLayout, dotView: View?, treeId: String) {
+        if (dotView == null) return
+        manageBadgeBindings.remove(navManage)?.release()
+        val binding = ManagePrivacyBadgeCoordinator.bind(treeId, listOf(dotView))
+        if (binding != null) {
+            manageBadgeBindings[navManage] = binding
+            navManage.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+                override fun onViewDetachedFromWindow(v: View) {
+                    manageBadgeBindings.remove(v)?.release()
+                    v.removeOnAttachStateChangeListener(this)
+                }
+            })
+        }
+    }
 
     enum class NavTab {
         HOME, TREE, TRACE, LEARN, MANAGE, PROFILE
@@ -64,6 +84,10 @@ object FloatingNavigationCoordinator {
 
         val ivNavManage = activity.findViewById<ImageView?>(R.id.ivNavManage)
         val tvNavManage = activity.findViewById<TextView?>(R.id.tvNavManage)
+        val viewNavManageDot = activity.findViewById<View?>(R.id.viewNavManageDot)
+
+        // Automatically keep Manage tab green/urgent indicator dot synced across all 5 pillars
+        bindManageTabLiveBadge(navManage, viewNavManageDot, treeIdProvider())
 
         val activeColor = ContextCompat.getColor(activity, R.color.pillar_accent)
         val inactiveColor = ContextCompat.getColor(activity, R.color.pillar_ink_3)

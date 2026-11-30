@@ -42,6 +42,7 @@ class ReunionHostActivity : AppCompatActivity() {
     private var currentSession: ClanTriviaSession? = null
     private var sessionListener: ListenerRegistration? = null
     private var loadedTreeMembers: List<com.example.btproject2.models.Person> = emptyList()
+    private var treePrivacy: com.example.btproject2.models.PrivacySettings = com.example.btproject2.models.PrivacySettings()
 
     // Top Bar
     private lateinit var btnHostBack: TextView
@@ -121,6 +122,45 @@ class ReunionHostActivity : AppCompatActivity() {
             com.example.btproject2.ui.dialogs.KinTraceQuickAssistBottomSheet.show(
                 this,
                 com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.KIN_CLASH_HOST
+            )
+        }
+        // Enforce role & privacy before hosting live KinClash sessions
+        val fh = FirestoreHelper()
+        val targetTree = TreePreferences.getActiveTreeId(this)
+        val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+        if (targetTree.isNotBlank() && uid.isNotBlank()) {
+            fh.getPrivacySettings(
+                targetTree,
+                onSuccess = { settings -> treePrivacy = settings },
+                onFailure = {}
+            )
+            fh.getTree(
+                targetTree,
+                onSuccess = { tree ->
+                    if (tree == null) return@getTree
+                    fh.getUserMembership(
+                        userId = uid,
+                        treeId = targetTree,
+                        onSuccess = { member ->
+                            val role = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(
+                                currentUserId = uid,
+                                tree = tree,
+                                member = member,
+                                privacy = treePrivacy
+                            )
+                            if (!role.hasEditRights || treePrivacy.isTreeLocked) {
+                                com.example.btproject2.utils.KinTraceAlert.warning(
+                                    this,
+                                    "Host Access Restricted",
+                                    "Only Owners and Editors on an unlocked tree can host live KinClash trivia rooms."
+                                )
+                                finish()
+                            }
+                        },
+                        onFailure = {}
+                    )
+                },
+                onFailure = {}
             )
         }
         initSession()
@@ -321,7 +361,7 @@ class ReunionHostActivity : AppCompatActivity() {
         // Generate initial procedural question deck from tree members
         val cachedMembers = FirestoreHelper.getCachedPersons(activeTreeId) ?: emptyList()
         loadedTreeMembers = cachedMembers
-        val initialQuestions = ClanTriviaEngine.generateQuestionDeck(cachedMembers, maxQuestions = desiredQuestionCount)
+        val initialQuestions = ClanTriviaEngine.generateQuestionDeck(cachedMembers, maxQuestions = desiredQuestionCount, privacy = treePrivacy)
 
         val newSession = ClanTriviaSession(
             pin = roomPin,
@@ -351,7 +391,7 @@ class ReunionHostActivity : AppCompatActivity() {
                         onSuccess = { liveMembers ->
                             if (liveMembers.isNotEmpty()) {
                                 loadedTreeMembers = liveMembers
-                                val enrichedQuestions = ClanTriviaEngine.generateQuestionDeck(liveMembers, maxQuestions = desiredQuestionCount)
+                                val enrichedQuestions = ClanTriviaEngine.generateQuestionDeck(liveMembers, maxQuestions = desiredQuestionCount, privacy = treePrivacy)
                                 db.collection("trivia_sessions").document(roomPin)
                                     .update("questions", enrichedQuestions)
                             }
@@ -671,7 +711,8 @@ class ReunionHostActivity : AppCompatActivity() {
         val finalizedDeck = ClanTriviaEngine.generateQuestionDeck(
             members = members,
             maxQuestions = desiredQuestionCount,
-            customQuestions = customJokes
+            customQuestions = customJokes,
+            privacy = treePrivacy
         )
 
         if (finalizedDeck.isEmpty()) {

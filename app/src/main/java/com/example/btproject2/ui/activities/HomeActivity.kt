@@ -31,6 +31,7 @@ import java.util.Locale
 import com.example.btproject2.utils.ThemePreferences
 import com.example.btproject2.ui.dialogs.WelcomeStoryDialogFragment
 import com.example.btproject2.ui.dialogs.ClanProfileBottomSheet
+import com.example.btproject2.ui.dialogs.FamilyTreeSwitcherBottomSheet
 import com.example.btproject2.utils.OnboardingPreferences
 import com.example.btproject2.models.UserOnboardingState
 import android.widget.ProgressBar
@@ -63,6 +64,12 @@ class HomeActivity : AppCompatActivity() {
     private val authHelper = AuthHelper()
     private val firestoreHelper = FirestoreHelper()
     private var treeId: String = ""
+    private var currentActiveTreeRole: String = "Viewer"
+    private var currentTreePrivacy: com.example.btproject2.models.PrivacySettings =
+        com.example.btproject2.models.PrivacySettings(protectLivingRelatives = true)
+    private var currentEffectiveRole: com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole =
+        com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+    private var latestLoadedPersons: List<Person> = emptyList()
     private var userOwnedTrees: List<FamilyTree> = emptyList()
     private var userPendingTrees: List<FamilyTree> = emptyList()
     private val recentlyDeletedIds = mutableSetOf<String>()
@@ -112,6 +119,28 @@ class HomeActivity : AppCompatActivity() {
         override val interestedTreeId: String? = null
 
         override fun onSyncEvent(event: com.example.btproject2.sync.TreeSyncEvent) {
+            if (event.changeType == com.example.btproject2.sync.SyncChangeType.ACTIVE_TREE_SWITCHED) {
+                if (event.treeId.isNotBlank() && event.treeId != treeId) {
+                    runOnUiThread {
+                        treeId = event.treeId
+                        resolveAndLoadTree()
+                        refreshQuestHudUi()
+                    }
+                    return
+                }
+            }
+            if (event.changeType == com.example.btproject2.sync.SyncChangeType.TREE_RENAMED) {
+                if (event.treeId == treeId) {
+                    val renamed = event.relationshipChange?.newValue
+                    runOnUiThread {
+                        if (!renamed.isNullOrBlank()) {
+                            findViewById<TextView?>(R.id.tvTreeTitle)?.text = renamed
+                        }
+                        debounceReloadTree()
+                    }
+                    return
+                }
+            }
             if (event.changeType == com.example.btproject2.sync.SyncChangeType.TREE_DELETED) {
                 if (event.treeId == treeId) {
                     runOnUiThread {
@@ -120,6 +149,12 @@ class HomeActivity : AppCompatActivity() {
                     }
                     return
                 }
+            }
+            if (event.changeType == com.example.btproject2.sync.SyncChangeType.MOMENT_CHANGED) {
+                if (event.treeId == treeId) {
+                    runOnUiThread { updateHomeMomentsCard() }
+                }
+                return
             }
             // Only reload if the event belongs to this activity's active tree or is global
             if (event.treeId.isNotEmpty() && treeId.isNotEmpty() && event.treeId != treeId) {
@@ -142,6 +177,9 @@ class HomeActivity : AppCompatActivity() {
     private var announcementListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var liveNotificationsListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var liveMembershipsListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var liveMomentsListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var latestTreeMoments: List<com.example.btproject2.models.FamilyMoment> = emptyList()
+    private val momentsThumbExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val alertedJoinRequestNotifIds = mutableSetOf<String>()
     private var hadPendingMembershipInSession = false
     private var currentAnnouncement: com.example.btproject2.models.SystemAnnouncement? = null
@@ -155,9 +193,44 @@ class HomeActivity : AppCompatActivity() {
         )
     }
 
+    private val accessGuard = com.example.btproject2.sync.ActiveTreeAccessGuard()
+
+    private fun attachHomeAccessGuard(targetTreeId: String) {
+        if (targetTreeId.isBlank()) {
+            accessGuard.detach()
+            return
+        }
+        accessGuard.attach(
+            activity = this,
+            treeId = targetTreeId,
+            onEvicted = {
+                if (!isFinishing && !isDestroyed) {
+                    val uid = authHelper.getCurrentUserId().orEmpty()
+                    val fallback = TreePreferences.getRememberedTreesForUser(this, uid)
+                        .firstOrNull { it.id.isNotBlank() && it.id != targetTreeId }
+                    if (fallback != null) {
+                        treeId = fallback.id
+                        TreePreferences.setActiveTree(this, fallback.id, fallback.name, uid)
+                        loadStatsForTree(fallback.id)
+                    } else {
+                        treeId = ""
+                        showNoTreeEmptyState()
+                    }
+                }
+            },
+            onRoleOrPrivacyUpdated = {
+                if (!isFinishing && !isDestroyed && this.treeId == targetTreeId) {
+                    loadStatsForTree(targetTreeId)
+                }
+            }
+        )
+    }
+
     override fun onStart() {
         super.onStart()
         com.example.btproject2.sync.CentralTreeSynchronizer.getInstance().registerListener(homeSyncListener)
+        val activePrefId = TreePreferences.getActiveTreeId(this).ifBlank { treeId }
+        attachHomeAccessGuard(activePrefId)
         announcementListener?.remove()
         announcementListener = firestoreHelper.listenToActiveSystemAnnouncement { announcement ->
             currentAnnouncement = announcement
@@ -296,6 +369,9 @@ class HomeActivity : AppCompatActivity() {
         liveNotificationsListener = null
         liveMembershipsListener?.remove()
         liveMembershipsListener = null
+        liveMomentsListener?.remove()
+        liveMomentsListener = null
+        momentsThumbExecutor.shutdownNow()
         com.example.btproject2.utils.NetworkStateMonitor.removeListener(networkListener)
         stopThemeOnboardingLoopAnimators()
         findViewById<View?>(R.id.layoutHomeShimmer)?.let { com.example.btproject2.utils.KinTraceShimmerHelper.stopShimmer(it) }
@@ -392,6 +468,10 @@ class HomeActivity : AppCompatActivity() {
 
         // ── Hero & Style C Stream Doorway Actions ─────────────────
         findViewById<View>(R.id.btnAddMemberHero)?.setOnClickListener {
+            if (currentActiveTreeRole.equals("Viewer", ignoreCase = true)) {
+                KinTraceAlert.show(this, "You have View-Only access in this family tree.")
+                return@setOnClickListener
+            }
             val intent = Intent(this, AddMemberActivity::class.java).apply {
                 if (treeId.isNotEmpty()) putExtra("TREE_ID", treeId)
             }
@@ -414,6 +494,21 @@ class HomeActivity : AppCompatActivity() {
             startActivity(intent)
             overridePendingTransition(0, 0)
         }
+
+        // Family Moments Home Entry Actions (Adaptive Rich Card + Compact Row)
+        fun openFamilyMomentsScreen(openComposer: Boolean = false) {
+            val intent = Intent(this, FamilyMomentsActivity::class.java).apply {
+                if (treeId.isNotEmpty()) putExtra("TREE_ID", treeId)
+                if (openComposer) putExtra("OPEN_COMPOSER", true)
+            }
+            startActivity(intent)
+        }
+        findViewById<View?>(R.id.cardMomentsRich)?.setOnClickListener { openFamilyMomentsScreen(false) }
+        findViewById<View?>(R.id.rowHomeMomentPreview)?.setOnClickListener { openFamilyMomentsScreen(false) }
+        findViewById<View?>(R.id.btnOpenMomentsFooter)?.setOnClickListener { openFamilyMomentsScreen(false) }
+        findViewById<View?>(R.id.btnHomeShareMomentRich)?.setOnClickListener { openFamilyMomentsScreen(true) }
+        findViewById<View?>(R.id.cardMomentsCompact)?.setOnClickListener { openFamilyMomentsScreen(false) }
+        findViewById<View?>(R.id.btnHomeShareMomentCompact)?.setOnClickListener { openFamilyMomentsScreen(true) }
         findViewById<View?>(R.id.cardLearnStream)?.setOnClickListener {
             val intent = Intent(this, LearnHubActivity::class.java).apply {
                 if (treeId.isNotEmpty()) putExtra("TREE_ID", treeId)
@@ -484,10 +579,18 @@ class HomeActivity : AppCompatActivity() {
 
         // ── Empty State Action Buttons (Figure 4) ──────────────────
         btnEmptyCreateTree.setOnClickListener {
-            startActivity(Intent(this, CreateTreeActivity::class.java))
+            startActivity(
+                Intent(this, CreateTreeActivity::class.java).apply {
+                    putExtra(CreateTreeActivity.EXTRA_RETURN_TO_HOME, true)
+                }
+            )
         }
         btnEmptyJoinTree.setOnClickListener {
-            startActivity(Intent(this, JoinTreeActivity::class.java))
+            startActivity(
+                Intent(this, JoinTreeActivity::class.java).apply {
+                    putExtra(JoinTreeActivity.EXTRA_FORCE_JOIN_FORM, true)
+                }
+            )
         }
 
         val btnEmptyReplayTour = findViewById<View?>(R.id.btnEmptyReplayTour)
@@ -536,11 +639,19 @@ class HomeActivity : AppCompatActivity() {
         val btnPrivacy = findViewById<LinearLayout>(R.id.btnPrivacy)
 
         btnCreateTree?.setOnClickListener {
-            startActivity(Intent(this, CreateTreeActivity::class.java))
+            startActivity(
+                Intent(this, CreateTreeActivity::class.java).apply {
+                    putExtra(CreateTreeActivity.EXTRA_RETURN_TO_HOME, true)
+                }
+            )
         }
 
         btnJoinTree?.setOnClickListener {
-            startActivity(Intent(this, JoinTreeActivity::class.java))
+            startActivity(
+                Intent(this, JoinTreeActivity::class.java).apply {
+                    putExtra(JoinTreeActivity.EXTRA_FORCE_JOIN_FORM, true)
+                }
+            )
         }
 
         tvGreeting.text = "Hi, "
@@ -675,6 +786,15 @@ class HomeActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val passedTreeId = intent.getStringExtra("NEWLY_PLANTED_TREE_ID")
+            ?: intent.getStringExtra("TREE_ID")
+            ?: intent.getStringExtra("treeId")
+        if (!passedTreeId.isNullOrBlank()) {
+            treeId = passedTreeId
+            findViewById<android.widget.ScrollView?>(R.id.scrollHome)?.scrollTo(0, 0)
+            resolveAndLoadTree()
+            refreshQuestHudUi()
+        }
         handleMilestoneIntent(intent)
     }
 
@@ -739,16 +859,38 @@ class HomeActivity : AppCompatActivity() {
 
     private var hasCheckedTodayMilestoneInSession = false
 
+    override fun onStop() {
+        accessGuard.detach()
+        super.onStop()
+    }
+
     private fun checkAndShowTodayMilestoneIfEligible(persons: List<com.example.btproject2.models.Person>) {
         if (hasCheckedTodayMilestoneInSession) return
+        val privacy = currentTreePrivacy
+        val role = currentEffectiveRole
+        val filteredMilestones = com.example.btproject2.utils.HeritageMilestoneEngine.findMilestonesForDate(persons)
+            .filter { m ->
+                val person = persons.firstOrNull { it.id == m.personId }
+                when (m.category) {
+                    com.example.btproject2.utils.HeritageMilestoneEngine.MilestoneCategory.BIRTHDAY ->
+                        person == null || !com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideBirthDate(person, privacy, role)
+                    com.example.btproject2.utils.HeritageMilestoneEngine.MilestoneCategory.MEMORIAL,
+                    com.example.btproject2.utils.HeritageMilestoneEngine.MilestoneCategory.UNDAS_REMEMBRANCE ->
+                        !com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(privacy, role)
+                    else -> true
+                }
+            }
         hasCheckedTodayMilestoneInSession = true
-
-        val milestones = com.example.btproject2.utils.HeritageMilestoneEngine.findMilestonesForDate(persons)
-        if (milestones.isNotEmpty()) {
-            val topMilestone = milestones.first()
+        if (filteredMilestones.isNotEmpty()) {
+            val topMilestone = filteredMilestones.first()
             window.decorView.postDelayed({
                 if (!isFinishing && !isDestroyed) {
-                    com.example.btproject2.ui.dialogs.HeritageMilestoneDialog.show(this@HomeActivity, topMilestone, treeId)
+                    com.example.btproject2.ui.dialogs.HeritageMilestoneDialog.show(
+                        context = this@HomeActivity,
+                        milestone = topMilestone,
+                        treeId = treeId,
+                        canEditProfiles = currentEffectiveRole.hasEditRights
+                    )
                 }
             }, 800)
         }
@@ -1529,72 +1671,138 @@ class HomeActivity : AppCompatActivity() {
         )
     }
 
+    private fun applyHeroRoleAccess(roleLabel: String) {
+        currentActiveTreeRole = roleLabel
+        val btn = findViewById<View?>(R.id.btnAddMemberHero) ?: return
+        val icon = findViewById<ImageView?>(R.id.ivAddMemberHeroIcon)
+        val label = findViewById<TextView?>(R.id.tvAddMemberHeroLabel)
+        val isViewer = roleLabel.equals("Viewer", ignoreCase = true)
+        if (isViewer) {
+            btn.setBackgroundResource(R.drawable.bg_pillar_btn_secondary)
+            btn.alpha = 0.86f
+            icon?.setImageResource(R.drawable.ic_pillar_lock)
+            icon?.setColorFilter(androidx.core.content.ContextCompat.getColor(this, R.color.pillar_ink_2))
+            label?.text = "View Only"
+            label?.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.pillar_ink_2))
+        } else {
+            btn.setBackgroundResource(R.drawable.bg_pillar_btn_primary)
+            btn.alpha = 1f
+            icon?.setImageResource(R.drawable.ic_pillar_plus)
+            icon?.setColorFilter(androidx.core.content.ContextCompat.getColor(this, R.color.pillar_accent_fg))
+            label?.text = "Add Member"
+            label?.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.pillar_accent_fg))
+        }
+    }
+
+    private fun updateTreeTitlePill(tree: FamilyTree?) {
+        val pill = findViewById<TextView?>(R.id.tvTreeTitle) ?: return
+        val title = tree?.name?.takeIf { it.isNotBlank() } ?: "Family Tree"
+        pill.text = title
+        val endDrawable = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.ic_pillar_chevron_down)?.apply {
+            setTint(androidx.core.content.ContextCompat.getColor(this@HomeActivity, R.color.pillar_ink_2))
+        }
+        val startDrawable = if (tree?.isMergedClan() == true) {
+            androidx.core.content.ContextCompat.getDrawable(this, R.drawable.ic_pillar_linked_rings)?.apply {
+                setBounds(0, 0, (14 * resources.displayMetrics.density).toInt(), (14 * resources.displayMetrics.density).toInt())
+                setTint(androidx.core.content.ContextCompat.getColor(this@HomeActivity, R.color.pillar_sage))
+            }
+        } else null
+        pill.setCompoundDrawablesRelativeWithIntrinsicBounds(startDrawable, null, endDrawable, null)
+    }
+
     private fun showTreeSelectionDialog() {
-        if (userOwnedTrees.isEmpty() && userPendingTrees.isEmpty()) {
-            startActivity(Intent(this, CreateTreeActivity::class.java))
+        val uid = authHelper.getCurrentUserId().orEmpty()
+        val remembered = FirestoreHelper.filterActiveTrees(TreePreferences.getRememberedTreesForUser(this, uid))
+        if (userOwnedTrees.isEmpty() && userPendingTrees.isEmpty() && remembered.isEmpty() && treeId.isBlank()) {
+            startActivity(
+                Intent(this, CreateTreeActivity::class.java).apply {
+                    putExtra(CreateTreeActivity.EXTRA_RETURN_TO_HOME, true)
+                }
+            )
             return
         }
 
-        val approvedCount = userOwnedTrees.size
-        val pendingChoices = userPendingTrees.filter { p -> userOwnedTrees.none { it.id == p.id } }
-        val combinedLabels = (userOwnedTrees.map { it.switcherDisplayLabel() } + pendingChoices.map { "⏳ ${it.name} (Pending Approval)" }).toTypedArray()
-
-        val currentActiveId = TreePreferences.getActiveTreeId(this)
-        val checkedItem = userOwnedTrees.indexOfFirst { it.id == currentActiveId }.let { if (it >= 0) it else 0 }
-
-        com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-            .setTitle("Select Family Tree")
-            .setSingleChoiceItems(combinedLabels, checkedItem) { dialog, which ->
-                if (which < approvedCount) {
-                    val selectedTree = userOwnedTrees[which]
-                    val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                    TreePreferences.setActiveTree(this, selectedTree.id, selectedTree.name, currentUserId)
-                    this.treeId = selectedTree.id
-                    CentralTreeSynchronizer.getInstance().startRealtimeListener(selectedTree.id)
-
-                    if (currentUserId.isNotEmpty()) {
-                        firestoreHelper.getUserProfile(currentUserId, onSuccess = { profile ->
-                            val updatedProfile = (profile ?: UserProfile(id = currentUserId)).copy(currentTreeId = selectedTree.id)
-                            firestoreHelper.saveUserProfile(updatedProfile, onSuccess = {}, onFailure = {})
-                        }, onFailure = {})
-                    }
-                    findViewById<TextView?>(R.id.tvTreeTitle)?.text = selectedTree.name
-                    loadStatsForTree(selectedTree.id)
-                    dialog.dismiss()
-                } else {
-                    val pendingTree = pendingChoices[which - approvedCount]
-                    dialog.dismiss()
-                    KinTraceAlert.show(this, "⏳ Your join request for \"${pendingTree.name}\" is pending owner approval.")
-                    val intent = Intent(this, JoinTreeActivity::class.java).apply {
-                        putExtra("PENDING_TREE_ID", pendingTree.id)
-                    }
-                    startActivity(intent)
+        FamilyTreeSwitcherBottomSheet.show(
+            activity = this,
+            activeTreeId = treeId,
+            onTreeSelected = { selected ->
+                this.treeId = selected.tree.id
+                updateTreeTitlePill(selected.tree)
+                applyHeroRoleAccess(selected.roleLabel)
+                loadStatsForTree(selected.tree.id)
+                refreshQuestHudUi()
+            },
+            onTreeRenamed = { renamedId, newName ->
+                userOwnedTrees = userOwnedTrees.map { t ->
+                    if (t.id == renamedId) t.copy(name = newName) else t
+                }
+                if (renamedId == treeId) {
+                    findViewById<TextView?>(R.id.tvTreeTitle)?.text = newName
                 }
             }
-            .setPositiveButton("Create New Tree") { _, _ ->
-                startActivity(Intent(this, CreateTreeActivity::class.java))
-            }
-            .setNeutralButton("Join Tree") { _, _ ->
-                startActivity(Intent(this, JoinTreeActivity::class.java))
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        )
+    }
+
+    private fun formatLivingCountForHome(persons: List<Person>): String {
+        return if (com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(currentTreePrivacy, currentEffectiveRole)) {
+            "Protected"
+        } else {
+            persons.count { it.isLiving }.toString()
+        }
+    }
+
+    private fun applyPrivacyProtectionToHome(activeTreeId: String) {
+        if (activeTreeId.isBlank() || activeTreeId != treeId) return
+        val persons = latestLoadedPersons
+        if (persons.isNotEmpty()) {
+            findViewById<TextView>(R.id.tvLivingCount)?.text = formatLivingCountForHome(persons)
+            renderRecentActivity(persons)
+            com.example.btproject2.services.MilestoneNotificationManager.cacheTreeMembersForOfflineMilestones(
+                this@HomeActivity,
+                persons,
+                privacy = currentTreePrivacy,
+                role = currentEffectiveRole
+            )
+        } else {
+            com.example.btproject2.services.MilestoneNotificationManager.saveViewerNotificationPolicy(
+                this@HomeActivity,
+                activeTreeId,
+                currentTreePrivacy,
+                currentEffectiveRole
+            )
+        }
     }
 
     private fun loadStatsForTree(activeTreeId: String) {
         if (activeTreeId.isEmpty()) {
+            attachHomeAccessGuard("")
             showNoTreeEmptyState()
             return
         }
+        attachHomeAccessGuard(activeTreeId)
 
         val tvMemberCount = findViewById<TextView>(R.id.tvMemberCount)
         val tvBranchCount = findViewById<TextView>(R.id.tvBranchCount)
         val tvRecentCount = findViewById<TextView>(R.id.tvRecentCount)
         val layoutHomeShimmer = findViewById<View?>(R.id.layoutHomeShimmer)
 
+        attachHomeMomentsListener(activeTreeId)
+
+        firestoreHelper.getPrivacySettings(
+            activeTreeId,
+            onSuccess = { privacy ->
+                if (!isFinishing && !isDestroyed && this.treeId == activeTreeId) {
+                    currentTreePrivacy = privacy
+                    applyPrivacyProtectionToHome(activeTreeId)
+                }
+            },
+            onFailure = {}
+        )
+
         // Instant 0ms cache rendering before network query
         val cached = FirestoreHelper.getCachedPersons(activeTreeId)?.filter { it.id !in recentlyDeletedIds }
         if (!cached.isNullOrEmpty()) {
+            latestLoadedPersons = cached
             layoutHomeShimmer?.let { com.example.btproject2.utils.KinTraceShimmerHelper.hideInstantly(it) }
             tvMemberCount.text = cached.size.toString()
             val cachedBranchCount = InsightsActivity.computeClanBranchCount(cached)
@@ -1604,7 +1812,7 @@ class HomeActivity : AppCompatActivity() {
             findViewById<TextView?>(R.id.tvGenerationCountLarge)?.text = genCount.toString()
             findViewById<TextView?>(R.id.tvGenerationWordHero)?.text = if (genCount == 1) "Generation" else "Generations"
             findViewById<TextView?>(R.id.tvGenerationsCount)?.text = genCount.toString()
-            findViewById<TextView>(R.id.tvLivingCount)?.text = cached.count { it.isLiving }.toString()
+            findViewById<TextView>(R.id.tvLivingCount)?.text = formatLivingCountForHome(cached)
             val totalRecords = cached.size + cached.count { !it.fatherId.isNullOrEmpty() } + cached.count { !it.motherId.isNullOrEmpty() }
             findViewById<TextView?>(R.id.tvRecordsCount)?.text = maxOf(cached.size, totalRecords).toString()
             updateStreamHeroAndCards(cached, cachedBranchCount, maxOf(cached.size, totalRecords))
@@ -1612,7 +1820,12 @@ class HomeActivity : AppCompatActivity() {
             layoutEmptyState.visibility = View.GONE
             layoutPopulatedState.visibility = View.VISIBLE
             renderRecentActivity(cached)
-            com.example.btproject2.services.MilestoneNotificationManager.cacheTreeMembersForOfflineMilestones(this@HomeActivity, cached)
+            com.example.btproject2.services.MilestoneNotificationManager.cacheTreeMembersForOfflineMilestones(
+                this@HomeActivity,
+                cached,
+                privacy = currentTreePrivacy,
+                role = currentEffectiveRole
+            )
             checkAndShowTodayMilestoneIfEligible(cached)
         } else {
             // No cache available: display heritage shimmer skeleton placeholder (0ms)
@@ -1626,8 +1839,14 @@ class HomeActivity : AppCompatActivity() {
             activeTreeId,
             onSuccess = { persons ->
                 val activePersons = persons.filter { it.id !in recentlyDeletedIds }
+                latestLoadedPersons = activePersons
                 FirestoreHelper.setCachedPersons(activePersons)
-                com.example.btproject2.services.MilestoneNotificationManager.cacheTreeMembersForOfflineMilestones(this@HomeActivity, activePersons)
+                com.example.btproject2.services.MilestoneNotificationManager.cacheTreeMembersForOfflineMilestones(
+                    this@HomeActivity,
+                    activePersons,
+                    privacy = currentTreePrivacy,
+                    role = currentEffectiveRole
+                )
                 checkAndShowTodayMilestoneIfEligible(activePersons)
                 tvMemberCount.text = activePersons.size.toString()
                 
@@ -1646,8 +1865,7 @@ class HomeActivity : AppCompatActivity() {
                 findViewById<TextView?>(R.id.tvGenerationWordHero)?.text = if (genCount == 1) "Generation" else "Generations"
                 findViewById<TextView?>(R.id.tvGenerationsCount)?.text = genCount.toString()
 
-                val livingCount = activePersons.count { it.isLiving }
-                findViewById<TextView>(R.id.tvLivingCount)?.text = livingCount.toString()
+                findViewById<TextView>(R.id.tvLivingCount)?.text = formatLivingCountForHome(activePersons)
 
                 val totalRecords = activePersons.size + activePersons.count { !it.fatherId.isNullOrEmpty() } + activePersons.count { !it.motherId.isNullOrEmpty() }
                 findViewById<TextView?>(R.id.tvRecordsCount)?.text = maxOf(activePersons.size, totalRecords).toString()
@@ -1710,6 +1928,7 @@ class HomeActivity : AppCompatActivity() {
             onFailure = {
                 val fallbackCache = FirestoreHelper.getCachedPersons(activeTreeId)?.filter { it.id !in recentlyDeletedIds }
                 if (!fallbackCache.isNullOrEmpty()) {
+                    latestLoadedPersons = fallbackCache
                     tvMemberCount.text = fallbackCache.size.toString()
                     val fallbackBranches = InsightsActivity.computeClanBranchCount(fallbackCache)
                     tvBranchCount.text = fallbackBranches.toString()
@@ -1718,7 +1937,7 @@ class HomeActivity : AppCompatActivity() {
                     findViewById<TextView?>(R.id.tvGenerationCountLarge)?.text = genCount.toString()
                     findViewById<TextView?>(R.id.tvGenerationWordHero)?.text = if (genCount == 1) "Generation" else "Generations"
                     findViewById<TextView?>(R.id.tvGenerationsCount)?.text = genCount.toString()
-                    findViewById<TextView>(R.id.tvLivingCount)?.text = fallbackCache.count { it.isLiving }.toString()
+                    findViewById<TextView>(R.id.tvLivingCount)?.text = formatLivingCountForHome(fallbackCache)
                     val totalRecords = fallbackCache.size + fallbackCache.count { !it.fatherId.isNullOrEmpty() } + fallbackCache.count { !it.motherId.isNullOrEmpty() }
                     findViewById<TextView?>(R.id.tvRecordsCount)?.text = maxOf(fallbackCache.size, totalRecords).toString()
                     updateStreamHeroAndCards(fallbackCache, fallbackBranches, maxOf(fallbackCache.size, totalRecords))
@@ -1754,8 +1973,51 @@ class HomeActivity : AppCompatActivity() {
 
         firestoreHelper.getTree(activeTreeId,
             onSuccess = { tree ->
-                val treeName = tree?.name?.takeIf { it.isNotBlank() } ?: "Family Tree"
-                findViewById<TextView>(R.id.tvTreeTitle)?.text = treeName
+                if (isFinishing || isDestroyed) return@getTree
+                val uid = authHelper.getCurrentUserId().orEmpty()
+                if (tree != null) {
+                    updateTreeTitlePill(tree)
+                    if (tree.isOwnedBy(uid)) {
+                        currentEffectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(
+                            currentUserId = uid,
+                            tree = tree,
+                            member = null,
+                            privacy = currentTreePrivacy
+                        )
+                        applyHeroRoleAccess(FirestoreHelper.resolveRoleLabel(tree, uid))
+                        applyPrivacyProtectionToHome(activeTreeId)
+                    } else if (uid.isNotBlank()) {
+                        firestoreHelper.getUserMembership(
+                            userId = uid,
+                            treeId = activeTreeId,
+                            onSuccess = { membership ->
+                                if (!isFinishing && !isDestroyed && this.treeId == activeTreeId) {
+                                    currentEffectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(
+                                        currentUserId = uid,
+                                        tree = tree,
+                                        member = membership,
+                                        privacy = currentTreePrivacy
+                                    )
+                                    applyHeroRoleAccess(FirestoreHelper.resolveRoleLabel(tree, uid, membership?.role))
+                                    applyPrivacyProtectionToHome(activeTreeId)
+                                }
+                            },
+                            onFailure = {
+                                if (!isFinishing && !isDestroyed && this.treeId == activeTreeId) {
+                                    currentEffectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                                    applyHeroRoleAccess("Viewer")
+                                    applyPrivacyProtectionToHome(activeTreeId)
+                                }
+                            }
+                        )
+                    } else {
+                        currentEffectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                        applyHeroRoleAccess("Viewer")
+                        applyPrivacyProtectionToHome(activeTreeId)
+                    }
+                } else {
+                    findViewById<TextView>(R.id.tvTreeTitle)?.text = "Family Tree"
+                }
             },
             onFailure = {}
         )
@@ -1821,6 +2083,94 @@ class HomeActivity : AppCompatActivity() {
         val cardsCol = findViewById<View?>(R.id.layoutStreamCardsColumn)
         val spine = findViewById<com.example.btproject2.ui.views.FlowingLineageSpineView?>(R.id.flowingLineageSpine)
         updateGrowFromYouCard(persons, cardsCol, spine)
+        updateHomeMomentsCard()
+        refreshStreamSpineAlignment(cardsCol, spine)
+    }
+
+    private fun attachHomeMomentsListener(activeTreeId: String) {
+        liveMomentsListener?.remove()
+        liveMomentsListener = firestoreHelper.listenToTreeMoments(
+            treeId = activeTreeId,
+            limit = 5,
+            onUpdate = { moments ->
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || this.treeId != activeTreeId) return@runOnUiThread
+                    latestTreeMoments = moments
+                    updateHomeMomentsCard()
+                }
+            },
+            onError = {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        updateHomeMomentsCard()
+                    }
+                }
+            }
+        )
+    }
+
+    private fun updateHomeMomentsCard() {
+        val cardStarter = findViewById<View?>(R.id.cardGrowFromYou)
+        val cardRich = findViewById<View?>(R.id.cardMomentsRich) ?: return
+        val cardCompact = findViewById<View?>(R.id.cardMomentsCompact) ?: return
+        val isStarterVisible = cardStarter?.visibility == View.VISIBLE
+
+        val mode = com.example.btproject2.utils.FamilyMomentPolicy.resolveHomeDisplayMode(
+            isGrowFromYouVisible = isStarterVisible,
+            momentCount = latestTreeMoments.size
+        )
+
+        if (mode == com.example.btproject2.utils.FamilyMomentPolicy.HomeMomentsDisplayMode.RICH_CARD_AT_TOP) {
+            val latest = latestTreeMoments.firstOrNull() ?: return
+            cardRich.visibility = View.VISIBLE
+            cardCompact.visibility = View.GONE
+
+            findViewById<TextView?>(R.id.tvHomeMomentsBadge)?.text =
+                if (latestTreeMoments.size >= 5) "Latest memories" else "${latestTreeMoments.size} shared"
+            val firstAuthor = latest.authorName.substringBefore(" ").ifBlank { "Family" }
+            val dateSub = latest.momentDateLabel.ifBlank { "Recent" }
+            findViewById<TextView?>(R.id.tvHomeMomentAuthorMeta)?.text = "$firstAuthor · $dateSub"
+            findViewById<TextView?>(R.id.tvHomeMomentCaption)?.text =
+                latest.caption.ifBlank { "Shared a ${latest.occasion} family photo" }
+            findViewById<TextView?>(R.id.tvHomeMomentOccasion)?.text = latest.occasion
+            val photoCnt = latest.photos.size
+            val tagCnt = latest.taggedPersonIds.size
+            findViewById<TextView?>(R.id.tvHomeMomentCounts)?.text = buildString {
+                append("$photoCnt photo${if (photoCnt == 1) "" else "s"}")
+                if (tagCnt > 0) append(" · $tagCnt tagged")
+            }
+
+            val ivThumb = findViewById<android.widget.ImageView?>(R.id.ivHomeMomentThumb)
+            val firstPhoto = latest.photos.firstOrNull()
+            if (ivThumb != null && firstPhoto != null) {
+                val cachedBmp = com.example.btproject2.utils.MomentPhotoStorageHelper.getMemoryCachedBitmap(firstPhoto)
+                if (cachedBmp != null) {
+                    ivThumb.setImageBitmap(cachedBmp)
+                } else {
+                    val photoId = firstPhoto.id
+                    ivThumb.tag = photoId
+                    momentsThumbExecutor.execute {
+                        val bmp = com.example.btproject2.utils.MomentPhotoStorageHelper.loadBitmap(applicationContext, firstPhoto)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed && ivThumb.tag == photoId && bmp != null) {
+                                ivThumb.setImageBitmap(bmp)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            cardRich.visibility = View.GONE
+            cardCompact.visibility = View.VISIBLE
+            findViewById<TextView?>(R.id.tvHomeMomentsCompactSub)?.text = if (latestTreeMoments.isNotEmpty()) {
+                "${latestTreeMoments.size} family memor${if (latestTreeMoments.size == 1) "y" else "ies"} shared · Tap to open"
+            } else {
+                "Share your first reunion or family photo"
+            }
+        }
+
+        val cardsCol = findViewById<View?>(R.id.layoutStreamCardsColumn)
+        val spine = findViewById<com.example.btproject2.ui.views.FlowingLineageSpineView?>(R.id.flowingLineageSpine)
         refreshStreamSpineAlignment(cardsCol, spine)
     }
 
@@ -1835,18 +2185,19 @@ class HomeActivity : AppCompatActivity() {
                 val density = resources.displayMetrics.density
                 val offset = 22f * density
                 val positions = mutableListOf<Float>()
-                val cardStarter = findViewById<View?>(R.id.cardGrowFromYou)
-                if (cardStarter != null && cardStarter.visibility == View.VISIBLE) {
-                    positions.add((cardStarter.top + offset) / h)
-                }
                 listOf(
+                    R.id.cardGrowFromYou,
+                    R.id.cardMomentsRich,
                     R.id.cardStorybookStream,
+                    R.id.cardMomentsCompact,
                     R.id.cardRecords,
                     R.id.cardLearnStream,
                     R.id.cardRecentStream
                 ).forEach { id ->
                     findViewById<View?>(id)?.let { v ->
-                        positions.add((v.top + offset) / h)
+                        if (v.visibility == View.VISIBLE) {
+                            positions.add((v.top + offset) / h)
+                        }
                     }
                 }
                 if (positions.isNotEmpty()) {
@@ -2112,6 +2463,7 @@ class HomeActivity : AppCompatActivity() {
                 cardStarter.alpha = 1f
                 cardStarter.scaleX = 1f
                 cardStarter.scaleY = 1f
+                updateHomeMomentsCard()
                 refreshStreamSpineAlignment(cardsCol, spine)
             }
             .start()
@@ -2406,7 +2758,11 @@ class HomeActivity : AppCompatActivity() {
 
             val isFemale = person.gender.equals("Female", ignoreCase = true)
             val branchSide = if (isFemale) "Maternal" else "Paternal"
-            val statusDesc = if (person.isLiving) "Living" else "Deceased"
+            val statusDesc = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayVitalStatusLabel(
+                person,
+                currentTreePrivacy,
+                currentEffectiveRole
+            )
             tvSubtitle.text = "$statusDesc · $branchSide lineage"
 
             tvRecentGenBadge?.text = "G$gen"
@@ -2789,6 +3145,10 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun shareOrCopyTreeInviteCode() {
+        if (!currentEffectiveRole.isOwnerOrCoOwner) {
+            KinTraceAlert.show(this, "Only the Tree Owner or Co-Owner can view or share the clan invite code.")
+            return
+        }
         val currentTree = userOwnedTrees.firstOrNull { it.id == treeId }
             ?: userOwnedTrees.firstOrNull()
         val code = currentTree?.inviteCode.orEmpty()

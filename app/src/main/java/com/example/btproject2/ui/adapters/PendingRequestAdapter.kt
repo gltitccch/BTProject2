@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.example.btproject2.R
 import com.example.btproject2.models.TreeMember
@@ -47,20 +48,28 @@ class PendingRequestAdapter(
             onApprove: (TreeMember) -> Unit,
             onReject: (TreeMember) -> Unit
         ) {
-            val initial = member.userName.firstOrNull()?.uppercase()
-                ?: member.userEmail.firstOrNull()?.uppercase() ?: "U"
+            val cleanName = member.userName.ifBlank { member.userEmail.substringBefore("@").ifBlank { "Relative" } }
+            val parts = cleanName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+            val initial = when {
+                parts.size >= 2 -> "${parts.first().first().uppercaseChar()}${parts.last().first().uppercaseChar()}"
+                parts.size == 1 -> parts.first().take(2).uppercase()
+                else -> "R"
+            }
             tvAvatar.text = initial
-            tvName.text = member.userName.ifBlank { member.userEmail.substringBefore("@") }
+            tvName.text = cleanName
             tvEmail.text = member.userEmail
 
             val isJoinRequest = member.role.equals("Pending_Join", ignoreCase = true) ||
-                member.status.equals("Pending", ignoreCase = true)
+                member.status.equals("Pending", ignoreCase = true) ||
+                member.status.equals("Pending_Join", ignoreCase = true)
             if (isJoinRequest) {
-                tvRequestedRoleTag?.text = "🔑 Join Tree Request"
-                btnApprove.text = "Accept to Tree ✓"
+                tvRequestedRoleTag?.text = "Join request"
+                tvRequestedRoleTag?.setTextColor(ContextCompat.getColor(itemView.context, R.color.pillar_sage))
+                btnApprove.text = "Accept as Viewer"
             } else {
-                tvRequestedRoleTag?.text = "🍃 Wants: Editor Access"
-                btnApprove.text = "Approve as Editor ✓"
+                tvRequestedRoleTag?.text = "Wants Editor"
+                tvRequestedRoleTag?.setTextColor(ContextCompat.getColor(itemView.context, R.color.pillar_accent))
+                btnApprove.text = "Approve Editor"
             }
 
             btnApprove.setOnClickListener { onApprove(member) }
@@ -68,4 +77,3 @@ class PendingRequestAdapter(
         }
     }
 }
-

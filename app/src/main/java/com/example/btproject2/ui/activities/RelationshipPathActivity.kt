@@ -50,7 +50,7 @@ class RelationshipPathActivity : AppCompatActivity(), SyncEventListener {
     private val firestoreHelper = FirestoreHelper()
     private val authHelper = com.example.btproject2.firebase.AuthHelper()
     private val bloodlineTracer = BloodlineTracer()
-    private var isViewer: Boolean = false
+    private var isViewer: Boolean = true
     private var currentUserRoleLabel: String = "Viewer"
 
     private var personAId: String = ""
@@ -167,24 +167,45 @@ class RelationshipPathActivity : AppCompatActivity(), SyncEventListener {
         val uid = authHelper.getCurrentUserId().orEmpty()
         firestoreHelper.getTree(treeId,
             onSuccess = { tree ->
-                if (tree == null || tree.isOwnedBy(uid)) {
-                    isViewer = false
-                    currentUserRoleLabel = "Owner"
-                } else {
-                    firestoreHelper.getUserMembership(uid, treeId,
-                        onSuccess = { member ->
-                            val role = member?.role?.trim().orEmpty()
-                            currentUserRoleLabel = if (role.equals("Editor", true)) "Editor" else "Viewer"
-                            isViewer = !role.equals("Editor", true)
-                        },
-                        onFailure = {
-                            isViewer = true
-                            currentUserRoleLabel = "Viewer"
-                        }
-                    )
+                if (tree == null) {
+                    isViewer = true
+                    currentUserRoleLabel = "Viewer"
+                    return@getTree
                 }
+                firestoreHelper.getUserMembership(uid, treeId,
+                    onSuccess = { member ->
+                        val effective = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(
+                            currentUserId = uid,
+                            tree = tree,
+                            member = member,
+                            privacy = null
+                        )
+                        isViewer = !effective.hasEditRights
+                        currentUserRoleLabel = when (effective) {
+                            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.OWNER -> "Owner"
+                            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.CO_OWNER -> "Co-Owner"
+                            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.BACKUP_STEWARD,
+                            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.EDITOR -> "Editor"
+                            else -> "Viewer"
+                        }
+                    },
+                    onFailure = {
+                        val effective = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(
+                            currentUserId = uid,
+                            tree = tree,
+                            member = null,
+                            privacy = null,
+                            networkFailed = true
+                        )
+                        isViewer = !effective.hasEditRights
+                        currentUserRoleLabel = if (effective.isOwnerOrCoOwner) "Owner" else "Viewer"
+                    }
+                )
             },
-            onFailure = {}
+            onFailure = {
+                isViewer = true
+                currentUserRoleLabel = "Viewer"
+            }
         )
     }
 
@@ -314,22 +335,20 @@ class RelationshipPathActivity : AppCompatActivity(), SyncEventListener {
             showNearbyNodes = !showNearbyNodes
             flowCanvas.setShowContextNodes(showNearbyNodes)
             updateToggleButtonAppearance()
-            Toast.makeText(
+            com.example.btproject2.utils.KinTraceAlert.show(
                 this,
-                if (showNearbyNodes) "Nearby family shown" else "Nearby family hidden",
-                Toast.LENGTH_SHORT
-            ).show()
+                if (showNearbyNodes) "Nearby family shown" else "Nearby family hidden"
+            )
         }
 
         btnToggleHaptic.setOnClickListener {
             softHapticEnabled = !softHapticEnabled
             flowCanvas.setSoftHapticEnabled(softHapticEnabled)
             updateToggleButtonAppearance()
-            Toast.makeText(
+            com.example.btproject2.utils.KinTraceAlert.show(
                 this,
-                if (softHapticEnabled) "Soft water-drop tap ON" else "Soft water-drop tap OFF",
-                Toast.LENGTH_SHORT
-            ).show()
+                if (softHapticEnabled) "Soft water-drop tap ON" else "Soft water-drop tap OFF"
+            )
         }
 
         btnToggleSpeed.setOnClickListener {
@@ -392,7 +411,7 @@ class RelationshipPathActivity : AppCompatActivity(), SyncEventListener {
                     }
                 },
                 onFailure = {
-                    Toast.makeText(this, "Could not load family tree records.", Toast.LENGTH_SHORT).show()
+                    com.example.btproject2.utils.KinTraceAlert.show(this, "Could not load family tree records.")
                 }
             )
         }

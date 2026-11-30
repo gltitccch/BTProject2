@@ -45,6 +45,9 @@ class TreeMemberAdapter(
     private val items = mutableListOf<TreeItem>()
     var allMembers: List<Person> = emptyList()
     var focalPerson: Person? = null
+    var privacySettings: com.example.btproject2.models.PrivacySettings = com.example.btproject2.models.PrivacySettings()
+    var effectiveRole: com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole =
+        com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
     private var cachedTitles: Map<String, String> = emptyMap()
 
     fun submitItems(newItems: List<TreeItem>, members: List<Person> = allMembers, focal: Person? = focalPerson) {
@@ -82,7 +85,15 @@ class TreeMemberAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val item = items[position]) {
             is TreeItem.Header -> (holder as HeaderViewHolder).bind(item.generation, item.count)
-            is TreeItem.Member -> (holder as MemberViewHolder).bind(item.person, allMembers, focalPerson, cachedTitles, onMemberClick)
+            is TreeItem.Member -> (holder as MemberViewHolder).bind(
+                item.person,
+                allMembers,
+                focalPerson,
+                cachedTitles,
+                privacySettings,
+                effectiveRole,
+                onMemberClick
+            )
         }
     }
 
@@ -110,12 +121,19 @@ class TreeMemberAdapter(
             allMembers: List<Person>,
             focalPerson: Person?,
             cachedTitles: Map<String, String> = emptyMap(),
+            privacy: com.example.btproject2.models.PrivacySettings = com.example.btproject2.models.PrivacySettings(),
+            role: com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole =
+                com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER,
             onClick: (Person) -> Unit
         ) {
-            tvAvatar.text = person.avatarMonogram
+            val hideVital = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(privacy, role)
+            val hideBirth = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideBirthDate(person, privacy, role)
+            val hideIdentity = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideIdentity(person, privacy, role)
 
-            // Avatar color based on gender and living status
-            if (!person.isLiving) {
+            tvAvatar.text = if (hideIdentity) "PR" else person.avatarMonogram
+
+            // Avatar color based on gender and living status (respects hideDeceasedStatus)
+            if (!person.isLiving && !hideVital) {
                 tvAvatar.setBackgroundResource(R.drawable.avatar_circle_dark)
                 tvAvatar.setTextColor(androidx.core.content.ContextCompat.getColor(itemView.context, R.color.text_secondary))
             } else {
@@ -125,7 +143,7 @@ class TreeMemberAdapter(
                 tvAvatar.setTextColor(android.graphics.Color.WHITE)
             }
 
-            tvName.text = if (person.standardDisplayName.isNotBlank()) person.standardDisplayName else "${person.firstName} ${person.lastName}".trim()
+            tvName.text = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayNameFor(person, privacy, role)
 
             val effectiveFocal = focalPerson ?: resolveDefaultFocal(allMembers)
             val isSelf = effectiveFocal != null && effectiveFocal.id == person.id
@@ -158,7 +176,7 @@ class TreeMemberAdapter(
             }
 
             if (tvVoicePill != null) {
-                if (person.voiceCapsules.isNotEmpty()) {
+                if (!hideIdentity && person.voiceCapsules.isNotEmpty()) {
                     val count = person.voiceCapsules.size
                     val firstDur = person.voiceCapsules.firstOrNull()?.durationFormatted ?: ""
                     tvVoicePill.text = if (count > 1) "🎙️ $count Stories" else "🎙️ $firstDur"
@@ -169,14 +187,16 @@ class TreeMemberAdapter(
             }
 
             tvInfo.text = buildString {
-                append(person.gender)
-                if (person.birthDate.isNotEmpty()) append(" · b. ${person.birthDate}")
-                if (!person.isLiving) {
-                    if (person.deathDate.isNotEmpty()) append(" · d. ${person.deathDate}")
-                    append(" · Deceased")
-                } else {
-                    append(" · Living")
+                append(person.gender.ifBlank { "Member" })
+                if (!hideBirth && person.birthDate.isNotEmpty()) {
+                    append(" · b. ${person.birthDate}")
+                } else if (hideBirth && person.birthDate.isNotEmpty()) {
+                    append(" · Birth Protected")
                 }
+                if (!person.isLiving && !hideVital && !hideBirth && person.deathDate.isNotEmpty()) {
+                    append(" · d. ${person.deathDate}")
+                }
+                append(" · ${com.example.btproject2.utils.TreePrivacyPolicyEngine.displayVitalStatusLabel(person, privacy, role)}")
             }
 
             itemView.setOnClickListener { onClick(person) }

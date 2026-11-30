@@ -78,7 +78,7 @@ class EditMemberActivity : AppCompatActivity() {
     private var selectedDeathDate = ""
     private var selectedMarriageDate = ""
     private var isSaving = false
-    private var isViewer = false
+    private var isViewer = true
     private var isProgrammaticNameUpdate = false
     private var isProgrammaticSuffixUpdate = false
     private var isLawBasisExpanded = false
@@ -1489,6 +1489,34 @@ class EditMemberActivity : AppCompatActivity() {
                 etMarriageDate.text?.clear()
                 runLiveValidation()
             }
+            FixActionType.MATCH_FATHER_NAME_FOR_JR -> {
+                val father = selectedFather ?: return
+                isProgrammaticNameUpdate = true
+                val fFirst = father.firstName.trim()
+                val fLast = father.lastName.trim()
+                if (fFirst.isNotBlank()) {
+                    etFirstName.setText(fFirst)
+                    etFirstName.setSelection(fFirst.length)
+                }
+                if (fLast.isNotBlank()) {
+                    etLastName.setText(fLast)
+                    etLastName.setSelection(fLast.length)
+                }
+                isProgrammaticNameUpdate = false
+                selectedSurnameStyle = PhilippineNameRules.SurnameStyle.CUSTOM
+                updateSurnamePreferenceUi()
+                updatePassportPreview()
+                runLiveValidation()
+                KinTraceAlert.show(this, "Matched father's first and last name.")
+            }
+            FixActionType.CLEAR_SUFFIX -> {
+                isProgrammaticSuffixUpdate = true
+                etSuffix.setText("")
+                isProgrammaticSuffixUpdate = false
+                updateSuffixChipUi()
+                updatePassportPreview()
+                runLiveValidation()
+            }
             FixActionType.NONE -> Unit
         }
     }
@@ -1528,18 +1556,7 @@ class EditMemberActivity : AppCompatActivity() {
             else -> "Clan Anchor / Root"
         }
 
-        val softWarn = PhilippineNameRules.softSuffixWarning(
-            childFirstName = draft.firstName,
-            gender = draft.gender,
-            suffix = draft.suffix,
-            father = curFather
-        )
-        if (softWarn != null) {
-            tvSuffixNotice.text = softWarn
-            tvSuffixNotice.visibility = View.VISIBLE
-        } else {
-            tvSuffixNotice.visibility = View.GONE
-        }
+        tvSuffixNotice.visibility = View.GONE
     }
 
     private fun onSaveClicked() {
@@ -2192,31 +2209,75 @@ class EditMemberActivity : AppCompatActivity() {
             ?: intent.getStringExtra("treeId")
             ?: TreePreferences.getActiveTreeId(this)
         val currentUserId = authHelper.getCurrentUserId().orEmpty()
-        if (effectiveTree.isBlank() || currentUserId.isBlank()) return
+        if (effectiveTree.isBlank() || currentUserId.isBlank()) {
+            isViewer = true
+            interceptViewerAccess()
+            return
+        }
 
         firestoreHelper.getTree(
             effectiveTree,
             onSuccess = { tree ->
-                currentTreeName = tree?.name ?: "Family Tree"
+                if (tree == null) {
+                    isViewer = true
+                    interceptViewerAccess()
+                    return@getTree
+                }
+                currentTreeName = tree.name.ifBlank { "Family Tree" }
                 if (!isFinishing && !isDestroyed) {
                     tvEditSubtitleHeader.text = "$currentTreeName · Living Branch Record"
                 }
-                val isOwner = tree == null || tree.isOwnedBy(currentUserId)
-                if (!isOwner) {
-                    firestoreHelper.getUserMembership(
-                        currentUserId,
-                        effectiveTree,
-                        onSuccess = { member ->
-                            if (member?.role.equals("Viewer", ignoreCase = true)) {
+                firestoreHelper.getPrivacySettings(
+                    effectiveTree,
+                    onSuccess = { privacy ->
+                        val evaluateRole: (com.example.btproject2.models.TreeMember?) -> Unit = { member ->
+                            val effective = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(
+                                currentUserId = currentUserId,
+                                tree = tree,
+                                member = member,
+                                privacy = privacy
+                            )
+                            val caps = com.example.btproject2.utils.TreePrivacyPolicyEngine.capabilitiesFor(effective, privacy)
+                            if (privacy.isTreeLocked && !effective.isOwnerOrCoOwner) {
+                                isViewer = true
+                                if (!isFinishing && !isDestroyed) {
+                                    KinTraceModalDialog.Builder(this)
+                                        .setTitle("Tree Edits Paused")
+                                        .setMessage("The owner temporarily locked changes on '$currentTreeName'.")
+                                        .setPositiveButton("OK") { _, _ -> if (!isFinishing && !isDestroyed) finish() }
+                                        .show()
+                                }
+                            } else if (!caps.canEditProfile) {
                                 isViewer = true
                                 interceptViewerAccess()
+                            } else {
+                                isViewer = false
                             }
-                        },
-                        onFailure = {}
-                    )
-                }
+                        }
+                        if (tree.isOwnedBy(currentUserId)) {
+                            evaluateRole(null)
+                        } else {
+                            firestoreHelper.getUserMembership(
+                                currentUserId,
+                                effectiveTree,
+                                onSuccess = { member -> evaluateRole(member) },
+                                onFailure = {
+                                    isViewer = true
+                                    interceptViewerAccess()
+                                }
+                            )
+                        }
+                    },
+                    onFailure = {
+                        isViewer = true
+                        interceptViewerAccess()
+                    }
+                )
             },
-            onFailure = {}
+            onFailure = {
+                isViewer = true
+                interceptViewerAccess()
+            }
         )
     }
 }

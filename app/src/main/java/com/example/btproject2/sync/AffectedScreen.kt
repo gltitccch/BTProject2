@@ -57,6 +57,11 @@ enum class AffectedScreen {
     MERGE_BRANCHES,
 
     /**
+     * Family Moments private memory journal and photo wall (FamilyMomentsActivity).
+     */
+    FAMILY_MOMENTS,
+
+    /**
      * Wildcard representing all connected tree displays (used for deletions or whole-tree audits).
      */
     ALL_SCREENS

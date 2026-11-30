@@ -76,8 +76,10 @@ class FamilyRecordsActivity : AppCompatActivity() {
     private var treeId = ""
     private var allMembers = listOf<Person>()
     private val recentlyDeletedIds = mutableSetOf<String>()
-    private var isOwner: Boolean = true
-    private var isViewer: Boolean = false
+    private var isOwner: Boolean = false
+    private var isViewer: Boolean = true
+    private var effectiveRole: com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole =
+        com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
     private var currentTreeName: String = "Family Tree"
     private var treePrivacy: PrivacySettings = PrivacySettings()
 
@@ -177,11 +179,20 @@ class FamilyRecordsActivity : AppCompatActivity() {
         }
     }
 
+    private val accessGuard = com.example.btproject2.sync.ActiveTreeAccessGuard()
+
     override fun onStart() {
         super.onStart()
         syncCoordinator.register()
         NetworkStateMonitor.startMonitoring(this)
         NetworkStateMonitor.addListener(networkListener)
+        val effectiveTreeId = treeId.ifBlank { TreePreferences.getActiveTreeId(this) }
+        accessGuard.attach(this, effectiveTreeId) { recreate() }
+    }
+
+    override fun onStop() {
+        accessGuard.detach()
+        super.onStop()
     }
 
     override fun onPause() {
@@ -547,24 +558,45 @@ class FamilyRecordsActivity : AppCompatActivity() {
     }
 
     private fun loadTreeRoleAndPrivacy() {
-        if (treeId.isBlank()) return
+        if (treeId.isBlank()) {
+            effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+            isOwner = false
+            isViewer = true
+            applyRoleGating()
+            return
+        }
         val currentUserId = authHelper.getCurrentUserId().orEmpty()
+        firestoreHelper.getPrivacySettings(treeId,
+            onSuccess = { settings ->
+                treePrivacy = settings
+                applyRoleGating()
+            },
+            onFailure = {}
+        )
         firestoreHelper.getTree(treeId,
             onSuccess = { tree ->
                 currentTreeName = tree?.name?.ifBlank { currentTreeName } ?: currentTreeName
-                val ownerMatch = tree == null || tree.isOwnedBy(currentUserId)
-                if (ownerMatch) {
-                    isOwner = true
-                    isViewer = false
+                if (tree == null) {
+                    effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                    isOwner = false
+                    isViewer = true
                     applyRoleGating()
                 } else {
                     firestoreHelper.getUserMembership(currentUserId, treeId,
                         onSuccess = { member ->
-                            isOwner = false
-                            isViewer = !member?.role.equals("Editor", ignoreCase = true)
+                            effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(
+                                currentUserId = currentUserId,
+                                tree = tree,
+                                member = member,
+                                privacy = treePrivacy,
+                                networkFailed = false
+                            )
+                            isOwner = effectiveRole.isOwnerOrCoOwner
+                            isViewer = !effectiveRole.hasEditRights
                             applyRoleGating()
                         },
                         onFailure = {
+                            effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
                             isOwner = false
                             isViewer = true
                             applyRoleGating()
@@ -572,15 +604,12 @@ class FamilyRecordsActivity : AppCompatActivity() {
                     )
                 }
             },
-            onFailure = { applyRoleGating() }
-        )
-
-        firestoreHelper.getPrivacySettings(treeId,
-            onSuccess = { settings ->
-                treePrivacy = settings
+            onFailure = {
+                effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                isOwner = false
+                isViewer = true
                 applyRoleGating()
-            },
-            onFailure = {}
+            }
         )
     }
 
@@ -603,7 +632,7 @@ class FamilyRecordsActivity : AppCompatActivity() {
 
     private fun refreshArchiveDataAndViews() {
         val visibleMembers = allMembers.filter { it.id !in recentlyDeletedIds }
-        val hideLivingDates = isViewer && treePrivacy.hideBirthDates
+        val hideLivingDates = isViewer && (treePrivacy.hideBirthDates || treePrivacy.protectLivingRelatives)
         val hideDeceasedStatus = isViewer && treePrivacy.hideDeceasedStatus
 
         tvMemberCount.text = "$currentTreeName · ${visibleMembers.size}"
@@ -692,18 +721,32 @@ class FamilyRecordsActivity : AppCompatActivity() {
             ArchiveTab.PEOPLE -> {
                 scrollFilterChips.visibility = View.VISIBLE
                 val validIds = visibleMembers.mapNotNull { it.id.trim().takeIf(String::isNotEmpty)?.lowercase() }.toSet()
+                val hideVital = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, effectiveRole)
+                val hideBirth = com.example.btproject2.utils.TreePrivacyPolicyEngine.isPrivacyRedactedForRole(effectiveRole) &&
+                    (treePrivacy.hideBirthDates || treePrivacy.protectLivingRelatives)
+                if (hideVital && (activeFilterMode == "LIVING" || activeFilterMode == "DECEASED")) {
+                    activeFilterMode = "ALL"
+                }
+                if (hideBirth && (activeSortMode == "OLDEST" || activeSortMode == "YOUNGEST")) {
+                    activeSortMode = "AZ"
+                }
+
                 val livingCount = visibleMembers.count { it.isLiving }
                 val memCount = visibleMembers.count { !it.isLiving }
-                val docsCount = visibleMembers.count { it.documents.isNotEmpty() }
+                val docsCount = visibleMembers.count { p ->
+                    p.documents.isNotEmpty() && !com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideDocuments(p, treePrivacy, effectiveRole)
+                }
                 val missParentsCount = visibleMembers.count { isMissingParents(it, validIds) }
 
-                val filterSpecs = listOf(
-                    "ALL" to "All (${visibleMembers.size})",
-                    "LIVING" to "Living ($livingCount)",
-                    "DECEASED" to "Memorial ($memCount)",
-                    "HAS_DOCS" to "Has Docs ($docsCount)",
-                    "MISSING_PARENTS" to "No Parents ($missParentsCount)"
-                )
+                val filterSpecs = buildList {
+                    add("ALL" to "All (${visibleMembers.size})")
+                    if (!hideVital) {
+                        add("LIVING" to "Living ($livingCount)")
+                        add("DECEASED" to "Memorial ($memCount)")
+                    }
+                    add("HAS_DOCS" to "Has Docs ($docsCount)")
+                    add("MISSING_PARENTS" to "No Parents ($missParentsCount)")
+                }
                 for ((mode, label) in filterSpecs) {
                     addFilterChip(label, activeFilterMode == mode) {
                         activeFilterMode = mode
@@ -722,7 +765,13 @@ class FamilyRecordsActivity : AppCompatActivity() {
                 }
                 layoutDynamicChips.addView(div)
 
-                val sortSpecs = listOf("AZ" to "A–Z", "OLDEST" to "Oldest", "YOUNGEST" to "Youngest")
+                val sortSpecs = buildList {
+                    add("AZ" to "A–Z")
+                    if (!hideBirth) {
+                        add("OLDEST" to "Oldest")
+                        add("YOUNGEST" to "Youngest")
+                    }
+                }
                 for ((sMode, sLabel) in sortSpecs) {
                     addFilterChip(sLabel, activeSortMode == sMode) {
                         activeSortMode = sMode
@@ -815,10 +864,11 @@ class FamilyRecordsActivity : AppCompatActivity() {
         when (activeTab) {
             ArchiveTab.PEOPLE -> {
                 val baseFiltered = if (activeFilterMode == "HAS_DOCS") {
-                    filterMembers(visibleMembers, "ALL", q).filter { it.documents.isNotEmpty() }
-                        .let { sortMembers(it, activeSortMode) }
+                    filterMembers(visibleMembers, "ALL", q, treePrivacy, effectiveRole).filter { p ->
+                        p.documents.isNotEmpty() && !com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideDocuments(p, treePrivacy, effectiveRole)
+                    }.let { sortMembers(it, activeSortMode) }
                 } else {
-                    filterAndSortMembers(visibleMembers, activeFilterMode, q, activeSortMode)
+                    filterAndSortMembers(visibleMembers, activeFilterMode, q, activeSortMode, treePrivacy, effectiveRole)
                 }
                 adapter.updateList(
                     newMembers = baseFiltered,
@@ -876,8 +926,11 @@ class FamilyRecordsActivity : AppCompatActivity() {
             }
 
             ArchiveTab.DOCS -> {
+                val redactedMembers = visibleMembers.map {
+                    com.example.btproject2.utils.TreePrivacyPolicyEngine.redactPersonForRole(it, treePrivacy, effectiveRole)
+                }
                 val docItems = FamilyRecordsArchiveEngine.flattenDocuments(
-                    persons = visibleMembers,
+                    persons = redactedMembers,
                     genMap = genMap,
                     categoryFilter = activeDocCategory,
                     rawQuery = q
@@ -1265,6 +1318,15 @@ class FamilyRecordsActivity : AppCompatActivity() {
     }
 
     private fun confirmDeletePerson(person: Person) {
+        val caps = com.example.btproject2.utils.TreePrivacyPolicyEngine.capabilitiesFor(effectiveRole, treePrivacy)
+        if (!caps.canDeleteRelative) {
+            KinTraceAlert.warning(
+                this,
+                "Owner Permission Required",
+                if (treePrivacy.isTreeLocked) "This family tree is currently locked by its owner." else "Deleting relatives is restricted to the Tree Owner in Privacy & Access."
+            )
+            return
+        }
         val fullName = "${person.firstName} ${person.lastName}".trim().ifEmpty { "this member" }
         KinTraceModalDialog.Builder(this)
             .setTitle("Delete Member")
@@ -1279,6 +1341,36 @@ class FamilyRecordsActivity : AppCompatActivity() {
                 firestoreHelper.deletePerson(
                     deletedId,
                     onSuccess = {
+                        val uid = authHelper.getCurrentUserId().orEmpty()
+                        val actor = authHelper.getCurrentUser()?.displayName?.takeIf { it.isNotBlank() } ?: "Member"
+                        firestoreHelper.logSecurityEvent(
+                            treeId = treeId,
+                            actorUid = uid,
+                            actorName = actor,
+                            action = "Relative Record Deleted",
+                            detail = "$actor deleted $fullName from $currentTreeName.",
+                            severity = "warn"
+                        )
+                        firestoreHelper.getTree(
+                            treeId,
+                            onSuccess = { tree ->
+                                val recipients = linkedSetOf<String>().apply {
+                                    tree?.ownerId?.takeIf { it.isNotBlank() }?.let { add(it) }
+                                    tree?.coOwnerIds?.filter { it.isNotBlank() }?.forEach { add(it) }
+                                }
+                                recipients.forEach { ownerUid ->
+                                    firestoreHelper.addNotification(
+                                        treeId = treeId,
+                                        userId = ownerUid,
+                                        title = "Member Record Deleted",
+                                        message = "$actor deleted $fullName from $currentTreeName.",
+                                        type = "RECORDS",
+                                        targetId = deletedId
+                                    )
+                                }
+                            },
+                            onFailure = {}
+                        )
                         KinTraceAlert.show(this, "$fullName deleted")
                     },
                     onFailure = { err ->
@@ -1307,37 +1399,49 @@ class FamilyRecordsActivity : AppCompatActivity() {
             return members.count { isMissingParents(it, validIds) }
         }
 
-        fun filterMembers(members: List<Person>, filterMode: String, rawQuery: String): List<Person> {
+        fun filterMembers(
+            members: List<Person>,
+            filterMode: String,
+            rawQuery: String,
+            privacy: PrivacySettings? = null,
+            role: com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole =
+                com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.OWNER
+        ): List<Person> {
             val validIds = members.mapNotNull { it.id.trim().takeIf(String::isNotEmpty)?.lowercase() }.toSet()
+            val hideVital = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(privacy, role)
             val modeFiltered = when (filterMode.uppercase()) {
-                "LIVING" -> members.filter { it.isLiving }
-                "DECEASED" -> members.filter { !it.isLiving }
+                "LIVING" -> if (hideVital) members else members.filter { it.isLiving }
+                "DECEASED" -> if (hideVital) members else members.filter { !it.isLiving }
                 "MISSING_PARENTS" -> members.filter { isMissingParents(it, validIds) }
                 else -> members
             }
             val query = rawQuery.lowercase().trim()
             if (query.isEmpty()) return modeFiltered
-            return modeFiltered.filter {
-                val formalName = it.formalFullName.lowercase()
-                val standardName = it.standardDisplayName.lowercase()
-                val midName = it.middleName.lowercase()
-                val midInit = it.middleInitial.lowercase()
-                val suffixStr = it.suffix.lowercase()
-                val name = "${it.firstName} ${it.lastName}".lowercase()
-                val reverseName = "${it.lastName} ${it.firstName}".lowercase()
-                val statusStr = if (it.isLiving) "living" else "deceased"
-                val birthDate = it.birthDate.lowercase()
-                val birthPlace = it.birthPlace.lowercase()
-                formalName.contains(query) ||
-                    standardName.contains(query) ||
-                    midName.contains(query) ||
-                    midInit.contains(query) ||
-                    suffixStr.contains(query) ||
-                    name.contains(query) ||
-                    reverseName.contains(query) ||
-                    statusStr.contains(query) ||
-                    birthDate.contains(query) ||
-                    birthPlace.contains(query)
+            return modeFiltered.filter { person ->
+                if (privacy != null && com.example.btproject2.utils.TreePrivacyPolicyEngine.isPrivacyRedactedForRole(role)) {
+                    com.example.btproject2.utils.TreePrivacyPolicyEngine.matchesSafeSearchQuery(person, query, privacy, role)
+                } else {
+                    val formalName = person.formalFullName.lowercase()
+                    val standardName = person.standardDisplayName.lowercase()
+                    val midName = person.middleName.lowercase()
+                    val midInit = person.middleInitial.lowercase()
+                    val suffixStr = person.suffix.lowercase()
+                    val name = "${person.firstName} ${person.lastName}".lowercase()
+                    val reverseName = "${person.lastName} ${person.firstName}".lowercase()
+                    val statusStr = if (person.isLiving) "living" else "deceased"
+                    val birthDate = person.birthDate.lowercase()
+                    val birthPlace = person.birthPlace.lowercase()
+                    formalName.contains(query) ||
+                        standardName.contains(query) ||
+                        midName.contains(query) ||
+                        midInit.contains(query) ||
+                        suffixStr.contains(query) ||
+                        name.contains(query) ||
+                        reverseName.contains(query) ||
+                        statusStr.contains(query) ||
+                        birthDate.contains(query) ||
+                        birthPlace.contains(query)
+                }
             }
         }
 
@@ -1374,9 +1478,12 @@ class FamilyRecordsActivity : AppCompatActivity() {
             members: List<Person>,
             filterMode: String,
             rawQuery: String,
-            sortMode: String = "AZ"
+            sortMode: String = "AZ",
+            privacy: PrivacySettings? = null,
+            role: com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole =
+                com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.OWNER
         ): List<Person> {
-            return sortMembers(filterMembers(members, filterMode, rawQuery), sortMode)
+            return sortMembers(filterMembers(members, filterMode, rawQuery, privacy, role), sortMode)
         }
     }
 }

@@ -1,0 +1,187 @@
+rules_version = '2';
+
+/**
+ * KinTrace Cloud Firestore Security Rules
+ *
+ * Server-side enforcement mirror of TreePrivacyPolicyEngine:
+ * - Tree Owners & Co-Owners hold full custodial governance (privacy, keys, ownership, merge).
+ * - Approved Editors & Backup Stewards may create/update family records within lock limits.
+ * - Approved Viewers hold read-only tree access and cannot alter tree data or privacy rules.
+ * - Pending / Revoked users are denied read/write access to private trees, persons, logs, and notifications.
+ */
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function treePath(treeId) {
+      return /databases/$(database)/documents/trees/$(treeId);
+    }
+
+    function memberDocId(treeId) {
+      return treeId + "_" + uid();
+    }
+
+    function memberPath(treeId) {
+      return /databases/$(database)/documents/tree_members/$(memberDocId(treeId));
+    }
+
+    function privacyPath(treeId) {
+      return /databases/$(database)/documents/tree_privacy/$(treeId);
+    }
+
+    function isTreeOwner(treeId) {
+      let t = get(treePath(treeId)).data;
+      return isSignedIn() && (t.ownerId == uid() || (t.coOwnerIds != null && uid() in t.coOwnerIds));
+    }
+
+    function isApprovedMember(treeId) {
+      let m = get(memberPath(treeId)).data;
+      return isSignedIn() && exists(memberPath(treeId)) && (
+        m.status == "Approved" || m.status == "Role_Upgrade_Pending"
+      );
+    }
+
+    function isTreeEditor(treeId) {
+      let m = get(memberPath(treeId)).data;
+      return isApprovedMember(treeId) && (m.role == "Editor" || m.role == "Backup_Steward");
+    }
+
+    function isTreeLocked(treeId) {
+      return exists(privacyPath(treeId)) && get(privacyPath(treeId)).data.isTreeLocked == true;
+    }
+
+    function allowEditorDelete(treeId) {
+      return exists(privacyPath(treeId)) && get(privacyPath(treeId)).data.allowEditorDelete == true;
+    }
+
+    function isPublicTree(treeId) {
+      let t = get(treePath(treeId)).data;
+      let pExists = exists(privacyPath(treeId));
+      return (t.isPrivate == false) && (!pExists || get(privacyPath(treeId)).data.publicTree == true);
+    }
+
+    function canReadTree(treeId) {
+      return isSignedIn() && (isTreeOwner(treeId) || isApprovedMember(treeId) || isPublicTree(treeId));
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && request.auth.token.email == "admin@kintrace.ph";
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && uid() == userId;
+    }
+
+    match /trees/{treeId} {
+      allow read: if isSignedIn() && (
+        resource.data.ownerId == uid() ||
+        (resource.data.coOwnerIds != null && uid() in resource.data.coOwnerIds) ||
+        resource.data.isPrivate == false ||
+        isApprovedMember(treeId) ||
+        isSuperAdmin()
+      );
+      allow create: if isSignedIn() && request.resource.data.ownerId == uid();
+      allow update: if isSignedIn() && (isTreeOwner(treeId) || isSuperAdmin());
+      allow delete: if isSignedIn() && (resource.data.ownerId == uid() || isSuperAdmin());
+
+      // Private Family Moments feed: all invited & approved members (Owner, Editor, Viewer)
+      // can view, post, react, comment, and delete their own posts; Owners can moderate any post.
+      match /moments/{momentId} {
+        allow read: if canReadTree(treeId) || isSuperAdmin();
+        allow create: if (isTreeOwner(treeId) || isApprovedMember(treeId) || isSuperAdmin()) &&
+          request.resource.data.authorUserId == uid();
+        allow update: if isTreeOwner(treeId) || isApprovedMember(treeId) || isSuperAdmin();
+        allow delete: if isTreeOwner(treeId) ||
+          (isApprovedMember(treeId) && resource.data.authorUserId == uid()) ||
+          isSuperAdmin();
+      }
+    }
+
+    match /tree_privacy/{treeId} {
+      allow read: if canReadTree(treeId) || isSuperAdmin();
+      allow write: if isTreeOwner(treeId) || isSuperAdmin();
+    }
+
+    match /tree_members/{membershipId} {
+      allow read: if isSignedIn() && (
+        resource.data.userId == uid() ||
+        isTreeOwner(resource.data.treeId) ||
+        isSuperAdmin()
+      );
+      // Joining users can only create their own Pending_Join record (never pre-approve or self-promote)
+      allow create: if isSignedIn() && (
+        (request.resource.data.userId == uid() &&
+          request.resource.data.status == "Pending" &&
+          request.resource.data.role == "Pending_Join" &&
+          !isTreeLocked(request.resource.data.treeId)) ||
+        isTreeOwner(request.resource.data.treeId) ||
+        isSuperAdmin()
+      );
+      // Members can request a role upgrade from Viewer while keeping Viewer-equivalent approved access;
+      // only Owners/Co-Owners can approve or alter roles/status directly.
+      allow update: if isSignedIn() && (
+        isTreeOwner(resource.data.treeId) ||
+        isSuperAdmin() ||
+        (resource.data.userId == uid() &&
+          resource.data.status == "Approved" &&
+          request.resource.data.status == "Role_Upgrade_Pending" &&
+          request.resource.data.role == resource.data.role)
+      );
+      allow delete: if isSignedIn() && (
+        resource.data.userId == uid() ||
+        isTreeOwner(resource.data.treeId) ||
+        isSuperAdmin()
+      );
+    }
+
+    match /persons/{personId} {
+      allow read: if canReadTree(resource.data.treeId) || isSuperAdmin();
+      allow create, update: if isTreeOwner(request.resource.data.treeId) ||
+        (isTreeEditor(request.resource.data.treeId) && !isTreeLocked(request.resource.data.treeId));
+      allow delete: if isTreeOwner(resource.data.treeId) ||
+        (isTreeEditor(resource.data.treeId) &&
+          !isTreeLocked(resource.data.treeId) &&
+          allowEditorDelete(resource.data.treeId));
+    }
+
+    match /inviteCodes/{code} {
+      // Code preview reads are permitted for signed-in users without exposing full code lists
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && isTreeOwner(resource.data.treeId);
+      allow create: if isSignedIn() && isTreeOwner(request.resource.data.treeId);
+      allow update: if isSignedIn() && (
+        isTreeOwner(resource.data.treeId) ||
+        // Signed-in requester incrementing usageCount by +1 during join submission
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usageCount'])
+      );
+      allow delete: if isSignedIn() && isTreeOwner(resource.data.treeId);
+    }
+
+    match /tree_security_logs/{logId} {
+      allow read: if isTreeOwner(resource.data.treeId) || isSuperAdmin();
+      allow create: if canReadTree(request.resource.data.treeId);
+      allow update, delete: if false;
+    }
+
+    match /ownership_recovery_tickets/{ticketId} {
+      allow read: if isSignedIn() && (resource.data.requesterUid == uid() || isSuperAdmin());
+      allow create: if isSignedIn() && request.resource.data.requesterUid == uid() &&
+        request.resource.data.status == "Pending";
+      allow update: if isSuperAdmin();
+      allow delete: if false;
+    }
+
+    match /notifications/{notifId} {
+      allow read, update, delete: if isSignedIn() && (resource.data.userId == uid() || isSuperAdmin());
+      allow create: if isSignedIn();
+    }
+  }
+}

@@ -343,6 +343,105 @@ object SyncScopeResolver {
             affectedFields = setOf("treeLayout")
         )
     }
+
+    /**
+     * Resolves the affected scope when the user switches the active family tree.
+     */
+    fun resolveActiveTreeSwitched(newTreeId: String): AffectedScope {
+        return AffectedScope(
+            treeId = newTreeId,
+            primaryPersonId = "",
+            relatedPersonIds = emptySet(),
+            affectedScreens = setOf(AffectedScreen.ALL_SCREENS),
+            requiresStructuralRelayout = true,
+            requiresKinshipRecomputation = true,
+            affectedFields = setOf("activeTreeId")
+        )
+    }
+
+    /**
+     * Resolves the affected scope when a family tree is renamed.
+     */
+    fun resolveTreeRenamed(treeId: String): AffectedScope {
+        return AffectedScope(
+            treeId = treeId,
+            primaryPersonId = "",
+            relatedPersonIds = emptySet(),
+            affectedScreens = setOf(AffectedScreen.ALL_SCREENS),
+            requiresStructuralRelayout = false,
+            requiresKinshipRecomputation = false,
+            affectedFields = setOf("treeName")
+        )
+    }
+
+    /**
+     * Resolves the affected scope when privacy settings or tree lock change.
+     */
+    fun resolvePrivacySettingsChanged(treeId: String): AffectedScope {
+        return AffectedScope(
+            treeId = treeId,
+            primaryPersonId = "",
+            relatedPersonIds = emptySet(),
+            affectedScreens = setOf(AffectedScreen.ALL_SCREENS),
+            requiresStructuralRelayout = false,
+            requiresKinshipRecomputation = false,
+            affectedFields = setOf("privacySettings")
+        )
+    }
+
+    /**
+     * Resolves the affected scope when a member's role or tree access changes.
+     */
+    fun resolveMemberAccessChanged(treeId: String, targetUserId: String = ""): AffectedScope {
+        return AffectedScope(
+            treeId = treeId,
+            primaryPersonId = targetUserId,
+            relatedPersonIds = emptySet(),
+            affectedScreens = setOf(AffectedScreen.ALL_SCREENS),
+            requiresStructuralRelayout = false,
+            requiresKinshipRecomputation = false,
+            affectedFields = setOf("memberAccess")
+        )
+    }
+
+    /**
+     * Resolves the affected scope when a Family Moment is shared, reacted to, commented on, or removed.
+     */
+    fun resolveMomentChanged(
+        treeId: String,
+        momentId: String,
+        taggedPersonIds: Set<String> = emptySet()
+    ): AffectedScope {
+        return AffectedScope(
+            treeId = treeId,
+            primaryPersonId = momentId,
+            relatedPersonIds = taggedPersonIds,
+            affectedScreens = setOf(
+                AffectedScreen.HOME_OVERVIEW,
+                AffectedScreen.MEMBER_DETAIL,
+                AffectedScreen.FAMILY_MOMENTS,
+                AffectedScreen.INTERACTIVE_TREE
+            ),
+            requiresStructuralRelayout = false,
+            requiresKinshipRecomputation = false,
+            affectedFields = setOf("moments")
+        )
+    }
+
+    /**
+     * Resolves the affected scope when a tree's Heritage Pass or Clan Booster expands quotas.
+     */
+    fun resolveTreeQuotaUpgraded(treeId: String): AffectedScope {
+        return AffectedScope(
+            treeId = treeId,
+            primaryPersonId = "",
+            relatedPersonIds = emptySet(),
+            affectedScreens = setOf(AffectedScreen.ALL_SCREENS),
+            requiresStructuralRelayout = false,
+            requiresKinshipRecomputation = false,
+            affectedFields = setOf("memberQuota", "momentQuota", "isPremium")
+        )
+    }
 }
 
 

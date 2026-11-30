@@ -111,12 +111,12 @@ class TermsOfServiceBottomSheet : BottomSheetDialogFragment() {
             } else {
                 tvScrollBadge.text = "✓ All 16 sections read. You may now accept."
             }
-            tvScrollBadge.setTextColor(requireContext().getColor(R.color.mint_text))
+            tvScrollBadge.setTextColor(requireContext().getColor(R.color.pillar_sage))
 
             btnAcceptTerms.isClickable = true
             btnAcceptTerms.isFocusable = true
-            btnAcceptTerms.setBackgroundResource(R.drawable.btn_gold_primary)
-            btnAcceptTerms.setTextColor(requireContext().getColor(R.color.btn_gold_text))
+            btnAcceptTerms.setBackgroundResource(R.drawable.bg_moment_pill_active)
+            btnAcceptTerms.setTextColor(requireContext().getColor(R.color.pillar_accent_fg))
             btnAcceptTerms.text = if (isReadOnlyView) {
                 "✓ Done Reading (Close)"
             } else {

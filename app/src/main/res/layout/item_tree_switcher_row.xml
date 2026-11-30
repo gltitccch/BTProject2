@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <View
+        android:id="@+id/viewRowDivider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/pillar_border_hair" />
+
+    <LinearLayout
+        android:id="@+id/rowRoot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="13dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="13dp"
+        android:paddingBottom="12dp">
+
+        <FrameLayout
+            android:id="@+id/boxRowBadge"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_switcher_monogram">
+
+            <TextView
+                android:id="@+id/tvRowMonogram"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:text="C"
+                android:textColor="@color/pillar_accent"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/ivRowBadgeIcon"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_pillar_linked_rings"
+                android:visibility="gone"
+                app:tint="@color/pillar_sage" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="11dp"
+            android:layout_marginEnd="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvRowTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:text="Cruz"
+                android:textColor="@color/pillar_ink"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvRowMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:text="Owner · 20 relatives · Private"
+                android:textColor="@color/pillar_ink_2"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvRowSources"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:text="Combines Cruz + Santos"
+                android:textColor="@color/pillar_ink_3"
+                android:textSize="10.5sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/ivRowRadio"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:background="@drawable/bg_switcher_radio_off">
+
+            <ImageView
+                android:id="@+id/ivRowRadioCheck"
+                android:layout_width="10dp"
+                android:layout_height="10dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_pillar_check"
+                android:visibility="gone"
+                app:tint="@color/pillar_accent_fg" />
+        </FrameLayout>
+
+        <ImageView
+            android:id="@+id/ivRowChevron"
+            android:layout_width="15dp"
+            android:layout_height="15dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_pillar_chevron_right"
+            android:visibility="gone"
+            app:tint="@color/pillar_ink_3" />
+    </LinearLayout>
+</LinearLayout>

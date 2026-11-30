@@ -1,9 +1,13 @@
 package com.example.btproject2.ui.adapters
 
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.example.btproject2.R
 import com.example.btproject2.models.NotificationRecord
@@ -17,7 +21,7 @@ class NotificationAdapter(
 ) : RecyclerView.Adapter<NotificationAdapter.ViewHolder>() {
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        val tvIcon: TextView = view.findViewById(R.id.tvNotifIcon)
+        val ivIcon: ImageView = view.findViewById(R.id.ivNotifIcon)
         val tvCategory: TextView = view.findViewById(R.id.tvNotifCategory)
         val tvTime: TextView = view.findViewById(R.id.tvNotifTime)
         val tvTitle: TextView = view.findViewById(R.id.tvNotifTitle)
@@ -33,34 +37,23 @@ class NotificationAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val item = items[position]
+        val ctx = holder.itemView.context
 
-        // Category icon & label
-        when (item.type.uppercase()) {
-            "ADVISORY" -> {
-                holder.tvIcon.text = "⚠️"
-                holder.tvCategory.text = "ADVISORY"
-            }
-            "ACCESS" -> {
-                holder.tvIcon.text = "🔑"
-                holder.tvCategory.text = "ACCESS"
-            }
-            "SECURITY" -> {
-                holder.tvIcon.text = "🛡️"
-                holder.tvCategory.text = "SECURITY"
-            }
-            "VALIDATION" -> {
-                holder.tvIcon.text = "⚠️"
-                holder.tvCategory.text = "VALIDATION"
-            }
-            "EDUCATIONAL" -> {
-                holder.tvIcon.text = "🎓"
-                holder.tvCategory.text = "ACADEMY"
-            }
-            else -> {
-                holder.tvIcon.text = "📜"
-                holder.tvCategory.text = "RECORDS"
-            }
+        // Crisp vector category icon & label (zero raw Android emojis)
+        val (iconRes, categoryLabel, isWarn) = when (item.type.uppercase()) {
+            "ADVISORY" -> Triple(R.drawable.ic_kintrace_alert_shield_warn, "ADVISORY", true)
+            "ACCESS", "JOIN_REQUEST", "ROLE_UPGRADE_REQUEST", "CLAN_MERGE_REQUEST" -> Triple(R.drawable.ic_clan_key, "ACCESS", false)
+            "SECURITY" -> Triple(R.drawable.ic_clan_shield, "SECURITY", true)
+            "VALIDATION" -> Triple(R.drawable.ic_kintrace_alert_shield_warn, "VALIDATION", true)
+            "EDUCATIONAL" -> Triple(R.drawable.ic_pillar_compass, "ACADEMY", false)
+            "MOMENTS" -> Triple(R.drawable.ic_clan_tree, "MOMENTS", false)
+            "PAYMENT" -> Triple(R.drawable.ic_clan_check, "PAYMENT", false)
+            else -> Triple(R.drawable.ic_doc_minimal, "RECORDS", false)
         }
+        holder.ivIcon.setImageResource(iconRes)
+        val tintColor = ContextCompat.getColor(ctx, if (isWarn) R.color.alert_danger_tint else R.color.gold_accent)
+        ImageViewCompat.setImageTintList(holder.ivIcon, ColorStateList.valueOf(tintColor))
+        holder.tvCategory.text = categoryLabel
 
         holder.tvTitle.text = com.example.btproject2.utils.NotificationHelper.sanitizeNotificationTitle(item.title)
         holder.tvMessage.text = item.message

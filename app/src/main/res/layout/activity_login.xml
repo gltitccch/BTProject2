@@ -137,13 +137,13 @@
                         android:paddingEnd="14dp"
                         android:layout_marginBottom="8dp">
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="✉️"
-                            android:textSize="15sp"
-                            android:alpha="0.95"
-                            android:layout_marginEnd="10dp" />
+                        <ImageView
+                            android:layout_width="17dp"
+                            android:layout_height="17dp"
+                            android:src="@drawable/ic_mail_minimal"
+                            android:tint="@color/login_sub_text"
+                            android:layout_marginEnd="10dp"
+                            android:importantForAccessibility="no" />
 
                         <EditText
                             android:id="@+id/etEmail"
@@ -187,13 +187,13 @@
                         android:paddingEnd="6dp"
                         android:layout_marginBottom="6dp">
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="🔒"
-                            android:textSize="15sp"
-                            android:alpha="0.95"
-                            android:layout_marginEnd="10dp" />
+                        <ImageView
+                            android:layout_width="17dp"
+                            android:layout_height="17dp"
+                            android:src="@drawable/ic_lock_minimal"
+                            android:tint="@color/login_sub_text"
+                            android:layout_marginEnd="10dp"
+                            android:importantForAccessibility="no" />
 
                         <EditText
                             android:id="@+id/etPassword"
@@ -288,12 +288,12 @@
                     android:layout_gravity="top|center_horizontal"
                     android:background="@drawable/bg_keystone_medallion"
                     android:elevation="8dp"
-                    android:padding="8dp">
+                    android:padding="2dp">
 
                     <ImageView
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:src="@drawable/ic_kintrace_tree_gold"
+                        android:src="@drawable/ic_kintrace_brand_crest"
                         android:scaleType="fitCenter"
                         android:importantForAccessibility="no" />
                 </FrameLayout>

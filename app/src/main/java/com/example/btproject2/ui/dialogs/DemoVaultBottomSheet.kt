@@ -440,7 +440,7 @@ class DemoVaultBottomSheet : BottomSheetDialogFragment() {
             .setPositiveButton("Create Folder") { dlg, _ ->
                 val rawName = etFolderName.text?.toString()?.trim().orEmpty()
                 if (rawName.isEmpty()) {
-                    Toast.makeText(ctx, "Please enter a folder name.", Toast.LENGTH_SHORT).show()
+                    com.example.btproject2.utils.KinTraceAlert.show(ctx, "Please enter a folder name.", anchorWindow = dialog?.window)
                     return@setPositiveButton
                 }
                 val selectedIcon = emblemOptions.getOrNull(spinnerEmblem.selectedItemPosition)?.second ?: "📁"
@@ -600,12 +600,12 @@ class DemoVaultBottomSheet : BottomSheetDialogFragment() {
                             etPassword.requestFocus()
                         }
                     }
-                    Toast.makeText(ctx, preFlightError.errorMessage, Toast.LENGTH_SHORT).show()
+                    com.example.btproject2.utils.KinTraceAlert.show(ctx, preFlightError.errorMessage, anchorWindow = dialog?.window)
                     return@setPositiveButton
                 }
 
                 isVerifying = true
-                Toast.makeText(ctx, "Verifying account in KinTrace...", Toast.LENGTH_SHORT).show()
+                com.example.btproject2.utils.KinTraceAlert.show(ctx, "Verifying account in KinTrace...", anchorWindow = dialog?.window)
 
                 authHelper.verifyAccountForKeycard(
                     holderName = name,
@@ -632,7 +632,7 @@ class DemoVaultBottomSheet : BottomSheetDialogFragment() {
                             firestoreHelper.syncVaultAccountToCloud(savedAccount)
                             dlg.dismiss()
                             renderVaultState(rootView)
-                            Toast.makeText(ctx, "✓ Verified Keycard saved to ${folder.name}!", Toast.LENGTH_SHORT).show()
+                            com.example.btproject2.utils.KinTraceAlert.show(ctx, "Verified Keycard saved to ${folder.name}!", anchorWindow = dialog?.window)
                         }
 
                         is KeycardAccountVerifier.VerificationOutcome.NotRegistered -> {
@@ -648,7 +648,7 @@ class DemoVaultBottomSheet : BottomSheetDialogFragment() {
                         }
 
                         is KeycardAccountVerifier.VerificationOutcome.InvalidInput -> {
-                            Toast.makeText(ctx, outcome.errorMessage, Toast.LENGTH_SHORT).show()
+                            com.example.btproject2.utils.KinTraceAlert.show(ctx, outcome.errorMessage, anchorWindow = dialog?.window)
                         }
                     }
                 }

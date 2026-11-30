@@ -75,6 +75,9 @@ class FanChartView @JvmOverloads constructor(
 
     private var layoutResult: FanLayoutResult? = null
     private var isDarkMode: Boolean = detectDarkMode()
+    var hideDeceasedStatus: Boolean = false
+    var hideBirthDates: Boolean = false
+    var isViewerPrivacyMode: Boolean = false
 
     // Camera state
     private var cameraScale: Float = 1f
@@ -831,11 +834,17 @@ class FanChartView @JvmOverloads constructor(
         val livingCount = persons.count { it.isLiving }
         val deceasedCount = persons.size - livingCount
         val privSuffix = if (privacyNotice.isNotBlank()) "   |   $privacyNotice" else ""
+        val maskVital = hideDeceasedStatus
 
         canvas.drawText("KinTrace  ·  $safeTreeName", headerPad + 36f, 114f, hTitle)
         canvas.drawText("ARCHIVAL FAN CHART POSTER  ·  ${shape.label.uppercase()}  ·  LENS: ${lens.label.uppercase()}", headerPad + 36f, 158f, hSub)
+        val countSummary = if (maskVital) {
+            "Total Kinfolk: ${persons.size}   |   Vital Status Protected   |   Exported: $dateStr$privSuffix"
+        } else {
+            "Total Kinfolk: ${persons.size}   |   Living: $livingCount   |   Memorial (†): $deceasedCount   |   Exported: $dateStr$privSuffix"
+        }
         canvas.drawText(
-            "Total Kinfolk: ${persons.size}   |   Living: $livingCount   |   Memorial (†): $deceasedCount   |   Exported: $dateStr$privSuffix",
+            countSummary,
             headerPad + 36f,
             202f,
             hMeta
@@ -1009,8 +1018,8 @@ class FanChartView @JvmOverloads constructor(
             val firstName = p.firstName.trim()
             val lastName = p.lastName.trim()
             val fullName = listOf(firstName, lastName).filter { it.isNotEmpty() }.joinToString(" ")
-            val memorialTag = if (!p.isLiving) " †" else ""
-            val subLine = slice.yearsLabel.ifBlank { "Gen ${slice.generationNumber}" }
+            val memorialTag = if (!p.isLiving && !hideDeceasedStatus) " †" else ""
+            val subLine = if (hideBirthDates || hideDeceasedStatus) "Gen ${slice.generationNumber}" else slice.yearsLabel.ifBlank { "Gen ${slice.generationNumber}" }
 
             canvas.translate((midR * cos(midRad)).toFloat(), (midR * sin(midRad)).toFloat())
             labelPaint.color = spec.textColor
@@ -1157,7 +1166,15 @@ class FanChartView @JvmOverloads constructor(
     private fun resolveSliceColor(slice: FanSlice, pal: FanPalette, lens: FanColorLens): SliceColorSpec {
         return when (lens) {
             FanColorLens.FAMILY_BRANCH -> pal.branches[slice.branchIndex % pal.branches.size]
-            FanColorLens.VITAL_STATUS -> if (slice.person?.isLiving != false) pal.vitalLiving else pal.vitalDeceased
+            FanColorLens.VITAL_STATUS -> {
+                if (hideDeceasedStatus) {
+                    pal.genRings[slice.ringIndex % pal.genRings.size]
+                } else if (slice.person?.isLiving != false) {
+                    pal.vitalLiving
+                } else {
+                    pal.vitalDeceased
+                }
+            }
             FanColorLens.BLOODLINE -> if (slice.isAdoptiveEdge) pal.adoptiveEdge else pal.bioEdge
             FanColorLens.GENERATION -> pal.genRings[slice.ringIndex % pal.genRings.size]
         }

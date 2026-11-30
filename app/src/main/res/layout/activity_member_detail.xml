@@ -1468,6 +1468,74 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- TAGGED FAMILY MOMENTS Section -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="8dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="TAGGED FAMILY MOMENTS"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_hint"
+                    android:letterSpacing="0.1" />
+
+                <TextView
+                    android:id="@+id/btnAddTaggedMoment"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="+ Add Photo"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_accent"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
+                    android:background="@drawable/bg_moment_pill_soft"
+                    android:clickable="true"
+                    android:focusable="true" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/cardTaggedMoments"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/card_bg"
+                android:padding="12dp"
+                android:layout_marginBottom="16dp">
+
+                <HorizontalScrollView
+                    android:id="@+id/scrollTaggedMoments"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/layoutTaggedMomentsStrip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <TextView
+                    android:id="@+id/tvNoTaggedMoments"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="No tagged family moments yet — add a reunion or throwback photo."
+                    android:textSize="12sp"
+                    android:textColor="@color/text_secondary" />
+            </LinearLayout>
+
             <!-- AUTO TIMELINE Section -->
             <TextView
                 android:layout_width="wrap_content"

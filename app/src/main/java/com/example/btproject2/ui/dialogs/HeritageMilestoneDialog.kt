@@ -50,7 +50,8 @@ object HeritageMilestoneDialog {
     fun show(
         context: Context,
         milestone: HeritageMilestoneEngine.Milestone,
-        treeId: String = ""
+        treeId: String = "",
+        canEditProfiles: Boolean = true
     ) {
         val activity = context as? Activity
         if (activity != null && (activity.isFinishing || activity.isDestroyed)) return
@@ -273,11 +274,12 @@ object HeritageMilestoneDialog {
                         btnPrimary.text = "🕯️ Candle Lit for 24 Hours ✓"
                         btnPrimary.setTextColor(Color.parseColor("#FBBF24"))
                         btnPrimary.isEnabled = false
-                        Toast.makeText(
+                        com.example.btproject2.utils.KinTraceAlert.show(
                             context,
-                            "🕯️ Memorial candle lit for ${milestone.personName}. A glowing flame badge is now active on the family tree for 24 hours.",
-                            Toast.LENGTH_LONG
-                        ).show()
+                            "Memorial candle lit for ${milestone.personName}. A glowing flame badge is now active on the family tree for 24 hours.",
+                            com.example.btproject2.utils.KinTraceAlert.LENGTH_LONG,
+                            anchorWindow = dialog.window
+                        )
                     }
                 }
 
@@ -406,7 +408,11 @@ object HeritageMilestoneDialog {
                     btnPrimary.text = "🕯️ Clan Candles Lit ✓"
                     btnPrimary.setTextColor(Color.parseColor("#FBBF24"))
                     btnPrimary.isEnabled = false
-                    Toast.makeText(context, "🕯️ Offering memorial prayers for all departed clan ancestors.", Toast.LENGTH_SHORT).show()
+                    com.example.btproject2.utils.KinTraceAlert.show(
+                        context,
+                        "Offering memorial prayers for all departed clan ancestors.",
+                        anchorWindow = dialog.window
+                    )
                 }
 
                 btnSecondary.setOnClickListener {
@@ -438,7 +444,11 @@ object HeritageMilestoneDialog {
 
                 btnPrimary.setBackgroundResource(R.drawable.bg_milestone_btn_teal)
                 btnPrimary.setTextColor(Color.WHITE)
-                btnPrimary.text = "✏️ Complete ${milestone.personName.split(" ").firstOrNull() ?: "Member"}'s Profile"
+                btnPrimary.text = if (canEditProfiles) {
+                    "✏️ Complete ${milestone.personName.split(" ").firstOrNull() ?: "Member"}'s Profile"
+                } else {
+                    "View ${milestone.personName.split(" ").firstOrNull() ?: "Member"}'s Profile"
+                }
 
                 btnSecondary.text = "📢 Ask Family in Messenger GC"
 
@@ -457,12 +467,20 @@ object HeritageMilestoneDialog {
                 btnPrimary.setOnClickListener {
                     celebrationOverlay.stopAnimation()
                     dialog.dismiss()
-                    val editIntent = Intent(context, EditMemberActivity::class.java).apply {
-                        putExtra("personId", milestone.personId)
-                        putExtra("PERSON_ID", milestone.personId)
-                        putExtra("TREE_ID", treeId)
+                    if (canEditProfiles) {
+                        val editIntent = Intent(context, EditMemberActivity::class.java).apply {
+                            putExtra("personId", milestone.personId)
+                            putExtra("PERSON_ID", milestone.personId)
+                            putExtra("TREE_ID", treeId)
+                        }
+                        context.startActivity(editIntent)
+                    } else {
+                        val viewIntent = Intent(context, com.example.btproject2.ui.activities.MemberDetailActivity::class.java).apply {
+                            putExtra("personId", milestone.personId)
+                            putExtra("TREE_ID", treeId)
+                        }
+                        context.startActivity(viewIntent)
                     }
-                    context.startActivity(editIntent)
                 }
 
                 btnSecondary.setOnClickListener {

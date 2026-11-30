@@ -54,6 +54,8 @@ import com.example.btproject2.utils.KinTraceModalDialog
 import com.example.btproject2.utils.KinTraceSpotlightManager
 import com.example.btproject2.utils.ThemePreferences
 import com.example.btproject2.utils.TreePreferences
+import com.example.btproject2.utils.TreePrivacyPolicyEngine
+import com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -75,7 +77,9 @@ class ExportTreeActivity : AppCompatActivity() {
     private var currentTree: FamilyTree? = null
     private var treePrivacy: PrivacySettings = PrivacySettings()
     private var persons: List<Person> = emptyList()
-    private var isStrictOwner = true
+    private var isStrictOwner = false
+    private var effectiveRole: EffectiveTreeRole = EffectiveTreeRole.VIEWER
+    private var isRoleResolved: Boolean = false
 
     // Export Options State
     private var selectedFormat: FormatType = FormatType.PDF
@@ -191,6 +195,19 @@ class ExportTreeActivity : AppCompatActivity() {
 
         loadData()
         refreshAllUi()
+    }
+
+    private val accessGuard = com.example.btproject2.sync.ActiveTreeAccessGuard()
+
+    override fun onStart() {
+        super.onStart()
+        val effectiveTreeId = treeId.ifBlank { TreePreferences.getActiveTreeId(this) }
+        accessGuard.attach(this, effectiveTreeId) { loadData() }
+    }
+
+    override fun onStop() {
+        accessGuard.detach()
+        super.onStop()
     }
 
     override fun onResume() {
@@ -385,20 +402,10 @@ class ExportTreeActivity : AppCompatActivity() {
 
     private fun loadData() {
         val currentUid = authHelper.getCurrentUser()?.uid.orEmpty()
+        btnExport.isEnabled = false
+        isRoleResolved = false
+
         if (treeId.isNotBlank()) {
-            firestoreHelper.getTree(
-                treeId,
-                onSuccess = { tree ->
-                    currentTree = tree
-                    if (tree != null) {
-                        if (tree.name.isNotBlank()) treeName = tree.name
-                        isStrictOwner = if (currentUid.isNotEmpty()) tree.isStrictOwner(currentUid) else true
-                    }
-                    syncPrivacyToggleState()
-                    refreshAllUi()
-                },
-                onFailure = {}
-            )
             firestoreHelper.getPrivacySettings(
                 treeId,
                 onSuccess = { settings ->
@@ -406,8 +413,56 @@ class ExportTreeActivity : AppCompatActivity() {
                     syncPrivacyToggleState()
                     refreshAllUi()
                 },
-                onFailure = {}
+                onFailure = {
+                    treePrivacy = PrivacySettings(treeId = treeId, isPrivateTree = true, protectLivingRelatives = true)
+                    syncPrivacyToggleState()
+                }
             )
+            firestoreHelper.getTree(
+                treeId,
+                onSuccess = { tree ->
+                    currentTree = tree
+                    if (tree != null && tree.name.isNotBlank()) {
+                        treeName = tree.name
+                    }
+                    firestoreHelper.getUserMembership(
+                        userId = currentUid,
+                        treeId = treeId,
+                        onSuccess = { membership ->
+                            effectiveRole = TreePrivacyPolicyEngine.resolveEffectiveRole(
+                                currentUserId = currentUid,
+                                tree = tree,
+                                member = membership,
+                                privacy = treePrivacy,
+                                networkFailed = false
+                            )
+                            isStrictOwner = effectiveRole.isOwnerOrCoOwner
+                            isRoleResolved = true
+                            syncPrivacyToggleState()
+                            refreshAllUi()
+                        },
+                        onFailure = {
+                            effectiveRole = EffectiveTreeRole.VIEWER
+                            isStrictOwner = false
+                            isRoleResolved = true
+                            syncPrivacyToggleState()
+                            refreshAllUi()
+                        }
+                    )
+                },
+                onFailure = {
+                    effectiveRole = EffectiveTreeRole.VIEWER
+                    isStrictOwner = false
+                    isRoleResolved = true
+                    syncPrivacyToggleState()
+                    refreshAllUi()
+                }
+            )
+        } else {
+            effectiveRole = EffectiveTreeRole.VIEWER
+            isStrictOwner = false
+            isRoleResolved = true
+            syncPrivacyToggleState()
         }
 
         firestoreHelper.getPersonsByTree(
@@ -437,12 +492,34 @@ class ExportTreeActivity : AppCompatActivity() {
             switchPrivacyProtect.isEnabled = true
             tvPrivacyProtectSub.text = "Hides living birth dates & private profiles (RA 10173)"
         }
+        enforceRoleExportPermissions()
+    }
+
+    private fun enforceRoleExportPermissions() {
+        val caps = TreePrivacyPolicyEngine.capabilitiesFor(effectiveRole, treePrivacy)
+        val rawFormat = selectedFormat == FormatType.CSV || selectedFormat == FormatType.GEDCOM
+        val allowedForCurrentSelection = when {
+            !isRoleResolved -> false
+            !caps.hasActiveRoleOrKeepsake(rawFormat) -> false
+            else -> true
+        }
+        btnExport.isEnabled = allowedForCurrentSelection
+        btnExport.alpha = if (allowedForCurrentSelection) 1f else 0.48f
+    }
+
+    private fun TreePrivacyPolicyEngine.RoleCapabilities.hasActiveRoleOrKeepsake(isRawBackup: Boolean): Boolean {
+        if (!canViewTree) return false
+        return if (isRawBackup) canExportRawBackup else canExportKeepsake
     }
 
     private fun promptAncestorWheelPerson() {
         val candidates = persons.sortedWith(compareBy<Person> { it.lastName }.thenBy { it.firstName })
         if (candidates.isEmpty()) return
-        val names = candidates.map { "${it.standardDisplayName} (${if (it.isLiving) "Living" else "Memorial"})" }.toTypedArray()
+        val names = candidates.map { person ->
+            val vLabel = TreePrivacyPolicyEngine.displayVitalStatusLabel(person, treePrivacy, effectiveRole)
+            val dName = TreePrivacyPolicyEngine.displayNameFor(person, treePrivacy, effectiveRole)
+            "$dName ($vLabel)"
+        }.toTypedArray()
         KinTraceModalDialog.Builder(this)
             .setKicker("ANCESTOR WHEEL CENTER")
             .setTitle("Center Chart On Relative")
@@ -605,20 +682,35 @@ class ExportTreeActivity : AppCompatActivity() {
         val genCount = persons.maxOfOrNull { GenerationHierarchyEngine.getGeneration(genMap, it.id) ?: 1 } ?: 1
         val marriageCount = computeUniqueMarriageUnionsCount(persons)
 
+        val caps = TreePrivacyPolicyEngine.capabilitiesFor(effectiveRole, treePrivacy)
+        val rawFormat = selectedFormat == FormatType.CSV || selectedFormat == FormatType.GEDCOM
+        val effectiveLivingCount = if (!isStrictOwner && treePrivacy.hideDeceasedStatus) 0 else livingCount
+
         val (kicker, badge, ext, ctaTitle) = when (selectedFormat) {
             FormatType.PDF -> arrayOf("LIVE SPECIMEN · PDF HEIRLOOM BOOK", "Vector Print", "Heritage_Book.pdf", "Export PDF Book")
             FormatType.PNG -> arrayOf("LIVE SPECIMEN · TREE CHART PNG", "300 DPI", "Tree_Chart.png", "Export Tree PNG")
             FormatType.FAN -> arrayOf("LIVE SPECIMEN · FAN CHART POSTER", "Framing Ready", "Fan_Poster.png", "Export Fan Poster")
-            FormatType.GEDCOM -> arrayOf("LIVE SPECIMEN · GEDCOM 5.5.1 ARCHIVE", "5.5.1 Valid", "Lineage.ged", "Export GEDCOM")
-            FormatType.CSV -> arrayOf("LIVE SPECIMEN · CSV SPREADSHEET", "UTF-8 Safe", "Directory.csv", "Export CSV Sheet")
+            FormatType.GEDCOM -> arrayOf("LIVE SPECIMEN · GEDCOM 5.5.1 ARCHIVE", "Owner Backup", "Lineage.ged", "Export GEDCOM")
+            FormatType.CSV -> arrayOf("LIVE SPECIMEN · CSV SPREADSHEET", "Owner Backup", "Directory.csv", "Export CSV Sheet")
         }
         tvSpecimenKicker.text = kicker
         tvSpecimenBadge.text = badge
         tvSpecimenFileName.text = getSafeTreeFileName(ext)
         tvSpecimenSpecs.text = if (persons.size == 1) "1 Member" else "${persons.size} Members"
-        tvBtnExportText.text = ctaTitle
+        tvBtnExportText.text = when {
+            !isRoleResolved -> "Verifying access..."
+            rawFormat && !caps.canExportRawBackup -> "Owner Backup Only"
+            !caps.canExportKeepsake -> "Viewer Exports Locked"
+            else -> ctaTitle
+        }
 
         tvSmartNote.text = when {
+            !isRoleResolved ->
+                "Checking your tree permissions and privacy settings..."
+            rawFormat && !caps.canExportRawBackup ->
+                "Raw CSV spreadsheets and GEDCOM backups are restricted to the Tree Owner only."
+            !caps.canExportKeepsake ->
+                "The Tree Owner currently keeps exports turned off for read-only Viewers."
             selectedFormat == FormatType.PDF && persons.size >= 25 ->
                 "Smart Chart: ${persons.size} members detected — Page 2 uses a crisp vector 360° Fan Chart so zero names are squished."
             selectedFormat == FormatType.PNG && persons.size >= 80 && pngScope == ExportTreeScope.FULL_CLAN ->
@@ -647,7 +739,7 @@ class ExportTreeActivity : AppCompatActivity() {
                 format = selectedFormat,
                 treeName = cleanName,
                 memberCount = persons.size,
-                livingCount = livingCount,
+                livingCount = effectiveLivingCount,
                 generationCount = genCount,
                 marriageCount = marriageCount,
                 isDarkPaper = isDarkPaper,
@@ -661,6 +753,7 @@ class ExportTreeActivity : AppCompatActivity() {
             ),
             animate = animate
         )
+        enforceRoleExportPermissions()
     }
 
     private fun effectivePolicy(): ExportPrivacySanitizer.ExportPrivacyPolicy {
@@ -669,6 +762,20 @@ class ExportTreeActivity : AppCompatActivity() {
 
     private fun handleExportClick() {
         if (isExporting) return
+        val caps = TreePrivacyPolicyEngine.capabilitiesFor(effectiveRole, treePrivacy)
+        val rawFormat = selectedFormat == FormatType.CSV || selectedFormat == FormatType.GEDCOM
+        if (!isRoleResolved) {
+            toast("Verifying your access permissions...")
+            return
+        }
+        if (rawFormat && !caps.canExportRawBackup) {
+            toast("Only the Tree Owner can export raw GEDCOM or CSV backups.")
+            return
+        }
+        if (!caps.canExportKeepsake) {
+            toast("The Tree Owner has disabled Viewer exports for this family tree.")
+            return
+        }
         if (persons.isEmpty()) {
             toast("No family members to export yet.")
             return
@@ -750,6 +857,20 @@ class ExportTreeActivity : AppCompatActivity() {
         tvCeremonyTitle.text = "${selectedFormat.name} Saved"
         tvCeremonySub.text = "Saved cleanly to Downloads as $fileName."
         layoutCeremonyActions.visibility = View.VISIBLE
+
+        val actorUid = authHelper.getCurrentUserId().orEmpty()
+        val actorName = authHelper.getCurrentUser()?.displayName?.ifBlank { authHelper.getCurrentUser()?.email.orEmpty() }
+            ?: "Member"
+        if (treeId.isNotBlank() && actorUid.isNotBlank()) {
+            firestoreHelper.logSecurityEvent(
+                treeId = treeId,
+                actorUid = actorUid,
+                actorName = actorName,
+                action = "Archive Exported (${selectedFormat.name})",
+                detail = "Saved $fileName as ${effectiveRole.name.lowercase()} (${persons.size} records).",
+                severity = "info"
+            )
+        }
     }
 
     private fun showCeremonyError(message: String) {
@@ -771,8 +892,15 @@ class ExportTreeActivity : AppCompatActivity() {
         val savedLayout = FirestoreHelper.getCachedCustomLayout(treeId)
         val fileName = getSafeTreeFileName("Heritage_Book.pdf")
         // Create Android View helpers on the main UI thread (GestureDetector requires a Looper).
-        val treeView = FamilyTreeView(this)
-        val fanView = FanChartView(this)
+        val treeView = FamilyTreeView(this).apply {
+            isViewerMode = !isStrictOwner
+            treePrivacy = this@ExportTreeActivity.treePrivacy
+        }
+        val fanView = FanChartView(this).apply {
+            isViewerPrivacyMode = !isStrictOwner
+            hideDeceasedStatus = policy.hideDeceasedStatus
+            hideBirthDates = policy.hideBirthDates || policy.hideAllBirthDates
+        }
         val options = PdfBookOptions(
             treeId = treeId,
             treeName = treeName,
@@ -833,7 +961,10 @@ class ExportTreeActivity : AppCompatActivity() {
         val scoped = ExportPrivacySanitizer.filterByScope(sanitized, pngScope, fanFocalPersonId)
         val savedLayout = FirestoreHelper.getCachedCustomLayout(treeId)
         val fileName = getSafeTreeFileName("Tree_Chart.png")
-        val treeView = FamilyTreeView(this)
+        val treeView = FamilyTreeView(this).apply {
+            isViewerMode = !isStrictOwner
+            treePrivacy = this@ExportTreeActivity.treePrivacy
+        }
         val darkCopy = isDarkPaper
         val legendCopy = pngIncludeLegend
         val scopeCopy = pngScope.label
@@ -883,7 +1014,11 @@ class ExportTreeActivity : AppCompatActivity() {
         val policy = effectivePolicy()
         val sanitized = ExportPrivacySanitizer.sanitizePersons(persons.toList(), policy)
         val fileName = getSafeTreeFileName("Fan_Poster.png")
-        val fanView = FanChartView(this)
+        val fanView = FanChartView(this).apply {
+            isViewerPrivacyMode = !isStrictOwner
+            hideDeceasedStatus = policy.hideDeceasedStatus
+            hideBirthDates = policy.hideBirthDates || policy.hideAllBirthDates
+        }
         val modeCopy = fanMode
         val focalCopy = if (modeCopy == FanMode.ANCESTOR_WHEEL) fanFocalPersonId else null
         val shapeCopy = fanShape

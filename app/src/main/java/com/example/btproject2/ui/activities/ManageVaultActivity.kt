@@ -20,9 +20,11 @@ import com.example.btproject2.models.Person
 import com.example.btproject2.models.UserProfile
 import com.example.btproject2.sync.AffectedScreen
 import com.example.btproject2.sync.CentralTreeSynchronizer
+import com.example.btproject2.sync.SyncChangeType
 import com.example.btproject2.sync.SyncEventListener
 import com.example.btproject2.sync.TreeSyncEvent
 import com.example.btproject2.ui.dialogs.ClanProfileBottomSheet
+import com.example.btproject2.ui.dialogs.FamilyTreeSwitcherBottomSheet
 import com.example.btproject2.ui.dialogs.SuperAdminProfileBottomSheet
 import com.example.btproject2.ui.navigation.FloatingNavigationCoordinator
 import com.example.btproject2.ui.views.VaultCrestRingView
@@ -71,6 +73,31 @@ class ManageVaultActivity : AppCompatActivity() {
     private lateinit var tvVaultSecurityPinStatus: TextView
 
     private var syncDotAnimator: AnimatorSet? = null
+    private var privacyBadgeBinding: com.example.btproject2.utils.ManagePrivacyBadgeCoordinator.BadgeBinding? = null
+
+    private fun bindPrivacyIndicatorBadge() {
+        privacyBadgeBinding?.release()
+        privacyBadgeBinding = null
+        val activeId = treeId.ifEmpty { TreePreferences.getActiveTreeId(this) }
+        val dotVault = findViewById<View?>(R.id.viewManagePrivacyDot)
+        val dotNav = findViewById<View?>(R.id.viewNavManageDot)
+        val sub = findViewById<TextView?>(R.id.tvVaultPrivacySub)
+        val badge = findViewById<TextView?>(R.id.tvVaultPrivacyBadge)
+        privacyBadgeBinding = com.example.btproject2.utils.ManagePrivacyBadgeCoordinator.bind(
+            treeId = activeId,
+            dotViews = listOf(dotVault, dotNav)
+        ) { summary ->
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    com.example.btproject2.utils.ManagePrivacyBadgeCoordinator.applyPrivacyCardRowState(
+                        summary = summary,
+                        subtitleView = sub,
+                        badgeView = badge
+                    )
+                }
+            }
+        }
+    }
 
     private val syncListener = object : SyncEventListener {
         override val subscriberKey: String = "ManageVaultActivity@${System.identityHashCode(this)}"
@@ -80,6 +107,21 @@ class ManageVaultActivity : AppCompatActivity() {
         override fun onSyncEvent(event: TreeSyncEvent) {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
+                    when (event.changeType) {
+                        SyncChangeType.ACTIVE_TREE_SWITCHED -> {
+                            treeId = event.treeId.ifBlank { TreePreferences.getActiveTreeId(this@ManageVaultActivity) }
+                            treeName = TreePreferences.getActiveTreeName(this@ManageVaultActivity).ifBlank { treeName }
+                        }
+                        SyncChangeType.TREE_RENAMED -> {
+                            if (event.treeId == treeId) {
+                                val renamed = event.relationshipChange?.newValue
+                                if (!renamed.isNullOrBlank()) {
+                                    treeName = renamed
+                                }
+                            }
+                        }
+                        else -> Unit
+                    }
                     loadVaultOverview()
                 }
             }
@@ -191,12 +233,17 @@ class ManageVaultActivity : AppCompatActivity() {
         updateThemeRow()
     }
 
+    private val accessGuard = com.example.btproject2.sync.ActiveTreeAccessGuard()
+
     override fun onStart() {
         super.onStart()
         CentralTreeSynchronizer.getInstance().registerListener(syncListener)
         NetworkStateMonitor.startMonitoring(this)
         NetworkStateMonitor.addListener(networkListener)
         startSyncPulse()
+        bindPrivacyIndicatorBadge()
+        val effectiveTreeId = treeId.ifBlank { TreePreferences.getActiveTreeId(this) }
+        accessGuard.attach(this, effectiveTreeId) { loadVaultOverview() }
     }
 
     override fun onResume() {
@@ -217,11 +264,15 @@ class ManageVaultActivity : AppCompatActivity() {
         }
         updateThemeRow()
         loadVaultOverview()
+        bindPrivacyIndicatorBadge()
     }
 
     override fun onStop() {
+        accessGuard.detach()
         syncDotAnimator?.cancel()
         syncDotAnimator = null
+        privacyBadgeBinding?.release()
+        privacyBadgeBinding = null
         super.onStop()
     }
 
@@ -278,14 +329,23 @@ class ManageVaultActivity : AppCompatActivity() {
         }
 
         if (uid.isNotEmpty()) {
-            cachedTrees = TreePreferences.getRememberedTreesForUser(this, uid)
-            firestoreHelper.getUserTrees(uid, includeMergedClan = true,
-                onSuccess = { trees ->
-                    if (!isFinishing && !isDestroyed && trees.isNotEmpty()) {
-                        cachedTrees = trees.distinctBy { it.id }
+            cachedTrees = FirestoreHelper.filterActiveTrees(TreePreferences.getRememberedTreesForUser(this, uid))
+            firestoreHelper.loadAllSwitcherTrees(uid,
+                onResult = { snapshot ->
+                    if (!isFinishing && !isDestroyed) {
+                        val activeTrees = snapshot.activeTrees
+                        cachedTrees = activeTrees
+                        TreePreferences.saveUserTreesList(this@ManageVaultActivity, uid, activeTrees)
+                        val activeMatch = activeTrees.firstOrNull { it.id == treeId }
+                        if (activeMatch != null && activeMatch.name.isNotBlank()) {
+                            treeName = activeMatch.name
+                            tvVaultTreeName.text = treeName
+                            val treeWord = if (snapshot.activeCount == 1) "tree" else "trees"
+                            tvVaultSwitchSub.text = "$treeName active · ${snapshot.activeCount} $treeWord synced"
+                        }
                     }
                 },
-                onFailure = {}
+                onError = {}
             )
 
             // Refresh Owner's Security PIN status and any recoverable deleted trees
@@ -387,42 +447,32 @@ class ManageVaultActivity : AppCompatActivity() {
 
     private fun openTreeSwitcherDialog() {
         val uid = authHelper.getCurrentUserId().orEmpty()
-        val trees = cachedTrees.ifEmpty { TreePreferences.getRememberedTreesForUser(this, uid) }
-        if (trees.isEmpty()) {
-            startActivity(Intent(this, CreateTreeActivity::class.java))
+        val trees = FirestoreHelper.filterActiveTrees(
+            cachedTrees.ifEmpty { TreePreferences.getRememberedTreesForUser(this, uid) }
+        )
+        if (trees.isEmpty() && treeId.isBlank()) {
+            startActivity(
+                Intent(this, CreateTreeActivity::class.java).apply {
+                    putExtra(CreateTreeActivity.EXTRA_RETURN_TO_HOME, true)
+                }
+            )
             return
         }
-        val labels = trees.map { it.switcherDisplayLabel() }.toTypedArray()
-        val checked = trees.indexOfFirst { it.id == treeId }.let { if (it >= 0) it else 0 }
-
-        KinTraceModalDialog.Builder(this)
-            .setTitle("Switch Family Tree")
-            .setSingleChoiceItems(labels, checked) { dialog, which ->
-                val selected = trees[which]
-                treeId = selected.id
-                treeName = selected.name
-                TreePreferences.setActiveTree(this, selected.id, selected.name, uid)
-                CentralTreeSynchronizer.getInstance().startRealtimeListener(selected.id)
-                if (uid.isNotEmpty()) {
-                    firestoreHelper.getUserProfile(uid,
-                        onSuccess = { profile ->
-                            val updated = (profile ?: UserProfile(id = uid)).copy(currentTreeId = selected.id)
-                            firestoreHelper.saveUserProfile(updated, onSuccess = {}, onFailure = {})
-                        },
-                        onFailure = {}
-                    )
+        FamilyTreeSwitcherBottomSheet.show(
+            activity = this,
+            activeTreeId = treeId,
+            onTreeSelected = { selected ->
+                treeId = selected.tree.id
+                treeName = selected.tree.name
+                loadVaultOverview()
+            },
+            onTreeRenamed = { renamedId, newName ->
+                if (renamedId == treeId) {
+                    treeName = newName
                 }
                 loadVaultOverview()
-                dialog.dismiss()
             }
-            .setPositiveButton("Create New Tree") { _, _ ->
-                startActivity(Intent(this, CreateTreeActivity::class.java))
-            }
-            .setNeutralButton("Join Tree") { _, _ ->
-                startActivity(Intent(this, JoinTreeActivity::class.java))
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        )
     }
 
     private fun openAccountProfile() {

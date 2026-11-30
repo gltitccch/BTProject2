@@ -283,17 +283,39 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         }
 
         findViewById<TextView>(R.id.btnInteractiveToolsMenu)?.setOnClickListener { anchorView ->
+            val currentShowTitles = if (::treeView.isInitialized) {
+                treeView.showKinshipLabels
+            } else {
+                getSharedPreferences("kintrace_tree_ui_prefs", MODE_PRIVATE)
+                    .getBoolean("show_node_kinship_labels", true)
+            }
             com.example.btproject2.ui.dialogs.TreeToolsPopoverHelper.show(
                 context = this,
                 anchor = anchorView,
                 showConnect = isOwner,
                 showAudit = true,
                 showOrganize = !isViewer,
+                showKinshipTitlesToggle = true,
+                kinshipTitlesEnabled = currentShowTitles,
                 onConnect = { btnConnectBranchesShortcut?.performClick() },
                 onAudit = { findViewById<TextView>(R.id.btnAuditTree)?.performClick() },
                 onExport = { findViewById<TextView>(R.id.btnExportTreeShortcut)?.performClick() },
                 onLegend = { findViewById<TextView>(R.id.btnInteractiveLegend)?.performClick() },
-                onOrganize = { setOrganizeMode(true) }
+                onOrganize = { setOrganizeMode(true) },
+                onToggleKinshipTitles = {
+                    val next = !currentShowTitles
+                    getSharedPreferences("kintrace_tree_ui_prefs", MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("show_node_kinship_labels", next)
+                        .apply()
+                    if (::treeView.isInitialized) {
+                        treeView.setShowKinshipLabels(next)
+                    }
+                    KinTraceAlert.show(
+                        this,
+                        if (next) "Relationship titles shown on tree nodes" else "Relationship titles hidden on tree nodes"
+                    )
+                }
             )
         }
 
@@ -321,18 +343,16 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             if (lensResult != null) {
                 when {
                     lens == "PATERNAL" && lensResult.matchingRelativeCount == 0 && lensResult.focalName.isNotBlank() -> {
-                        Toast.makeText(
+                        KinTraceAlert.show(
                             this,
-                            "No father-side relatives recorded for ${lensResult.focalName} yet",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                            "No father-side relatives recorded for ${lensResult.focalName} yet"
+                        )
                     }
                     lens == "MATERNAL" && lensResult.matchingRelativeCount == 0 && lensResult.focalName.isNotBlank() -> {
-                        Toast.makeText(
+                        KinTraceAlert.show(
                             this,
-                            "No mother-side relatives recorded for ${lensResult.focalName} yet",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                            "No mother-side relatives recorded for ${lensResult.focalName} yet"
+                        )
                     }
                     lensResult.autoExpandedHiddenBranch -> {
                         val sideWord = when (lens) {
@@ -340,11 +360,10 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
                             "PATERNAL" -> "paternal"
                             else -> "bloodline"
                         }
-                        Toast.makeText(
+                        KinTraceAlert.show(
                             this,
-                            "Opened $sideWord branch (${lensResult.matchingRelativeCount} relatives)",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                            "Opened $sideWord branch (${lensResult.matchingRelativeCount} relatives)"
+                        )
                     }
                 }
             }
@@ -564,7 +583,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             val effectiveTreeId = treeId.ifBlank { com.example.btproject2.utils.TreePreferences.getActiveTreeId(this) }
             val layout = treeView.exportCustomLayout(effectiveTreeId)
             firestoreHelper.saveCustomTreeLayout(layout, onSuccess = {
-                Toast.makeText(this, "Tree layout saved!", Toast.LENGTH_SHORT).show()
+                KinTraceAlert.show(this, "Tree layout saved!")
             })
         }
 
@@ -701,6 +720,8 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         )
     }
 
+    private val accessGuard = com.example.btproject2.sync.ActiveTreeAccessGuard()
+
     override fun onStart() {
         super.onStart()
         if (treeId.isBlank()) {
@@ -708,9 +729,11 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         }
         CentralTreeSynchronizer.getInstance().startRealtimeListener(treeId)
         CentralTreeSynchronizer.getInstance().registerListener(this)
+        accessGuard.attach(this, treeId) { recreate() }
     }
 
     override fun onStop() {
+        accessGuard.detach()
         super.onStop()
         com.example.btproject2.utils.AudioTimeCapsuleEngine.stopAudio()
     }
@@ -860,11 +883,11 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
     
     private fun setOrganizeMode(enabled: Boolean) {
         if (isViewer && enabled) {
-            Toast.makeText(this, "View-only access cannot customize tree layout", Toast.LENGTH_SHORT).show()
+            KinTraceAlert.show(this, "View-only access cannot customize tree layout")
             return
         }
         if (currentMode == "PEDIGREE" && enabled) {
-            Toast.makeText(this, "Organize Mode is for Main Tree only", Toast.LENGTH_SHORT).show()
+            KinTraceAlert.show(this, "Organize Mode is for Main Tree only")
             return
         }
         closeAllOverlays()
@@ -875,7 +898,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         updateDockVisuals()
         updateChromeForMode()
         if (enabled) {
-            Toast.makeText(this, "Organize Grid: Drag medallions horizontally along generation rows", Toast.LENGTH_SHORT).show()
+            KinTraceAlert.canvas(this, "Organize Grid", "Drag medallions horizontally along generation rows")
             if (!isViewer) {
                 com.example.btproject2.utils.KinTraceSpotlightManager.showTutorialIfNotSeen(
                     activity = this,
@@ -1031,9 +1054,10 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         val list = allPersonsList
         if (list.isEmpty()) return
 
+        val roleForMask = if (isViewer) com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER else com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.EDITOR
         val lower = query.trim().lowercase()
         val filtered = if (lower.isEmpty()) list else list.filter { p ->
-            "${p.standardDisplayName} ${p.firstName} ${p.lastName} ${p.maidenName} ${p.birthDate}".lowercase().contains(lower)
+            com.example.btproject2.utils.TreePrivacyPolicyEngine.matchesSafeSearchQuery(p, lower, treePrivacy, roleForMask)
         }
 
         val density = resources.displayMetrics.density
@@ -1274,11 +1298,11 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             return
         }
 
+        val roleForMask = if (isViewer) com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER else com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.EDITOR
         val lower = query.lowercase()
         val genMap = GenerationHierarchyEngine.computeGenerations1Based(allPersonsList)
         val matches = allPersonsList.filter { p ->
-            val full = "${p.firstName} ${p.middleName} ${p.lastName} ${p.maidenName} ${p.birthDate}".lowercase()
-            full.contains(lower)
+            com.example.btproject2.utils.TreePrivacyPolicyEngine.matchesSafeSearchQuery(p, lower, treePrivacy, roleForMask)
         }.take(6)
 
         if (matches.isEmpty()) {
@@ -1299,7 +1323,8 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
 
         matches.forEach { person ->
             val g = GenerationHierarchyEngine.getGeneration(genMap, person.id) ?: 1
-            val birthYr = com.example.btproject2.engine.FamilyLinkValidator.extractYear(person.birthDate)?.toString().orEmpty()
+            val hideBirth = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideBirthDate(person, treePrivacy, roleForMask)
+            val birthYr = if (hideBirth) "" else com.example.btproject2.engine.FamilyLinkValidator.extractYear(person.birthDate)?.toString().orEmpty()
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1309,7 +1334,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             }
             val tvName = TextView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                text = person.standardDisplayName.ifBlank { "${person.firstName} ${person.lastName}".trim() }
+                text = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayNameFor(person, treePrivacy, roleForMask)
                 textSize = 13f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(textPrimary)
@@ -1862,7 +1887,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
                 treePrivacy = settings
                 if (::treeView.isInitialized) {
                     treeView.treePrivacy = settings
-                    treeView.invalidate()
+                    treeView.refreshPrivacyDisplay()
                 }
             },
             onFailure = {}
@@ -2469,23 +2494,20 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             ?: allPersonsList.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, person.id) }
         val linkedSpouses = com.example.btproject2.engine.FamilyLinkValidator.findLinkedSpouses(person, allPersonsList)
 
-        val shouldHideBirth = !isOwner && treePrivacy.hideBirthDates
-        val shouldHideDeceased = !isOwner && treePrivacy.hideDeceasedStatus
+        val roleForMask = if (isViewer) com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER else com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.EDITOR
+        val shouldHideBirth = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideBirthDate(person, treePrivacy, roleForMask)
+        val shouldHideDeceased = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, roleForMask)
 
         tvKinshipBadge?.text = if (!person.isLiving && !shouldHideDeceased) "🕊️ $kinshipTitle" else kinshipTitle
         val livingStr = if (!shouldHideDeceased) {
             if (person.isLiving) "Living" else "🕊️ Deceased"
-        } else ""
+        } else "Protected"
         val effectiveCivilStatus = if (spouseObj != null) {
-            if ((!spouseObj.isLiving || spouseObj.deathDate.isNotBlank()) && person.isLiving) "Widowed" else "Married"
+            if (!shouldHideDeceased && (!spouseObj.isLiving || spouseObj.deathDate.isNotBlank()) && person.isLiving) "Widowed" else "Married"
         } else {
             person.maritalStatus.ifEmpty { "Single" }
         }
-        tvSubtitle.text = if (livingStr.isNotEmpty()) {
-            "$kinshipSubtitle · $effectiveCivilStatus · $livingStr"
-        } else {
-            "$kinshipSubtitle · $effectiveCivilStatus"
-        }
+        tvSubtitle.text = "$kinshipSubtitle · $effectiveCivilStatus · $livingStr"
         if (!person.isLiving && !shouldHideDeceased) {
             tvSubtitle.setTextColor(resources.getColor(R.color.text_secondary, null))
         } else {
@@ -2564,8 +2586,14 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         val spName = if (linkedSpouses.size > 1) {
             linkedSpouses.joinToString(" · ") { sp ->
                 val isPrimary = com.example.btproject2.engine.FamilyLinkValidator.isSameId(sp.id, person.spouseId)
-                val tag = if (isPrimary) "" else if (!sp.isLiving || sp.deathDate.isNotBlank()) " (Late)" else " (Former)"
-                "${sp.firstName} ${sp.lastName}$tag"
+                val roleForMask = if (isViewer) com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER else com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.EDITOR
+                val hideDeceased = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, roleForMask)
+                val tag = when {
+                    isPrimary -> ""
+                    !hideDeceased && (!sp.isLiving || sp.deathDate.isNotBlank()) -> " (Late)"
+                    else -> " (Former)"
+                }
+                "${com.example.btproject2.utils.TreePrivacyPolicyEngine.displayShortNameFor(sp, treePrivacy, roleForMask)}$tag"
             }
         } else {
             (spouseObj ?: linkedSpouses.firstOrNull())?.let { "${it.firstName} ${it.lastName}" } ?: "None"
@@ -2655,6 +2683,15 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
                 putExtra("personId", person.id)
                 putExtra("TREE_ID", treeId)
                 putExtra("isViewer", isViewer)
+            }
+            startActivity(intent)
+        }
+
+        dialogView.findViewById<TextView?>(R.id.btnProfileFamilyMoments)?.setOnClickListener {
+            dialog.dismiss()
+            val intent = Intent(this, FamilyMomentsActivity::class.java).apply {
+                putExtra("TREE_ID", treeId)
+                putExtra("PRETAG_PERSON_ID", person.id)
             }
             startActivity(intent)
         }
@@ -3641,6 +3678,31 @@ class FamilyTreeView @JvmOverloads constructor(
         adoptiveFocusPersonId = clean
         invalidate()
     }
+
+    // Concept 1: Compact Floating Relationship Pills Above Circular Nodes (Zero-GC Pre-allocated Paints)
+    private val pKinshipYouBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D4A359"); style = Paint.Style.FILL }
+    private val pKinshipYouBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D4A359"); style = Paint.Style.STROKE; strokeWidth = 1.0f }
+    private val pKinshipYouTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#08130D"); textSize = 8.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    private val pKinshipFemaleBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#281A20"); style = Paint.Style.FILL }
+    private val pKinshipFemaleBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8C5364"); style = Paint.Style.STROKE; strokeWidth = 1.0f }
+    private val pKinshipFemaleTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E8A6B8"); textSize = 8.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    private val pKinshipMaleBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#15242E"); style = Paint.Style.FILL }
+    private val pKinshipMaleBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#426D8E"); style = Paint.Style.STROKE; strokeWidth = 1.0f }
+    private val pKinshipMaleTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8EC2EC"); textSize = 8.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    private val pKinshipNeutralBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#13251C"); style = Paint.Style.FILL }
+    private val pKinshipNeutralBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#264534"); style = Paint.Style.STROKE; strokeWidth = 1.0f }
+    private val pKinshipNeutralTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D8E2DC"); textSize = 8.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    private val tempKinshipPillRect = RectF()
+    var showKinshipLabels: Boolean = context
+        .getSharedPreferences("kintrace_tree_ui_prefs", Context.MODE_PRIVATE)
+        .getBoolean("show_node_kinship_labels", true)
+        private set
+
+    fun setShowKinshipLabels(enabled: Boolean) {
+        if (showKinshipLabels == enabled) return
+        showKinshipLabels = enabled
+        invalidate()
+    }
     private val pBmpDim = Paint().apply { alpha = 90 }
     private val pBmpNormal = Paint()
     private val pBmpDeceasedNormal = Paint().apply {
@@ -3815,6 +3877,10 @@ class FamilyTreeView @JvmOverloads constructor(
         pAdoptiveFocusArc.pathEffect = DashPathEffect(floatArrayOf(8f * dp, 5f * dp), 0f)
         pAdoptiveArcPillBorder.strokeWidth = 1.25f * dp
         pAdoptiveArcPillTxt.textSize = 8.5f * sp
+        pKinshipYouTxt.textSize = 8.5f * sp; pKinshipYouBorder.strokeWidth = 1.0f * dp
+        pKinshipFemaleTxt.textSize = 8.5f * sp; pKinshipFemaleBorder.strokeWidth = 1.0f * dp
+        pKinshipMaleTxt.textSize = 8.5f * sp; pKinshipMaleBorder.strokeWidth = 1.0f * dp
+        pKinshipNeutralTxt.textSize = 8.5f * sp; pKinshipNeutralBorder.strokeWidth = 1.0f * dp
         pAddIcon.textSize = 11.5f * sp
         pCheckTxt.textSize = 8.5f * sp; pMemTxt.textSize = 8.5f * sp; pVoiceBadgeTxt.textSize = 8f * sp
         pLine.strokeWidth = 2.0f * dp; pLineDim.strokeWidth = 1.6f * dp
@@ -4073,6 +4139,18 @@ class FamilyTreeView @JvmOverloads constructor(
         pAdoptiveArcPillBg.color = Color.parseColor("#1D190E")
         pAdoptiveArcPillBorder.color = Color.parseColor("#F0C36D")
         pAdoptiveArcPillTxt.color = Color.parseColor("#F0C36D")
+        pKinshipYouBg.color = Color.parseColor("#D4A359")
+        pKinshipYouBorder.color = Color.parseColor("#D4A359")
+        pKinshipYouTxt.color = Color.parseColor("#08130D")
+        pKinshipFemaleBg.color = Color.parseColor("#281A20")
+        pKinshipFemaleBorder.color = Color.parseColor("#8C5364")
+        pKinshipFemaleTxt.color = Color.parseColor("#E8A6B8")
+        pKinshipMaleBg.color = Color.parseColor("#15242E")
+        pKinshipMaleBorder.color = Color.parseColor("#426D8E")
+        pKinshipMaleTxt.color = Color.parseColor("#8EC2EC")
+        pKinshipNeutralBg.color = Color.parseColor("#13251C")
+        pKinshipNeutralBorder.color = Color.parseColor("#264534")
+        pKinshipNeutralTxt.color = Color.parseColor("#D8E2DC")
         applyConceptADarkColors()
     }
 
@@ -4169,6 +4247,18 @@ class FamilyTreeView @JvmOverloads constructor(
             pAdoptiveArcPillBg.color = Color.parseColor("#FFFBEB")
             pAdoptiveArcPillBorder.color = Color.parseColor("#B45309")
             pAdoptiveArcPillTxt.color = Color.parseColor("#78350F")
+            pKinshipYouBg.color = Color.parseColor("#A94D0B")
+            pKinshipYouBorder.color = Color.parseColor("#A94D0B")
+            pKinshipYouTxt.color = Color.parseColor("#FFFBF4")
+            pKinshipFemaleBg.color = Color.parseColor("#F7EAEF")
+            pKinshipFemaleBorder.color = Color.parseColor("#C793A1")
+            pKinshipFemaleTxt.color = Color.parseColor("#844557")
+            pKinshipMaleBg.color = Color.parseColor("#E8F0F7")
+            pKinshipMaleBorder.color = Color.parseColor("#8EAAC2")
+            pKinshipMaleTxt.color = Color.parseColor("#2E5270")
+            pKinshipNeutralBg.color = Color.parseColor("#FFFDF8")
+            pKinshipNeutralBorder.color = Color.parseColor("#DDD2BE")
+            pKinshipNeutralTxt.color = Color.parseColor("#4A433B")
             applyConceptALightColors()
     }
 
@@ -4196,7 +4286,8 @@ class FamilyTreeView @JvmOverloads constructor(
         val displayFullName: String = "",
         val bloodBadgeText: String = "",
         val isVerifiedConsanguineousBirth: Boolean = false,
-        val isDimmedByLens: Boolean = false
+        val isDimmedByLens: Boolean = false,
+        val shortKinshipLabel: String = ""
     )
     private val cardDisplayCache = mutableMapOf<String, CardDisplayData>()
 
@@ -5078,11 +5169,22 @@ class FamilyTreeView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun refreshPrivacyDisplay() {
+        precomputeCardDisplayData()
+        invalidate()
+    }
+
     private fun precomputeCardDisplayData() {
         cardDisplayCache.clear()
         litCandlePersonIds.clear()
+        val roleForMask = if (isViewerMode) {
+            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+        } else {
+            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.EDITOR
+        }
+        val hideVitalGlobal = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, roleForMask)
         allPersons.forEach { p ->
-            if (!p.isLiving && com.example.btproject2.services.MilestoneNotificationManager.isCandleLit(context, p.id)) {
+            if (!p.isLiving && !hideVitalGlobal && com.example.btproject2.services.MilestoneNotificationManager.isCandleLit(context, p.id)) {
                 litCandlePersonIds.add(p.id)
             }
         }
@@ -5105,13 +5207,15 @@ class FamilyTreeView @JvmOverloads constructor(
         }
 
         allPersons.forEach { p ->
+            val hideIdentity = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideIdentity(p, treePrivacy, roleForMask)
             val suffixNorm = com.example.btproject2.utils.PhilippineNameRules.normalizeSuffix(p.suffix)
-            val lastAndSuffix = listOf(p.lastName, suffixNorm).filter { it.isNotBlank() }.joinToString(" ")
-            val first = TextUtils.ellipsize(p.firstName, tempPaintFirst, maxTextWidth, TextUtils.TruncateAt.END).toString()
+            val lastAndSuffix = if (hideIdentity) "Relative" else listOf(p.lastName, suffixNorm).filter { it.isNotBlank() }.joinToString(" ")
+            val firstRaw = if (hideIdentity) "Protected" else p.firstName
+            val first = TextUtils.ellipsize(firstRaw, tempPaintFirst, maxTextWidth, TextUtils.TruncateAt.END).toString()
             val last = TextUtils.ellipsize(lastAndSuffix, tempPaintLast, maxTextWidth, TextUtils.TruncateAt.END).toString()
 
-            val shouldHideBirth = isViewerMode && treePrivacy.hideBirthDates
-            val shouldHideDeceased = isViewerMode && treePrivacy.hideDeceasedStatus
+            val shouldHideBirth = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideBirthDate(p, treePrivacy, roleForMask)
+            val shouldHideDeceased = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, roleForMask)
 
             val yr = if (shouldHideBirth) "" else (com.example.btproject2.engine.FamilyLinkValidator.extractYear(p.birthDate)?.toString() ?: p.birthDate.take(4).trim())
             val dYr = if (!p.isLiving && !shouldHideDeceased) {
@@ -5119,7 +5223,7 @@ class FamilyTreeView @JvmOverloads constructor(
                 if (d.isNotEmpty()) "–$d" else " (Late)"
             } else ""
             val yrStr = if (shouldHideBirth) {
-                if (dYr.isNotEmpty()) dYr.trim() else "Private"
+                if (dYr.isNotEmpty()) dYr.trim() else "Protected"
             } else if (yr.isNotEmpty()) {
                 if (dYr.isNotEmpty()) "$yr$dYr" else "b. $yr"
             } else dYr.trim()
@@ -5131,9 +5235,22 @@ class FamilyTreeView @JvmOverloads constructor(
             }
             val titleWithIcon = if (!p.isLiving && !shouldHideDeceased) "Late · $rawTitle" else rawTitle
             val title = TextUtils.ellipsize(titleWithIcon, tempPaintTitle, titleBarWidth, TextUtils.TruncateAt.END).toString()
+            val formattedShortLabel = com.example.btproject2.utils.KinshipNodeLabelHelper.formatShortNodeLabel(
+                rawTitle = rawTitle,
+                isFocal = (p.id == focalPersonId),
+                hideIdentity = hideIdentity
+            )
+            val shortKinshipLabel = if (formattedShortLabel.isNotEmpty()) {
+                TextUtils.ellipsize(
+                    formattedShortLabel,
+                    android.text.TextPaint(pKinshipNeutralTxt),
+                    CARD_W + 14f * dp,
+                    TextUtils.TruncateAt.END
+                ).toString()
+            } else ""
 
-            val initials = "${p.firstName.firstOrNull() ?: ""}${p.lastName.firstOrNull() ?: ""}".uppercase()
-            val fullName = p.standardDisplayName.ifBlank { "${p.firstName} ${p.lastName}".trim() }
+            val initials = if (hideIdentity) "PR" else "${p.firstName.firstOrNull() ?: ""}${p.lastName.firstOrNull() ?: ""}".uppercase()
+            val fullName = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayNameFor(p, treePrivacy, roleForMask)
             val pedigreeFullName = TextUtils.ellipsize(fullName, tempPaintFirst, CARD_W - 6f * dp, TextUtils.TruncateAt.END).toString()
 
             val entry = scanMap[p.id]
@@ -5165,7 +5282,8 @@ class FamilyTreeView @JvmOverloads constructor(
                 displayFullName = pedigreeFullName,
                 bloodBadgeText = badgeText,
                 isVerifiedConsanguineousBirth = p.isVerifiedConsanguineousBirth,
-                isDimmedByLens = isDimmed
+                isDimmedByLens = isDimmed,
+                shortKinshipLabel = shortKinshipLabel
             )
         }
     }
@@ -6346,7 +6464,8 @@ class FamilyTreeView @JvmOverloads constructor(
         val g = p.gender.trim()
         val isFemale = g.equals("Female", ignoreCase = true)
         val isMale = g.equals("Male", ignoreCase = true)
-        val isDead = colorRole == TreeGridLayoutEngine.NodeColorRole.DECEASED || !p.isLiving
+        val hideVital = isViewerMode && treePrivacy.hideDeceasedStatus
+        val isDead = !hideVital && (colorRole == TreeGridLayoutEngine.NodeColorRole.DECEASED || !p.isLiving)
 
         val ringPaint = when {
             shouldDim -> pRingDim
@@ -6426,12 +6545,22 @@ class FamilyTreeView @JvmOverloads constructor(
             }
         }
 
-        val photoBitmap = avatarBitmapCache[p.id]?.takeIf { !it.isRecycled }
+        val roleForMask = if (isViewerMode) {
+            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+        } else {
+            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.EDITOR
+        }
+        val hideVital = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, roleForMask)
+        val hideBirth = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideBirthDate(p, treePrivacy, roleForMask)
+        val hideDocs = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideDocuments(p, treePrivacy, roleForMask)
+        val hideIdentity = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideIdentity(p, treePrivacy, roleForMask)
+
+        val photoBitmap = if (hideIdentity) null else avatarBitmapCache[p.id]?.takeIf { !it.isRecycled }
         if (photoBitmap != null) {
             canvas.drawCircle(cx, avatarCy, r, fillPaint)
             val bmpPaint = when {
-                !p.isLiving && shouldDim -> pBmpDeceasedDim
-                !p.isLiving -> pBmpDeceasedNormal
+                !p.isLiving && !hideVital && shouldDim -> pBmpDeceasedDim
+                !p.isLiving && !hideVital -> pBmpDeceasedNormal
                 shouldDim -> pBmpDim
                 else -> pBmpNormal
             }
@@ -6446,7 +6575,7 @@ class FamilyTreeView @JvmOverloads constructor(
             if (hairPaint != null) {
                 canvas.drawCircle(cx, avatarCy, r - 3.6f * dp, hairPaint)
             }
-            val initials = cached?.initials ?: "${p.firstName.firstOrNull() ?: ""}${p.lastName.firstOrNull() ?: ""}".uppercase()
+            val initials = cached?.initials ?: if (hideIdentity) "PR" else "${p.firstName.firstOrNull() ?: ""}${p.lastName.firstOrNull() ?: ""}".uppercase()
             val prevAlpha = monoPaint.alpha
             if (shouldDim) monoPaint.alpha = 110
             canvas.drawText(initials, cx, avatarCy + 5f * dp, monoPaint)
@@ -6456,26 +6585,26 @@ class FamilyTreeView @JvmOverloads constructor(
         canvas.drawCircle(cx, avatarCy, r, ringPaint)
 
         // Subtle Non-Emoji Corner Indicators († Late / ✓ Document / ♪ Audio / Candle)
-        if (!p.isLiving && !shouldDim) {
+        if (!p.isLiving && !hideVital && !shouldDim) {
             val bx = cx - r * 0.72f
             val by = avatarCy - r * 0.72f
             canvas.drawCircle(bx, by, 7.5f * dp, pMemBg)
             canvas.drawText("†", bx, by + 3f * dp, pMemTxt)
         }
-        if (p.documents.isNotEmpty() && !shouldDim) {
+        if (p.documents.isNotEmpty() && !hideDocs && !shouldDim) {
             val bx = cx + r * 0.72f
             val by = avatarCy - r * 0.72f
             canvas.drawCircle(bx, by, 7.5f * dp, pCheckBg)
             canvas.drawText("✓", bx, by + 3f * dp, pCheckTxt)
         }
-        if (p.voiceCapsules.isNotEmpty() && !shouldDim) {
+        if (p.voiceCapsules.isNotEmpty() && !hideIdentity && !shouldDim) {
             val bx = cx - r * 0.72f
             val by = avatarCy + r * 0.72f
             canvas.drawCircle(bx, by, 7.5f * dp, pVoiceBadgeBg)
             canvas.drawText("♪", bx, by + 3f * dp, pVoiceBadgeTxt)
         }
-        val hasCandleLit = p.id in litCandlePersonIds
-        val isBirthdayToday = p.isLiving && p.id in todayBirthdayPersonIds
+        val hasCandleLit = !hideVital && (p.id in litCandlePersonIds)
+        val isBirthdayToday = p.isLiving && !hideBirth && (p.id in todayBirthdayPersonIds)
         if ((hasCandleLit || isBirthdayToday) && !shouldDim) {
             val bx = cx
             val by = avatarCy - r - 3f * dp
@@ -6509,9 +6638,11 @@ class FamilyTreeView @JvmOverloads constructor(
             canvas.drawText(displayLast, cx, avatarCy + r + 28f * dp, lastPaint)
         }
 
-        // Top Trace Role or Focal Pill
+        // Top Trace Role or Concept 1 Floating Relationship Pill
         val mrcaLabel = if (isAffinityTraceMode) "MARRIAGE BRIDGE" else "COMMON ANCESTOR"
         val roleY = avatarCy - r - 6f * dp
+        val shortLabel = cached?.shortKinshipLabel.orEmpty()
+        val hasTraceRoleAbove = (isTraceMode && isOnPath) || isMrca
         if (isTraceMode && isOnPath) {
             when {
                 isMrca -> canvas.drawText(mrcaLabel, cx, roleY, pMrcaBadge)
@@ -6521,7 +6652,68 @@ class FamilyTreeView @JvmOverloads constructor(
             }
         } else if (isMrca) {
             canvas.drawText(mrcaLabel, cx, roleY, pMrcaBadge)
-        } else if (isFocal && precomputedClanPills.none { kotlin.math.abs(it.cx - cx) < 2f }) {
+        } else if (showKinshipLabels && shortLabel.isNotEmpty()) {
+            val zoomAlpha = com.example.btproject2.utils.KinshipNodeLabelHelper.computeZoomFadeAlpha(
+                scaleFactor = scaleFactor,
+                isFocal = isFocal,
+                isExportPass = isExportMode
+            )
+            if (zoomAlpha > 0) {
+                val finalAlpha = if (shouldDim) (zoomAlpha * 0.38f).toInt().coerceIn(0, 255) else zoomAlpha
+                val isFemale = p.gender.trim().equals("Female", ignoreCase = true)
+                val isMale = p.gender.trim().equals("Male", ignoreCase = true)
+                val bgPaint: Paint
+                val borderPaint: Paint
+                val txtPaint: Paint
+                when {
+                    isFocal -> {
+                        bgPaint = pKinshipYouBg
+                        borderPaint = pKinshipYouBorder
+                        txtPaint = pKinshipYouTxt
+                    }
+                    isFemale -> {
+                        bgPaint = pKinshipFemaleBg
+                        borderPaint = pKinshipFemaleBorder
+                        txtPaint = pKinshipFemaleTxt
+                    }
+                    isMale -> {
+                        bgPaint = pKinshipMaleBg
+                        borderPaint = pKinshipMaleBorder
+                        txtPaint = pKinshipMaleTxt
+                    }
+                    else -> {
+                        bgPaint = pKinshipNeutralBg
+                        borderPaint = pKinshipNeutralBorder
+                        txtPaint = pKinshipNeutralTxt
+                    }
+                }
+                val hasClanPillAbove = precomputedClanPills.any {
+                    kotlin.math.abs(it.cx - cx) < 2f && kotlin.math.abs(it.cy - (avatarCy - r - 17f * dp)) < 20f * dp
+                }
+                val pillHeight = 15.5f * dp
+                val pillBottom = if (hasClanPillAbove) avatarCy - r - 28f * dp else avatarCy - r - 6.5f * dp
+                val pillTop = pillBottom - pillHeight
+                val halfW = maxOf(18f * dp, txtPaint.measureText(shortLabel) / 2f + 6.5f * dp)
+                tempKinshipPillRect.set(cx - halfW, pillTop, cx + halfW, pillBottom)
+
+                val prevBgAlpha = bgPaint.alpha
+                val prevBorderAlpha = borderPaint.alpha
+                val prevTxtAlpha = txtPaint.alpha
+                bgPaint.alpha = finalAlpha
+                borderPaint.alpha = finalAlpha
+                txtPaint.alpha = finalAlpha
+
+                canvas.drawRoundRect(tempKinshipPillRect, pillHeight / 2f, pillHeight / 2f, bgPaint)
+                canvas.drawRoundRect(tempKinshipPillRect, pillHeight / 2f, pillHeight / 2f, borderPaint)
+                val fm = txtPaint.fontMetrics
+                val textY = (pillTop + pillBottom) / 2f - (fm.ascent + fm.descent) / 2f
+                canvas.drawText(shortLabel, cx, textY, txtPaint)
+
+                bgPaint.alpha = prevBgAlpha
+                borderPaint.alpha = prevBorderAlpha
+                txtPaint.alpha = prevTxtAlpha
+            }
+        } else if (isFocal && !hasTraceRoleAbove && precomputedClanPills.none { kotlin.math.abs(it.cx - cx) < 2f }) {
             val (beaconAlpha, _) = getFocalBeaconMetrics()
             if (beaconAlpha > 0.05f) {
                 val prevAlpha = pMrcaBadge.alpha
@@ -6637,10 +6829,12 @@ class FamilyTreeView @JvmOverloads constructor(
         }
 
         // Labels
-        canvas.drawText(relationLabel, cx, cy + NODE_RADIUS + 34f, pDashedLabel)
+        if (showKinshipLabels) {
+            canvas.drawText(relationLabel, cx, cy + NODE_RADIUS + 34f, pDashedLabel)
+        }
         val fullName = "${p.firstName} ${p.lastName}".trim()
         val displayPedigreeName = cardDisplayCache[p.id]?.displayFullName ?: fullName
-        canvas.drawText(displayPedigreeName, cx, cy + NODE_RADIUS + 58f, pFirstName)
+        canvas.drawText(displayPedigreeName, cx, cy + NODE_RADIUS + (if (showKinshipLabels) 58f else 36f), pFirstName)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -7130,11 +7324,17 @@ class FamilyTreeView @JvmOverloads constructor(
             val deceasedCount = persons.size - livingCount
             val scopeTag = if (scopeLabel.isNotBlank()) "  ·  $scopeLabel" else ""
             val privTag = if (privacyNotice.isNotBlank()) "   |   $privacyNotice" else ""
+            val hideVitalStats = isViewerMode && treePrivacy.hideDeceasedStatus
 
             canvas.drawText("$treeName — Lineage Poster", padding + 26f * headerScale, padding * 0.55f + 46f * headerScale, titlePaint)
             canvas.drawText("KINTRACE ARCHIVAL GENEALOGICAL CHART$scopeTag", padding + 26f * headerScale, padding * 0.55f + 78f * headerScale, subPaint)
+            val statsLine = if (hideVitalStats) {
+                "Total Kinfolk: ${persons.size}   |   Vital Status Protected   |   Exported: $dateStr$privTag"
+            } else {
+                "Total Kinfolk: ${persons.size}   |   Living: $livingCount   |   Memorial (†): $deceasedCount   |   Exported: $dateStr$privTag"
+            }
             canvas.drawText(
-                "Total Kinfolk: ${persons.size}   |   Living: $livingCount   |   Memorial (†): $deceasedCount   |   Exported: $dateStr$privTag",
+                statsLine,
                 padding + 26f * headerScale,
                 padding * 0.55f + 108f * headerScale,
                 metaPaint

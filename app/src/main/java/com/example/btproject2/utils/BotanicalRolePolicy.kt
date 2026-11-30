@@ -111,19 +111,19 @@ object BotanicalRolePolicy {
             ),
             CapabilityItem(
                 icon = "•",
-                label = "Browse 5-Tab Records, Trace & Export Studio",
+                label = "Browse 5-Tab Records, Trace & View-Only Pages",
                 isUnlocked = tier.canExplore,
                 statusText = "Allowed"
             ),
             CapabilityItem(
                 icon = "•",
-                label = "Add/Edit Members & Merge Branches",
+                label = "Add & Edit Family Members (Viewers Locked Out)",
                 isUnlocked = tier.canEditMembers,
                 statusText = if (tier.canEditMembers) "Allowed" else "Editor Role"
             ),
             CapabilityItem(
                 icon = "•",
-                label = "Privacy Controls, Vault PIN & 30-Day Recovery",
+                label = "Privacy Rules, Merge Clans, Raw Backups & Backup Steward",
                 isUnlocked = tier.canManagePrivacy,
                 statusText = if (tier.canManagePrivacy) "Allowed" else "Owner Role"
             )

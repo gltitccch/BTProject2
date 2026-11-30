@@ -129,8 +129,8 @@ object FamilyRecordsArchiveEngine {
             val displayName = p.standardDisplayName.ifBlank { "${p.firstName} ${p.lastName}".trim() }.ifBlank { "Member" }
             val gen = GenerationHierarchyEngine.getGeneration(genMap, p.id) ?: 1
 
-            // 1. Birth Event (masked for living relatives if Viewer privacy hides birthdates)
-            val canShowBirth = (!p.isLiving || !hideLivingDates) && p.birthDate.isNotBlank()
+            // 1. Birth Event (masked when hiding all birth dates OR living birth dates for Viewers)
+            val canShowBirth = !hideLivingDates && p.birthDate.isNotBlank()
             if (canShowBirth) {
                 val birthYear = FamilyLinkValidator.extractYear(p.birthDate)
                 if (birthYear != null) {

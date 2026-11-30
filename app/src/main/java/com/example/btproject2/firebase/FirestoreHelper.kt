@@ -5,15 +5,20 @@ import com.example.btproject2.models.AdminAuditLog
 import com.example.btproject2.models.ArchivedMemberRecord
 import com.example.btproject2.models.ClanMergeRequest
 import com.example.btproject2.models.CustomTreeLayout
+import com.example.btproject2.models.FamilyMoment
 import com.example.btproject2.models.FamilyTree
+import com.example.btproject2.models.MomentComment
+import com.example.btproject2.models.MomentPhoto
 import com.example.btproject2.models.InviteCodeRecord
 import com.example.btproject2.models.MergeCollisionRecord
 import com.example.btproject2.models.MergeRollbackSnapshot
 import com.example.btproject2.models.NotificationRecord
+import com.example.btproject2.models.OwnershipRecoveryTicket
 import com.example.btproject2.models.SystemAnnouncement
 import com.example.btproject2.models.Person
 import com.example.btproject2.models.PrivacySettings
 import com.example.btproject2.models.TreeMember
+import com.example.btproject2.models.TreeSecurityLogEntry
 import com.example.btproject2.models.UserProfile
 import com.example.btproject2.models.UserOnboardingState
 import com.example.btproject2.service.FamilyRelationshipService
@@ -1070,6 +1075,37 @@ class FirestoreHelper {
             return "M" + (1..5).map { chars.random() }.joinToString("")
         }
 
+        fun filterActiveTrees(trees: List<FamilyTree>): List<FamilyTree> {
+            return trees.filter { !it.isSoftDeleted }
+        }
+
+        fun validateTreeRename(rawName: String): String? {
+            val clean = rawName.replace(Regex("\\s+"), " ").trim()
+            return if (clean.length in 2..60) clean else null
+        }
+
+        fun normalizeInviteCode(raw: String): String {
+            return raw.replace(Regex("[^A-Za-z0-9]"), "").uppercase().take(6)
+        }
+
+        fun resolveRoleLabel(
+            tree: FamilyTree,
+            userId: String,
+            membershipRole: String? = null
+        ): String {
+            return when {
+                userId.isNotBlank() && tree.ownerId == userId -> "Owner"
+                userId.isNotBlank() && tree.coOwnerIds.contains(userId) -> "Co-Owner"
+                tree.isMergedClan() && userId.isNotBlank() && tree.isOwnedBy(userId) -> "Co-Owner"
+                membershipRole.equals("Owner", ignoreCase = true) -> "Owner"
+                membershipRole.equals("Co-Owner", ignoreCase = true) -> "Co-Owner"
+                membershipRole.equals("Editor", ignoreCase = true) -> "Editor"
+                membershipRole.equals("Viewer", ignoreCase = true) -> "Viewer"
+                userId.isNotBlank() && tree.isOwnedBy(userId) -> "Co-Owner"
+                else -> "Viewer"
+            }
+        }
+
         fun documentToFamilyTree(doc: com.google.firebase.firestore.DocumentSnapshot): FamilyTree? {
             if (!doc.exists()) return null
             val data = doc.data ?: return doc.toObject(FamilyTree::class.java)?.copy(id = doc.id)
@@ -1128,6 +1164,8 @@ class FirestoreHelper {
             val purgeAfter = (data["purgeAfter"] as? Number)?.toLong() ?: 0L
             val deletedByUserId = (data["deletedByUserId"] as? String)?.takeIf { it.isNotBlank() } ?: ""
             val deletedByName = (data["deletedByName"] as? String)?.takeIf { it.isNotBlank() } ?: ""
+            val momentQuota = (data["momentQuota"] as? Number)?.toInt()
+                ?: if (isPremium) FamilyTree.HERITAGE_PASS_MOMENTS_CAP else FamilyTree.FREE_MOMENTS_CAP
 
             return FamilyTree(
                 id = doc.id,
@@ -1167,7 +1205,8 @@ class FirestoreHelper {
                 deletedAt = deletedAt,
                 purgeAfter = purgeAfter,
                 deletedByUserId = deletedByUserId,
-                deletedByName = deletedByName
+                deletedByName = deletedByName,
+                momentQuota = momentQuota
             )
         }
 
@@ -3342,20 +3381,61 @@ class FirestoreHelper {
             "hideBirthDates" to settings.hideBirthDates,
             "hideNotes" to settings.hideNotes,
             "hideDeceasedStatus" to settings.hideDeceasedStatus,
+            "protectLivingRelatives" to settings.protectLivingRelatives,
+            "isTreeLocked" to settings.isTreeLocked,
+            "allowEditorDelete" to settings.allowEditorDelete,
+            "allowViewerExport" to settings.allowViewerExport,
+            "backupStewardUserId" to settings.backupStewardUserId,
+            "backupStewardName" to settings.backupStewardName,
+            "backupStewardEmail" to settings.backupStewardEmail,
+            "recoveryRequestedByUid" to settings.recoveryRequestedByUid,
+            "recoveryRequestedByName" to settings.recoveryRequestedByName,
+            "recoveryRequestedAt" to settings.recoveryRequestedAt,
+            "recoveryExpiresAt" to settings.recoveryExpiresAt,
             "publicTree" to settings.publicTree,
-            "requireLogin" to settings.requireLogin
+            "hideLivingMembers" to settings.hideLivingMembers,
+            "requireLogin" to settings.requireLogin,
+            "viewerApproval" to settings.viewerApproval
         )
         db.collection("privacy").document(settings.treeId)
-            .set(privacyMap)
+            .set(privacyMap, SetOptions.merge())
             .addOnSuccessListener {
                 db.collection("trees").document(settings.treeId)
                     .set(
-                        mapOf("isPrivate" to settings.isPrivateTree, "private" to settings.isPrivateTree),
-                        com.google.firebase.firestore.SetOptions.merge()
+                        mapOf(
+                            "isPrivate" to settings.isPrivateTree,
+                            "private" to settings.isPrivateTree,
+                            "isTreeLocked" to settings.isTreeLocked
+                        ),
+                        SetOptions.merge()
                     )
+                CentralTreeSynchronizer.getInstance().notifyPrivacySettingsChanged(settings.treeId)
                 onSuccess()
             }
             .addOnFailureListener { onFailure(it) }
+    }
+
+    private fun snapshotToPrivacySettings(
+        doc: com.google.firebase.firestore.DocumentSnapshot?,
+        treeId: String
+    ): PrivacySettings {
+        val raw = doc?.toObject(PrivacySettings::class.java)
+        val isPriv = doc?.getBoolean("isPrivateTree")
+            ?: doc?.getBoolean("privateTree")
+            ?: raw?.isPrivateTree
+            ?: true
+        val protectLiving = doc?.getBoolean("protectLivingRelatives")
+            ?: raw?.protectLivingRelatives
+            ?: true
+        val locked = doc?.getBoolean("isTreeLocked")
+            ?: raw?.isTreeLocked
+            ?: false
+        return (raw ?: PrivacySettings(treeId = treeId, requireLogin = true)).copy(
+            treeId = treeId,
+            isPrivateTree = isPriv,
+            protectLivingRelatives = protectLiving,
+            isTreeLocked = locked
+        )
     }
 
     fun getPrivacySettings(
@@ -3363,20 +3443,33 @@ class FirestoreHelper {
         onSuccess: (PrivacySettings) -> Unit,
         onFailure: (Exception) -> Unit
     ) {
+        if (treeId.isBlank()) {
+            onSuccess(PrivacySettings(treeId = "", isPrivateTree = true, protectLivingRelatives = true))
+            return
+        }
         db.collection("privacy").document(treeId).get()
             .addOnSuccessListener { doc ->
-                val raw = doc.toObject(PrivacySettings::class.java)
-                val isPriv = doc.getBoolean("isPrivateTree")
-                    ?: doc.getBoolean("privateTree")
-                    ?: raw?.isPrivateTree
-                    ?: false
-                val settings = (raw ?: PrivacySettings(treeId = treeId, requireLogin = true)).copy(
-                    treeId = treeId,
-                    isPrivateTree = isPriv
-                )
-                onSuccess(settings)
+                onSuccess(snapshotToPrivacySettings(doc, treeId))
             }
             .addOnFailureListener { onFailure(it) }
+    }
+
+    fun listenToPrivacySettings(
+        treeId: String,
+        onUpdate: (PrivacySettings) -> Unit,
+        onError: (Exception) -> Unit = {}
+    ): com.google.firebase.firestore.ListenerRegistration? {
+        if (treeId.isBlank()) return null
+        return db.collection("privacy").document(treeId)
+            .addSnapshotListener { snap, error ->
+                if (error != null) {
+                    onError(error)
+                    return@addSnapshotListener
+                }
+                if (snap != null) {
+                    onUpdate(snapshotToPrivacySettings(snap, treeId))
+                }
+            }
     }
 
     fun getRecentCount(
@@ -4171,34 +4264,8 @@ class FirestoreHelper {
                                     }
                                 }
 
-                                // 4. Fallback: Check all trees
-                                db.collection("trees").get()
-                                    .addOnSuccessListener { allTrees ->
-                                        val matched = allTrees.documents
-                                            .mapNotNull { documentToFamilyTree(it) }
-                                            .firstOrNull { it.inviteCode.equals(normalizedCode, ignoreCase = true) }
-                                        if (matched != null) {
-                                            val backfilled = InviteCodeRecord(
-                                                code = normalizedCode,
-                                                treeId = matched.id,
-                                                treeName = matched.name,
-                                                createdBy = matched.ownerId,
-                                                createdAt = System.currentTimeMillis(),
-                                                expiresAt = 0L,
-                                                usageLimit = 0,
-                                                usageCount = 0,
-                                                status = InviteCodeRecord.STATUS_ACTIVE
-                                            )
-                                            saveInviteCodeRecord(backfilled)
-                                            updateTreeInviteCode(matched.id, normalizedCode, matched.name, matched.ownerId)
-                                            onSuccess(backfilled)
-                                        } else {
-                                            onSuccess(null)
-                                        }
-                                    }
-                                    .addOnFailureListener {
-                                        onSuccess(null)
-                                    }
+                                // 4. No unindexed full-table scan fallback; indexed lookup exhausted
+                                onSuccess(null)
                             }
                             .addOnFailureListener {
                                 onSuccess(null)
@@ -4328,21 +4395,7 @@ class FirestoreHelper {
                     val firstDoc = result.documents.first()
                     onSuccess(documentToFamilyTree(firstDoc))
                 } else {
-                    db.collection("trees").get()
-                        .addOnSuccessListener { allTrees ->
-                            val matched = allTrees.documents
-                                .mapNotNull { documentToFamilyTree(it) }
-                                .firstOrNull { it.inviteCode.equals(normalizedCode, ignoreCase = true) }
-                            if (matched != null) {
-                                updateTreeInviteCode(matched.id, normalizedCode, matched.name, matched.ownerId)
-                                onSuccess(matched.copy(inviteCode = normalizedCode))
-                            } else {
-                                onSuccess(null)
-                            }
-                        }
-                        .addOnFailureListener {
-                            onSuccess(null)
-                        }
+                    onSuccess(null)
                 }
             }
             .addOnFailureListener { onFailure(it) }
@@ -4485,19 +4538,29 @@ class FirestoreHelper {
             if (resolvedTree == null || resolvedTree.id.isBlank()) {
                 onSuccess(resolvedTree)
             } else {
-                db.collection("persons")
-                    .whereEqualTo("treeId", resolvedTree.id)
-                    .get()
-                    .addOnSuccessListener { snap ->
-                        val liveDocs = snap.documents.mapNotNull { documentToPerson(it) }
-                        val dedupPlan = planTreeDeduplication(liveDocs)
-                        val liveUniqueCount = dedupPlan.uniqueCount
-                        val effectiveCount = if (liveUniqueCount > 0) liveUniqueCount else resolvedTree.memberCount
-                        onSuccess(resolvedTree.copy(memberCount = effectiveCount))
-                    }
-                    .addOnFailureListener {
-                        onSuccess(resolvedTree)
-                    }
+                getPrivacySettings(
+                    resolvedTree.id,
+                    onSuccess = { privacy ->
+                        if (privacy.isTreeLocked) {
+                            onFailure(IllegalStateException("This family tree is currently locked by its owner and cannot accept branch merges."))
+                        } else {
+                            db.collection("persons")
+                                .whereEqualTo("treeId", resolvedTree.id)
+                                .get()
+                                .addOnSuccessListener { snap ->
+                                    val liveDocs = snap.documents.mapNotNull { documentToPerson(it) }
+                                    val dedupPlan = planTreeDeduplication(liveDocs)
+                                    val liveUniqueCount = dedupPlan.uniqueCount
+                                    val effectiveCount = if (liveUniqueCount > 0) liveUniqueCount else resolvedTree.memberCount
+                                    onSuccess(resolvedTree.copy(memberCount = effectiveCount))
+                                }
+                                .addOnFailureListener {
+                                    onSuccess(resolvedTree)
+                                }
+                        }
+                    },
+                    onFailure = { onFailure(it) }
+                )
             }
         }
         db.collection("mergeInviteCodes").document(normalizedCode).get()
@@ -4891,6 +4954,35 @@ class FirestoreHelper {
         val targetUserId = member.userId
 
         fun cleanupUserProfileAndFinish() {
+            if (effectiveTreeId.isNotBlank() && targetUserId.isNotBlank()) {
+                db.collection("trees").document(effectiveTreeId)
+                    .update("coOwnerIds", com.google.firebase.firestore.FieldValue.arrayRemove(targetUserId))
+                getPrivacySettings(
+                    effectiveTreeId,
+                    onSuccess = { privacy ->
+                        if (privacy.backupStewardUserId == targetUserId) {
+                            val updated = privacy.copy(
+                                backupStewardUserId = "",
+                                backupStewardName = "",
+                                backupStewardEmail = "",
+                                recoveryRequestedByUid = "",
+                                recoveryRequestedByName = "",
+                                recoveryRequestedAt = 0L,
+                                recoveryExpiresAt = 0L
+                            )
+                            savePrivacySettings(updated, onSuccess = {}, onFailure = {})
+                        }
+                    },
+                    onFailure = {}
+                )
+            }
+            if (effectiveTreeId.isNotBlank()) {
+                CentralTreeSynchronizer.getInstance().notifyMemberAccessChanged(
+                    treeId = effectiveTreeId,
+                    targetUserId = targetUserId,
+                    action = "revoked"
+                )
+            }
             if (targetUserId.isBlank()) {
                 onSuccess()
                 return
@@ -5187,8 +5279,12 @@ class FirestoreHelper {
                     .whereEqualTo("treeType", FamilyTree.TREE_TYPE_MERGED_CLAN)
                     .get()
                     .addOnSuccessListener { clanDocs ->
-                        val potentialTrees = clanDocs.documents.mapNotNull { documentToFamilyTree(it) }
-                        val personalTrees = allTrees.filter { it.treeType != FamilyTree.TREE_TYPE_MERGED_CLAN }
+                        val potentialTrees = clanDocs.documents
+                            .mapNotNull { documentToFamilyTree(it) }
+                            .filter { !it.isSoftDeleted }
+                        val personalTrees = allTrees.filter {
+                            !it.isSoftDeleted && it.treeType != FamilyTree.TREE_TYPE_MERGED_CLAN
+                        }
                         val personalTreeIds = personalTrees.map { it.id }.filter { it.isNotBlank() }.toSet()
 
 
@@ -5438,6 +5534,417 @@ class FirestoreHelper {
         } catch (_: Throwable) {
             // Best-effort timestamp stamp (safe in offline or unit-test contexts)
         }
+    }
+
+    data class SwitcherTreeEntry(
+        val tree: FamilyTree,
+        val roleLabel: String,
+        val isPending: Boolean = false,
+        val requestId: String = ""
+    )
+
+    data class SwitcherTreesSnapshot(
+        val personalAndSharedTrees: List<SwitcherTreeEntry>,
+        val mergedClanTrees: List<SwitcherTreeEntry>,
+        val pendingTrees: List<SwitcherTreeEntry>
+    ) {
+        val activeTrees: List<FamilyTree>
+            get() = (personalAndSharedTrees + mergedClanTrees).map { it.tree }
+
+        val activeCount: Int
+            get() = personalAndSharedTrees.size + mergedClanTrees.size
+
+        val pendingCount: Int
+            get() = pendingTrees.size
+    }
+
+    enum class InvitePreviewStatus {
+        VALID,
+        INVALID,
+        ALREADY_MEMBER,
+        ALREADY_PENDING
+    }
+
+    data class InvitePreviewResult(
+        val status: InvitePreviewStatus,
+        val tree: FamilyTree? = null,
+        val message: String = ""
+    )
+
+    /**
+     * Authoritative unified loader for the Concept 3 Family Tree Switcher across Home, Manage,
+     * and Tree Hub. Fetches personal/shared trees, owned or partner-merged Master Clan trees,
+     * and pending join requests in parallel while filtering out soft-deleted trees.
+     */
+    fun loadAllSwitcherTrees(
+        userId: String,
+        onResult: (SwitcherTreesSnapshot) -> Unit,
+        onError: (Exception) -> Unit
+    ) {
+        if (userId.isBlank()) {
+            onResult(SwitcherTreesSnapshot(emptyList(), emptyList(), emptyList()))
+            return
+        }
+
+        val ownerTask = db.collection("trees")
+            .whereEqualTo("ownerId", userId)
+            .get()
+        val coOwnerTask = db.collection("trees")
+            .whereArrayContains("coOwnerIds", userId)
+            .get()
+        val mergedClanTask = db.collection("trees")
+            .whereEqualTo("treeType", FamilyTree.TREE_TYPE_MERGED_CLAN)
+            .get()
+        val memberTask = db.collection("tree_members")
+            .whereEqualTo("userId", userId)
+            .get()
+
+        Tasks.whenAllComplete(ownerTask, coOwnerTask, mergedClanTask, memberTask)
+            .addOnSuccessListener {
+                val baseTreesById = linkedMapOf<String, FamilyTree>()
+
+                fun addDocsFrom(task: com.google.android.gms.tasks.Task<com.google.firebase.firestore.QuerySnapshot>) {
+                    if (!task.isSuccessful) return
+                    task.result?.documents?.forEach { doc ->
+                        val t = documentToFamilyTree(doc) ?: return@forEach
+                        if (!t.isSoftDeleted && t.id.isNotBlank()) {
+                            baseTreesById[t.id] = t
+                        }
+                    }
+                }
+
+                addDocsFrom(ownerTask)
+                addDocsFrom(coOwnerTask)
+
+                val allMergedCandidates = mutableListOf<FamilyTree>()
+                if (mergedClanTask.isSuccessful) {
+                    mergedClanTask.result?.documents?.forEach { doc ->
+                        val t = documentToFamilyTree(doc) ?: return@forEach
+                        if (!t.isSoftDeleted && t.id.isNotBlank()) {
+                            allMergedCandidates.add(t)
+                        }
+                    }
+                }
+
+                val approvedMemberships = linkedMapOf<String, TreeMember>()
+                val pendingMemberships = linkedMapOf<String, TreeMember>()
+                if (memberTask.isSuccessful) {
+                    memberTask.result?.documents?.forEach { doc ->
+                        val m = doc.toObject(TreeMember::class.java) ?: return@forEach
+                        val withId = if (m.id.isBlank()) m.copy(id = doc.id) else m
+                        val tId = withId.treeId.trim()
+                        if (tId.isBlank()) return@forEach
+                        val isPending = withId.status.equals("Pending", ignoreCase = true) ||
+                            withId.status.equals("Pending_Join", ignoreCase = true) ||
+                            withId.role.equals("Pending_Join", ignoreCase = true)
+                        if (isPending) {
+                            pendingMemberships[tId] = withId
+                        } else {
+                            approvedMemberships[tId] = withId
+                        }
+                    }
+                }
+
+                val extraTreeIdsToFetch = (approvedMemberships.keys + pendingMemberships.keys)
+                    .filter { it !in baseTreesById.keys && allMergedCandidates.none { c -> c.id == it } }
+                    .distinct()
+
+                fun buildSnapshot(extraFetchedById: Map<String, FamilyTree>) {
+                    val combinedById = linkedMapOf<String, FamilyTree>()
+                    combinedById.putAll(baseTreesById)
+                    combinedById.putAll(extraFetchedById)
+
+                    // Include any personal trees where the user has an approved membership
+                    approvedMemberships.keys.forEach { tid ->
+                        allMergedCandidates.firstOrNull { it.id == tid }?.let { combinedById[tid] = it }
+                    }
+
+                    val personalIds = combinedById.values
+                        .filter { !it.isSoftDeleted && !it.isMergedClan() }
+                        .map { it.id }
+                        .toSet()
+
+                    val mergedClanMap = linkedMapOf<String, FamilyTree>()
+                    combinedById.values.filter { !it.isSoftDeleted && it.isMergedClan() }.forEach {
+                        mergedClanMap[it.id] = it
+                    }
+                    allMergedCandidates.forEach { candidate ->
+                        if (candidate.isSoftDeleted) return@forEach
+                        val isDirect = candidate.isOwnedBy(userId) || approvedMemberships.containsKey(candidate.id)
+                        val linkedSource = candidate.effectiveSourceTreeIds().any { it in personalIds }
+                        if (isDirect || linkedSource) {
+                            mergedClanMap[candidate.id] = candidate
+                        }
+                    }
+
+                    val personalAndShared = combinedById.values
+                        .filter { !it.isSoftDeleted && !it.isMergedClan() }
+                        .distinctBy { it.id }
+                        .sortedWith(
+                            compareByDescending<FamilyTree> { it.isStrictOwner(userId) }
+                                .thenBy { it.name.lowercase() }
+                        )
+                        .map { tree ->
+                            SwitcherTreeEntry(
+                                tree = tree,
+                                roleLabel = resolveRoleLabel(tree, userId, approvedMemberships[tree.id]?.role),
+                                isPending = false
+                            )
+                        }
+
+                    val mergedClans = mergedClanMap.values
+                        .filter { !it.isSoftDeleted }
+                        .distinctBy { it.id }
+                        .sortedBy { it.name.lowercase() }
+                        .map { tree ->
+                            SwitcherTreeEntry(
+                                tree = tree,
+                                roleLabel = resolveRoleLabel(tree, userId, approvedMemberships[tree.id]?.role),
+                                isPending = false
+                            )
+                        }
+
+                    val activeIds = (personalAndShared + mergedClans).map { it.tree.id }.toSet()
+                    val pendingEntries = pendingMemberships.values
+                        .filter { it.treeId !in activeIds }
+                        .mapNotNull { m ->
+                            val tree = extraFetchedById[m.treeId]
+                                ?: baseTreesById[m.treeId]
+                                ?: allMergedCandidates.firstOrNull { it.id == m.treeId }
+                            if (tree != null && !tree.isSoftDeleted) {
+                                SwitcherTreeEntry(
+                                    tree = tree,
+                                    roleLabel = "Pending",
+                                    isPending = true,
+                                    requestId = m.id
+                                )
+                            } else {
+                                null
+                            }
+                        }
+                        .sortedBy { it.tree.name.lowercase() }
+
+                    onResult(
+                        SwitcherTreesSnapshot(
+                            personalAndSharedTrees = personalAndShared,
+                            mergedClanTrees = mergedClans,
+                            pendingTrees = pendingEntries
+                        )
+                    )
+                }
+
+                if (extraTreeIdsToFetch.isEmpty()) {
+                    buildSnapshot(emptyMap())
+                } else {
+                    val fetchTasks = extraTreeIdsToFetch.map { tid ->
+                        db.collection("trees").document(tid).get()
+                    }
+                    Tasks.whenAllComplete(fetchTasks)
+                        .addOnSuccessListener {
+                            val extraMap = linkedMapOf<String, FamilyTree>()
+                            fetchTasks.forEach { t ->
+                                if (t.isSuccessful) {
+                                    val tree = t.result?.let { doc -> documentToFamilyTree(doc) }
+                                    if (tree != null && !tree.isSoftDeleted && tree.id.isNotBlank()) {
+                                        extraMap[tree.id] = tree
+                                    }
+                                }
+                            }
+                            buildSnapshot(extraMap)
+                        }
+                        .addOnFailureListener {
+                            buildSnapshot(emptyMap())
+                        }
+                }
+            }
+            .addOnFailureListener { e ->
+                onError(e)
+            }
+    }
+
+    /**
+     * Renames a family tree in Firestore and notifies all screens via [CentralTreeSynchronizer].
+     */
+    fun renameFamilyTree(
+        tree: FamilyTree,
+        newName: String,
+        onSuccess: (String) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        val cleanName = validateTreeRename(newName)
+        if (tree.id.isBlank() || cleanName == null) {
+            onFailure(IllegalArgumentException("Tree name must be between 2 and 60 characters."))
+            return
+        }
+        val now = System.currentTimeMillis()
+        val updates = mapOf(
+            "name" to cleanName,
+            "updatedAt" to now
+        )
+        db.collection("trees").document(tree.id)
+            .set(updates, SetOptions.merge())
+            .addOnSuccessListener {
+                if (tree.inviteCode.isNotBlank()) {
+                    db.collection("inviteCodes").document(normalizeInviteCode(tree.inviteCode))
+                        .set(mapOf("treeName" to cleanName), SetOptions.merge())
+                }
+                CentralTreeSynchronizer.getInstance().notifyTreeRenamed(tree.id, cleanName, "Tree Switcher")
+                onSuccess(cleanName)
+            }
+            .addOnFailureListener { onFailure(it) }
+    }
+
+    /**
+     * Live-previews a 6-character invite code so JoinTreeActivity can show the discovered
+     * family tree card (or membership/pending notice) before the user submits a join request.
+     */
+    fun previewInviteCode(
+        rawCode: String,
+        currentUserId: String,
+        onResult: (InvitePreviewResult) -> Unit
+    ) {
+        val code = normalizeInviteCode(rawCode)
+        if (code.length != 6) {
+            onResult(InvitePreviewResult(InvitePreviewStatus.INVALID, null, "Enter all 6 characters of the invite code."))
+            return
+        }
+
+        getInviteCodeRecord(
+            code = code,
+            onSuccess = { record ->
+                if (record != null && !record.isValid()) {
+                    val reason = when {
+                        record.isRevoked() -> "This invite code has been revoked by the owner."
+                        record.isExpired() -> "This invite code has expired. Ask the owner for a new code."
+                        record.isUsageLimitReached() -> "This invite code has reached its member limit."
+                        else -> "This invite code is no longer active."
+                    }
+                    onResult(InvitePreviewResult(InvitePreviewStatus.INVALID, null, reason))
+                    return@getInviteCodeRecord
+                }
+
+                val handleFoundTree: (FamilyTree?) -> Unit = { tree ->
+                    if (tree == null || tree.isSoftDeleted) {
+                        onResult(
+                            InvitePreviewResult(
+                                InvitePreviewStatus.INVALID,
+                                null,
+                                "No active family tree matches code $code."
+                            )
+                        )
+                    } else if (currentUserId.isNotBlank() && tree.isOwnedBy(currentUserId)) {
+                        onResult(
+                            InvitePreviewResult(
+                                InvitePreviewStatus.ALREADY_MEMBER,
+                                tree,
+                                "You already have access to ${tree.name}."
+                            )
+                        )
+                    } else {
+                        getPrivacySettings(
+                            treeId = tree.id,
+                            onSuccess = { privacy ->
+                                if (privacy.isTreeLocked) {
+                                    onResult(
+                                        InvitePreviewResult(
+                                            InvitePreviewStatus.INVALID,
+                                            tree,
+                                            "This family tree is currently locked by its owner."
+                                        )
+                                    )
+                                } else if (currentUserId.isBlank()) {
+                                    onResult(InvitePreviewResult(InvitePreviewStatus.VALID, tree, "Family tree found!"))
+                                } else {
+                                    getUserMembership(
+                                        userId = currentUserId,
+                                        treeId = tree.id,
+                                        onSuccess = { membership ->
+                                            when {
+                                                membership == null -> onResult(
+                                                    InvitePreviewResult(
+                                                        InvitePreviewStatus.VALID,
+                                                        tree,
+                                                        "Ready to send request to ${tree.name}."
+                                                    )
+                                                )
+                                                membership.status.equals("Pending", ignoreCase = true) ||
+                                                    membership.status.equals("Pending_Join", ignoreCase = true) ||
+                                                    membership.role.equals("Pending_Join", ignoreCase = true) -> onResult(
+                                                    InvitePreviewResult(
+                                                        InvitePreviewStatus.ALREADY_PENDING,
+                                                        tree,
+                                                        "Your join request for ${tree.name} is already awaiting approval."
+                                                    )
+                                                )
+                                                else -> onResult(
+                                                    InvitePreviewResult(
+                                                        InvitePreviewStatus.ALREADY_MEMBER,
+                                                        tree,
+                                                        "You already have access to ${tree.name}."
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        onFailure = {
+                                            onResult(InvitePreviewResult(InvitePreviewStatus.VALID, tree, "Family tree found!"))
+                                        }
+                                    )
+                                }
+                            },
+                            onFailure = {
+                                if (currentUserId.isBlank()) {
+                                    onResult(InvitePreviewResult(InvitePreviewStatus.VALID, tree, "Family tree found!"))
+                                } else {
+                                    onResult(
+                                        InvitePreviewResult(
+                                            InvitePreviewStatus.INVALID,
+                                            null,
+                                            "Could not verify privacy lock status for this tree. Please try again."
+                                        )
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+
+                if (record != null && record.treeId.isNotBlank()) {
+                    getTree(
+                        treeId = record.treeId,
+                        onSuccess = { tree ->
+                            if (tree != null) handleFoundTree(tree)
+                            else searchTreesByInviteCode(code, handleFoundTree) {
+                                onResult(InvitePreviewResult(InvitePreviewStatus.INVALID, null, "No active family tree matches code $code."))
+                            }
+                        },
+                        onFailure = {
+                            searchTreesByInviteCode(code, handleFoundTree) {
+                                onResult(InvitePreviewResult(InvitePreviewStatus.INVALID, null, "Unable to verify code $code right now."))
+                            }
+                        }
+                    )
+                } else {
+                    searchTreesByInviteCode(code, handleFoundTree) {
+                        onResult(InvitePreviewResult(InvitePreviewStatus.INVALID, null, "No active family tree matches code $code."))
+                    }
+                }
+            },
+            onFailure = {
+                searchTreesByInviteCode(
+                    normalizedCode = code,
+                    onSuccess = { tree ->
+                        if (tree == null || tree.isSoftDeleted) {
+                            onResult(InvitePreviewResult(InvitePreviewStatus.INVALID, null, "Unable to verify code $code right now. Try again."))
+                        } else {
+                            onResult(InvitePreviewResult(InvitePreviewStatus.VALID, tree, "Ready to send request to ${tree.name}."))
+                        }
+                    },
+                    onFailure = {
+                        onResult(InvitePreviewResult(InvitePreviewStatus.INVALID, null, "Unable to verify code $code right now. Try again."))
+                    }
+                )
+            }
+        )
     }
 
     /**
@@ -6592,76 +7099,72 @@ class FirestoreHelper {
         val cleanRequester = requesterName.ifBlank { "A family member" }
         val cleanFeature = featureName.ifBlank { "tree management features" }
 
-        // Persist or update member status as Pending in tree_members collection so Owner receives it
-        if (treeId.isNotBlank() && requesterId.isNotBlank()) {
-            getUserMembership(
-                userId = requesterId,
-                treeId = treeId,
-                onSuccess = { existing ->
-                    val resolvedEmail = requesterEmail.ifBlank { existing?.userEmail.orEmpty() }
-                    val memberRecord = existing?.copy(
-                        role = "Viewer",
-                        status = "Role_Upgrade_Pending",
-                        userName = cleanRequester,
-                        userEmail = resolvedEmail,
-                        lastActiveAt = System.currentTimeMillis()
-                    ) ?: TreeMember(
-                        id = "${treeId}_${requesterId}",
-                        treeId = treeId,
-                        userId = requesterId,
-                        userName = cleanRequester,
-                        userEmail = resolvedEmail,
-                        role = "Viewer",
-                        status = "Role_Upgrade_Pending",
-                        joinedAt = System.currentTimeMillis(),
-                        lastActiveAt = System.currentTimeMillis()
-                    )
-                    addTreeMember(memberRecord, onSuccess = {}, onFailure = {})
-                },
-                onFailure = {
-                    val fallbackMember = TreeMember(
-                        id = "${treeId}_${requesterId}",
-                        treeId = treeId,
-                        userId = requesterId,
-                        userName = cleanRequester,
-                        userEmail = requesterEmail,
-                        role = "Viewer",
-                        status = "Role_Upgrade_Pending",
-                        joinedAt = System.currentTimeMillis(),
-                        lastActiveAt = System.currentTimeMillis()
-                    )
-                    addTreeMember(fallbackMember, onSuccess = {}, onFailure = {})
-                }
-            )
+        if (treeId.isBlank() || requesterId.isBlank()) {
+            onComplete(false)
+            return
         }
 
-        val dispatchToOwner: (String, String) -> Unit = { resolvedOwnerId, resolvedTreeName ->
-            val treeLabel = resolvedTreeName.ifBlank { "your family tree" }
-            addNotification(
-                treeId = treeId,
-                userId = resolvedOwnerId,
-                title = "🍃 Role Upgrade Request",
-                message = "$cleanRequester ($currentRole) sent a Golden Leaf requesting an upgrade to $requestedRole in $treeLabel to access: $cleanFeature.",
-                type = "role_upgrade_request",
-                targetId = requesterId,
-                onSuccess = { onComplete(true) },
-                onFailure = { onComplete(false) }
-            )
+        val dispatchToOwners: (FamilyTree?) -> Unit = { resolvedTree ->
+            val treeLabel = resolvedTree?.name?.ifBlank { treeName } ?: treeName.ifBlank { "your family tree" }
+            val recipientIds = linkedSetOf<String>().apply {
+                if (ownerId.isNotBlank()) add(ownerId)
+                resolvedTree?.ownerId?.takeIf { it.isNotBlank() }?.let { add(it) }
+                resolvedTree?.coOwnerIds?.filter { it.isNotBlank() }?.forEach { add(it) }
+            }
+            if (recipientIds.isEmpty()) {
+                onComplete(false)
+            } else {
+                recipientIds.forEachIndexed { idx, targetOwnerUid ->
+                    addNotification(
+                        treeId = treeId,
+                        userId = targetOwnerUid,
+                        title = "Role Upgrade Request",
+                        message = "$cleanRequester ($currentRole) requested an upgrade to $requestedRole in $treeLabel to access: $cleanFeature.",
+                        type = "role_upgrade_request",
+                        targetId = requesterId,
+                        onSuccess = { if (idx == 0) onComplete(true) },
+                        onFailure = { if (idx == 0) onComplete(false) }
+                    )
+                }
+            }
         }
 
-        if (ownerId.isNotBlank() || treeId.isBlank()) {
-            dispatchToOwner(ownerId, treeName)
-        } else {
-            getTree(
-                treeId = treeId,
-                onSuccess = { tree ->
-                    dispatchToOwner(tree?.ownerId.orEmpty(), tree?.name ?: treeName)
-                },
-                onFailure = {
-                    dispatchToOwner("", treeName)
+        getUserMembership(
+            userId = requesterId,
+            treeId = treeId,
+            onSuccess = { existing ->
+                if (existing == null || existing.status.equals("Pending_Join", ignoreCase = true)) {
+                    // Fail-closed: only approved members can ask for a role upgrade
+                    onComplete(false)
+                    return@getUserMembership
                 }
-            )
-        }
+                val preservedRole = existing.role.ifBlank {
+                    if (currentRole.equals("Editor", ignoreCase = true)) "Editor" else "Viewer"
+                }
+                val resolvedEmail = requesterEmail.ifBlank { existing.userEmail }
+                val memberRecord = existing.copy(
+                    role = preservedRole,
+                    status = "Role_Upgrade_Pending",
+                    userName = cleanRequester,
+                    userEmail = resolvedEmail,
+                    lastActiveAt = System.currentTimeMillis()
+                )
+                addTreeMember(
+                    treeMember = memberRecord,
+                    onSuccess = {
+                        getTree(
+                            treeId = treeId,
+                            onSuccess = { tree -> dispatchToOwners(tree) },
+                            onFailure = {
+                                if (ownerId.isNotBlank()) dispatchToOwners(null) else onComplete(false)
+                            }
+                        )
+                    },
+                    onFailure = { onComplete(false) }
+                )
+            },
+            onFailure = { onComplete(false) }
+        )
     }
 
     private fun documentToNotificationRecord(doc: com.google.firebase.firestore.DocumentSnapshot): NotificationRecord? {
@@ -8007,11 +8510,70 @@ class FirestoreHelper {
     }
 
     /**
-     * Unlocks the Heritage Pass via GCash (powered by Xendit).
-     * Automatically expands tree quota by +150 members (from 50 to 200, or nextExpandedQuota),
-     * clears any pending expansion request, marks approval as "GCASH_XENDIT",
-     * records the payment transaction in the 'heritage_orders' collection for audit,
-     * updates the in-memory cached tree in CentralTreeSynchronizer, and sends a celebration notification.
+     * Saved Heritage Pass / Clan Booster GCash receipt metadata for display on the Heritage Pass sheet.
+     */
+    data class HeritageReceipt(
+        val orderId: String = "",
+        val invoiceId: String = "",
+        val amount: Double = 0.0,
+        val orderType: String = "HERITAGE_PASS_99",
+        val createdAt: Long = 0L,
+        val expandedQuotaGranted: Int = 0
+    )
+
+    private fun isAuthorizedTreeSteward(
+        treeSnap: com.google.firebase.firestore.DocumentSnapshot,
+        userId: String
+    ): Boolean {
+        if (userId.isBlank()) return false
+        val ownerId = treeSnap.getString("ownerId").orEmpty()
+        if (ownerId.isBlank() || ownerId == userId) return true
+        val coOwners = (treeSnap.get("coOwnerIds") as? List<*>)
+            ?.mapNotNull { it as? String }
+            .orEmpty()
+        return coOwners.contains(userId)
+    }
+
+    /**
+     * Fetches the most recent verified GCash receipt for [treeId] without requiring a composite Firestore index.
+     */
+    fun getLatestHeritageReceipt(
+        treeId: String,
+        onSuccess: (HeritageReceipt?) -> Unit,
+        onFailure: (Exception) -> Unit = {}
+    ) {
+        if (treeId.isBlank()) {
+            onSuccess(null)
+            return
+        }
+        db.collection("heritage_orders")
+            .whereEqualTo("treeId", treeId)
+            .get()
+            .addOnSuccessListener { snapshot ->
+                val latest = snapshot.documents
+                    .map { doc ->
+                        HeritageReceipt(
+                            orderId = doc.getString("orderId") ?: doc.id,
+                            invoiceId = doc.getString("invoiceId").orEmpty(),
+                            amount = doc.getDouble("amount") ?: 0.0,
+                            orderType = doc.getString("orderType") ?: "HERITAGE_PASS_99",
+                            createdAt = doc.getLong("createdAt") ?: 0L,
+                            expandedQuotaGranted = doc.getLong("expandedQuotaGranted")?.toInt() ?: 0
+                        )
+                    }
+                    .maxByOrNull { it.createdAt }
+                onSuccess(latest)
+            }
+            .addOnFailureListener { err ->
+                onFailure(err)
+            }
+    }
+
+    /**
+     * Unlocks the Heritage Pass via GCash (powered by Xendit) inside a single Firestore transaction.
+     * - Verifies Owner/Co-Owner stewardship before mutating quotas.
+     * - Checks heritage_orders/{externalId} atomically so every paid invoice can only be redeemed once.
+     * - Broadcasts TREE_QUOTA_UPGRADED via CentralTreeSynchronizer so all open screens update live.
      */
     fun unlockHeritagePassWithGcash(
         treeId: String,
@@ -8022,18 +8584,55 @@ class FirestoreHelper {
         onSuccess: (newQuota: Int) -> Unit,
         onFailure: (Exception) -> Unit
     ) {
+        if (treeId.isBlank() || externalId.isBlank()) {
+            onFailure(IllegalArgumentException("Tree ID or order reference is blank"))
+            return
+        }
+
         val currentUser = FirebaseAuth.getInstance().currentUser
         val userId = currentUser?.uid.orEmpty()
         val userEmail = currentUser?.email.orEmpty()
+        val now = System.currentTimeMillis()
 
-        getTree(treeId, onSuccess = { currentTree ->
-            val prevQuota = currentTree?.effectiveQuota ?: FamilyTree.DEFAULT_FREEMIUM_QUOTA
-            val newQuota = currentTree?.nextExpandedQuota(FamilyTree.EXPANSION_STEP) ?: 200
-            val now = System.currentTimeMillis()
+        val treeRef = db.collection("trees").document(treeId)
+        val orderRef = db.collection("heritage_orders").document(externalId)
+
+        db.runTransaction { transaction ->
+            val orderSnap = transaction.get(orderRef)
+            val treeSnap = transaction.get(treeRef)
+
+            if (!isAuthorizedTreeSteward(treeSnap, userId)) {
+                throw SecurityException("Only the tree Owner or Co-Owner can activate a Heritage Pass.")
+            }
+
+            val currentQuota = (treeSnap.getLong("memberQuota")?.toInt() ?: 0)
+                .takeIf { it > 0 } ?: FamilyTree.DEFAULT_FREEMIUM_QUOTA
+            val currentMomentQuota = (treeSnap.getLong("momentQuota")?.toInt() ?: 0)
+                .coerceAtLeast(FamilyTree.FREE_MOMENTS_CAP)
+            val ownerId = treeSnap.getString("ownerId").orEmpty().ifBlank { userId }
+
+            // One-time redemption lock: if this invoice was already redeemed, return existing quota idempotently
+            if (orderSnap.exists()) {
+                val granted = orderSnap.getLong("expandedQuotaGranted")?.toInt()?.takeIf { it > 0 } ?: currentQuota
+                return@runTransaction mapOf(
+                    "newQuota" to granted,
+                    "newMomentQuota" to maxOf(currentMomentQuota, FamilyTree.HERITAGE_PASS_MOMENTS_CAP),
+                    "ownerId" to ownerId,
+                    "alreadyRedeemed" to true
+                )
+            }
+
+            val newQuota = when {
+                currentQuota < 200 -> 200
+                currentQuota < 500 -> 500
+                else -> currentQuota + FamilyTree.EXPANSION_STEP
+            }
+            val newMomentQuota = maxOf(currentMomentQuota, FamilyTree.HERITAGE_PASS_MOMENTS_CAP)
 
             val treeUpdates = mapOf(
                 "memberQuota" to newQuota,
-                "previousMemberQuota" to prevQuota,
+                "momentQuota" to newMomentQuota,
+                "previousMemberQuota" to currentQuota,
                 "quotaExpansionRequested" to false,
                 "quotaApprovedAt" to now,
                 "quotaApprovedBy" to "GCASH_XENDIT ($externalId)",
@@ -8043,53 +8642,66 @@ class FirestoreHelper {
                 "heritagePassPurchasedAt" to now
             )
 
-            db.collection("trees").document(treeId)
-                .set(treeUpdates, com.google.firebase.firestore.SetOptions.merge())
-                .addOnSuccessListener {
-                    // Record official order/receipt for transparency
-                    val orderDoc = mapOf(
-                        "orderId" to externalId,
-                        "invoiceId" to invoiceId,
-                        "treeId" to treeId,
-                        "treeName" to treeName,
-                        "userId" to userId,
-                        "userEmail" to userEmail,
-                        "amount" to amount,
-                        "currency" to "PHP",
-                        "paymentMethod" to "GCASH",
-                        "gateway" to "XENDIT",
-                        "status" to "PAID",
-                        "expandedQuotaGranted" to newQuota,
-                        "createdAt" to now
-                    )
-                    db.collection("heritage_orders").document(externalId)
-                        .set(orderDoc, com.google.firebase.firestore.SetOptions.merge())
+            val orderDoc = mapOf(
+                "orderId" to externalId,
+                "invoiceId" to invoiceId,
+                "treeId" to treeId,
+                "treeName" to treeName,
+                "userId" to userId,
+                "userEmail" to userEmail,
+                "amount" to amount,
+                "currency" to "PHP",
+                "paymentMethod" to "GCASH",
+                "orderType" to "HERITAGE_PASS_99",
+                "gateway" to "XENDIT",
+                "status" to "PAID",
+                "expandedQuotaGranted" to newQuota,
+                "createdAt" to now
+            )
 
-                    // Add celebration notification
-                    val ownerId = currentTree?.ownerId?.takeIf { it.isNotBlank() } ?: userId
-                    if (ownerId.isNotBlank()) {
-                        addNotification(
-                            treeId = treeId,
-                            userId = ownerId,
-                            title = "👑 Heritage Pass Activated (+150 Members)!",
-                            message = "Your GCash payment (Ref: $externalId) was confirmed. Tree quota is now expanded to $newQuota members with unlimited audio stories!",
-                            type = "PAYMENT",
-                            targetId = treeId
-                        )
-                    }
+            transaction.set(treeRef, treeUpdates, com.google.firebase.firestore.SetOptions.merge())
+            transaction.set(orderRef, orderDoc, com.google.firebase.firestore.SetOptions.merge())
 
-                    onSuccess(newQuota)
-                }
-                .addOnFailureListener { onFailure(it) }
-        }, onFailure = { err ->
+            mapOf(
+                "newQuota" to newQuota,
+                "newMomentQuota" to newMomentQuota,
+                "ownerId" to ownerId,
+                "alreadyRedeemed" to false
+            )
+        }.addOnSuccessListener { result ->
+            val finalQuota = (result["newQuota"] as? Int) ?: 200
+            val finalMomentQuota = (result["newMomentQuota"] as? Int) ?: FamilyTree.HERITAGE_PASS_MOMENTS_CAP
+            val ownerId = (result["ownerId"] as? String).orEmpty()
+            val alreadyRedeemed = (result["alreadyRedeemed"] as? Boolean) ?: false
+
+            if (!alreadyRedeemed && ownerId.isNotBlank()) {
+                addNotification(
+                    treeId = treeId,
+                    userId = ownerId,
+                    title = "Heritage Pass Activated (+150 Members)",
+                    message = "Your GCash payment (Ref: $externalId) was confirmed. Tree capacity is now $finalQuota members, unlimited audio stories, and $finalMomentQuota Family Moments.",
+                    type = "PAYMENT",
+                    targetId = treeId
+                )
+            }
+
+            com.example.btproject2.sync.CentralTreeSynchronizer.getInstance().notifyTreeQuotaUpgraded(
+                treeId = treeId,
+                newMemberQuota = finalQuota,
+                newMomentQuota = finalMomentQuota,
+                isPremium = true,
+                sourceScreen = "Heritage Pass"
+            )
+
+            onSuccess(finalQuota)
+        }.addOnFailureListener { err ->
             onFailure(err)
-        })
+        }
     }
 
     /**
-     * Purchases a +150 Clan Capacity Expansion Booster for ₱50 via GCash.
-     * Guaranteed to preserve existing Heritage Pass privileges (Crown, audio vault, exports).
-     * Never overwrites or resets the ₱99 pass.
+     * Purchases a +150 Clan Capacity Expansion Booster for ₱50 via GCash inside a locked Firestore transaction.
+     * Guaranteed to preserve existing Heritage Pass privileges and prevent duplicate redemption.
      */
     fun purchaseClanExpansionBooster(
         treeId: String,
@@ -8100,74 +8712,115 @@ class FirestoreHelper {
         onSuccess: (Int) -> Unit,
         onFailure: (Exception) -> Unit
     ) {
-        if (treeId.isBlank()) {
-            onFailure(IllegalArgumentException("Tree ID is blank"))
+        if (treeId.isBlank() || externalId.isBlank()) {
+            onFailure(IllegalArgumentException("Tree ID or order reference is blank"))
             return
         }
 
         val auth = FirebaseAuth.getInstance()
         val userId = auth.currentUser?.uid.orEmpty()
         val userEmail = auth.currentUser?.email.orEmpty()
+        val now = System.currentTimeMillis()
 
-        getTree(treeId, onSuccess = { currentTree ->
-            val prevQuota = currentTree?.effectiveQuota ?: 200
-            val newQuota = prevQuota + FamilyTree.EXPANSION_STEP
-            val now = System.currentTimeMillis()
+        val treeRef = db.collection("trees").document(treeId)
+        val orderRef = db.collection("heritage_orders").document(externalId)
+
+        db.runTransaction { transaction ->
+            val orderSnap = transaction.get(orderRef)
+            val treeSnap = transaction.get(treeRef)
+
+            if (!isAuthorizedTreeSteward(treeSnap, userId)) {
+                throw SecurityException("Only the tree Owner or Co-Owner can expand this clan's capacity.")
+            }
+
+            val currentQuota = (treeSnap.getLong("memberQuota")?.toInt() ?: 0)
+                .takeIf { it > 0 } ?: 200
+            val currentMomentQuota = (treeSnap.getLong("momentQuota")?.toInt() ?: 0)
+                .coerceAtLeast(FamilyTree.HERITAGE_PASS_MOMENTS_CAP)
+            val ownerId = treeSnap.getString("ownerId").orEmpty().ifBlank { userId }
+
+            // One-time redemption lock
+            if (orderSnap.exists()) {
+                val granted = orderSnap.getLong("expandedQuotaGranted")?.toInt()?.takeIf { it > 0 } ?: currentQuota
+                return@runTransaction mapOf(
+                    "newQuota" to granted,
+                    "newMomentQuota" to currentMomentQuota,
+                    "ownerId" to ownerId,
+                    "alreadyRedeemed" to true
+                )
+            }
+
+            val newQuota = currentQuota + FamilyTree.EXPANSION_STEP
+            val newMomentQuota = currentMomentQuota + FamilyTree.BOOSTER_MOMENTS_STEP
 
             val treeUpdates = mapOf(
                 "memberQuota" to newQuota,
-                "previousMemberQuota" to prevQuota,
+                "momentQuota" to newMomentQuota,
+                "previousMemberQuota" to currentQuota,
                 "quotaExpansionRequested" to false,
                 "quotaApprovedAt" to now,
                 "quotaApprovedBy" to "GCASH_BOOSTER ($externalId)",
-                "isPremium" to true, // Always preserve VIP status
+                "isPremium" to true,
                 "lastBoosterInvoiceId" to invoiceId,
                 "lastBoosterExternalId" to externalId,
                 "lastBoosterPurchasedAt" to now
             )
 
-            db.collection("trees").document(treeId)
-                .set(treeUpdates, com.google.firebase.firestore.SetOptions.merge())
-                .addOnSuccessListener {
-                    // Record official booster receipt in heritage_orders
-                    val orderDoc = mapOf(
-                        "orderId" to externalId,
-                        "invoiceId" to invoiceId,
-                        "treeId" to treeId,
-                        "treeName" to treeName,
-                        "userId" to userId,
-                        "userEmail" to userEmail,
-                        "amount" to amount,
-                        "currency" to "PHP",
-                        "paymentMethod" to "GCASH",
-                        "orderType" to "CLAN_BOOSTER_50",
-                        "gateway" to "XENDIT",
-                        "status" to "PAID",
-                        "expandedQuotaGranted" to newQuota,
-                        "createdAt" to now
-                    )
-                    db.collection("heritage_orders").document(externalId)
-                        .set(orderDoc, com.google.firebase.firestore.SetOptions.merge())
+            val orderDoc = mapOf(
+                "orderId" to externalId,
+                "invoiceId" to invoiceId,
+                "treeId" to treeId,
+                "treeName" to treeName,
+                "userId" to userId,
+                "userEmail" to userEmail,
+                "amount" to amount,
+                "currency" to "PHP",
+                "paymentMethod" to "GCASH",
+                "orderType" to "CLAN_BOOSTER_50",
+                "gateway" to "XENDIT",
+                "status" to "PAID",
+                "expandedQuotaGranted" to newQuota,
+                "createdAt" to now
+            )
 
-                    // Add celebration notification
-                    val ownerId = currentTree?.ownerId?.takeIf { it.isNotBlank() } ?: userId
-                    if (ownerId.isNotBlank()) {
-                        addNotification(
-                            treeId = treeId,
-                            userId = ownerId,
-                            title = "⚡ Clan Capacity Boosted (+150 Members)!",
-                            message = "Your ₱50 GCash payment (Ref: $externalId) was confirmed. Tree quota is now expanded to $newQuota members! Your Crown and Heritage Pass remain permanently active.",
-                            type = "PAYMENT",
-                            targetId = treeId
-                        )
-                    }
+            transaction.set(treeRef, treeUpdates, com.google.firebase.firestore.SetOptions.merge())
+            transaction.set(orderRef, orderDoc, com.google.firebase.firestore.SetOptions.merge())
 
-                    onSuccess(newQuota)
-                }
-                .addOnFailureListener { onFailure(it) }
-        }, onFailure = { err ->
+            mapOf(
+                "newQuota" to newQuota,
+                "newMomentQuota" to newMomentQuota,
+                "ownerId" to ownerId,
+                "alreadyRedeemed" to false
+            )
+        }.addOnSuccessListener { result ->
+            val finalQuota = (result["newQuota"] as? Int) ?: 350
+            val finalMomentQuota = (result["newMomentQuota"] as? Int) ?: (FamilyTree.HERITAGE_PASS_MOMENTS_CAP + FamilyTree.BOOSTER_MOMENTS_STEP)
+            val ownerId = (result["ownerId"] as? String).orEmpty()
+            val alreadyRedeemed = (result["alreadyRedeemed"] as? Boolean) ?: false
+
+            if (!alreadyRedeemed && ownerId.isNotBlank()) {
+                addNotification(
+                    treeId = treeId,
+                    userId = ownerId,
+                    title = "Clan Capacity Boosted (+150 Members)",
+                    message = "Your ₱50 GCash payment (Ref: $externalId) was confirmed. Tree capacity is now $finalQuota members and $finalMomentQuota Family Moments.",
+                    type = "PAYMENT",
+                    targetId = treeId
+                )
+            }
+
+            com.example.btproject2.sync.CentralTreeSynchronizer.getInstance().notifyTreeQuotaUpgraded(
+                treeId = treeId,
+                newMemberQuota = finalQuota,
+                newMomentQuota = finalMomentQuota,
+                isPremium = true,
+                sourceScreen = "Heritage Pass"
+            )
+
+            onSuccess(finalQuota)
+        }.addOnFailureListener { err ->
             onFailure(err)
-        })
+        }
     }
 
     /**
@@ -8986,6 +9639,1080 @@ class FirestoreHelper {
             }
 
         return folderReg to accountReg
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    // PRIVACY & ACCESS VAULT (SMART INVITE KEYS, SECURITY LOG, BACKUP STEWARD & ADMIN RECOVERY)
+    // ══════════════════════════════════════════════════════════════
+
+    /**
+     * Reads the active InviteCodeRecord for [tree] WITHOUT resetting its expiry, usage limit,
+     * usage count, or paused/revoked status. Only generates a new record if none exists yet.
+     */
+    fun ensureInviteCodeExistsWithoutReset(
+        tree: FamilyTree,
+        actorUid: String,
+        onSuccess: (InviteCodeRecord) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (tree.id.isBlank()) {
+            onFailure(IllegalArgumentException("Tree ID cannot be blank"))
+            return
+        }
+        val existingCode = normalizeInviteCode(tree.inviteCode)
+        if (existingCode.length == 6) {
+            db.collection("inviteCodes").document(existingCode).get()
+                .addOnSuccessListener { doc ->
+                    val record = doc.toObject(InviteCodeRecord::class.java)
+                    if (record != null) {
+                        onSuccess(record)
+                    } else {
+                        val backfilled = InviteCodeRecord(
+                            code = existingCode,
+                            treeId = tree.id,
+                            treeName = tree.name,
+                            createdBy = tree.ownerId.ifBlank { actorUid },
+                            createdAt = System.currentTimeMillis(),
+                            expiresAt = 0L,
+                            usageLimit = 0,
+                            usageCount = 0,
+                            status = InviteCodeRecord.STATUS_ACTIVE
+                        )
+                        saveInviteCodeRecord(
+                            record = backfilled,
+                            onSuccess = { onSuccess(backfilled) },
+                            onFailure = onFailure
+                        )
+                    }
+                }
+                .addOnFailureListener(onFailure)
+            return
+        }
+
+        val freshCode = normalizeInviteCode(generateInviteCode())
+        val freshRecord = InviteCodeRecord(
+            code = freshCode,
+            treeId = tree.id,
+            treeName = tree.name,
+            createdBy = tree.ownerId.ifBlank { actorUid },
+            createdAt = System.currentTimeMillis(),
+            expiresAt = 0L,
+            usageLimit = 0,
+            usageCount = 0,
+            status = InviteCodeRecord.STATUS_ACTIVE
+        )
+        updateTreeInviteCode(tree.id, freshCode, tree.name, freshRecord.createdBy)
+        saveInviteCodeRecord(
+            record = freshRecord,
+            onSuccess = { onSuccess(freshRecord) },
+            onFailure = onFailure
+        )
+    }
+
+    /**
+     * Updates expiry, usage limit, or active/paused status on an existing invite key.
+     */
+    fun updateInviteCodePolicy(
+        record: InviteCodeRecord,
+        onSuccess: (InviteCodeRecord) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        val cleanCode = normalizeInviteCode(record.code)
+        if (cleanCode.length != 6) {
+            onFailure(IllegalArgumentException("Invite code must be 6 characters"))
+            return
+        }
+        val updated = record.copy(code = cleanCode)
+        db.collection("inviteCodes").document(cleanCode)
+            .set(updated, SetOptions.merge())
+            .addOnSuccessListener { onSuccess(updated) }
+            .addOnFailureListener(onFailure)
+    }
+
+    /**
+     * Marks any old invite code for [tree] as revoked and mints a fresh 6-character code,
+     * preserving the chosen expiry & max-uses policy.
+     */
+    fun regenerateTreeInviteCode(
+        tree: FamilyTree,
+        actorUid: String,
+        expiresAt: Long,
+        usageLimit: Int,
+        onSuccess: (InviteCodeRecord) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        val oldCode = normalizeInviteCode(tree.inviteCode)
+        if (oldCode.isNotBlank()) {
+            db.collection("inviteCodes").document(oldCode)
+                .set(mapOf("status" to InviteCodeRecord.STATUS_REVOKED), SetOptions.merge())
+        }
+        val newCode = normalizeInviteCode(generateInviteCode())
+        val newRecord = InviteCodeRecord(
+            code = newCode,
+            treeId = tree.id,
+            treeName = tree.name,
+            createdBy = actorUid.ifBlank { tree.ownerId },
+            createdAt = System.currentTimeMillis(),
+            expiresAt = expiresAt,
+            usageLimit = usageLimit.coerceAtLeast(0),
+            usageCount = 0,
+            status = InviteCodeRecord.STATUS_ACTIVE
+        )
+        db.collection("trees").document(tree.id)
+            .set(mapOf("inviteCode" to newCode, "updatedAt" to System.currentTimeMillis()), SetOptions.merge())
+            .addOnSuccessListener {
+                saveInviteCodeRecord(
+                    record = newRecord,
+                    onSuccess = { onSuccess(newRecord) },
+                    onFailure = onFailure
+                )
+            }
+            .addOnFailureListener(onFailure)
+    }
+
+    /**
+     * Records a plain-English security or access activity event for [treeId].
+     */
+    fun logSecurityEvent(
+        treeId: String,
+        actorUid: String,
+        actorName: String,
+        action: String,
+        detail: String,
+        severity: String = "info"
+    ) {
+        if (treeId.isBlank()) return
+        val docRef = db.collection("tree_security_logs").document()
+        val entry = TreeSecurityLogEntry(
+            id = docRef.id,
+            treeId = treeId,
+            actorUid = actorUid,
+            actorName = actorName.ifBlank { "Family Member" },
+            action = action,
+            detail = detail,
+            severity = severity,
+            timestamp = System.currentTimeMillis()
+        )
+        docRef.set(entry)
+    }
+
+    fun getSecurityLogs(
+        treeId: String,
+        limitCount: Long = 50L,
+        onSuccess: (List<TreeSecurityLogEntry>) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (treeId.isBlank()) {
+            onSuccess(emptyList())
+            return
+        }
+        db.collection("tree_security_logs")
+            .whereEqualTo("treeId", treeId)
+            .get()
+            .addOnSuccessListener { snap ->
+                val list = snap.documents
+                    .mapNotNull { doc ->
+                        doc.toObject(TreeSecurityLogEntry::class.java)?.copy(id = doc.id)
+                    }
+                    .sortedByDescending { it.timestamp }
+                    .take(limitCount.toInt())
+                onSuccess(list)
+            }
+            .addOnFailureListener(onFailure)
+    }
+
+    fun appointBackupSteward(
+        privacy: PrivacySettings,
+        steward: TreeMember,
+        actorUid: String,
+        actorName: String,
+        onSuccess: (PrivacySettings) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        val updated = privacy.copy(
+            backupStewardUserId = steward.userId,
+            backupStewardName = steward.userName.ifBlank { steward.userEmail },
+            backupStewardEmail = steward.userEmail,
+            recoveryRequestedByUid = "",
+            recoveryRequestedByName = "",
+            recoveryRequestedAt = 0L,
+            recoveryExpiresAt = 0L
+        )
+        savePrivacySettings(
+            updated,
+            onSuccess = {
+                logSecurityEvent(
+                    treeId = privacy.treeId,
+                    actorUid = actorUid,
+                    actorName = actorName,
+                    action = "Backup Steward Appointed",
+                    detail = "${updated.backupStewardName} was chosen as trusted Backup Steward.",
+                    severity = "warn"
+                )
+                onSuccess(updated)
+            },
+            onFailure = onFailure
+        )
+    }
+
+    fun clearBackupSteward(
+        privacy: PrivacySettings,
+        actorUid: String,
+        actorName: String,
+        onSuccess: (PrivacySettings) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        val previousName = privacy.backupStewardName
+        val updated = privacy.copy(
+            backupStewardUserId = "",
+            backupStewardName = "",
+            backupStewardEmail = "",
+            recoveryRequestedByUid = "",
+            recoveryRequestedByName = "",
+            recoveryRequestedAt = 0L,
+            recoveryExpiresAt = 0L
+        )
+        savePrivacySettings(
+            updated,
+            onSuccess = {
+                logSecurityEvent(
+                    treeId = privacy.treeId,
+                    actorUid = actorUid,
+                    actorName = actorName,
+                    action = "Backup Steward Removed",
+                    detail = if (previousName.isNotBlank()) "$previousName removed as Backup Steward." else "Backup Steward cleared.",
+                    severity = "info"
+                )
+                onSuccess(updated)
+            },
+            onFailure = onFailure
+        )
+    }
+
+    fun requestStewardshipRecovery(
+        tree: FamilyTree,
+        privacy: PrivacySettings,
+        requesterUid: String,
+        requesterName: String,
+        onSuccess: (PrivacySettings) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (privacy.backupStewardUserId != requesterUid || requesterUid.isBlank()) {
+            onFailure(IllegalStateException("Only the appointed Backup Steward can request stewardship recovery."))
+            return
+        }
+        val now = System.currentTimeMillis()
+        val expiresAt = now + com.example.btproject2.utils.TreePrivacyPolicyEngine.STEWARDSHIP_COOLDOWN_MS
+        val updated = privacy.copy(
+            recoveryRequestedByUid = requesterUid,
+            recoveryRequestedByName = requesterName.ifBlank { privacy.backupStewardName },
+            recoveryRequestedAt = now,
+            recoveryExpiresAt = expiresAt
+        )
+        savePrivacySettings(
+            updated,
+            onSuccess = {
+                logSecurityEvent(
+                    treeId = tree.id,
+                    actorUid = requesterUid,
+                    actorName = updated.recoveryRequestedByName,
+                    action = "7-Day Stewardship Recovery Started",
+                    detail = "${updated.recoveryRequestedByName} requested lost-owner stewardship recovery. Owner has 7 days to cancel with PIN.",
+                    severity = "urgent"
+                )
+                // Blast urgent high-priority alert to primary Owner and all Co-Owners
+                val recipients = linkedSetOf<String>().apply {
+                    if (tree.ownerId.isNotBlank()) add(tree.ownerId)
+                    tree.coOwnerIds.filter { it.isNotBlank() }.forEach { add(it) }
+                }
+                recipients.forEach { targetOwnerUid ->
+                    addNotification(
+                        treeId = tree.id,
+                        userId = targetOwnerUid,
+                        title = "Urgent: 7-Day Recovery Requested",
+                        message = "${updated.recoveryRequestedByName} started a 7-day stewardship recovery on ${tree.name}. If your account is still safe, open Privacy & Access and cancel with your Security PIN.",
+                        type = "stewardship_recovery_urgent",
+                        targetId = requesterUid,
+                        onSuccess = {},
+                        onFailure = {}
+                    )
+                }
+                onSuccess(updated)
+            },
+            onFailure = onFailure
+        )
+    }
+
+    fun cancelStewardshipRecovery(
+        tree: FamilyTree,
+        privacy: PrivacySettings,
+        actorUid: String,
+        actorName: String,
+        onSuccess: (PrivacySettings) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        val requesterName = privacy.recoveryRequestedByName
+        val updated = privacy.copy(
+            recoveryRequestedByUid = "",
+            recoveryRequestedByName = "",
+            recoveryRequestedAt = 0L,
+            recoveryExpiresAt = 0L
+        )
+        savePrivacySettings(
+            updated,
+            onSuccess = {
+                logSecurityEvent(
+                    treeId = tree.id,
+                    actorUid = actorUid,
+                    actorName = actorName,
+                    action = "Recovery Cancelled by Owner",
+                    detail = "Owner verified Security PIN and stopped stewardship recovery" +
+                        if (requesterName.isNotBlank()) " from $requesterName." else ".",
+                    severity = "warn"
+                )
+                onSuccess(updated)
+            },
+            onFailure = onFailure
+        )
+    }
+
+    fun completeStewardshipRecoveryIfElapsed(
+        tree: FamilyTree,
+        privacy: PrivacySettings,
+        stewardUid: String,
+        stewardName: String,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (!com.example.btproject2.utils.TreePrivacyPolicyEngine.isRecoveryReadyToComplete(privacy) ||
+            privacy.backupStewardUserId != stewardUid
+        ) {
+            onFailure(IllegalStateException("The 7-day safety waiting period has not elapsed yet."))
+            return
+        }
+        val oldOwnerId = tree.ownerId
+        val newCoOwners = (tree.coOwnerIds - stewardUid).distinct()
+        db.collection("trees").document(tree.id)
+            .set(
+                mapOf(
+                    "ownerId" to stewardUid,
+                    "coOwnerIds" to newCoOwners,
+                    "updatedAt" to System.currentTimeMillis()
+                ),
+                SetOptions.merge()
+            )
+            .addOnSuccessListener {
+                // Demote lost/old owner membership record if present, promote steward to Owner
+                db.collection("tree_members")
+                    .whereEqualTo("treeId", tree.id)
+                    .get()
+                    .addOnSuccessListener { snap ->
+                        val batch = db.batch()
+                        for (doc in snap.documents) {
+                            val uid = doc.getString("userId").orEmpty()
+                            if (uid == stewardUid) {
+                                batch.set(doc.reference, mapOf("role" to "Owner", "status" to "Approved"), SetOptions.merge())
+                            } else if (uid == oldOwnerId && oldOwnerId.isNotBlank()) {
+                                batch.set(doc.reference, mapOf("role" to "Viewer", "status" to "Approved"), SetOptions.merge())
+                            }
+                        }
+                        batch.commit()
+                    }
+                val clearedPrivacy = privacy.copy(
+                    backupStewardUserId = "",
+                    backupStewardName = "",
+                    backupStewardEmail = "",
+                    recoveryRequestedByUid = "",
+                    recoveryRequestedByName = "",
+                    recoveryRequestedAt = 0L,
+                    recoveryExpiresAt = 0L
+                )
+                savePrivacySettings(clearedPrivacy, onSuccess = {}, onFailure = {})
+                logSecurityEvent(
+                    treeId = tree.id,
+                    actorUid = stewardUid,
+                    actorName = stewardName,
+                    action = "Stewardship Recovery Completed",
+                    detail = "$stewardName completed the 7-day safety countdown and became primary Owner.",
+                    severity = "urgent"
+                )
+                CentralTreeSynchronizer.getInstance().notifyMemberAccessChanged(tree.id, stewardUid, "ownership_recovered")
+                onSuccess()
+            }
+            .addOnFailureListener(onFailure)
+    }
+
+    fun transferTreeOwnership(
+        tree: FamilyTree,
+        privacy: PrivacySettings,
+        newOwner: TreeMember,
+        oldOwnerUid: String,
+        oldOwnerName: String,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (tree.id.isBlank() || newOwner.userId.isBlank()) {
+            onFailure(IllegalArgumentException("Select a valid family member to transfer ownership."))
+            return
+        }
+        val updatedCoOwners = (tree.coOwnerIds - newOwner.userId).distinct()
+        db.collection("trees").document(tree.id)
+            .set(
+                mapOf(
+                    "ownerId" to newOwner.userId,
+                    "coOwnerIds" to updatedCoOwners,
+                    "updatedAt" to System.currentTimeMillis()
+                ),
+                SetOptions.merge()
+            )
+            .addOnSuccessListener {
+                db.collection("tree_members")
+                    .whereEqualTo("treeId", tree.id)
+                    .get()
+                    .addOnSuccessListener { snap ->
+                        val batch = db.batch()
+                        var oldOwnerMemberExists = false
+                        for (doc in snap.documents) {
+                            val uid = doc.getString("userId").orEmpty()
+                            if (uid == newOwner.userId) {
+                                batch.set(doc.reference, mapOf("role" to "Owner", "status" to "Approved"), SetOptions.merge())
+                            } else if (uid == oldOwnerUid) {
+                                oldOwnerMemberExists = true
+                                batch.set(doc.reference, mapOf("role" to "Editor", "status" to "Approved"), SetOptions.merge())
+                            }
+                        }
+                        if (!oldOwnerMemberExists && oldOwnerUid.isNotBlank()) {
+                            val ref = db.collection("tree_members").document("${tree.id}_$oldOwnerUid")
+                            batch.set(
+                                ref,
+                                TreeMember(
+                                    id = "${tree.id}_$oldOwnerUid",
+                                    treeId = tree.id,
+                                    userId = oldOwnerUid,
+                                    userName = oldOwnerName.ifBlank { "Former Owner" },
+                                    userEmail = "",
+                                    role = "Editor",
+                                    status = "Approved"
+                                )
+                            )
+                        }
+                        batch.commit()
+                            .addOnSuccessListener {
+                                val nextPrivacy = if (privacy.backupStewardUserId == newOwner.userId) {
+                                    privacy.copy(
+                                        backupStewardUserId = "",
+                                        backupStewardName = "",
+                                        backupStewardEmail = "",
+                                        recoveryRequestedByUid = "",
+                                        recoveryRequestedByName = "",
+                                        recoveryRequestedAt = 0L,
+                                        recoveryExpiresAt = 0L
+                                    )
+                                } else {
+                                    privacy.copy(
+                                        recoveryRequestedByUid = "",
+                                        recoveryRequestedByName = "",
+                                        recoveryRequestedAt = 0L,
+                                        recoveryExpiresAt = 0L
+                                    )
+                                }
+                                savePrivacySettings(nextPrivacy, onSuccess = {}, onFailure = {})
+                                logSecurityEvent(
+                                    treeId = tree.id,
+                                    actorUid = oldOwnerUid,
+                                    actorName = oldOwnerName,
+                                    action = "Ownership Transferred",
+                                    detail = "Primary ownership handed over to ${newOwner.userName.ifBlank { newOwner.userEmail }}.",
+                                    severity = "warn"
+                                )
+                                CentralTreeSynchronizer.getInstance().notifyMemberAccessChanged(
+                                    treeId = tree.id,
+                                    targetUserId = newOwner.userId,
+                                    action = "ownership_transferred"
+                                )
+                                onSuccess()
+                            }
+                            .addOnFailureListener(onFailure)
+                    }
+                    .addOnFailureListener(onFailure)
+            }
+            .addOnFailureListener(onFailure)
+    }
+
+    /**
+     * Real-time listener for tree members (approved + pending requests) for live green indicator badges.
+     */
+    fun listenToTreeMembersLive(
+        treeId: String,
+        onUpdate: (List<TreeMember>) -> Unit,
+        onError: (Exception) -> Unit = {}
+    ): com.google.firebase.firestore.ListenerRegistration? {
+        if (treeId.isBlank()) return null
+        return db.collection("tree_members")
+            .whereEqualTo("treeId", treeId)
+            .addSnapshotListener { snap, err ->
+                if (err != null) {
+                    onError(err)
+                    return@addSnapshotListener
+                }
+                if (snap != null) {
+                    val list = snap.documents.mapNotNull { doc ->
+                        doc.toObject(TreeMember::class.java)?.let { m ->
+                            if (m.id.isBlank()) m.copy(id = doc.id) else m
+                        }
+                    }
+                    onUpdate(list)
+                }
+            }
+    }
+
+    /**
+     * Submits a Lost / Hacked Owner Recovery ticket for System Admin review when no Backup Steward
+     * is available or able to recover the account cleanly.
+     */
+    fun submitLostOwnerAdminTicket(
+        ticket: OwnershipRecoveryTicket,
+        onSuccess: (OwnershipRecoveryTicket) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (ticket.treeId.isBlank() || ticket.requesterUid.isBlank()) {
+            onFailure(IllegalArgumentException("Tree ID and requester are required."))
+            return
+        }
+        val docRef = db.collection("ownership_recovery_tickets").document()
+        val finalized = ticket.copy(
+            id = docRef.id,
+            status = "Pending",
+            createdAt = System.currentTimeMillis()
+        )
+        docRef.set(finalized)
+            .addOnSuccessListener {
+                logSecurityEvent(
+                    treeId = finalized.treeId,
+                    actorUid = finalized.requesterUid,
+                    actorName = finalized.requesterName,
+                    action = "Admin Recovery Ticket Submitted",
+                    detail = "${finalized.requesterName} submitted an account-recovery ticket for Admin verification.",
+                    severity = "urgent"
+                )
+                onSuccess(finalized)
+            }
+            .addOnFailureListener(onFailure)
+    }
+
+    fun getPendingOwnershipRecoveryTickets(
+        onSuccess: (List<OwnershipRecoveryTicket>) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        db.collection("ownership_recovery_tickets")
+            .whereEqualTo("status", "Pending")
+            .get()
+            .addOnSuccessListener { snap ->
+                val list = snap.documents
+                    .mapNotNull { doc ->
+                        doc.toObject(OwnershipRecoveryTicket::class.java)?.copy(id = doc.id)
+                    }
+                    .sortedByDescending { it.createdAt }
+                onSuccess(list)
+            }
+            .addOnFailureListener(onFailure)
+    }
+
+    fun resolveOwnershipRecoveryTicket(
+        ticket: OwnershipRecoveryTicket,
+        approve: Boolean,
+        adminEmail: String,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        val now = System.currentTimeMillis()
+        val newStatus = if (approve) "Approved" else "Rejected"
+        if (!approve) {
+            db.collection("ownership_recovery_tickets").document(ticket.id)
+                .set(
+                    mapOf("status" to newStatus, "reviewedAt" to now, "reviewedBy" to adminEmail),
+                    SetOptions.merge()
+                )
+                .addOnSuccessListener {
+                    logSecurityEvent(
+                        treeId = ticket.treeId,
+                        actorUid = adminEmail,
+                        actorName = "System Admin",
+                        action = "Recovery Ticket Declined",
+                        detail = "Recovery request from ${ticket.requesterName} was declined by Admin.",
+                        severity = "info"
+                    )
+                    onSuccess()
+                }
+                .addOnFailureListener(onFailure)
+            return
+        }
+
+        getTree(
+            treeId = ticket.treeId,
+            onSuccess = { tree ->
+                if (tree == null) {
+                    onFailure(IllegalStateException("Target family tree could not be found."))
+                    return@getTree
+                }
+                getPrivacySettings(
+                    treeId = ticket.treeId,
+                    onSuccess = { privacy ->
+                        val targetMember = TreeMember(
+                            id = "${ticket.treeId}_${ticket.requesterUid}",
+                            treeId = ticket.treeId,
+                            userId = ticket.requesterUid,
+                            userName = ticket.requesterName,
+                            userEmail = ticket.requesterEmail,
+                            role = "Owner",
+                            status = "Approved"
+                        )
+                        transferTreeOwnership(
+                            tree = tree,
+                            privacy = privacy,
+                            newOwner = targetMember,
+                            oldOwnerUid = tree.ownerId,
+                            oldOwnerName = "Previous Owner",
+                            onSuccess = {
+                                db.collection("ownership_recovery_tickets").document(ticket.id)
+                                    .set(
+                                        mapOf("status" to "Approved", "reviewedAt" to now, "reviewedBy" to adminEmail),
+                                        SetOptions.merge()
+                                    )
+                                    .addOnSuccessListener { onSuccess() }
+                                    .addOnFailureListener { onSuccess() }
+                            },
+                            onFailure = onFailure
+                        )
+                    },
+                    onFailure = onFailure
+                )
+            },
+            onFailure = onFailure
+        )
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    // FAMILY MOMENTS PRIVATE JOURNAL (trees/{treeId}/moments)
+    // ══════════════════════════════════════════════════════════════
+
+    private fun momentsCollection(treeId: String) =
+        db.collection("trees").document(treeId).collection("moments")
+
+    private fun documentToFamilyMoment(doc: com.google.firebase.firestore.DocumentSnapshot): FamilyMoment? {
+        if (!doc.exists()) return null
+        val data = doc.data ?: return null
+
+        val photosRaw = data["photos"] as? List<*> ?: emptyList<Any>()
+        val photos = photosRaw.mapNotNull { item ->
+            val m = item as? Map<*, *> ?: return@mapNotNull null
+            MomentPhoto(
+                id = (m["id"] as? String).orEmpty(),
+                photoUrl = (m["photoUrl"] as? String).orEmpty(),
+                photoBase64 = (m["photoBase64"] as? String).orEmpty(),
+                width = (m["width"] as? Number)?.toInt() ?: 0,
+                height = (m["height"] as? Number)?.toInt() ?: 0,
+                sizeKb = (m["sizeKb"] as? Number)?.toInt() ?: 0
+            )
+        }
+
+        val commentsRaw = data["comments"] as? List<*> ?: emptyList<Any>()
+        val comments = commentsRaw.mapNotNull { item ->
+            val m = item as? Map<*, *> ?: return@mapNotNull null
+            MomentComment(
+                id = (m["id"] as? String).orEmpty(),
+                authorUserId = (m["authorUserId"] as? String).orEmpty(),
+                authorPersonId = (m["authorPersonId"] as? String).orEmpty(),
+                authorName = (m["authorName"] as? String).orEmpty(),
+                text = (m["text"] as? String).orEmpty(),
+                createdAt = (m["createdAt"] as? Number)?.toLong() ?: 0L
+            )
+        }
+
+        val reactionsRaw = data["reactions"] as? Map<*, *> ?: emptyMap<Any, Any>()
+        val reactions = reactionsRaw.entries.mapNotNull { (k, v) ->
+            val ks = k as? String ?: return@mapNotNull null
+            val vs = v as? String ?: return@mapNotNull null
+            ks to vs
+        }.toMap()
+
+        val namesRaw = data["reactionNames"] as? Map<*, *> ?: emptyMap<Any, Any>()
+        val reactionNames = namesRaw.entries.mapNotNull { (k, v) ->
+            val ks = k as? String ?: return@mapNotNull null
+            val vs = v as? String ?: return@mapNotNull null
+            ks to vs
+        }.toMap()
+
+        val taggedPersonIds = (data["taggedPersonIds"] as? List<*>)
+            ?.filterIsInstance<String>()
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+
+        return FamilyMoment(
+            id = doc.id,
+            treeId = (data["treeId"] as? String).orEmpty(),
+            authorUserId = (data["authorUserId"] as? String).orEmpty(),
+            authorPersonId = (data["authorPersonId"] as? String).orEmpty(),
+            authorName = (data["authorName"] as? String).orEmpty(),
+            authorRole = (data["authorRole"] as? String)?.ifBlank { "Member" } ?: "Member",
+            occasion = (data["occasion"] as? String)?.ifBlank { FamilyMoment.OCCASION_REUNION } ?: FamilyMoment.OCCASION_REUNION,
+            caption = (data["caption"] as? String).orEmpty(),
+            place = (data["place"] as? String).orEmpty(),
+            momentDateLabel = (data["momentDateLabel"] as? String).orEmpty(),
+            createdAt = (data["createdAt"] as? Number)?.toLong() ?: 0L,
+            photos = photos,
+            taggedPersonIds = taggedPersonIds,
+            reactions = reactions,
+            reactionNames = reactionNames,
+            comments = comments
+        )
+    }
+
+    private fun familyMomentToMap(moment: FamilyMoment, savedId: String): HashMap<String, Any> {
+        val photoMaps = moment.photos.map { p ->
+            hashMapOf<String, Any>(
+                "id" to p.id,
+                "photoUrl" to p.photoUrl,
+                "photoBase64" to p.photoBase64,
+                "width" to p.width,
+                "height" to p.height,
+                "sizeKb" to p.sizeKb
+            )
+        }
+        val commentMaps = moment.comments.map { c ->
+            hashMapOf<String, Any>(
+                "id" to c.id,
+                "authorUserId" to c.authorUserId,
+                "authorPersonId" to c.authorPersonId,
+                "authorName" to c.authorName,
+                "text" to c.text,
+                "createdAt" to c.createdAt
+            )
+        }
+        return hashMapOf(
+            "id" to savedId,
+            "treeId" to moment.treeId,
+            "authorUserId" to moment.authorUserId,
+            "authorPersonId" to moment.authorPersonId,
+            "authorName" to moment.authorName,
+            "authorRole" to moment.authorRole,
+            "occasion" to moment.occasion,
+            "caption" to moment.caption,
+            "place" to moment.place,
+            "momentDateLabel" to moment.momentDateLabel,
+            "createdAt" to moment.createdAt,
+            "photos" to photoMaps,
+            "taggedPersonIds" to moment.taggedPersonIds.distinct(),
+            "reactions" to moment.reactions,
+            "reactionNames" to moment.reactionNames,
+            "comments" to commentMaps
+        )
+    }
+
+    fun listenToTreeMoments(
+        treeId: String,
+        limit: Int = 15,
+        onUpdate: (List<FamilyMoment>) -> Unit,
+        onError: (Exception) -> Unit = {}
+    ): ListenerRegistration? {
+        if (treeId.isBlank()) {
+            onUpdate(emptyList())
+            return null
+        }
+        return momentsCollection(treeId)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(limit.toLong())
+            .addSnapshotListener { snap, err ->
+                if (err != null) {
+                    onError(err)
+                    return@addSnapshotListener
+                }
+                val list = snap?.documents?.mapNotNull { documentToFamilyMoment(it) } ?: emptyList()
+                onUpdate(list)
+            }
+    }
+
+    fun loadOlderTreeMoments(
+        treeId: String,
+        beforeTimestamp: Long,
+        limit: Int = 15,
+        onSuccess: (List<FamilyMoment>) -> Unit,
+        onFailure: (Exception) -> Unit = {}
+    ) {
+        if (treeId.isBlank()) {
+            onSuccess(emptyList())
+            return
+        }
+        momentsCollection(treeId)
+            .whereLessThan("createdAt", beforeTimestamp)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(limit.toLong())
+            .get()
+            .addOnSuccessListener { snap ->
+                val list = snap.documents.mapNotNull { documentToFamilyMoment(it) }
+                onSuccess(list)
+            }
+            .addOnFailureListener { onFailure(it) }
+    }
+
+    fun getTreeMomentsCount(
+        treeId: String,
+        onSuccess: (Int) -> Unit,
+        onFailure: (Exception) -> Unit = {}
+    ) {
+        if (treeId.isBlank()) {
+            onSuccess(0)
+            return
+        }
+        momentsCollection(treeId)
+            .get()
+            .addOnSuccessListener { snap -> onSuccess(snap.size()) }
+            .addOnFailureListener { onFailure(it) }
+    }
+
+    fun getMomentsForPerson(
+        treeId: String,
+        personId: String,
+        limit: Int = 20,
+        onSuccess: (List<FamilyMoment>) -> Unit,
+        onFailure: (Exception) -> Unit = {}
+    ) {
+        if (treeId.isBlank() || personId.isBlank()) {
+            onSuccess(emptyList())
+            return
+        }
+        // Single-field arrayContains avoids requiring a Firestore composite index; sorted cleanly in Kotlin.
+        momentsCollection(treeId)
+            .whereArrayContains("taggedPersonIds", personId)
+            .get()
+            .addOnSuccessListener { snap ->
+                val sorted = snap.documents
+                    .mapNotNull { documentToFamilyMoment(it) }
+                    .sortedByDescending { it.createdAt }
+                    .take(limit)
+                onSuccess(sorted)
+            }
+            .addOnFailureListener { onFailure(it) }
+    }
+
+    fun createFamilyMoment(
+        moment: FamilyMoment,
+        treeName: String = "",
+        onSuccess: (String) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (moment.treeId.isBlank()) {
+            onFailure(IllegalArgumentException("Active tree ID is missing."))
+            return
+        }
+        if (!com.example.btproject2.utils.FamilyMomentPolicy.isPayloadWithinCloudSafetyCap(moment.photos)) {
+            onFailure(IllegalArgumentException("Selected photos exceed the cloud document size cap. Try fewer or smaller photos."))
+            return
+        }
+
+        val docRef = momentsCollection(moment.treeId).document()
+        val savedMoment = moment.copy(
+            id = docRef.id,
+            createdAt = if (moment.createdAt > 0L) moment.createdAt else System.currentTimeMillis()
+        )
+        val payload = familyMomentToMap(savedMoment, docRef.id)
+
+        docRef.set(payload)
+            .addOnSuccessListener {
+                val photoWord = "${savedMoment.photos.size} photo${if (savedMoment.photos.size == 1) "" else "s"}"
+                val displayAuthor = savedMoment.authorName.ifBlank { "A family member" }
+                val summaryPlace = if (savedMoment.place.isNotBlank()) " in ${savedMoment.place}" else ""
+
+                logActivity(
+                    treeId = savedMoment.treeId,
+                    userId = savedMoment.authorUserId,
+                    userName = displayAuthor,
+                    type = "MOMENT_SHARED",
+                    description = "Shared a ${savedMoment.occasion} Family Moment$summaryPlace ($photoWord)",
+                    targetId = docRef.id,
+                    targetName = savedMoment.occasion
+                )
+
+                fanOutMomentNotification(
+                    treeId = savedMoment.treeId,
+                    treeName = treeName,
+                    moment = savedMoment,
+                    senderUserId = savedMoment.authorUserId,
+                    title = "📸 New ${savedMoment.occasion} Moment in ${treeName.ifBlank { "your clan" }}",
+                    message = "$displayAuthor shared $photoWord${if (savedMoment.caption.isNotBlank()) ": \"${savedMoment.caption.take(100)}\"" else ""}"
+                )
+
+                CentralTreeSynchronizer.getInstance().notifyMomentChanged(
+                    treeId = savedMoment.treeId,
+                    momentId = docRef.id,
+                    taggedPersonIds = savedMoment.taggedPersonIds,
+                    sourceScreen = "FamilyMoments"
+                )
+                onSuccess(docRef.id)
+            }
+            .addOnFailureListener { onFailure(it) }
+    }
+
+    fun toggleMomentReaction(
+        treeId: String,
+        momentId: String,
+        userId: String,
+        displayFirstName: String,
+        reactionType: String,
+        onSuccess: (FamilyMoment) -> Unit = {},
+        onFailure: (Exception) -> Unit = {}
+    ) {
+        if (treeId.isBlank() || momentId.isBlank() || userId.isBlank()) return
+        val docRef = momentsCollection(treeId).document(momentId)
+        db.runTransaction { tx ->
+            val snap = tx.get(docRef)
+            val current = documentToFamilyMoment(snap)
+                ?: throw IllegalStateException("Moment no longer exists.")
+            val (nextReactions, nextNames) = com.example.btproject2.utils.FamilyMomentPolicy.applyReactionToggle(
+                currentReactions = current.reactions,
+                currentNames = current.reactionNames,
+                userId = userId,
+                displayFirstName = displayFirstName,
+                reactionType = reactionType
+            )
+            tx.update(
+                docRef,
+                mapOf(
+                    "reactions" to nextReactions,
+                    "reactionNames" to nextNames
+                )
+            )
+            current.copy(reactions = nextReactions, reactionNames = nextNames)
+        }.addOnSuccessListener { updated ->
+            CentralTreeSynchronizer.getInstance().notifyMomentChanged(
+                treeId = treeId,
+                momentId = momentId,
+                taggedPersonIds = updated.taggedPersonIds,
+                sourceScreen = "FamilyMomentsReaction"
+            )
+            onSuccess(updated)
+        }.addOnFailureListener { onFailure(it) }
+    }
+
+    fun addMomentComment(
+        treeId: String,
+        momentId: String,
+        comment: MomentComment,
+        onSuccess: (FamilyMoment) -> Unit = {},
+        onFailure: (Exception) -> Unit = {}
+    ) {
+        if (treeId.isBlank() || momentId.isBlank() || comment.text.isBlank()) return
+        val cleanComment = comment.copy(
+            id = comment.id.ifBlank { "mc_${System.currentTimeMillis()}" },
+            text = comment.text.trim().take(com.example.btproject2.utils.FamilyMomentPolicy.MAX_COMMENT_LENGTH),
+            createdAt = if (comment.createdAt > 0L) comment.createdAt else System.currentTimeMillis()
+        )
+        val docRef = momentsCollection(treeId).document(momentId)
+        db.runTransaction { tx ->
+            val snap = tx.get(docRef)
+            val current = documentToFamilyMoment(snap)
+                ?: throw IllegalStateException("Moment no longer exists.")
+            val nextComments = current.comments + cleanComment
+            val serialized = nextComments.map { c ->
+                hashMapOf<String, Any>(
+                    "id" to c.id,
+                    "authorUserId" to c.authorUserId,
+                    "authorPersonId" to c.authorPersonId,
+                    "authorName" to c.authorName,
+                    "text" to c.text,
+                    "createdAt" to c.createdAt
+                )
+            }
+            tx.update(docRef, "comments", serialized)
+            current.copy(comments = nextComments)
+        }.addOnSuccessListener { updated ->
+            if (updated.authorUserId.isNotBlank() && updated.authorUserId != cleanComment.authorUserId) {
+                addNotification(
+                    treeId = treeId,
+                    userId = updated.authorUserId,
+                    title = "💬 ${cleanComment.authorName.ifBlank { "A relative" }} commented on your Moment",
+                    message = "\"${cleanComment.text.take(120)}\"",
+                    type = com.example.btproject2.utils.NotificationHelper.CATEGORY_MOMENTS,
+                    targetId = momentId
+                )
+            }
+            CentralTreeSynchronizer.getInstance().notifyMomentChanged(
+                treeId = treeId,
+                momentId = momentId,
+                taggedPersonIds = updated.taggedPersonIds,
+                sourceScreen = "FamilyMomentsComment"
+            )
+            onSuccess(updated)
+        }.addOnFailureListener { onFailure(it) }
+    }
+
+    fun deleteFamilyMoment(
+        treeId: String,
+        momentId: String,
+        taggedPersonIds: List<String> = emptyList(),
+        onSuccess: () -> Unit = {},
+        onFailure: (Exception) -> Unit = {}
+    ) {
+        if (treeId.isBlank() || momentId.isBlank()) return
+        momentsCollection(treeId).document(momentId)
+            .delete()
+            .addOnSuccessListener {
+                CentralTreeSynchronizer.getInstance().notifyMomentChanged(
+                    treeId = treeId,
+                    momentId = momentId,
+                    taggedPersonIds = taggedPersonIds,
+                    sourceScreen = "FamilyMomentsDelete"
+                )
+                onSuccess()
+            }
+            .addOnFailureListener { onFailure(it) }
+    }
+
+    private fun fanOutMomentNotification(
+        treeId: String,
+        treeName: String,
+        moment: FamilyMoment,
+        senderUserId: String,
+        title: String,
+        message: String
+    ) {
+        getTree(treeId, onSuccess = { tree ->
+            val recipientIds = mutableSetOf<String>()
+            tree?.ownerId?.takeIf { it.isNotBlank() }?.let { recipientIds.add(it) }
+            tree?.coOwnerIds?.filter { it.isNotBlank() }?.let { recipientIds.addAll(it) }
+
+            getTreeMembers(treeId, onSuccess = { members ->
+                members.filter {
+                    it.status.equals("Approved", ignoreCase = true) ||
+                        it.status.equals("Role_Upgrade_Pending", ignoreCase = true)
+                }.forEach { m ->
+                    if (m.userId.isNotBlank()) recipientIds.add(m.userId)
+                }
+                recipientIds.remove(senderUserId)
+                recipientIds.take(40).forEach { uid ->
+                    addNotification(
+                        treeId = treeId,
+                        userId = uid,
+                        title = title,
+                        message = message,
+                        type = com.example.btproject2.utils.NotificationHelper.CATEGORY_MOMENTS,
+                        targetId = moment.id
+                    )
+                }
+            }, onFailure = {
+                recipientIds.remove(senderUserId)
+                recipientIds.forEach { uid ->
+                    addNotification(
+                        treeId = treeId,
+                        userId = uid,
+                        title = title,
+                        message = message,
+                        type = com.example.btproject2.utils.NotificationHelper.CATEGORY_MOMENTS,
+                        targetId = moment.id
+                    )
+                }
+            })
+        }, onFailure = {})
     }
 }
 

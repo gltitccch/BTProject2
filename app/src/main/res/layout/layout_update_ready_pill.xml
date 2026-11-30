@@ -19,21 +19,22 @@
     android:clickable="true"
     android:focusable="true">
 
-    <!-- Lightning / Update Ready Badge -->
+    <!-- Official KinTrace Update Ready Crest -->
     <FrameLayout
         android:layout_width="36dp"
         android:layout_height="36dp"
         android:layout_marginEnd="10dp"
         android:background="@drawable/bg_kintrace_alert_icon_circle"
-        android:gravity="center">
+        android:padding="2dp">
 
-        <TextView
-            android:id="@+id/tvUpdatePillEmoji"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <ImageView
+            android:id="@+id/ivUpdatePillCrest"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
             android:layout_gravity="center"
-            android:text="⚡"
-            android:textSize="16sp" />
+            android:src="@drawable/ic_kintrace_brand_crest"
+            android:scaleType="fitCenter"
+            android:contentDescription="KinTrace Logo" />
     </FrameLayout>
 
     <!-- Title & Release Notes Summary -->

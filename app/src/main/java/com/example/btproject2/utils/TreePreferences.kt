@@ -90,7 +90,7 @@ object TreePreferences {
     fun saveUserTreesList(context: Context, userId: String, trees: List<FamilyTree>) {
         if (userId.isBlank()) return
         val arr = JSONArray()
-        trees.forEach { tree ->
+        trees.filter { !it.isSoftDeleted }.forEach { tree ->
             if (tree.id.isNotBlank()) {
                 val obj = JSONObject().apply {
                     put("id", tree.id)
@@ -100,6 +100,10 @@ object TreePreferences {
                     put("inviteCode", tree.inviteCode)
                     put("isPrivate", tree.isPrivate)
                     put("treeType", tree.treeType)
+                    put("memberCount", tree.memberCount)
+                    put("updatedAt", tree.updatedAt)
+                    put("coOwnerIds", JSONArray(tree.coOwnerIds))
+                    put("connectedSourceNames", JSONArray(tree.connectedSourceNames))
                 }
                 arr.put(obj)
             }
@@ -115,6 +119,10 @@ object TreePreferences {
     fun getRememberedTreesForUser(context: Context, userId: String): List<FamilyTree> {
         if (userId.isBlank()) return emptyList()
         val raw = getPrefs(context).getString(PREFIX_USER_TREES_JSON + userId, "").orEmpty()
+        return parseTreesFromJson(raw)
+    }
+
+    internal fun parseTreesFromJson(raw: String): List<FamilyTree> {
         if (raw.isBlank()) return emptyList()
         return try {
             val arr = JSONArray(raw)
@@ -123,6 +131,20 @@ object TreePreferences {
                 val obj = arr.optJSONObject(i) ?: continue
                 val id = obj.optString("id", "")
                 if (id.isNotBlank()) {
+                    val coOwners = mutableListOf<String>()
+                    obj.optJSONArray("coOwnerIds")?.let { j ->
+                        for (idx in 0 until j.length()) {
+                            val v = j.optString(idx, "")
+                            if (v.isNotBlank()) coOwners.add(v)
+                        }
+                    }
+                    val sources = mutableListOf<String>()
+                    obj.optJSONArray("connectedSourceNames")?.let { j ->
+                        for (idx in 0 until j.length()) {
+                            val v = j.optString(idx, "")
+                            if (v.isNotBlank()) sources.add(v)
+                        }
+                    }
                     list.add(
                         FamilyTree(
                             id = id,
@@ -131,7 +153,11 @@ object TreePreferences {
                             ownerName = obj.optString("ownerName", ""),
                             inviteCode = obj.optString("inviteCode", ""),
                             isPrivate = obj.optBoolean("isPrivate", false),
-                            treeType = obj.optString("treeType", FamilyTree.TREE_TYPE_PERSONAL)
+                            memberCount = obj.optInt("memberCount", 0),
+                            treeType = obj.optString("treeType", FamilyTree.TREE_TYPE_PERSONAL),
+                            coOwnerIds = coOwners,
+                            connectedSourceNames = sources,
+                            updatedAt = obj.optLong("updatedAt", 0L)
                         )
                     )
                 }

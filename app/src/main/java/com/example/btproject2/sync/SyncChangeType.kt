@@ -66,5 +66,35 @@ enum class SyncChangeType {
     /**
      * 12. A user custom-routes or organizes node positions and connector line bends.
      */
-    TREE_LAYOUT_CHANGED
+    TREE_LAYOUT_CHANGED,
+
+    /**
+     * 13. The user switched their active family tree across the app.
+     */
+    ACTIVE_TREE_SWITCHED,
+
+    /**
+     * 14. An owner renamed a family tree.
+     */
+    TREE_RENAMED,
+
+    /**
+     * 15. An owner changed tree privacy rules, lock state, or delegate toggles.
+     */
+    PRIVACY_SETTINGS_CHANGED,
+
+    /**
+     * 16. A member's access role, pending request, or membership was changed or revoked.
+     */
+    MEMBER_ACCESS_CHANGED,
+
+    /**
+     * 17. A Family Moment post, reaction, or comment was added or removed.
+     */
+    MOMENT_CHANGED,
+
+    /**
+     * 18. A tree's Heritage Pass or Clan Capacity Booster upgraded member/moment quotas.
+     */
+    TREE_QUOTA_UPGRADED
 }

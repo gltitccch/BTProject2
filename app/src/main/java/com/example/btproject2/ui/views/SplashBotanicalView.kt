@@ -120,8 +120,15 @@ class SplashBotanicalView @JvmOverloads constructor(
         "M -5,5 C -5,1 5,1 5,5"
     )
 
-    private val emblemBranchesPath: Path = PathParser.createPathFromPathData(
-        "M 24,40 L 24,14 M 24,28 L 13,18 M 24,22 L 35,13"
+    // Official KinTrace Lineage Monogram (Concept 1) exact 108x108 vector paths
+    private val brandStemPath: Path = PathParser.createPathFromPathData(
+        "M32,32.5H48.2V34.8C45.4,35.1 44.3,36.1 44.3,39.2V68.8C44.3,71.9 45.4,72.9 48.2,73.2V75.5H32V73.2C34.8,72.9 35.9,71.9 35.9,68.8V39.2C35.9,36.1 34.8,35.1 32,34.8Z"
+    )
+    private val brandLegPath: Path = PathParser.createPathFromPathData(
+        "M44.3,53.2L49.6,48.3L68.8,70.6C70.4,72.4 71.8,73.0 74.6,73.2V75.5H58.2V73.2C60.7,72.9 61.3,72.0 59.8,70.2Z"
+    )
+    private val brandUpperArmPath: Path = PathParser.createPathFromPathData(
+        "M44.3,53.6L44.3,48.0L62.0,34.2L65.2,37.8Z"
     )
 
     private val titleUpperBranchPath: Path = PathParser.createPathFromPathData(
@@ -497,39 +504,44 @@ class SplashBotanicalView @JvmOverloads constructor(
         // Center stage sits vertically centered in the 324x684 viewport (around y = 192..492)
         val stagePop = overshoot.getInterpolation((elapsedSec / 0.55f).coerceIn(0f, 1f)).coerceAtLeast(0f)
 
-        // 4A. Emblem Circle (center at x=162, y=224, radius=34)
+        // 4A. Official KinTrace Lineage Monogram Medallion (center at x=162, y=224, radius=34)
         canvas.save()
         canvas.translate(162f, 224f)
         canvas.scale(stagePop, stagePop)
 
-        emblemFillPaint.shader = LinearGradient(
-            -24f, -24f, 24f, 24f,
-            Color.parseColor("#229B68"),
-            Color.parseColor("#126E47"),
+        emblemFillPaint.shader = RadialGradient(
+            -12f, -17f, 56f,
+            intArrayOf(
+                Color.parseColor("#1A3A2A"),
+                Color.parseColor("#10241A"),
+                Color.parseColor("#08140E")
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawCircle(0f, 0f, 34f, emblemFillPaint)
 
+        // Official Concept 1 Sculpted Serif K + Antique Brass Lineage Branch & Anchor Seal
+        canvas.save()
+        val crestScale = 68f / 72f
+        canvas.scale(crestScale, crestScale)
+        canvas.translate(-54f, -54f)
+
+        fillPaint.color = Color.parseColor("#F5EFE3")
+        canvas.drawPath(brandStemPath, fillPaint)
+        canvas.drawPath(brandLegPath, fillPaint)
+
+        fillPaint.color = Color.parseColor("#D8AA60")
+        canvas.drawPath(brandUpperArmPath, fillPaint)
+        canvas.drawCircle(68.5f, 34.5f, 6.8f, fillPaint)
+
+        fillPaint.color = Color.parseColor("#0D1E15")
+        canvas.drawCircle(68.5f, 34.5f, 2.6f, fillPaint)
+        canvas.restore()
+
         strokePaint.color = woodMainColor
         strokePaint.strokeWidth = 3f
         canvas.drawCircle(0f, 0f, 34f, strokePaint)
-
-        // Inner family tree emblem icon (48x48 viewBox scaled to 42x42 centered at 0,0)
-        canvas.save()
-        val iconScale = 42f / 48f
-        canvas.scale(iconScale, iconScale)
-        canvas.translate(-24f, -24f)
-        strokePaint.color = Color.parseColor("#FFF9DF")
-        strokePaint.strokeWidth = 3f
-        canvas.drawPath(emblemBranchesPath, strokePaint)
-
-        fillPaint.color = Color.parseColor("#8CF09A")
-        canvas.drawCircle(24f, 11f, 4.5f, fillPaint)
-        canvas.drawCircle(36f, 12f, 4f, fillPaint)
-
-        fillPaint.color = Color.parseColor("#E09F2D")
-        canvas.drawCircle(12f, 17f, 4f, fillPaint)
-        canvas.restore()
         canvas.restore()
 
         // 4B. Title Branch Wrapper (300 x 118 box at x=12, y=262)

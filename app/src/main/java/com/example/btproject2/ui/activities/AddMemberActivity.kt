@@ -644,42 +644,87 @@ class AddMemberActivity : AppCompatActivity() {
     }
 
     private fun checkEditorPermissionAndQuota() {
-        val currentUserId = authHelper.getCurrentUserId() ?: ""
+        val currentUserId = authHelper.getCurrentUserId().orEmpty()
         firestoreHelper.getTree(
             treeId,
             onSuccess = { tree ->
-                if (tree != null) {
-                    currentTreeQuota = tree.effectiveQuota
-                    isQuotaExpansionRequested = tree.quotaExpansionRequested
-                    currentTreeName = tree.name.ifBlank { "Family Tree" }
+                if (tree == null) {
+                    if (!isFinishing && !isDestroyed) {
+                        KinTraceModalDialog.Builder(this)
+                            .setTitle("Access Unavailable")
+                            .setMessage("Could not verify your editing permissions on this family tree.")
+                            .setPositiveButton("OK") { _, _ -> if (!isFinishing && !isDestroyed) finish() }
+                            .show()
+                    }
+                    return@getTree
                 }
-                val isOwner = tree == null || tree.isOwnedBy(currentUserId)
-                if (!isOwner) {
-                    firestoreHelper.getUserMembership(
-                        currentUserId,
-                        treeId,
-                        onSuccess = { member ->
-                            if (member?.role.equals("Viewer", ignoreCase = true)) {
+                currentTreeQuota = tree.effectiveQuota
+                isQuotaExpansionRequested = tree.quotaExpansionRequested
+                currentTreeName = tree.name.ifBlank { "Family Tree" }
+
+                firestoreHelper.getPrivacySettings(
+                    treeId,
+                    onSuccess = { privacy ->
+                        val evaluateRole: (com.example.btproject2.models.TreeMember?) -> Unit = { member ->
+                            val effective = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(
+                                currentUserId = currentUserId,
+                                tree = tree,
+                                member = member,
+                                privacy = privacy
+                            )
+                            val caps = com.example.btproject2.utils.TreePrivacyPolicyEngine.capabilitiesFor(effective, privacy)
+                            if (privacy.isTreeLocked && !effective.isOwnerOrCoOwner) {
+                                if (!isFinishing && !isDestroyed) {
+                                    KinTraceModalDialog.Builder(this)
+                                        .setTitle("Tree Edits Paused")
+                                        .setMessage("The owner temporarily locked changes on '$currentTreeName'.")
+                                        .setPositiveButton("OK") { _, _ -> if (!isFinishing && !isDestroyed) finish() }
+                                        .show()
+                                }
+                            } else if (!caps.canAddRelative) {
                                 BotanicalRoleFlashManager.showRestrictedActionFlash(
                                     activity = this,
-                                    rawRole = "Viewer",
+                                    rawRole = if (effective.hasActiveAccess) "Viewer" else "Restricted",
                                     isTreeOwner = false,
                                     featureTitle = "Add Family Members",
                                     requiredTier = BotanicalRolePolicy.BotanicalTier.BRANCH_EDITOR,
                                     treeId = treeId,
                                     treeName = currentTreeName,
-                                    ownerId = tree?.ownerId.orEmpty(),
+                                    ownerId = tree.ownerId,
                                     onDismiss = {
                                         if (!isFinishing && !isDestroyed) finish()
                                     }
                                 )
                             }
-                        },
-                        onFailure = {}
-                    )
-                }
+                        }
+
+                        if (tree.isOwnedBy(currentUserId)) {
+                            evaluateRole(null)
+                        } else {
+                            firestoreHelper.getUserMembership(
+                                currentUserId,
+                                treeId,
+                                onSuccess = { member -> evaluateRole(member) },
+                                onFailure = {
+                                    if (!isFinishing && !isDestroyed) finish()
+                                }
+                            )
+                        }
+                    },
+                    onFailure = {
+                        if (!isFinishing && !isDestroyed) finish()
+                    }
+                )
             },
-            onFailure = {}
+            onFailure = {
+                if (!isFinishing && !isDestroyed) {
+                    KinTraceModalDialog.Builder(this)
+                        .setTitle("Connection Required")
+                        .setMessage("Unable to verify editing permission while offline.")
+                        .setPositiveButton("OK") { _, _ -> if (!isFinishing && !isDestroyed) finish() }
+                        .show()
+                }
+            }
         )
     }
 
@@ -989,18 +1034,7 @@ class AddMemberActivity : AppCompatActivity() {
             else -> "Unlinked Branch"
         }
 
-        val softWarn = PhilippineNameRules.softSuffixWarning(
-            childFirstName = draft.firstName,
-            gender = draft.gender,
-            suffix = draft.suffix,
-            father = curFather
-        )
-        if (softWarn != null) {
-            tvSuffixNotice.text = softWarn
-            tvSuffixNotice.visibility = View.VISIBLE
-        } else {
-            tvSuffixNotice.visibility = View.GONE
-        }
+        tvSuffixNotice.visibility = View.GONE
     }
 
     private fun buildDraftPerson(): Person {
@@ -1900,6 +1934,34 @@ class AddMemberActivity : AppCompatActivity() {
             FixActionType.CLEAR_MARRIAGE_DATE -> {
                 selectedMarriageDate = ""
                 etMarriageDate.text?.clear()
+                runLiveValidation()
+            }
+            FixActionType.MATCH_FATHER_NAME_FOR_JR -> {
+                val father = selectedFather ?: return
+                isProgrammaticNameUpdate = true
+                val fFirst = father.firstName.trim()
+                val fLast = father.lastName.trim()
+                if (fFirst.isNotBlank()) {
+                    etFirstName.setText(fFirst)
+                    etFirstName.setSelection(fFirst.length)
+                }
+                if (fLast.isNotBlank()) {
+                    etLastName.setText(fLast)
+                    etLastName.setSelection(fLast.length)
+                }
+                isProgrammaticNameUpdate = false
+                selectedSurnameStyle = PhilippineNameRules.SurnameStyle.CUSTOM
+                updateSurnamePreferenceUi()
+                updatePassportPreview()
+                runLiveValidation()
+                KinTraceAlert.show(this, "Matched father's first and last name.")
+            }
+            FixActionType.CLEAR_SUFFIX -> {
+                isProgrammaticSuffixUpdate = true
+                etSuffix.setText("")
+                isProgrammaticSuffixUpdate = false
+                updateSuffixChipUi()
+                updatePassportPreview()
                 runLiveValidation()
             }
             FixActionType.NONE -> Unit

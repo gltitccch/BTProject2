@@ -485,8 +485,13 @@ object HeirloomPdfBookGenerator {
             canvas.drawText(fitted, colRight, rowY, pV)
         }
 
+        val vitalSummaryValue = if (options.privacyPolicy.hideDeceasedStatus) {
+            "$totalMembers Members · Vital status protected"
+        } else {
+            "$livingCount Living · $deceasedCount Memorial"
+        }
         drawMetaRow(margin + 12f, colMid - 12f, y + 20f, "Oldest Ancestor", oldestStr)
-        drawMetaRow(margin + 12f, colMid - 12f, y + 40f, "Living / Memorial", "$livingCount Living · $deceasedCount Memorial")
+        drawMetaRow(margin + 12f, colMid - 12f, y + 40f, "Living / Memorial", vitalSummaryValue)
         drawMetaRow(margin + 12f, colMid - 12f, y + 60f, "Archive ID", options.treeId.take(16).ifBlank { "KinTrace" })
 
         drawMetaRow(colMid + 12f, pageWidth - margin - 12f, y + 20f, "Archive Documents", "$docCount records")
@@ -670,7 +675,7 @@ object HeirloomPdfBookGenerator {
         val spouseCount = p.allSpouseIds().count { byId.containsKey(it) }
         val hasAdopt = p.effectiveAdoptiveFatherId() != null || p.effectiveAdoptiveMotherId() != null
         val lines = maxOf(2, spouseCount + 1, if (hasAdopt) 3 else 2)
-        val placeExtra = if (p.birthPlace.isNotBlank() && (!p.isLiving || !policy.protectLiving)) 1 else 0
+        val placeExtra = if (p.birthPlace.isNotBlank() && !policy.hideAllBirthDates && (!p.isLiving || (!policy.protectLiving && !policy.hideBirthDates))) 1 else 0
         return (20f + maxOf(lines, 2 + placeExtra) * 10.5f).coerceIn(36f, 68f)
     }
 
@@ -720,14 +725,14 @@ object HeirloomPdfBookGenerator {
             val surnameUpper = p.lastName.trim().uppercase(Locale.getDefault())
             val givenPart = listOf(p.firstName.trim(), p.middleInitial, surnameUpper, PhilippineNameRules.normalizeSuffix(p.suffix))
                 .filter { it.isNotEmpty() }.joinToString(" ")
-            val originPlace = if (!p.isLiving || !policy.protectLiving) p.birthPlace.trim() else ""
+            val originPlace = if (!policy.hideAllBirthDates && (!p.isLiving || (!policy.protectLiving && !policy.hideBirthDates))) p.birthPlace.trim() else ""
             val memberBlock = if (originPlace.isNotEmpty()) "$givenPart\n${p.gender} · $originPlace" else "$givenPart\n${p.gender.ifBlank { "—" }}"
 
             val lifespan = ExportPrivacySanitizer.formatLifespan(p, policy)
             val statusLine = when {
+                policy.hideDeceasedStatus -> "Protected"
                 p.isLiving && (policy.protectLiving || p.isPrivate) -> "Living · Protected"
                 p.isLiving -> "Living"
-                policy.hideDeceasedStatus -> "Recorded"
                 else -> "† Memorial"
             }
             val lifeBlock = "$lifespan\n$statusLine"

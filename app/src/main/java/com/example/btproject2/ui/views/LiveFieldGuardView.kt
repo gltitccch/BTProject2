@@ -70,24 +70,42 @@ class LiveFieldGuardView @JvmOverloads constructor(
     ) {
         cancelPendingCollapse()
 
+        val isSoftHint = issue.severity == com.example.btproject2.engine.MemberFormLiveValidator.GuardSeverity.SOFT_HINT
+
         if (lastTargetView != null && lastTargetView !== targetFieldView) {
             LiveGuardMotionHelper.restoreFieldBackground(lastTargetView)
         }
         lastTargetView = targetFieldView
-        LiveGuardMotionHelper.applyFieldHalo(targetFieldView, R.drawable.bg_input_error_halo)
+        if (isSoftHint) {
+            LiveGuardMotionHelper.restoreFieldBackground(targetFieldView)
+        } else {
+            LiveGuardMotionHelper.applyFieldHalo(targetFieldView, R.drawable.bg_input_error_halo)
+        }
 
         val signature = "${issue.fieldKey}|${issue.title}|${issue.message}"
         val wasError = state == GuardState.ERROR
 
         cardRoot.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        viewStem.setBackgroundColor(ContextCompat.getColor(context, R.color.danger))
-        tvOrb.setBackgroundResource(R.drawable.bg_live_guard_orb_error)
-        tvOrb.text = "!"
-        tvOrb.setTextColor(ContextCompat.getColor(context, R.color.white))
-        tvTitle.setTextColor(ContextCompat.getColor(context, R.color.danger))
-        tvBadge.background = null
-        tvBadge.setPadding(0, 0, 0, 0)
-        tvBadge.setTextColor(ContextCompat.getColor(context, R.color.danger))
+        if (isSoftHint) {
+            val amberColor = ContextCompat.getColor(context, R.color.pillar_accent)
+            viewStem.setBackgroundColor(amberColor)
+            tvOrb.setBackgroundResource(R.drawable.bg_live_guard_orb_ok)
+            tvOrb.text = "i"
+            tvOrb.setTextColor(ContextCompat.getColor(context, R.color.btn_gold_text))
+            tvTitle.setTextColor(amberColor)
+            tvBadge.background = null
+            tvBadge.setPadding(0, 0, 0, 0)
+            tvBadge.setTextColor(amberColor)
+        } else {
+            viewStem.setBackgroundColor(ContextCompat.getColor(context, R.color.danger))
+            tvOrb.setBackgroundResource(R.drawable.bg_live_guard_orb_error)
+            tvOrb.text = "!"
+            tvOrb.setTextColor(ContextCompat.getColor(context, R.color.white))
+            tvTitle.setTextColor(ContextCompat.getColor(context, R.color.danger))
+            tvBadge.background = null
+            tvBadge.setPadding(0, 0, 0, 0)
+            tvBadge.setTextColor(ContextCompat.getColor(context, R.color.danger))
+        }
 
         tvTitle.text = issue.title
         tvMessage.text = issue.message
@@ -95,6 +113,12 @@ class LiveFieldGuardView @JvmOverloads constructor(
         if (!issue.fixLabel.isNullOrBlank() && onFixClick != null) {
             btnFix.visibility = View.VISIBLE
             btnFix.text = issue.fixLabel
+            btnFix.setTextColor(
+                ContextCompat.getColor(
+                    context,
+                    if (isSoftHint) R.color.pillar_accent else R.color.danger
+                )
+            )
             btnFix.setOnClickListener { onFixClick.invoke() }
         } else {
             btnFix.visibility = View.GONE
@@ -127,7 +151,9 @@ class LiveFieldGuardView @JvmOverloads constructor(
                 .setInterpolator(DecelerateInterpolator(1.6f))
                 .start()
 
-            LiveGuardMotionHelper.playRecoil(targetFieldView)
+            if (!isSoftHint) {
+                LiveGuardMotionHelper.playRecoil(targetFieldView)
+            }
         } else if (lastSignature != signature || forcePulse) {
             if (lastSignature != signature) {
                 attemptCount++
@@ -141,8 +167,10 @@ class LiveFieldGuardView @JvmOverloads constructor(
             visibility = View.VISIBLE
             alpha = 1f
             translationY = 0f
-            LiveGuardMotionHelper.playDoubleNudge(targetFieldView)
-            LiveGuardMotionHelper.playDoubleNudge(cardRoot)
+            if (!isSoftHint) {
+                LiveGuardMotionHelper.playDoubleNudge(targetFieldView)
+                LiveGuardMotionHelper.playDoubleNudge(cardRoot)
+            }
         }
     }
 

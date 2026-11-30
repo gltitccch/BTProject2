@@ -750,6 +750,40 @@ class FamilyRelationshipService(
                     }
                 }
             }
+
+            // 5. Gentle PSA Naming & Suffix Advisories (non-blocking)
+            val normSuffix = com.example.btproject2.utils.PhilippineNameRules.normalizeSuffix(person.suffix)
+            if (normSuffix in setOf("Jr.", "Sr.") && person.gender.equals("Female", ignoreCase = true)) {
+                issues.add(
+                    TreeAuditIssue(
+                        severity = AuditSeverity.WARNING,
+                        title = "Double-Check Suffix on Profile",
+                        description = "${person.standardDisplayName} has \"$normSuffix\" on a Female profile. Usually \"Jr.\" and \"Sr.\" are used for male family members—tap to review or keep if it matches her official birth certificate.",
+                        primaryPerson = person
+                    )
+                )
+            } else if (normSuffix == "Jr." && !person.fatherId.isNullOrBlank()) {
+                val linkedFather = tree[person.fatherId]
+                if (linkedFather != null) {
+                    val cFirst = person.firstName.trim().replace(Regex("\\s+"), " ").lowercase()
+                    val cLast = person.lastName.trim().replace(Regex("\\s+"), " ").lowercase()
+                    val fFirst = linkedFather.firstName.trim().replace(Regex("\\s+"), " ").lowercase()
+                    val fLast = linkedFather.lastName.trim().replace(Regex("\\s+"), " ").lowercase()
+                    val sameFirst = fFirst.isBlank() || cFirst.isBlank() || cFirst == fFirst
+                    val sameLast = fLast.isBlank() || cLast.isBlank() || cLast == fLast
+                    if (!sameFirst || !sameLast) {
+                        issues.add(
+                            TreeAuditIssue(
+                                severity = AuditSeverity.WARNING,
+                                title = "Double-Check \"Jr.\" Suffix",
+                                description = "${person.standardDisplayName} has \"Jr.\" in their name, but their father is listed as ${linkedFather.standardDisplayName}. Usually \"Jr.\" shares the father's exact first and last name—tap to review or keep as-is if it matches their birth certificate.",
+                                primaryPerson = person,
+                                secondaryPerson = linkedFather
+                            )
+                        )
+                    }
+                }
+            }
         }
 
         return TreeAuditReport(totalPersonsScanned = tree.size, issues = issues)

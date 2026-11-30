@@ -58,9 +58,20 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Active family chart · Live tree ready"
-                        android:textSize="12sp"
-                        android:textColor="@color/pillar_ink_2"
-                        android:layout_marginTop="3dp" />
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink"
+                        android:background="@drawable/bg_pillar_tree_pill"
+                        android:drawableEnd="@drawable/ic_pillar_chevron_down"
+                        android:drawablePadding="6dp"
+                        app:drawableTint="@color/pillar_ink_2"
+                        android:paddingStart="11dp"
+                        android:paddingEnd="9dp"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:layout_marginTop="6dp" />
                 </LinearLayout>
 
                 <LinearLayout

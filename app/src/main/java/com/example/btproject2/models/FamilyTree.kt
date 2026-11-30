@@ -42,13 +42,23 @@ data class FamilyTree(
     val deletedAt: Long = 0L,
     val purgeAfter: Long = 0L,
     val deletedByUserId: String = "",
-    val deletedByName: String = ""
+    val deletedByName: String = "",
+    val momentQuota: Int = FREE_MOMENTS_CAP
 ) {
     val isFreeTier: Boolean
         get() = !isPremium
 
     fun isAudioCapped(storiesCount: Int): Boolean {
         return !isPremium && storiesCount >= FREE_AUDIO_CAP
+    }
+
+    fun effectiveMomentQuota(): Int {
+        return when {
+            momentQuota > FREE_MOMENTS_CAP -> momentQuota
+            isPremium -> HERITAGE_PASS_MOMENTS_CAP
+            momentQuota > 0 -> momentQuota
+            else -> FREE_MOMENTS_CAP
+        }
     }
 
     val effectiveQuota: Int
@@ -118,6 +128,11 @@ data class FamilyTree(
         const val EXPANSION_STEP = 150
         const val NEAR_CAP_RATIO = 0.85
         const val FREE_AUDIO_CAP = 5
+        const val FREE_MOMENTS_CAP = 15
+        const val FREE_PHOTOS_PER_MOMENT = 2
+        const val HERITAGE_PASS_MOMENTS_CAP = 300
+        const val PREMIUM_PHOTOS_PER_MOMENT = 3
+        const val BOOSTER_MOMENTS_STEP = 300
         const val HERITAGE_PASS_PRICE_PHP = 99.0
         const val EXPANSION_BOOSTER_PRICE_PHP = 50.0
     }

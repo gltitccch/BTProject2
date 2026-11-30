@@ -122,6 +122,8 @@ class MergeBranchesActivity : AppCompatActivity() {
 
     // Workspace Views
     private lateinit var layoutMainWorkspace: View
+    private lateinit var scrollMainWorkspace: View
+    private var hasCompletedInitialClanLoad = false
     private lateinit var tvSubtitle: TextView
     private lateinit var tvMergeRoleBadge: TextView
     private lateinit var layoutViewerBanner: View
@@ -286,6 +288,7 @@ class MergeBranchesActivity : AppCompatActivity() {
 
     private fun bindViews() {
         layoutMainWorkspace = findViewById(R.id.layoutMainWorkspace)
+        scrollMainWorkspace = findViewById(R.id.scrollMainWorkspace)
         tvSubtitle = findViewById(R.id.tvSubtitle)
         tvMergeRoleBadge = findViewById(R.id.tvMergeRoleBadge)
         layoutViewerBanner = findViewById(R.id.layoutViewerBanner)
@@ -484,8 +487,18 @@ class MergeBranchesActivity : AppCompatActivity() {
         attachSpringPress(btnOpenSynthesizeClanTree, 0.93f)
     }
 
+    private var currentEffectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+
     private fun showViewerGuard(featureTitle: String) {
         val currentUserId = authHelper.getCurrentUserId().orEmpty()
+        if (currentEffectiveRole.hasEditRights && !currentEffectiveRole.isOwnerOrCoOwner) {
+            KinTraceModalDialog.Builder(this)
+                .setTitle("Owner or Co-Owner Only")
+                .setMessage("Editors can add and update family profiles, while $featureTitle is reserved for the Tree Owner or Co-Owner to protect clan structure.")
+                .setPositiveButton("Got It", null)
+                .show()
+            return
+        }
         firestoreHelper.addNotification(
             NotificationHelper.createPermissionRestrictedNotification(
                 treeId = activeTreeId,
@@ -523,28 +536,59 @@ class MergeBranchesActivity : AppCompatActivity() {
             firestoreHelper.getTree(
                 treeId = activeTreeId,
                 onSuccess = { tree ->
-                    val isOwner = tree == null || tree.isOwnedBy(uid)
-                    if (isOwner) {
-                        setViewerState(false, "Owner")
-                    } else {
-                        firestoreHelper.getUserMembership(
-                            userId = uid,
-                            treeId = activeTreeId,
-                            onSuccess = { member ->
-                                val role = member?.role ?: "Viewer"
-                                setViewerState(!role.equals("editor", ignoreCase = true), role)
-                            },
-                            onFailure = { setViewerState(true, "Viewer") }
-                        )
-                    }
-                    loadPersonalTreesAndMembers()
+                    firestoreHelper.getPrivacySettings(
+                        activeTreeId,
+                        onSuccess = { privacy ->
+                            if (tree == null) {
+                                currentEffectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.REVOKED
+                                setViewerState(true, "Restricted")
+                                loadPersonalTreesAndMembers()
+                            } else if (tree.isOwnedBy(uid)) {
+                                currentEffectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(uid, tree, null, privacy)
+                                val label = if (currentEffectiveRole == com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.CO_OWNER) "Co-Owner" else "Owner"
+                                setViewerState(false, label)
+                                loadPersonalTreesAndMembers()
+                            } else {
+                                firestoreHelper.getUserMembership(
+                                    userId = uid,
+                                    treeId = activeTreeId,
+                                    onSuccess = { member ->
+                                        val effective = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(uid, tree, member, privacy)
+                                        currentEffectiveRole = effective
+                                        val caps = com.example.btproject2.utils.TreePrivacyPolicyEngine.capabilitiesFor(effective, privacy)
+                                        val roleLabel = when (effective) {
+                                            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.OWNER -> "Owner"
+                                            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.CO_OWNER -> "Co-Owner"
+                                            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.BACKUP_STEWARD,
+                                            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.EDITOR -> "Editor (Owner Only)"
+                                            else -> "Viewer"
+                                        }
+                                        setViewerState(!caps.canMergeBranches, roleLabel)
+                                        loadPersonalTreesAndMembers()
+                                    },
+                                    onFailure = {
+                                        currentEffectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.REVOKED
+                                        setViewerState(true, "Viewer")
+                                        loadPersonalTreesAndMembers()
+                                    }
+                                )
+                            }
+                        },
+                        onFailure = {
+                            currentEffectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.REVOKED
+                            setViewerState(true, "Viewer")
+                            loadPersonalTreesAndMembers()
+                        }
+                    )
                 },
                 onFailure = {
+                    currentEffectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.REVOKED
                     setViewerState(true, "Viewer")
                     loadPersonalTreesAndMembers()
                 }
             )
         } else {
+            currentEffectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.OWNER
             setViewerState(false, "Owner")
             loadPersonalTreesAndMembers()
         }
@@ -675,6 +719,25 @@ class MergeBranchesActivity : AppCompatActivity() {
         }
     }
 
+    private fun revealWorkspaceAfterInitialLoad() {
+        if (hasCompletedInitialClanLoad && scrollMainWorkspace.visibility == View.VISIBLE) return
+        hasCompletedInitialClanLoad = true
+        if (scrollMainWorkspace.visibility != View.VISIBLE) {
+            if (animatorsEnabled()) {
+                scrollMainWorkspace.alpha = 0f
+                scrollMainWorkspace.visibility = View.VISIBLE
+                scrollMainWorkspace.animate()
+                    .alpha(1f)
+                    .setDuration(180L)
+                    .setInterpolator(smoothOutInterpolator)
+                    .start()
+            } else {
+                scrollMainWorkspace.alpha = 1f
+                scrollMainWorkspace.visibility = View.VISIBLE
+            }
+        }
+    }
+
     private fun loadClanTrees(onLoaded: (() -> Unit)? = null) {
         if (isLoadingClanTrees) {
             onLoaded?.invoke()
@@ -682,7 +745,7 @@ class MergeBranchesActivity : AppCompatActivity() {
         }
         isLoadingClanTrees = true
         val uid = authHelper.getCurrentUserId().orEmpty()
-        if (allClanTrees.isEmpty()) {
+        if (!hasCompletedInitialClanLoad || allClanTrees.isEmpty()) {
             progressBarMerge.visibility = View.VISIBLE
         }
 
@@ -697,6 +760,7 @@ class MergeBranchesActivity : AppCompatActivity() {
                     activeClanId = distinct.firstOrNull()?.id.orEmpty()
                 }
                 bindActiveWorkspaceUi(animateCounter = false)
+                revealWorkspaceAfterInitialLoad()
                 autoSyncCoordinator.refreshStaleClansFromCloud(distinct, firestoreHelper)
                 onLoaded?.invoke()
             },
@@ -704,6 +768,7 @@ class MergeBranchesActivity : AppCompatActivity() {
                 isLoadingClanTrees = false
                 progressBarMerge.visibility = View.GONE
                 bindActiveWorkspaceUi(animateCounter = false)
+                revealWorkspaceAfterInitialLoad()
                 onLoaded?.invoke()
             }
         )

@@ -280,6 +280,16 @@ class NotificationsActivity : AppCompatActivity() {
             return
         }
 
+        if (item.type.equals(NotificationHelper.CATEGORY_MOMENTS, ignoreCase = true)) {
+            val targetTreeId = item.treeId.ifBlank { treeId }
+            val intent = android.content.Intent(this, FamilyMomentsActivity::class.java).apply {
+                if (targetTreeId.isNotBlank()) putExtra("TREE_ID", targetTreeId)
+                if (item.targetId.isNotBlank()) putExtra("FOCUS_MOMENT_ID", item.targetId)
+            }
+            startActivity(intent)
+            return
+        }
+
         val builder = com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
             .setTitle(com.example.btproject2.utils.NotificationHelper.sanitizeNotificationTitle(item.title))
             .setMessage(item.message)
@@ -305,10 +315,10 @@ class NotificationsActivity : AppCompatActivity() {
                             treeId = item.treeId,
                             sourceScreen = "NotificationsActivity"
                         )
-                        android.widget.Toast.makeText(this, "✓ Member approved as Editor!", android.widget.Toast.LENGTH_SHORT).show()
+                        com.example.btproject2.utils.KinTraceAlert.show(this, "Member approved as Editor!")
                     },
                     onFailure = {
-                        android.widget.Toast.makeText(this, "Approval failed: ${it.message}", android.widget.Toast.LENGTH_SHORT).show()
+                        com.example.btproject2.utils.KinTraceAlert.show(this, "Approval failed: ${it.message}")
                     }
                 )
             }

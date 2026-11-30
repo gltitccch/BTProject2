@@ -458,6 +458,153 @@ class CentralTreeSynchronizer private constructor() {
         publishConfirmedEvent(event)
     }
 
+    /**
+     * 17. A Family Moment post, reaction, or comment was added, updated, or removed.
+     */
+    fun notifyMomentChanged(
+        treeId: String,
+        momentId: String,
+        taggedPersonIds: List<String> = emptyList(),
+        sourceScreen: String = "FamilyMoments"
+    ) {
+        val scope = SyncScopeResolver.resolveMomentChanged(
+            treeId = treeId,
+            momentId = momentId,
+            taggedPersonIds = taggedPersonIds.toSet()
+        )
+        val event = TreeSyncEvent(
+            changeType = SyncChangeType.MOMENT_CHANGED,
+            treeId = treeId,
+            scope = scope,
+            primaryPerson = null,
+            affectedPersons = emptyList(),
+            sourceScreenDescription = sourceScreen,
+            isConfirmedSave = true
+        )
+        publishConfirmedEvent(event)
+    }
+
+    /**
+     * 13. The user switched the active family tree (Home, Manage, or Tree Hub).
+     */
+    fun notifyActiveTreeSwitched(
+        newTreeId: String,
+        sourceScreen: String = "Tree Switcher"
+    ) {
+        val scope = SyncScopeResolver.resolveActiveTreeSwitched(newTreeId)
+        val event = TreeSyncEvent(
+            changeType = SyncChangeType.ACTIVE_TREE_SWITCHED,
+            treeId = newTreeId,
+            scope = scope,
+            primaryPerson = null,
+            affectedPersons = emptyList(),
+            sourceScreenDescription = sourceScreen,
+            isConfirmedSave = true
+        )
+        publishConfirmedEvent(event)
+    }
+
+    /**
+     * 14. An owner renamed a family tree.
+     */
+    fun notifyTreeRenamed(
+        treeId: String,
+        newName: String,
+        sourceScreen: String = "Tree Switcher"
+    ) {
+        val scope = SyncScopeResolver.resolveTreeRenamed(treeId)
+        val event = TreeSyncEvent(
+            changeType = SyncChangeType.TREE_RENAMED,
+            treeId = treeId,
+            scope = scope,
+            primaryPerson = null,
+            affectedPersons = emptyList(),
+            relationshipChange = RelationshipChangeDetail(
+                relationshipKind = "TreeRename",
+                primaryPersonId = treeId,
+                newValue = newName
+            ),
+            sourceScreenDescription = sourceScreen,
+            isConfirmedSave = true
+        )
+        publishConfirmedEvent(event)
+    }
+
+    /**
+     * 15. An owner changed tree privacy settings or tree lock state.
+     */
+    fun notifyPrivacySettingsChanged(
+        treeId: String,
+        sourceScreen: String = "Privacy & Access"
+    ) {
+        val scope = SyncScopeResolver.resolvePrivacySettingsChanged(treeId)
+        val event = TreeSyncEvent(
+            changeType = SyncChangeType.PRIVACY_SETTINGS_CHANGED,
+            treeId = treeId,
+            scope = scope,
+            primaryPerson = null,
+            affectedPersons = emptyList(),
+            sourceScreenDescription = sourceScreen,
+            isConfirmedSave = true
+        )
+        publishConfirmedEvent(event)
+    }
+
+    /**
+     * 16. A member's role, join approval, ownership, or access removal changed.
+     */
+    fun notifyMemberAccessChanged(
+        treeId: String,
+        targetUserId: String = "",
+        action: String = "",
+        sourceScreen: String = "Privacy & Access"
+    ) {
+        val scope = SyncScopeResolver.resolveMemberAccessChanged(treeId, targetUserId)
+        val event = TreeSyncEvent(
+            changeType = SyncChangeType.MEMBER_ACCESS_CHANGED,
+            treeId = treeId,
+            scope = scope,
+            primaryPerson = null,
+            affectedPersons = emptyList(),
+            relationshipChange = RelationshipChangeDetail(
+                relationshipKind = "MemberAccess",
+                primaryPersonId = targetUserId,
+                newValue = action
+            ),
+            sourceScreenDescription = sourceScreen,
+            isConfirmedSave = true
+        )
+        publishConfirmedEvent(event)
+    }
+
+    /**
+     * 18. A tree's Heritage Pass or Clan Expansion Booster upgraded its capacity & VIP status.
+     */
+    fun notifyTreeQuotaUpgraded(
+        treeId: String,
+        newMemberQuota: Int,
+        newMomentQuota: Int = 0,
+        isPremium: Boolean = true,
+        sourceScreen: String = "Heritage Pass"
+    ) {
+        val scope = SyncScopeResolver.resolveTreeQuotaUpgraded(treeId)
+        val event = TreeSyncEvent(
+            changeType = SyncChangeType.TREE_QUOTA_UPGRADED,
+            treeId = treeId,
+            scope = scope,
+            primaryPerson = null,
+            affectedPersons = emptyList(),
+            relationshipChange = RelationshipChangeDetail(
+                relationshipKind = "TreeQuotaUpgraded",
+                primaryPersonId = treeId,
+                newValue = "$newMemberQuota:$newMomentQuota:$isPremium"
+            ),
+            sourceScreenDescription = sourceScreen,
+            isConfirmedSave = true
+        )
+        publishConfirmedEvent(event)
+    }
+
     // ══════════════════════════════════════════════════════════════
     // EVENT BROADCAST & CONFLICT DISPATCH ENGINE
     // ══════════════════════════════════════════════════════════════
@@ -490,7 +637,8 @@ class CentralTreeSynchronizer private constructor() {
         dispatchOnMain {
             for (subscriber in subscribers) {
                 // Check tree scope filtering
-                val treeMatch = subscriber.interestedTreeId.isNullOrBlank() ||
+                val treeMatch = event.changeType == SyncChangeType.ACTIVE_TREE_SWITCHED ||
+                        subscriber.interestedTreeId.isNullOrBlank() ||
                         event.treeId.isBlank() ||
                         subscriber.interestedTreeId.equals(event.treeId, ignoreCase = true) ||
                         (subscriber.interestedTreeId == "default_tree" && (event.treeId.isBlank() || event.treeId == "default_tree"))

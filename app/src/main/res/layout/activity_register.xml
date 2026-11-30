@@ -1,400 +1,617 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background">
+    android:orientation="vertical"
+    android:background="@color/pillar_bg"
+    android:fitsSystemWindows="true">
 
+    <!-- Top Navigation Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="32dp"
-        android:paddingTop="60dp">
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="8dp">
 
-        <!-- Back Navigation Pill -->
         <TextView
             android:id="@+id/btnBackToWelcome"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:background="@drawable/bg_nav_back_pill"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_register_cta_secondary"
             android:gravity="center_vertical"
-            android:paddingStart="14dp"
-            android:paddingEnd="16dp"
+            android:paddingStart="13dp"
+            android:paddingEnd="15dp"
             android:text="← Back"
-            android:textSize="13sp"
+            android:textSize="12.5sp"
             android:textStyle="bold"
-            android:textColor="@color/primary"
-            android:layout_marginBottom="24dp"
+            android:textColor="@color/pillar_ink"
             android:clickable="true"
             android:focusable="true" />
 
-        <!-- Header -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Create Account"
-            android:textSize="26sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_primary"
-            android:layout_marginBottom="6dp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Join and start building your family record."
-            android:textSize="14sp"
-            android:textColor="@color/text_secondary"
-            android:lineSpacingMultiplier="1.4"
-            android:layout_marginBottom="32dp" />
-
-        <!-- Full Name (Philippine Civil Structure) -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Full Name"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="6dp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="10dp">
-
-            <EditText
-                android:id="@+id/etFirstName"
-                android:layout_width="0dp"
-                android:layout_height="52dp"
-                android:layout_weight="1"
-                android:hint="First Name *"
-                android:inputType="textPersonName|textCapWords"
-                android:background="@drawable/input_bg_white"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:textSize="14sp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_hint"
-                android:layout_marginEnd="6dp" />
-
-            <EditText
-                android:id="@+id/etMiddleName"
-                android:layout_width="0dp"
-                android:layout_height="52dp"
-                android:layout_weight="1"
-                android:hint="Middle Name"
-                android:inputType="textPersonName|textCapWords"
-                android:background="@drawable/input_bg_white"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:textSize="14sp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_hint"
-                android:layout_marginStart="6dp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginBottom="16dp">
-
-            <EditText
-                android:id="@+id/etLastName"
-                android:layout_width="0dp"
-                android:layout_height="52dp"
-                android:layout_weight="2"
-                android:hint="Last Name *"
-                android:inputType="textPersonName|textCapWords"
-                android:background="@drawable/input_bg_white"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:textSize="14sp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_hint"
-                android:layout_marginEnd="6dp" />
-
-            <EditText
-                android:id="@+id/etSuffix"
-                android:layout_width="0dp"
-                android:layout_height="52dp"
-                android:layout_weight="1"
-                android:hint="Suffix"
-                android:inputType="textPersonName|textCapWords"
-                android:background="@drawable/input_bg_white"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:textSize="14sp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_hint"
-                android:layout_marginStart="6dp" />
-        </LinearLayout>
-
-        <!-- Hidden legacy etFullName for backwards compatibility and tests -->
-        <EditText
-            android:id="@+id/etFullName"
+        <View
             android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:visibility="gone" />
-
-        <com.example.btproject2.ui.views.LiveFieldGuardView
-            android:id="@+id/guardRegisterNames"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp"
-            android:visibility="gone" />
-
-        <!-- Email -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Email Address"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="6dp" />
-
-        <EditText
-            android:id="@+id/etEmail"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:hint="Enter your email"
-            android:inputType="textEmailAddress"
-            android:background="@drawable/input_bg_white"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:textSize="15sp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_hint"
-            android:layout_marginBottom="8dp" />
-
-        <com.example.btproject2.ui.views.LiveFieldGuardView
-            android:id="@+id/guardRegisterEmail"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp"
-            android:visibility="gone" />
-
-        <!-- Quick Domain Fill Chips -->
-        <HorizontalScrollView
-            android:id="@+id/scrollDomainChips"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:scrollbars="none"
-            android:layout_marginBottom="16dp">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:id="@+id/chipGmail"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="+ @gmail.com"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/gold_accent"
-                    android:background="@drawable/pill_btn_emerald"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:paddingTop="5dp"
-                    android:paddingBottom="5dp"
-                    android:layout_marginEnd="6dp" />
-
-                <TextView
-                    android:id="@+id/chipYahoo"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="+ @yahoo.com"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/gold_accent"
-                    android:background="@drawable/pill_btn_emerald"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:paddingTop="5dp"
-                    android:paddingBottom="5dp"
-                    android:layout_marginEnd="6dp" />
-
-                <TextView
-                    android:id="@+id/chipOutlook"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="+ @outlook.com"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/gold_accent"
-                    android:background="@drawable/pill_btn_emerald"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:paddingTop="5dp"
-                    android:paddingBottom="5dp"
-                    android:layout_marginEnd="6dp" />
-
-                <TextView
-                    android:id="@+id/chipIcloud"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="+ @icloud.com"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/gold_accent"
-                    android:background="@drawable/pill_btn_emerald"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:paddingTop="5dp"
-                    android:paddingBottom="5dp" />
-            </LinearLayout>
-        </HorizontalScrollView>
-
-        <!-- Password -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Password"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="6dp" />
+            android:layout_height="1dp"
+            android:layout_weight="1" />
 
         <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp">
-
-            <EditText
-                android:id="@+id/etPassword"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:hint="At least 8 chars with symbols"
-                android:inputType="textPassword"
-                android:background="@drawable/input_bg_white"
-                android:paddingStart="16dp"
-                android:paddingEnd="48dp"
-                android:textSize="15sp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_hint" />
+            android:id="@+id/btnRegisterThemeToggle"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_register_cta_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="Toggle Light or Dark theme">
 
             <ImageView
-                android:id="@+id/btnTogglePassword"
-                android:layout_width="48dp"
-                android:layout_height="52dp"
-                android:layout_gravity="end|center_vertical"
-                android:padding="14dp"
-                android:src="@drawable/ic_visibility_off"
-                android:contentDescription="Show password"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true" />
+                android:id="@+id/ivRegisterThemeIcon"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_pillar_moon"
+                app:tint="@color/pillar_ink_2"
+                android:contentDescription="Theme Icon" />
         </FrameLayout>
+    </LinearLayout>
 
-        <!-- Direction 1: Dynamic Shield Meter + Live Criteria Badges -->
-        <include
-            android:id="@+id/layoutPasswordStrength"
-            layout="@layout/layout_password_strength_meter"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp" />
+    <!-- Thin 2dp Editorial Step Progress Track -->
+    <LinearLayout
+        android:id="@+id/viewRegisterProgressTrack"
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="20dp"
+        android:orientation="horizontal"
+        android:background="@color/pillar_border_hair">
 
-        <!-- Confirm Password -->
+        <View
+            android:id="@+id/viewRegisterProgressFill"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@color/pillar_accent" />
+
+        <View
+            android:id="@+id/viewRegisterProgressRemainder"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@android:color/transparent" />
+    </LinearLayout>
+
+    <!-- Step Meta Label Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="4dp">
+
         <TextView
+            android:id="@+id/tvRegisterStepLeft"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="STEP 1 OF 2 · YOUR IDENTITY"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.08"
+            android:textColor="@color/pillar_accent" />
+
+        <TextView
+            android:id="@+id/tvRegisterStepRight"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Confirm Password"
-            android:textSize="13sp"
+            android:text="SECURITY NEXT"
+            android:textSize="10.5sp"
             android:textStyle="bold"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="6dp" />
+            android:letterSpacing="0.08"
+            android:textColor="@color/pillar_ink_3" />
+    </LinearLayout>
 
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp">
+    <ScrollView
+        android:id="@+id/scrollRegister"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:overScrollMode="ifContentScrolls">
 
-            <EditText
-                android:id="@+id/etConfirmPassword"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:hint="Re-enter your password"
-                android:inputType="textPassword"
-                android:background="@drawable/input_bg_white"
-                android:paddingStart="16dp"
-                android:paddingEnd="48dp"
-                android:textSize="15sp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_hint" />
-
-            <ImageView
-                android:id="@+id/btnToggleConfirmPassword"
-                android:layout_width="48dp"
-                android:layout_height="52dp"
-                android:layout_gravity="end|center_vertical"
-                android:padding="14dp"
-                android:src="@drawable/ic_visibility_off"
-                android:contentDescription="Show password"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true" />
-        </FrameLayout>
-
-        <!-- Live Password Match Indicator -->
-        <TextView
-            android:id="@+id/tvPasswordMatchPill"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="20dp"
-            android:paddingStart="10dp"
-            android:paddingTop="5dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="5dp"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:visibility="gone"
-            android:text="✓ Passwords Match" />
-
-        <!-- Terms of Service & Clan Stewardship Executive Card (Compact, Snug, Zero Dead Space) -->
         <LinearLayout
-            android:id="@+id/layoutTosContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:background="@drawable/bg_quick_assist_card"
-            android:padding="12dp"
-            android:layout_marginBottom="20dp"
-            android:clickable="true"
-            android:focusable="true">
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="28dp">
 
-            <!-- Top Header Row -->
+            <!-- Hidden Legacy etFullName for backwards compatibility -->
+            <EditText
+                android:id="@+id/etFullName"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
+
+            <!-- =========================================================
+                 STEP 1: IDENTITY + LIVE NAMEPLATE + 4-LAYER EMAIL CHECK
+                 ========================================================= -->
             <LinearLayout
+                android:id="@+id/layoutRegisterStep1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:paddingBottom="8dp">
+                android:orientation="vertical">
+
+                <com.example.btproject2.ui.views.HeritageSerifTextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Start your family record"
+                    android:textSize="27sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink"
+                    android:layout_marginBottom="4dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Enter your name and a working email address so we can protect your tree."
+                    android:textSize="13sp"
+                    android:textColor="@color/pillar_ink_2"
+                    android:lineSpacingMultiplier="1.35"
+                    android:layout_marginBottom="16dp" />
+
+                <!-- Live Family Steward Nameplate Preview -->
+                <LinearLayout
+                    android:id="@+id/cardStewardNameplate"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/bg_register_nameplate"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:layout_marginBottom="16dp">
+
+                    <TextView
+                        android:id="@+id/tvNameplateMonogram"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:gravity="center"
+                        android:text="KT"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:fontFamily="serif"
+                        android:textColor="@color/pillar_accent_fg"
+                        android:background="@drawable/bg_register_monogram"
+                        android:layout_marginEnd="12dp" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="FAMILY STEWARD PREVIEW"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.09"
+                            android:textColor="@color/pillar_accent"
+                            android:layout_marginBottom="1dp" />
+
+                        <com.example.btproject2.ui.views.HeritageSerifTextView
+                            android:id="@+id/tvNameplateFullName"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Your Full Name"
+                            android:textSize="16.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink"
+                            android:maxLines="1"
+                            android:ellipsize="end" />
+
+                        <TextView
+                            android:id="@+id/tvNameplateHint"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Carried onto your “Start With Yourself” card"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:maxLines="1"
+                            android:ellipsize="end"
+                            android:layout_marginTop="1dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Full Name Group Header -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="FULL NAME (PHILIPPINE FORMAT)"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08"
+                    android:textColor="@color/pillar_ink_3"
+                    android:layout_marginBottom="6dp" />
+
+                <!-- Grouped Paper Sheet: 2x2 Name Cells with Hairline Dividers -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_register_grouped_sheet"
+                    android:layout_marginBottom="10dp">
+
+                    <!-- Row 1: First Name | Middle Name -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:baselineAligned="false">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:paddingStart="14dp"
+                            android:paddingEnd="12dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="First Name *"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_ink_3"
+                                android:layout_marginBottom="2dp" />
+
+                            <EditText
+                                android:id="@+id/etFirstName"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="24dp"
+                                android:background="@null"
+                                android:hint="e.g. Renzy"
+                                android:inputType="textPersonName|textCapWords"
+                                android:autofillHints="personGivenName"
+                                android:imeOptions="actionNext"
+                                android:textSize="14.5sp"
+                                android:textColor="@color/pillar_ink"
+                                android:textColorHint="@color/pillar_ink_3" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="1dp"
+                            android:layout_height="match_parent"
+                            android:background="@color/pillar_border_hair" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:paddingStart="14dp"
+                            android:paddingEnd="12dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Middle Name"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_ink_3"
+                                android:layout_marginBottom="2dp" />
+
+                            <EditText
+                                android:id="@+id/etMiddleName"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="24dp"
+                                android:background="@null"
+                                android:hint="Optional"
+                                android:inputType="textPersonName|textCapWords"
+                                android:autofillHints="personMiddleName"
+                                android:imeOptions="actionNext"
+                                android:textSize="14.5sp"
+                                android:textColor="@color/pillar_ink"
+                                android:textColorHint="@color/pillar_ink_3" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/pillar_border_hair" />
+
+                    <!-- Row 2: Last Name (1.85) | Suffix (1) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:baselineAligned="false">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1.85"
+                            android:orientation="vertical"
+                            android:paddingStart="14dp"
+                            android:paddingEnd="12dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Last Name *"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_ink_3"
+                                android:layout_marginBottom="2dp" />
+
+                            <EditText
+                                android:id="@+id/etLastName"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="24dp"
+                                android:background="@null"
+                                android:hint="e.g. Bugarin"
+                                android:inputType="textPersonName|textCapWords"
+                                android:autofillHints="personFamilyName"
+                                android:imeOptions="actionNext"
+                                android:textSize="14.5sp"
+                                android:textColor="@color/pillar_ink"
+                                android:textColorHint="@color/pillar_ink_3" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="1dp"
+                            android:layout_height="match_parent"
+                            android:background="@color/pillar_border_hair" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Suffix"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_ink_3"
+                                android:layout_marginBottom="2dp" />
+
+                            <EditText
+                                android:id="@+id/etSuffix"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="24dp"
+                                android:background="@null"
+                                android:hint="Jr., III"
+                                android:inputType="textPersonName|textCapWords"
+                                android:imeOptions="actionNext"
+                                android:textSize="14.5sp"
+                                android:textColor="@color/pillar_ink"
+                                android:textColorHint="@color/pillar_ink_3" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <com.example.btproject2.ui.views.LiveFieldGuardView
+                    android:id="@+id/guardRegisterNames"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:visibility="gone" />
+
+                <!-- Email Address Group -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="EMAIL ADDRESS"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08"
+                    android:textColor="@color/pillar_ink_3"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="6dp" />
 
                 <LinearLayout
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:gravity="center"
-                    android:background="@drawable/circle_dark_action"
-                    android:layout_marginEnd="8dp">
+                    android:id="@+id/layoutEmailSheet"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_register_grouped_sheet"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="11dp"
+                    android:layout_marginBottom="8dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="🌳"
-                        android:textSize="14sp" />
+                        android:text="Verification Email *"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3"
+                        android:layout_marginBottom="2dp" />
+
+                    <EditText
+                        android:id="@+id/etEmail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="26dp"
+                        android:background="@null"
+                        android:hint="name@example.com"
+                        android:inputType="textEmailAddress"
+                        android:autofillHints="emailAddress"
+                        android:importantForAutofill="yes"
+                        android:imeOptions="actionDone"
+                        android:textSize="14.5sp"
+                        android:textColor="@color/pillar_ink"
+                        android:textColorHint="@color/pillar_ink_3" />
                 </LinearLayout>
 
-                <LinearLayout
-                    android:layout_width="0dp"
+                <com.example.btproject2.ui.views.LiveFieldGuardView
+                    android:id="@+id/guardRegisterEmail"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:layout_marginBottom="8dp"
+                    android:visibility="gone" />
+
+                <!-- 4-Layer Live Email Verification Status Strip (Format -> Domain -> Mail Server) -->
+                <LinearLayout
+                    android:id="@+id/layoutEmailVerifyStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_register_email_status_idle"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="10dp"
+                    android:layout_marginBottom="10dp"
+                    android:visibility="gone">
+
+                    <!-- 3-Step Indicator Row -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginBottom="6dp">
+
+                        <!-- Format step -->
+                        <View
+                            android:id="@+id/dotEvFormat"
+                            android:layout_width="8dp"
+                            android:layout_height="8dp"
+                            android:background="@drawable/bg_register_ev_dot_idle"
+                            android:layout_marginEnd="5dp" />
+
+                        <TextView
+                            android:id="@+id/tvEvFormat"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Format"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink_3"
+                            android:layout_marginEnd="12dp" />
+
+                        <!-- Trusted Domain step -->
+                        <View
+                            android:id="@+id/dotEvBurner"
+                            android:layout_width="8dp"
+                            android:layout_height="8dp"
+                            android:background="@drawable/bg_register_ev_dot_idle"
+                            android:layout_marginEnd="5dp" />
+
+                        <TextView
+                            android:id="@+id/tvEvBurner"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Trusted Domain"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink_3"
+                            android:layout_marginEnd="12dp" />
+
+                        <!-- Mail Server MX step -->
+                        <ProgressBar
+                            android:id="@+id/pbEmailVerifyMx"
+                            style="?android:attr/progressBarStyleSmall"
+                            android:layout_width="13dp"
+                            android:layout_height="13dp"
+                            android:indeterminateTint="@color/pillar_accent"
+                            android:layout_marginEnd="5dp"
+                            android:visibility="gone" />
+
+                        <View
+                            android:id="@+id/dotEvMx"
+                            android:layout_width="8dp"
+                            android:layout_height="8dp"
+                            android:background="@drawable/bg_register_ev_dot_idle"
+                            android:layout_marginEnd="5dp" />
+
+                        <TextView
+                            android:id="@+id/tvEvMx"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Mail Server"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink_3" />
+                    </LinearLayout>
+
+                    <!-- Status Message + Optional 1-Tap Typo Fix Pill -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:id="@+id/tvEmailVerifyMsg"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Checking email..."
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:lineSpacingMultiplier="1.25" />
+
+                        <TextView
+                            android:id="@+id/btnFixEmailTypo"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Fix typo"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_accent"
+                            android:background="@drawable/bg_register_domain_chip"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:paddingTop="5dp"
+                            android:paddingBottom="5dp"
+                            android:layout_marginStart="8dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Quick Domain Fill Chips (Non-clipping 4-pill row) -->
+                <HorizontalScrollView
+                    android:id="@+id/scrollDomainChips"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none"
+                    android:layout_marginBottom="18dp">
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -403,160 +620,492 @@
                         android:gravity="center_vertical">
 
                         <TextView
+                            android:id="@+id/chipGmail"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Terms &amp; Conditions"
-                            android:textSize="13sp"
+                            android:text="@gmail.com"
+                            android:textSize="10.5sp"
                             android:textStyle="bold"
-                            android:textColor="@color/text_primary" />
+                            android:textColor="@color/pillar_ink_2"
+                            android:background="@drawable/bg_register_domain_chip"
+                            android:paddingStart="9dp"
+                            android:paddingEnd="9dp"
+                            android:paddingTop="5.5dp"
+                            android:paddingBottom="5.5dp"
+                            android:layout_marginEnd="5dp"
+                            android:clickable="true"
+                            android:focusable="true" />
 
                         <TextView
-                            android:id="@+id/tvTosHeaderBadge"
+                            android:id="@+id/chipYahoo"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Tap card to read"
-                            android:textSize="9.5sp"
-                            android:textColor="@color/gold_accent"
-                            android:background="@drawable/bg_covenant_badge_pill"
-                            android:paddingStart="6dp"
-                            android:paddingEnd="6dp"
-                            android:paddingTop="1dp"
-                            android:paddingBottom="1dp"
-                            android:layout_marginStart="6dp" />
+                            android:text="@yahoo.com"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink_2"
+                            android:background="@drawable/bg_register_domain_chip"
+                            android:paddingStart="9dp"
+                            android:paddingEnd="9dp"
+                            android:paddingTop="5.5dp"
+                            android:paddingBottom="5.5dp"
+                            android:layout_marginEnd="5dp"
+                            android:clickable="true"
+                            android:focusable="true" />
+
+                        <TextView
+                            android:id="@+id/chipOutlook"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@outlook.com"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink_2"
+                            android:background="@drawable/bg_register_domain_chip"
+                            android:paddingStart="9dp"
+                            android:paddingEnd="9dp"
+                            android:paddingTop="5.5dp"
+                            android:paddingBottom="5.5dp"
+                            android:layout_marginEnd="5dp"
+                            android:clickable="true"
+                            android:focusable="true" />
+
+                        <TextView
+                            android:id="@+id/chipIcloud"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@icloud.com"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink_2"
+                            android:background="@drawable/bg_register_domain_chip"
+                            android:paddingStart="9dp"
+                            android:paddingEnd="9dp"
+                            android:paddingTop="5.5dp"
+                            android:paddingBottom="5.5dp"
+                            android:clickable="true"
+                            android:focusable="true" />
                     </LinearLayout>
+                </HorizontalScrollView>
+
+                <!-- Step 1 Primary Continue CTA -->
+                <TextView
+                    android:id="@+id/btnContinueToStep2"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:gravity="center"
+                    android:text="Continue to Security →"
+                    android:textSize="14.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink_3"
+                    android:background="@drawable/bg_register_cta_disabled"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:id="@+id/tvStep1Helper"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="Enter your First Name, Last Name, and a working email to continue."
+                    android:textSize="11.5sp"
+                    android:textColor="@color/pillar_ink_3"
+                    android:layout_marginBottom="16dp" />
+
+                <!-- Already have account -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:orientation="horizontal">
 
                     <TextView
-                        android:id="@+id/tvTosHeaderSubtitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Review all 16 policies to unlock registration."
-                        android:textSize="10.5sp"
-                        android:textColor="@color/dark_subtext"
-                        android:layout_marginTop="1dp" />
+                        android:text="Already have an account? "
+                        android:textSize="13sp"
+                        android:textColor="@color/pillar_ink_2" />
+
+                    <TextView
+                        android:id="@+id/tvGoToLogin"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Sign In"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:padding="4dp" />
                 </LinearLayout>
+            </LinearLayout>
+
+            <!-- =========================================================
+                 STEP 2: PROTECT YOUR FAMILY VAULT (PASSWORD + TERMS)
+                 ========================================================= -->
+            <LinearLayout
+                android:id="@+id/layoutRegisterStep2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.example.btproject2.ui.views.HeritageSerifTextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Protect your family vault"
+                    android:textSize="27sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink"
+                    android:layout_marginBottom="4dp" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="❯"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/dark_subtext"
-                    android:layout_marginStart="4dp" />
-            </LinearLayout>
+                    android:text="Create a strong password and review our stewardship commitment."
+                    android:textSize="13sp"
+                    android:textColor="@color/pillar_ink_2"
+                    android:lineSpacingMultiplier="1.35"
+                    android:layout_marginBottom="14dp" />
 
-            <!-- Subtle Horizontal Divider below header -->
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="@color/forest_card_border" />
-
-            <!-- 2-Column Split Body -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:paddingTop="8dp">
-
-                <!-- Left Column (Policies List, weight 1.35) -->
+                <!-- Compact Identity Recap Banner -->
                 <LinearLayout
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1.35"
-                    android:orientation="vertical"
-                    android:paddingEnd="6dp">
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/bg_register_nameplate"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="12dp"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="10dp"
+                    android:layout_marginBottom="16dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:layout_marginEnd="8dp">
+
+                        <TextView
+                            android:id="@+id/tvStep2RecapName"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Renzy Bugarin"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink"
+                            android:maxLines="1"
+                            android:ellipsize="end" />
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:layout_marginTop="2dp">
+
+                            <TextView
+                                android:id="@+id/tvStep2RecapEmail"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="renzy@gmail.com"
+                                android:textSize="11.5sp"
+                                android:textColor="@color/pillar_ink_2"
+                                android:maxLines="1"
+                                android:ellipsize="end" />
+
+                            <TextView
+                                android:id="@+id/tvStep2VerifiedBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="✓ Verified"
+                                android:textSize="10sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_sage"
+                                android:background="@drawable/bg_register_badge_sage"
+                                android:paddingStart="6dp"
+                                android:paddingEnd="6dp"
+                                android:paddingTop="1dp"
+                                android:paddingBottom="1dp"
+                                android:layout_marginStart="6dp" />
+                        </LinearLayout>
+                    </LinearLayout>
 
                     <TextView
+                        android:id="@+id/btnEditStep1"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="I. Eligibility &amp; PH Family Code (1–4)"
-                        android:textSize="10.5sp"
-                        android:textColor="@color/text_primary"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="II. Clan Stewardship &amp; RA 10173 (5–8)"
-                        android:textSize="10.5sp"
-                        android:textColor="@color/text_primary"
-                        android:maxLines="1"
-                        android:ellipsize="end"
-                        android:layout_marginTop="2dp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="III. Quotas, Conduct &amp; Exports (9–12)"
-                        android:textSize="10.5sp"
-                        android:textColor="@color/text_primary"
-                        android:maxLines="1"
-                        android:ellipsize="end"
-                        android:layout_marginTop="2dp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="IV. Erasure, Liability &amp; PH Law (13–16)"
-                        android:textSize="10.5sp"
-                        android:textColor="@color/text_primary"
-                        android:maxLines="1"
-                        android:ellipsize="end"
-                        android:layout_marginTop="2dp" />
+                        android:text="Edit"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent"
+                        android:background="@drawable/bg_register_domain_chip"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp"
+                        android:clickable="true"
+                        android:focusable="true" />
                 </LinearLayout>
 
-                <!-- Vertical Hairline Divider -->
-                <View
-                    android:layout_width="1dp"
-                    android:layout_height="52dp"
-                    android:background="@color/forest_card_border" />
-
-                <!-- Right Column (Touch target, weight 0.85) -->
-                <LinearLayout
-                    android:id="@+id/layoutCovenantRightAction"
-                    android:layout_width="0dp"
+                <!-- Account Password Header -->
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="0.85"
+                    android:text="ACCOUNT PASSWORD"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08"
+                    android:textColor="@color/pillar_ink_3"
+                    android:layout_marginBottom="6dp" />
+
+                <!-- Grouped Password + Confirm Sheet -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:gravity="center"
-                    android:paddingStart="6dp">
+                    android:background="@drawable/bg_register_grouped_sheet"
+                    android:layout_marginBottom="10dp">
 
-                    <!-- Check/Scroll Box -->
-                    <TextView
-                        android:id="@+id/tvCovenantCheckIcon"
-                        android:layout_width="30dp"
-                        android:layout_height="30dp"
-                        android:gravity="center"
-                        android:text="📜"
-                        android:textSize="12sp"
-                        android:background="@drawable/bg_covenant_box_locked" />
+                    <!-- Password Row -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="6dp"
+                        android:paddingTop="10dp"
+                        android:paddingBottom="10dp">
 
-                    <!-- Action Label -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Password *"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink_3"
+                            android:layout_marginBottom="2dp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <EditText
+                                android:id="@+id/etPassword"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:minHeight="28dp"
+                                android:background="@null"
+                                android:hint="Create a strong password"
+                                android:inputType="textPassword"
+                                android:autofillHints="newPassword"
+                                android:imeOptions="actionNext"
+                                android:textSize="14.5sp"
+                                android:textColor="@color/pillar_ink"
+                                android:textColorHint="@color/pillar_ink_3" />
+
+                            <ImageView
+                                android:id="@+id/btnTogglePassword"
+                                android:layout_width="40dp"
+                                android:layout_height="34dp"
+                                android:padding="8dp"
+                                android:src="@drawable/ic_visibility_off"
+                                app:tint="@color/pillar_ink_3"
+                                android:contentDescription="Show password"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:clickable="true"
+                                android:focusable="true" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/pillar_border_hair" />
+
+                    <!-- Confirm Password Row -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="6dp"
+                        android:paddingTop="10dp"
+                        android:paddingBottom="10dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Confirm Password *"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink_3"
+                            android:layout_marginBottom="2dp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <EditText
+                                android:id="@+id/etConfirmPassword"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:minHeight="28dp"
+                                android:background="@null"
+                                android:hint="Re-enter your password"
+                                android:inputType="textPassword"
+                                android:imeOptions="actionDone"
+                                android:textSize="14.5sp"
+                                android:textColor="@color/pillar_ink"
+                                android:textColorHint="@color/pillar_ink_3" />
+
+                            <ImageView
+                                android:id="@+id/btnToggleConfirmPassword"
+                                android:layout_width="40dp"
+                                android:layout_height="34dp"
+                                android:padding="8dp"
+                                android:src="@drawable/ic_visibility_off"
+                                app:tint="@color/pillar_ink_3"
+                                android:contentDescription="Show password"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:clickable="true"
+                                android:focusable="true" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Shared Theme-Matched Password Strength Block -->
+                <include
+                    android:id="@+id/layoutPasswordStrength"
+                    layout="@layout/layout_password_strength_meter"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp" />
+
+                <!-- Live Password Match Indicator -->
+                <TextView
+                    android:id="@+id/tvPasswordMatchPill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:paddingStart="10dp"
+                    android:paddingTop="5dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="5dp"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    android:text="✓ Passwords match" />
+
+                <!-- Stewardship & Privacy Header -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="CLAN STEWARDSHIP &amp; PRIVACY"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08"
+                    android:textColor="@color/pillar_ink_3"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="6dp" />
+
+                <!-- Clean Single-Row Editorial Terms Strip (Zero Emojis!) -->
+                <LinearLayout
+                    android:id="@+id/layoutTosContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/bg_register_terms_idle"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="13dp"
+                    android:paddingBottom="13dp"
+                    android:layout_marginBottom="18dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <FrameLayout
+                        android:id="@+id/layoutTosIconBox"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/bg_register_icon_emblem"
+                        android:layout_marginEnd="12dp">
+
+                        <ImageView
+                            android:id="@+id/ivTosIcon"
+                            android:layout_width="17dp"
+                            android:layout_height="17dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_doc_minimal"
+                            app:tint="@color/pillar_accent"
+                            android:contentDescription="Terms Icon" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:layout_marginEnd="10dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Terms &amp; Clan Stewardship"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:id="@+id/tvTosHeaderSubtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="16 policies · PH Data Privacy &amp; Family Code"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
                     <TextView
                         android:id="@+id/tvTermsAgreement"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap to Read"
-                        android:textSize="10sp"
+                        android:text="Review"
+                        android:textSize="11.5sp"
                         android:textStyle="bold"
-                        android:textColor="@color/gold_accent"
-                        android:gravity="center"
-                        android:layout_marginTop="3dp" />
+                        android:textColor="@color/pillar_accent"
+                        android:background="@drawable/bg_register_badge_soft"
+                        android:paddingStart="11dp"
+                        android:paddingEnd="11dp"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp" />
 
-                    <!-- Helper / Progress text -->
+                    <!-- Hidden Compatibility Views -->
+                    <TextView
+                        android:id="@+id/tvTosHeaderBadge"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:visibility="gone" />
                     <TextView
                         android:id="@+id/tvTosHint"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="(0/16)"
-                        android:textSize="9sp"
-                        android:textColor="@color/dark_subtext"
-                        android:gravity="center"
-                        android:layout_marginTop="1dp" />
-
-                    <!-- Hidden CheckBox for backward-compatibility -->
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/tvCovenantCheckIcon"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:visibility="gone" />
                     <CheckBox
                         android:id="@+id/cbTermsOfService"
                         android:layout_width="wrap_content"
@@ -565,48 +1114,32 @@
                         android:clickable="false"
                         android:focusable="false" />
                 </LinearLayout>
+
+                <!-- Step 2 Primary Create Account Button -->
+                <TextView
+                    android:id="@+id/btnCreateAccount"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:gravity="center"
+                    android:text="Create Account"
+                    android:textSize="14.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink_3"
+                    android:background="@drawable/bg_register_cta_disabled"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:id="@+id/tvStep2Helper"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="Complete all 4 password checks above."
+                    android:textSize="11.5sp"
+                    android:textColor="@color/pillar_ink_3" />
             </LinearLayout>
+
         </LinearLayout>
-
-        <!-- Create Account Button -->
-        <Button
-            android:id="@+id/btnCreateAccount"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:text="Create Account"
-            android:textSize="16sp"
-            android:textColor="@color/white"
-            android:background="@drawable/btn_disabled_bg"
-            android:enabled="false"
-            android:textAllCaps="false"
-            android:layout_marginBottom="20dp" />
-
-        <!-- Already have account -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:layout_marginBottom="24dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Already have an account? "
-                android:textSize="14sp"
-                android:textColor="@color/text_secondary" />
-
-            <TextView
-                android:id="@+id/tvGoToLogin"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Login"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:textColor="@color/primary"
-                android:clickable="true"
-                android:focusable="true" />
-        </LinearLayout>
-
-    </LinearLayout>
-</ScrollView>
+    </ScrollView>
+</LinearLayout>

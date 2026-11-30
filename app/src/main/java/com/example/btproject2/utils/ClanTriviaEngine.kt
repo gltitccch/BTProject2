@@ -35,15 +35,30 @@ object ClanTriviaEngine {
     fun generateQuestionDeck(
         members: List<Person>,
         maxQuestions: Int = 10,
-        customQuestions: List<TriviaQuestion> = emptyList()
+        customQuestions: List<TriviaQuestion> = emptyList(),
+        privacy: com.example.btproject2.models.PrivacySettings? = null,
+        isViewerMode: Boolean = false
     ): List<TriviaQuestion> {
         val pool = mutableListOf<TriviaQuestion>()
 
-        val cleanMembers = members.filter { it.firstName.isNotBlank() || it.lastName.isNotBlank() }
+        val role = if (isViewerMode) {
+            TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+        } else {
+            TreePrivacyPolicyEngine.EffectiveTreeRole.OWNER
+        }
+        val cleanMembers = members
+            .filter { it.firstName.isNotBlank() || it.lastName.isNotBlank() }
+            .map { TreePrivacyPolicyEngine.redactPersonForRole(it, privacy, role) }
 
-        // 1. Procedural tree questions
+        // 1. Procedural tree questions (automatically skip hidden birth dates & protected profiles)
         pool.addAll(generateKinshipQuestions(cleanMembers))
-        pool.addAll(generateBirthdayQuestions(cleanMembers))
+        val skipAllBirthdays = isViewerMode && (privacy?.hideBirthDates == true)
+        if (!skipAllBirthdays) {
+            val birthdayEligible = cleanMembers.filter {
+                !TreePrivacyPolicyEngine.shouldHideBirthDate(it, privacy, role)
+            }
+            pool.addAll(generateBirthdayQuestions(birthdayEligible))
+        }
         pool.addAll(generateRootsQuestions(cleanMembers))
         pool.addAll(generatePortraitOrSilhouetteQuestions(cleanMembers))
 

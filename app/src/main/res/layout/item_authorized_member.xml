@@ -3,30 +3,40 @@
     android:id="@+id/cardAuthorizedMemberRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:background="@drawable/card_bg"
-    android:padding="12dp"
-    android:layout_marginBottom="8dp">
+    android:orientation="vertical">
 
-    <!-- Top Member Summary Row -->
+    <!-- Hairline Separator Between Rows -->
+    <View
+        android:id="@+id/viewMemberHairline"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/pillar_border_hair"
+        android:visibility="visible" />
+
+    <!-- Member Header Row -->
     <LinearLayout
         android:id="@+id/rowMemberHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
+        android:paddingStart="15dp"
+        android:paddingEnd="15dp"
+        android:paddingTop="13dp"
+        android:paddingBottom="13dp"
         android:background="?attr/selectableItemBackground">
 
         <TextView
             android:id="@+id/tvMemberAvatar"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:gravity="center"
-            android:text="U"
-            android:textSize="14sp"
+            android:text="YC"
+            android:fontFamily="serif"
+            android:textSize="13sp"
             android:textStyle="bold"
-            android:textColor="@color/white"
-            android:background="@drawable/avatar_bg"
+            android:textColor="@color/pillar_accent_fg"
+            android:background="@drawable/bg_pillar_seal_circle"
             android:layout_marginEnd="12dp" />
 
         <LinearLayout
@@ -39,19 +49,23 @@
                 android:id="@+id/tvMemberName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="User Name"
-                android:textSize="14sp"
+                android:text="Member Name"
+                android:textSize="13.5sp"
                 android:textStyle="bold"
-                android:textColor="@color/text_primary" />
+                android:textColor="@color/pillar_ink"
+                android:maxLines="1"
+                android:ellipsize="end" />
 
             <TextView
                 android:id="@+id/tvMemberEmail"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="user@email.com"
-                android:textSize="12sp"
-                android:textColor="@color/text_secondary"
-                android:layout_marginTop="2dp" />
+                android:text="member@email.com"
+                android:textSize="11.5sp"
+                android:textColor="@color/pillar_ink_2"
+                android:layout_marginTop="2dp"
+                android:maxLines="1"
+                android:ellipsize="end" />
         </LinearLayout>
 
         <TextView
@@ -59,76 +73,104 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Editor ▾"
-            android:textSize="12sp"
+            android:textSize="11.5sp"
             android:textStyle="bold"
-            android:textColor="@color/primary"
-            android:background="@drawable/tag_lineal_bg"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="5dp"
-            android:paddingBottom="5dp" />
+            android:textColor="@color/pillar_ink_2"
+            android:layout_marginStart="8dp" />
     </LinearLayout>
 
-    <!-- Direction 3: Inline Expandable Action Drawer (For Non-Owner Members) -->
+    <!-- Calm Inline Action Drawer (Non-Owner Editable Members Only) -->
     <LinearLayout
         android:id="@+id/layoutInlineMemberActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:visibility="gone"
-        android:layout_marginTop="10dp">
+        android:paddingStart="63dp"
+        android:paddingEnd="15dp"
+        android:paddingBottom="13dp">
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/card_border"
-            android:layout_marginBottom="10dp" />
-
+        <!-- Role Toggle Row: Editor | Viewer -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:orientation="horizontal">
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnInlineSetEditor"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="34dp"
                 android:layout_weight="1"
-                android:text="🌿 Set Editor"
+                android:text="Editor"
                 android:textSize="11.5sp"
                 android:textStyle="bold"
-                android:textColor="@color/text_primary"
-                android:background="@drawable/btn_outline_bg"
+                android:textColor="@color/pillar_ink"
+                android:background="@drawable/bg_pillar_btn_secondary"
                 android:textAllCaps="false"
+                android:stateListAnimator="@null"
                 android:layout_marginEnd="6dp" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnInlineSetViewer"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="34dp"
                 android:layout_weight="1"
-                android:text="🌱 Set Viewer"
+                android:text="Viewer"
                 android:textSize="11.5sp"
                 android:textStyle="bold"
-                android:textColor="@color/text_primary"
-                android:background="@drawable/btn_outline_bg"
+                android:textColor="@color/pillar_ink"
+                android:background="@drawable/bg_pillar_btn_secondary"
                 android:textAllCaps="false"
+                android:stateListAnimator="@null" />
+        </LinearLayout>
+
+        <!-- Continuity Row: Backup Steward | Transfer Owner -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="7dp">
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnInlineBackupSteward"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:text="Backup Steward"
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_ink"
+                android:background="@drawable/bg_pillar_btn_secondary"
+                android:textAllCaps="false"
+                android:stateListAnimator="@null"
                 android:layout_marginEnd="6dp" />
 
             <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnInlineRemoveMember"
+                android:id="@+id/btnInlineTransferOwner"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="34dp"
                 android:layout_weight="1"
-                android:text="🗑 Remove"
+                android:text="Transfer Owner"
                 android:textSize="11.5sp"
                 android:textStyle="bold"
-                android:textColor="#EF4444"
-                android:background="@drawable/badge_pill_dark"
-                android:textAllCaps="false" />
+                android:textColor="@color/pillar_ink"
+                android:background="@drawable/bg_pillar_btn_secondary"
+                android:textAllCaps="false"
+                android:stateListAnimator="@null" />
         </LinearLayout>
+
+        <!-- Remove Row -->
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnInlineRemoveMember"
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:layout_marginTop="7dp"
+            android:text="Remove from Tree"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            android:textColor="@color/folio_danger"
+            android:background="@drawable/bg_pillar_btn_danger_soft"
+            android:textAllCaps="false"
+            android:stateListAnimator="@null" />
     </LinearLayout>
-
 </LinearLayout>
-

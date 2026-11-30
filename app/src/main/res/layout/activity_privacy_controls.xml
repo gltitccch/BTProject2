@@ -1,376 +1,536 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootPrivacyControls"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/background">
+    android:background="@color/pillar_bg">
 
-    <!-- Top Green Header -->
+    <!-- Top Navigation Bar (Clean Style C Pill Back + Guide Button) -->
+    <LinearLayout
+        android:id="@+id/layoutPrivacyHeaderBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="10dp">
+
+        <TextView
+            android:id="@+id/btnBack"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:gravity="center"
+            android:paddingStart="13dp"
+            android:paddingEnd="13dp"
+            android:text="← Back"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:textColor="@color/pillar_accent"
+            android:background="@drawable/bg_pillar_chip"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/btnQuickAssistPrivacy"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:gravity="center"
+            android:paddingStart="13dp"
+            android:paddingEnd="13dp"
+            android:text="Guide"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="@color/pillar_accent"
+            android:background="@drawable/bg_pillar_guide_pill"
+            android:clickable="true"
+            android:focusable="true" />
+    </LinearLayout>
+
+    <!-- Editorial Title & Active Tree Context -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:background="@color/forest_bg"
         android:paddingStart="20dp"
         android:paddingEnd="20dp"
-        android:paddingTop="36dp"
-        android:paddingBottom="20dp">
-
-        <!-- Header Navigation Bar -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginBottom="12dp">
-
-            <TextView
-                android:id="@+id/btnBack"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:background="@drawable/bg_nav_back_pill"
-                android:gravity="center_vertical"
-                android:paddingStart="12dp"
-                android:paddingEnd="14dp"
-                android:text="← Back"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="@color/primary"
-                android:clickable="true"
-                android:focusable="true" />
-
-            <View
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-
-            <TextView
-                android:id="@+id/btnQuickAssistPrivacy"
-                android:layout_width="wrap_content"
-                android:layout_height="30dp"
-                android:gravity="center_vertical"
-                android:drawableStart="@drawable/ic_pillar_compass_sm"
-                android:drawablePadding="5dp"
-                android:text="Guide"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:textColor="@color/pillar_accent"
-                android:background="@drawable/bg_pillar_guide_pill"
-                android:paddingStart="9dp"
-                android:paddingEnd="10dp"
-                android:clickable="true"
-                android:focusable="true" />
-        </LinearLayout>
+        android:paddingBottom="10dp">
 
         <TextView
+            android:id="@+id/tvPrivacyHeaderTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Privacy &amp; access"
-            android:textSize="22sp"
+            android:text="Privacy &amp; Access"
+            android:fontFamily="serif"
+            android:textSize="26sp"
             android:textStyle="bold"
-            android:textColor="@color/text_primary" />
+            android:textColor="@color/pillar_ink" />
 
         <TextView
+            android:id="@+id/tvPrivacyHeaderSubtitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Manage tree permissions and member visibility."
-            android:textSize="13sp"
-            android:textColor="@color/text_secondary"
-            android:layout_marginTop="4dp" />
+            android:text="Checking your tree access..."
+            android:textSize="12.5sp"
+            android:textColor="@color/pillar_ink_2"
+            android:layout_marginTop="2dp" />
     </LinearLayout>
 
-    <!-- STATE 1: OWNER VIEW (Figure 14, Screen 03) -->
+    <!-- Fail-Closed Initial Loading State (Never Flashes Owner Controls Before Role Check) -->
+    <LinearLayout
+        android:id="@+id/layoutPrivacyLoading"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:padding="28dp"
+        android:visibility="visible">
+
+        <ProgressBar
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:indeterminateTint="@color/pillar_accent" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Verifying your role and privacy rules..."
+            android:textSize="13sp"
+            android:textColor="@color/pillar_ink_2"
+            android:layout_marginTop="12dp" />
+    </LinearLayout>
+
+    <!-- ================================================================ -->
+    <!-- OWNER / CO-OWNER CONSOLE (CONCEPT 1 — ARCHIVE LEDGER)            -->
+    <!-- ================================================================ -->
     <ScrollView
         android:id="@+id/layoutOwnerView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:visibility="visible">
+        android:visibility="gone"
+        android:clipToPadding="false"
+        android:scrollbars="none">
 
         <LinearLayout
+            android:id="@+id/layoutOwnerScrollContent"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="32dp">
 
-            <!-- TREE VISIBILITY -->
+            <!-- Urgent 7-Day Recovery Warning Banner (Visible Only When Countdown Active) -->
+            <LinearLayout
+                android:id="@+id/layoutRecoveryWarningBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_privacy_warning_strip"
+                android:padding="14dp"
+                android:layout_marginBottom="14dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:src="@drawable/ic_pillar_alert"
+                        app:tint="@color/folio_danger"
+                        android:layout_marginEnd="7dp"
+                        android:contentDescription="@null" />
+
+                    <TextView
+                        android:id="@+id/tvRecoveryBannerTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Recovery Countdown · 7 Days Left"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/folio_danger" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvRecoveryBannerMessage"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Your Backup Steward requested stewardship recovery. If your account is safe, stop this countdown with your 4-digit PIN."
+                    android:textSize="11.5sp"
+                    android:textColor="@color/pillar_ink"
+                    android:lineSpacingMultiplier="1.3"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="10dp" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnCancelStewardshipRecovery"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:text="Cancel Recovery (Enter PIN)"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFFFFF"
+                    android:background="@drawable/bg_pillar_btn_danger"
+                    android:textAllCaps="false"
+                    android:stateListAnimator="@null" />
+            </LinearLayout>
+
+            <!-- 1. TREE ACCESS -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Tree visibility"
-                android:textSize="14sp"
+                android:text="TREE ACCESS"
+                android:textSize="10sp"
                 android:textStyle="bold"
-                android:textColor="@color/text_primary"
+                android:letterSpacing="0.10"
+                android:textColor="@color/pillar_ink_3"
+                android:layout_marginStart="2dp"
+                android:layout_marginTop="4dp"
                 android:layout_marginBottom="8dp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/card_bg"
-                android:padding="16dp"
-                android:layout_marginBottom="24dp">
+                android:orientation="vertical"
+                android:background="@drawable/bg_pillar_card_18">
 
+                <!-- Invite Key Row -->
                 <LinearLayout
-                    android:layout_width="0dp"
+                    android:id="@+id/rowInviteKey"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <FrameLayout
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/bg_pillar_ic_copper"
+                        android:layout_marginEnd="12dp">
+
+                        <ImageView
+                            android:layout_width="17dp"
+                            android:layout_height="17dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_key"
+                            app:tint="@color/pillar_accent"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvInviteKeyRowTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Invite Key · ------"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:id="@+id/tvInviteKeyRowSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Tap to copy, set expiry, limit uses, or pause"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Private tree"
-                        android:textSize="15sp"
+                        android:text="›"
+                        android:textSize="17sp"
                         android:textStyle="bold"
-                        android:textColor="@color/text_primary" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Only you and authorized members can access this tree."
-                        android:textSize="12sp"
-                        android:textColor="@color/text_secondary"
-                        android:layout_marginTop="2dp" />
+                        android:textColor="@color/pillar_ink_3"
+                        android:layout_marginStart="6dp" />
                 </LinearLayout>
 
-                <Switch
-                    android:id="@+id/switchPrivateTree"
-                    android:layout_width="wrap_content"
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair" />
+
+                <!-- Private Tree Switch (Auto-Saves, Spotlight Target) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:checked="true" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:layout_marginEnd="12dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Private tree"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Only approved family members can open this tree"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <Switch
+                        android:id="@+id/switchPrivateTree"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:track="@drawable/bg_pillar_switch_track"
+                        android:thumb="@drawable/bg_pillar_switch_thumb"
+                        android:splitTrack="false"
+                        android:showText="false" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair" />
+
+                <!-- Emergency Lock Switch (PIN-Verified When Locking) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp">
+
+                    <FrameLayout
+                        android:id="@+id/wrapLockIcon"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/bg_pillar_ic_slate"
+                        android:layout_marginEnd="12dp">
+
+                        <ImageView
+                            android:id="@+id/ivEmergencyLockIcon"
+                            android:layout_width="17dp"
+                            android:layout_height="17dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_lock"
+                            app:tint="@color/pillar_slate"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:layout_marginEnd="10dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Emergency Lock"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:id="@+id/tvEmergencyLockSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Unlocked · Freezes all joins, edits &amp; merges when active"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <Switch
+                        android:id="@+id/switchEmergencyLock"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:track="@drawable/bg_pillar_switch_track"
+                        android:thumb="@drawable/bg_pillar_switch_thumb"
+                        android:splitTrack="false"
+                        android:showText="false" />
+                </LinearLayout>
             </LinearLayout>
 
-            <!-- AUTHORIZED MEMBERS -->
+            <!-- 2. PEOPLE & REQUESTS -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginBottom="10dp">
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp">
 
                 <TextView
-                    android:id="@+id/tvAuthorizedTitle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Authorized members"
-                    android:textSize="14sp"
+                    android:text="PEOPLE &amp; REQUESTS"
+                    android:textSize="10sp"
                     android:textStyle="bold"
-                    android:textColor="@color/text_primary" />
+                    android:letterSpacing="0.10"
+                    android:textColor="@color/pillar_ink_3" />
 
                 <TextView
                     android:id="@+id/btnInviteMember"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="+ Invite"
-                    android:textSize="14sp"
+                    android:text="+ Invite Key"
+                    android:textSize="12sp"
                     android:textStyle="bold"
-                    android:textColor="@color/primary"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp"
+                    android:textColor="@color/pillar_accent"
                     android:paddingTop="4dp"
                     android:paddingBottom="4dp"
                     android:clickable="true"
                     android:focusable="true" />
             </LinearLayout>
 
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvAuthorizedMembers"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:nestedScrollingEnabled="false"
-                android:layout_marginBottom="16dp" />
+                android:orientation="vertical"
+                android:background="@drawable/bg_pillar_card_18">
 
-            <!-- UNIFIED PENDING ACCESS & ROLE REQUESTS HUB IN PRIVACY & ACCESS -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardPendingJoinRequestsTile"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:visibility="visible"
-                app:cardCornerRadius="14dp"
-                app:cardElevation="2dp"
-                app:strokeWidth="1.5dp"
-                app:strokeColor="@color/gold_accent"
-                app:cardBackgroundColor="@color/forest_card">
-
-                <LinearLayout
-                    android:id="@+id/btnOpenPendingJoinRequestsSheet"
+                <!-- Authorized Members Inline Hairline List -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvAuthorizedMembers"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="14dp"
-                    android:background="?attr/selectableItemBackground">
+                    android:nestedScrollingEnabled="false"
+                    android:overScrollMode="never" />
 
-                    <TextView
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:gravity="center"
-                        android:text="🔑"
-                        android:textSize="18sp"
-                        android:background="@drawable/badge_pill_dark"
-                        android:layout_marginEnd="12dp" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/tvPendingJoinRequestsTitle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Pending Access &amp; Role Requests"
-                            android:textSize="14.5sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_primary" />
-
-                        <TextView
-                            android:id="@+id/tvPendingJoinRequestsSubtitle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="0 Join Requests • 0 Role Upgrades — tap to review"
-                            android:textSize="12sp"
-                            android:textColor="@color/text_secondary"
-                            android:layout_marginTop="2dp" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:id="@+id/tvPendingJoinCountBadge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="0 Pending"
-                        android:textSize="11.5sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/btn_gold_text"
-                        android:background="@drawable/badge_pill_gold"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="4dp"
-                        android:layout_marginEnd="8dp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="›"
-                        android:textSize="22sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/gold_accent" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- OUTGOING PENDING JOIN REQUEST TILE (For Users Who Own One Tree & Requested to Join Another Tree) -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardOutgoingPendingJoinTile"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:visibility="gone"
-                app:cardCornerRadius="14dp"
-                app:cardElevation="2dp"
-                app:strokeWidth="1.5dp"
-                app:strokeColor="@color/gold_accent"
-                app:cardBackgroundColor="@color/forest_card">
-
+                <!-- Outgoing Pending Join Indicator (When Signed-In User Also Applied Elsewhere) -->
                 <LinearLayout
-                    android:id="@+id/btnOpenOutgoingPendingJoin"
+                    android:id="@+id/cardOutgoingPendingJoinTile"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="14dp"
-                    android:background="?attr/selectableItemBackground">
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-                    <com.example.btproject2.views.PendingSandHourglassView
-                        android:id="@+id/viewOutgoingMiniHourglass"
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:layout_marginEnd="12dp" />
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/pillar_border_hair" />
 
                     <LinearLayout
-                        android:layout_width="0dp"
+                        android:id="@+id/btnOpenOutgoingPendingJoin"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground">
 
-                        <TextView
-                            android:id="@+id/tvOutgoingPendingTreeTitle"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:text="Your Join Request: Family Tree"
-                            android:textSize="14sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_primary" />
+                            android:layout_weight="1"
+                            android:orientation="vertical">
 
-                        <TextView
-                            android:id="@+id/tvOutgoingPendingTreeSubtitle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Waiting for tree owner acceptance • Tap to view or cancel"
-                            android:textSize="12sp"
-                            android:textColor="@color/text_secondary"
-                            android:layout_marginTop="2dp" />
+                            <TextView
+                                android:id="@+id/tvOutgoingPendingTreeTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Join Request Sent"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_accent" />
+
+                            <TextView
+                                android:id="@+id/tvOutgoingPendingTreeSubtitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Waiting for approval"
+                                android:textSize="11.5sp"
+                                android:textColor="@color/pillar_ink_2"
+                                android:layout_marginTop="2dp" />
+                        </LinearLayout>
                     </LinearLayout>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="● Pending"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/btn_gold_text"
-                        android:background="@drawable/badge_pill_gold"
-                        android:paddingHorizontal="9dp"
-                        android:paddingVertical="4dp"
-                        android:layout_marginEnd="6dp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="›"
-                        android:textSize="22sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/gold_accent" />
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
 
-            <!-- ISOLATED PENDING REQUESTS ENTRY TILE (Zero Flooding) -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardPendingRequestsTile"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="20dp"
-                android:visibility="gone"
-                app:cardCornerRadius="14dp"
-                app:cardElevation="2dp"
-                app:strokeWidth="1.5dp"
-                app:strokeColor="@color/gold_accent"
-                app:cardBackgroundColor="@color/forest_card">
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair" />
 
+                <!-- Pending Requests Row With Live Emerald Indicator Dot -->
                 <LinearLayout
                     android:id="@+id/btnOpenPendingRequestsSheet"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="14dp"
-                    android:background="?attr/selectableItemBackground">
+                    android:padding="14dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
 
-                    <TextView
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:gravity="center"
-                        android:text="🍃"
-                        android:textSize="18sp"
-                        android:background="@drawable/badge_pill_dark"
-                        android:layout_marginEnd="12dp" />
+                    <FrameLayout
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="11dp"
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
+
+                        <FrameLayout
+                            android:id="@+id/wrapPendingClockBg"
+                            android:layout_width="34dp"
+                            android:layout_height="34dp"
+                            android:layout_gravity="center"
+                            android:background="@drawable/bg_pillar_ic_slate">
+
+                            <ImageView
+                                android:id="@+id/ivPendingClockIcon"
+                                android:layout_width="17dp"
+                                android:layout_height="17dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/ic_pillar_clock"
+                                app:tint="@color/pillar_slate"
+                                android:contentDescription="@null" />
+                        </FrameLayout>
+
+                        <View
+                            android:id="@+id/viewPrivacyPendingDot"
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:layout_gravity="top|end"
+                            android:background="@drawable/bg_live_indicator_green"
+                            android:visibility="gone" />
+                    </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -379,21 +539,20 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/tvPendingRequestsTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Pending Role Requests"
-                            android:textSize="14.5sp"
+                            android:text="Pending Requests"
+                            android:textSize="13.5sp"
                             android:textStyle="bold"
-                            android:textColor="@color/text_primary" />
+                            android:textColor="@color/pillar_ink" />
 
                         <TextView
-                            android:id="@+id/tvPendingRequestsSubtitle"
+                            android:id="@+id/tvPendingRequestsSub"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Tap to review and grant Editor keys"
-                            android:textSize="12sp"
-                            android:textColor="@color/text_secondary"
+                            android:text="0 join · 0 role upgrade"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
                             android:layout_marginTop="2dp" />
                     </LinearLayout>
 
@@ -401,456 +560,906 @@
                         android:id="@+id/tvPendingCountBadge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="1 Pending"
+                        android:text="None"
                         android:textSize="11.5sp"
                         android:textStyle="bold"
-                        android:textColor="@color/btn_gold_text"
-                        android:background="@drawable/badge_pill_gold"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="4dp"
-                        android:layout_marginEnd="8dp" />
+                        android:textColor="@color/pillar_ink_3"
+                        android:layout_marginEnd="6dp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="›"
-                        android:textSize="22sp"
+                        android:textSize="17sp"
                         android:textStyle="bold"
-                        android:textColor="@color/gold_accent" />
+                        android:textColor="@color/pillar_ink_3" />
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- Hidden legacy container retained for zero crash risk -->
-            <LinearLayout
-                android:id="@+id/layoutPendingRequests"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:visibility="gone">
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rvPendingRequests"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
             </LinearLayout>
 
-            <!-- HIDDEN INFORMATION (REDACTION) -->
+            <!-- 3. HIDDEN FROM VIEWERS -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Hidden information"
-                android:textSize="14sp"
+                android:text="HIDDEN FROM VIEWERS"
+                android:textSize="10sp"
                 android:textStyle="bold"
-                android:textColor="@color/text_primary"
-                android:layout_marginBottom="2dp" />
+                android:letterSpacing="0.10"
+                android:textColor="@color/pillar_ink_3"
+                android:layout_marginStart="2dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Hidden from non-owner viewers"
-                android:textSize="12sp"
-                android:textColor="@color/text_secondary"
-                android:layout_marginBottom="10dp" />
-
-            <!-- Hide Birth Dates -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/card_bg"
-                android:padding="14dp"
-                android:layout_marginBottom="8dp">
+                android:orientation="vertical"
+                android:background="@drawable/bg_pillar_card_18">
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Hide birth dates"
-                    android:textSize="14sp"
-                    android:textColor="@color/text_primary" />
-
-                <Switch
-                    android:id="@+id/switchHideBirthDates"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
-            </LinearLayout>
-
-            <!-- Hide Notes -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/card_bg"
-                android:padding="14dp"
-                android:layout_marginBottom="8dp">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Hide notes"
-                    android:textSize="14sp"
-                    android:textColor="@color/text_primary" />
-
-                <Switch
-                    android:id="@+id/switchHideNotes"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
-            </LinearLayout>
-
-            <!-- Hide Deceased Status -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/card_bg"
-                android:padding="14dp"
-                android:layout_marginBottom="24dp">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Hide deceased status"
-                    android:textSize="14sp"
-                    android:textColor="@color/text_primary" />
-
-                <Switch
-                    android:id="@+id/switchHideDeceasedStatus"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
-            </LinearLayout>
-
-            <!-- Save Button -->
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnSavePrivacy"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:text="Save Privacy Settings"
-                android:textSize="15sp"
-                android:textStyle="bold"
-                android:textColor="@color/btn_gold_text"
-                android:background="@drawable/btn_primary_bg"
-                android:textAllCaps="false"
-                android:layout_marginBottom="14dp" />
-
-            <!-- View 16-Clause Terms & Clan Stewardship Covenant Reference Card -->
-            <LinearLayout
-                android:id="@+id/btnPrivacyViewTermsCovenant"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/card_bg"
-                android:padding="14dp"
-                android:layout_marginBottom="20dp"
-                android:clickable="true"
-                android:focusable="true">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="📜"
-                    android:textSize="18sp"
-                    android:layout_marginEnd="12dp" />
-
+                <!-- Protect Living Relatives (RA 10173) -->
                 <LinearLayout
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp">
 
-                    <TextView
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:layout_marginEnd="12dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Protect living relatives"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Shields living birth dates, notes &amp; docs (RA 10173)"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <Switch
+                        android:id="@+id/switchProtectLiving"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Terms &amp; Clan Stewardship Covenant"
+                        android:track="@drawable/bg_pillar_switch_track"
+                        android:thumb="@drawable/bg_pillar_switch_thumb"
+                        android:splitTrack="false"
+                        android:showText="false" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair" />
+
+                <!-- Hide All Birth Dates (Spotlight Target) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:layout_marginEnd="12dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Hide all birth dates"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Applied across charts, search, exports, trivia &amp; alerts"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <Switch
+                        android:id="@+id/switchHideBirthDates"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:track="@drawable/bg_pillar_switch_track"
+                        android:thumb="@drawable/bg_pillar_switch_thumb"
+                        android:splitTrack="false"
+                        android:showText="false" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair" />
+
+                <!-- Hide Personal Notes -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Hide personal notes"
                         android:textSize="13.5sp"
                         android:textStyle="bold"
-                        android:textColor="@color/text_primary" />
+                        android:textColor="@color/pillar_ink"
+                        android:layout_marginEnd="12dp" />
+
+                    <Switch
+                        android:id="@+id/switchHideNotes"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:track="@drawable/bg_pillar_switch_track"
+                        android:thumb="@drawable/bg_pillar_switch_thumb"
+                        android:splitTrack="false"
+                        android:showText="false" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair" />
+
+                <!-- Hide Deceased Status -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Hide deceased status"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink"
+                        android:layout_marginEnd="12dp" />
+
+                    <Switch
+                        android:id="@+id/switchHideDeceasedStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:track="@drawable/bg_pillar_switch_track"
+                        android:thumb="@drawable/bg_pillar_switch_thumb"
+                        android:splitTrack="false"
+                        android:showText="false" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair" />
+
+                <!-- Subtle Footer Preview Link -->
+                <LinearLayout
+                    android:id="@+id/btnPreviewViewerMode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="11dp"
+                    android:paddingBottom="11dp"
+                    android:background="@color/pillar_surface_tint"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:src="@drawable/ic_pillar_eye"
+                        app:tint="@color/pillar_accent"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="@null" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Preview what a Viewer sees"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Review all 16 legal, RA 10173 privacy &amp; preservation clauses"
-                        android:textSize="11.5sp"
-                        android:textColor="@color/text_secondary"
-                        android:layout_marginTop="2dp" />
+                        android:text="›"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent" />
                 </LinearLayout>
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Read ›"
-                    android:textSize="12.5sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/gold_accent" />
             </LinearLayout>
 
+            <!-- 4. STEWARDSHIP & SAFETY -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="STEWARDSHIP &amp; SAFETY"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.10"
+                android:textColor="@color/pillar_ink_3"
+                android:layout_marginStart="2dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_pillar_card_18">
+
+                <!-- Role Permissions -->
+                <LinearLayout
+                    android:id="@+id/rowRolePermissions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Role Permissions"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:id="@+id/tvRolePermissionsSummary"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Delete is Owner-only · Exports locked for Viewers"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3"
+                        android:layout_marginStart="6dp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair" />
+
+                <!-- Owner Continuity & Transfer -->
+                <LinearLayout
+                    android:id="@+id/rowOwnerContinuity"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Owner Continuity &amp; Transfer"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:id="@+id/tvContinuityRowSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="No Backup Steward set · PIN protected"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvContinuityRowBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="7d active"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/folio_danger"
+                        android:layout_marginEnd="6dp"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair" />
+
+                <!-- Security Activity Log -->
+                <LinearLayout
+                    android:id="@+id/rowSecurityLog"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Security Activity Log"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:id="@+id/tvSecurityLogRowSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Review recent role, key &amp; export events"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3"
+                        android:layout_marginStart="6dp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair" />
+
+                <!-- Terms & Clan Stewardship Covenant -->
+                <LinearLayout
+                    android:id="@+id/btnPrivacyViewTermsCovenant"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Terms &amp; Clan Stewardship Covenant"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_2" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 
-    <!-- STATE 2: RESTRICTED / OWNER-ONLY BOTANICAL GATE (Figure 14, Screen 04) -->
-    <LinearLayout
-        android:id="@+id/layoutOwnerGate"
+    <!-- ================================================================ -->
+    <!-- TAILORED NON-OWNER VIEW (BACKUP STEWARD / EDITOR / VIEWER)       -->
+    <!-- ================================================================ -->
+    <ScrollView
+        android:id="@+id/layoutNonOwnerView"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="12dp"
-        android:orientation="vertical"
-        android:gravity="center_horizontal"
-        android:background="@drawable/bg_botanical_flash_card"
-        android:paddingHorizontal="18dp"
-        android:paddingTop="18dp"
-        android:paddingBottom="16dp"
-        android:visibility="gone">
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone"
+        android:clipToPadding="false"
+        android:scrollbars="none">
 
-        <!-- 60fps Growing Family Tree Stage (Sprout -> Branch -> Canopy) -->
-        <com.example.btproject2.views.BotanicalRoleStageView
-            android:id="@+id/gateBotanicalStageView"
-            android:layout_width="match_parent"
-            android:layout_height="160dp"
-            android:layout_marginBottom="6dp" />
-
-        <!-- Botanical Role Badge Pill -->
-        <TextView
-            android:id="@+id/tvGateRoleBadgePill"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="🌱 YOU'RE CURRENTLY A VIEWER (SPROUT)"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.04"
-            android:textColor="#4ADE80"
-            android:background="@drawable/bg_botanical_role_pill"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="5dp"
-            android:layout_marginBottom="8dp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Deep Roots Privacy &amp; Access"
-            android:textSize="20sp"
-            android:textStyle="bold"
-            android:fontFamily="serif"
-            android:textColor="#F4F7F4"
-            android:layout_marginBottom="4dp" />
-
-        <TextView
-            android:id="@+id/tvGateSubtitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="This part of the grove requires the 🌳 Root &amp; Canopy Keeper (Owner) badge."
-            android:textSize="12sp"
-            android:textColor="#9DB2A4"
-            android:gravity="center"
-            android:lineSpacingExtra="2dp"
-            android:layout_marginBottom="13dp" />
-
-        <!-- Botanical Capabilities Card -->
         <LinearLayout
+            android:id="@+id/layoutNonOwnerScrollContent"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:background="@drawable/bg_botanical_capabilities_box"
-            android:paddingHorizontal="13dp"
-            android:paddingVertical="11dp"
-            android:layout_marginBottom="13dp">
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="32dp">
 
+            <!-- Role Crest Summary -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_pillar_card_tint_22"
+                android:padding="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <FrameLayout
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="@drawable/bg_pillar_seal_circle"
+                        android:layout_marginEnd="12dp">
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_pillar_shield"
+                            app:tint="@color/pillar_accent"
+                            android:contentDescription="@null" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvNonOwnerRoleTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Viewer · Read-Only"
+                            android:fontFamily="serif"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:id="@+id/tvNonOwnerRoleMeta"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Tree access summary"
+                            android:textSize="12sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvNonOwnerRoleDesc"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Privacy switches and invite keys belong to the Tree Owner."
+                    android:textSize="12.5sp"
+                    android:textColor="@color/pillar_ink_2"
+                    android:lineSpacingMultiplier="1.35"
+                    android:layout_marginTop="12dp" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnGateSendLeafRequest"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="14dp"
+                    android:text="Request Editor Access"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_accent_fg"
+                    android:background="@drawable/bg_pillar_btn_primary"
+                    android:textAllCaps="false"
+                    android:stateListAnimator="@null"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Backup Steward 7-Day Recovery Section -->
+            <LinearLayout
+                android:id="@+id/layoutStewardRecoveryCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="18dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="OWNER ACCOUNT CONTINUITY"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.10"
+                    android:textColor="@color/pillar_ink_3"
+                    android:layout_marginStart="2dp"
+                    android:layout_marginBottom="8dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_pillar_card_18"
+                    android:padding="15dp">
+
+                    <TextView
+                        android:id="@+id/tvStewardRecoveryStatusTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Start Lost-Owner Recovery"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink" />
+
+                    <TextView
+                        android:id="@+id/tvStewardRecoveryStatusDesc"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="If the owner permanently lost their account, start a 7-day waiting period. The owner receives an instant alert and can cancel anytime with their 4-digit PIN."
+                        android:textSize="12sp"
+                        android:textColor="@color/pillar_ink_2"
+                        android:lineSpacingMultiplier="1.3"
+                        android:layout_marginTop="5dp" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnRequestStewardshipRecovery"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="12dp"
+                        android:text="Request Stewardship Recovery (7-Day Wait)"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent_fg"
+                        android:background="@drawable/bg_pillar_btn_primary"
+                        android:textAllCaps="false"
+                        android:stateListAnimator="@null" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- How Viewer Currently Sees Relatives (Shown to Viewers) -->
+            <LinearLayout
+                android:id="@+id/layoutNonOwnerViewerPreview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="18dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="HOW YOU CURRENTLY SEE RELATIVES"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.10"
+                    android:textColor="@color/pillar_ink_3"
+                    android:layout_marginStart="2dp"
+                    android:layout_marginBottom="8dp" />
+
+                <LinearLayout
+                    android:id="@+id/rowNonOwnerOpenPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/bg_pillar_card_18"
+                    android:padding="14dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:src="@drawable/ic_pillar_eye"
+                        app:tint="@color/pillar_accent"
+                        android:layout_marginEnd="11dp"
+                        android:contentDescription="@null" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="View active privacy rules"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:id="@+id/tvNonOwnerPrivacySummary"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Tap to see what is hidden in this tree"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Non-Owner Actions Ledger -->
             <TextView
-                android:id="@+id/tvGateCapHeader"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🌿 WHAT YOUR 🌱 VIEWER BADGE CAN DO"
-                android:textSize="10.5sp"
+                android:text="TOOLS &amp; SUPPORT"
+                android:textSize="10sp"
                 android:textStyle="bold"
-                android:textColor="#D4AF37"
-                android:letterSpacing="0.05"
-                android:layout_marginBottom="7dp" />
+                android:letterSpacing="0.10"
+                android:textColor="@color/pillar_ink_3"
+                android:layout_marginStart="2dp"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="8dp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingVertical="3.5dp">
-                <TextView
-                    android:layout_width="0dp"
+                android:orientation="vertical"
+                android:background="@drawable/bg_pillar_card_18">
+
+                <LinearLayout
+                    android:id="@+id/rowNonOwnerRoleMatrix"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="🌱 Explore Family Tree &amp; Fan Chart"
-                    android:textSize="12sp"
-                    android:textColor="#F4F7F4" />
-                <TextView
-                    android:layout_width="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Compare Owner, Editor &amp; Viewer Rules"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="See what each role can view, edit, or export"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/pillar_border_hair" />
+
+                <LinearLayout
+                    android:id="@+id/rowReportLostOwnerAdmin"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="✓ Allowed"
-                    android:textSize="11.5sp"
-                    android:textStyle="bold"
-                    android:textColor="#34D399" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Report Lost or Compromised Owner"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Send an account-recovery ticket to the Admin Portal"
+                            android:textSize="11.5sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3" />
+                </LinearLayout>
             </LinearLayout>
 
-            <LinearLayout
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnGateBackToHome"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingVertical="3.5dp">
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="🍃 Search Relatives &amp; Biographies"
-                    android:textSize="12sp"
-                    android:textColor="#F4F7F4" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="✓ Allowed"
-                    android:textSize="11.5sp"
-                    android:textStyle="bold"
-                    android:textColor="#34D399" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingVertical="3.5dp">
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="🌿 Graft / Edit Family Members"
-                    android:textSize="12sp"
-                    android:textColor="#F4F7F4" />
-                <TextView
-                    android:id="@+id/tvGateCapEditStatus"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🔒 Branch Editor+"
-                    android:textSize="11.5sp"
-                    android:textStyle="bold"
-                    android:textColor="#D4AF37" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingVertical="3.5dp">
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="🌳 Deep Roots Privacy &amp; Roles"
-                    android:textSize="12sp"
-                    android:textColor="#F4F7F4" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🔒 Tree Owner"
-                    android:textSize="11.5sp"
-                    android:textStyle="bold"
-                    android:textColor="#D4AF37" />
-            </LinearLayout>
+                android:layout_height="42dp"
+                android:layout_marginTop="16dp"
+                android:text="Return Home"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_ink"
+                android:background="@drawable/bg_pillar_btn_secondary"
+                android:textAllCaps="false"
+                android:stateListAnimator="@null" />
         </LinearLayout>
+    </ScrollView>
 
-        <!-- Primary Action: Send Golden Leaf Upgrade Request -->
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btnGateSendLeafRequest"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:text="🍃 Send Golden Leaf Request to Tree Owner"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:textColor="#060D09"
-            android:background="@drawable/bg_botanical_gold_gradient_btn"
-            android:textAllCaps="false"
-            android:layout_marginBottom="8dp" />
-
-        <!-- Secondary Action: High-Contrast Return to Family Tree Button -->
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btnGateBackToHome"
-            android:layout_width="match_parent"
-            android:layout_height="43dp"
-            android:text="Return to Family Tree"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:textColor="#F4F7F4"
-            android:background="@drawable/bg_botanical_secondary_btn"
-            android:textAllCaps="false" />
-
-    </LinearLayout>
-
-    <!-- STATE 3: APPLICANT PENDING JOIN STATUS SPACE IN PRIVACY & ACCESS -->
-    <FrameLayout
+    <!-- ================================================================ -->
+    <!-- APPLICANT PENDING JOIN VIEW (CLEAN STYLE C — ZERO EMOJIS)        -->
+    <!-- ================================================================ -->
+    <ScrollView
         android:id="@+id/layoutApplicantPendingJoin"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:paddingHorizontal="20dp"
-        android:paddingBottom="32dp"
-        android:visibility="gone">
+        android:visibility="gone"
+        android:scrollbars="none">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"
             android:orientation="vertical"
-            android:gravity="center_horizontal"
-            android:background="@drawable/card_bg"
-            android:padding="24dp">
+            android:padding="20dp">
 
-            <com.example.btproject2.views.PendingSandHourglassView
-                android:id="@+id/viewPrivacyPendingHourglass"
-                android:layout_width="104dp"
-                android:layout_height="104dp"
-                android:layout_marginBottom="14dp" />
-
-            <TextView
-                android:id="@+id/tvPrivacyPendingTreeTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Pending Tree Approval"
-                android:textSize="20sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_primary"
-                android:layout_marginBottom="6dp" />
-
-            <TextView
-                android:id="@+id/tvPrivacyPendingMessage"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Your invite code join request is waiting for acceptance from the tree owner."
-                android:textSize="13sp"
-                android:textColor="@color/text_secondary"
-                android:gravity="center"
-                android:lineSpacingExtra="2dp"
-                android:layout_marginBottom="18dp" />
-
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnPrivacyPendingBackHome"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:text="Back to Home"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:textColor="@color/btn_gold_text"
-                android:background="@drawable/btn_primary_bg"
-                android:textAllCaps="false"
-                android:layout_marginBottom="10dp" />
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_pillar_card_tint_22"
+                android:padding="18dp">
 
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnPrivacyWithdrawJoinRequest"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:text="Withdraw Join Request"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:textColor="#EF4444"
-                android:background="@drawable/badge_pill_dark"
-                android:textAllCaps="false" />
+                <FrameLayout
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:background="@drawable/bg_pillar_seal_circle">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_pillar_clock"
+                        app:tint="@color/pillar_accent"
+                        android:contentDescription="@null" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tvPrivacyPendingTreeTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Waiting for Owner Approval"
+                    android:fontFamily="serif"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink"
+                    android:layout_marginTop="12dp" />
+
+                <TextView
+                    android:id="@+id/tvPrivacyPendingMessage"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Your join request has been sent to the Tree Owner. You will unlock the family tree as soon as they approve it."
+                    android:textSize="13sp"
+                    android:textColor="@color/pillar_ink_2"
+                    android:lineSpacingMultiplier="1.35"
+                    android:layout_marginTop="6dp" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnPrivacyWithdrawJoinRequest"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="16dp"
+                    android:text="Withdraw Join Request"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/folio_danger"
+                    android:background="@drawable/bg_pillar_btn_danger_soft"
+                    android:textAllCaps="false"
+                    android:stateListAnimator="@null" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnPrivacyPendingBackHome"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="8dp"
+                    android:text="Return Home"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink"
+                    android:background="@drawable/bg_pillar_btn_secondary"
+                    android:textAllCaps="false"
+                    android:stateListAnimator="@null" />
+            </LinearLayout>
         </LinearLayout>
-    </FrameLayout>
-
+    </ScrollView>
 </LinearLayout>

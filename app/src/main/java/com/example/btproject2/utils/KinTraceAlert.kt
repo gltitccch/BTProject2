@@ -58,7 +58,12 @@ object KinTraceAlert {
      * Universal 1:1 drop-in replacement for Toast.makeText(...).show()
      */
     @JvmStatic
-    fun show(context: Context?, message: CharSequence?, durationMs: Long = LENGTH_SHORT) {
+    fun show(
+        context: Context?,
+        message: CharSequence?,
+        durationMs: Long = LENGTH_SHORT,
+        anchorWindow: android.view.Window? = null
+    ) {
         if (context == null || message.isNullOrBlank()) return
 
         val cleanedMsg = stripLeadingDecorEmojis(message.toString())
@@ -86,7 +91,8 @@ object KinTraceAlert {
             badgeText = getBadgeForArchetype(archetype, cleanedMsg),
             actionText = null,
             onAction = null,
-            durationMs = durationMs
+            durationMs = durationMs,
+            anchorWindow = anchorWindow
         )
     }
 
@@ -145,8 +151,14 @@ object KinTraceAlert {
     }
 
     @JvmStatic
-    fun warning(context: Context?, title: String, message: String, badge: String? = "RULE BLOCKED") {
-        showAlert(context, title, message, AlertArchetype.WARNING, badgeText = badge)
+    fun warning(
+        context: Context?,
+        title: String,
+        message: String,
+        badge: String? = "RULE BLOCKED",
+        anchorWindow: android.view.Window? = null
+    ) {
+        showAlert(context, title, message, AlertArchetype.WARNING, badgeText = badge, anchorWindow = anchorWindow)
     }
 
     @JvmStatic
@@ -160,8 +172,14 @@ object KinTraceAlert {
     }
 
     @JvmStatic
-    fun security(context: Context?, title: String, message: String, badge: String? = "SECURED") {
-        showAlert(context, title, message, AlertArchetype.LOCK, badgeText = badge)
+    fun security(
+        context: Context?,
+        title: String,
+        message: String,
+        badge: String? = "SECURED",
+        anchorWindow: android.view.Window? = null
+    ) {
+        showAlert(context, title, message, AlertArchetype.LOCK, badgeText = badge, anchorWindow = anchorWindow)
     }
 
     private fun showAlert(
@@ -172,7 +190,8 @@ object KinTraceAlert {
         badgeText: String? = null,
         actionText: String? = null,
         onAction: (() -> Unit)? = null,
-        durationMs: Long = LENGTH_SHORT
+        durationMs: Long = LENGTH_SHORT,
+        anchorWindow: android.view.Window? = null
     ) {
         val activity = findActivity(context)
         if (activity == null || activity.isFinishing || activity.isDestroyed) {
@@ -187,7 +206,9 @@ object KinTraceAlert {
 
         mainHandler.post {
             try {
-                val decorView = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@post
+                val decorView = (anchorWindow?.decorView as? ViewGroup)
+                    ?: activity.findViewById<ViewGroup>(android.R.id.content)
+                    ?: return@post
                 dismissCurrentAlert(immediate = true)
 
                 val inflater = LayoutInflater.from(activity)
@@ -206,21 +227,6 @@ object KinTraceAlert {
                 tvMsg.text = stripLeadingDecorEmojis(message)
 
                 val isDangerTone = archetype == AlertArchetype.SEVER || archetype == AlertArchetype.WARNING
-                val iconRes = when (archetype) {
-                    AlertArchetype.TELEMETRY -> R.drawable.ic_clan_sync
-                    AlertArchetype.SYNC -> R.drawable.ic_clan_sync
-                    AlertArchetype.RESTORE -> R.drawable.ic_clan_sync
-                    AlertArchetype.CONFLICT -> R.drawable.ic_clan_shield
-                    AlertArchetype.SEVER -> R.drawable.ic_clan_trash
-                    AlertArchetype.WARNING -> R.drawable.ic_clan_shield
-                    AlertArchetype.CANVAS -> R.drawable.ic_clan_tree
-                    AlertArchetype.KEY -> R.drawable.ic_clan_key
-                    AlertArchetype.LOCK -> R.drawable.ic_clan_shield
-                    AlertArchetype.GENERIC_SUCCESS -> R.drawable.ic_clan_check
-                    AlertArchetype.GENERIC_INFO -> R.drawable.ic_clan_check
-                }
-                ivIcon.setImageResource(iconRes)
-
                 val iconTintColor = ContextCompat.getColor(
                     activity,
                     if (isDangerTone) R.color.alert_danger_tint else R.color.alert_icon_tint
@@ -229,8 +235,34 @@ object KinTraceAlert {
                     activity,
                     if (isDangerTone) R.color.alert_danger_bg else R.color.alert_icon_circle_bg
                 )
-                ImageViewCompat.setImageTintList(ivIcon, ColorStateList.valueOf(iconTintColor))
-                iconContainer.backgroundTintList = ColorStateList.valueOf(medallionTint)
+
+                if (archetype == AlertArchetype.GENERIC_INFO) {
+                    val crestSize = (32 * activity.resources.displayMetrics.density).toInt()
+                    ivIcon.layoutParams = (ivIcon.layoutParams as FrameLayout.LayoutParams).apply {
+                        width = crestSize
+                        height = crestSize
+                    }
+                    ivIcon.setImageResource(R.drawable.ic_kintrace_brand_crest)
+                    ImageViewCompat.setImageTintList(ivIcon, null)
+                    iconContainer.backgroundTintList = ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
+                } else {
+                    val iconRes = when (archetype) {
+                        AlertArchetype.TELEMETRY -> R.drawable.ic_clan_sync
+                        AlertArchetype.SYNC -> R.drawable.ic_clan_sync
+                        AlertArchetype.RESTORE -> R.drawable.ic_clan_sync
+                        AlertArchetype.CONFLICT -> R.drawable.ic_clan_shield
+                        AlertArchetype.SEVER -> R.drawable.ic_clan_trash
+                        AlertArchetype.WARNING -> R.drawable.ic_clan_shield
+                        AlertArchetype.CANVAS -> R.drawable.ic_clan_tree
+                        AlertArchetype.KEY -> R.drawable.ic_clan_key
+                        AlertArchetype.LOCK -> R.drawable.ic_clan_shield
+                        AlertArchetype.GENERIC_SUCCESS -> R.drawable.ic_clan_check
+                        AlertArchetype.GENERIC_INFO -> R.drawable.ic_kintrace_brand_crest
+                    }
+                    ivIcon.setImageResource(iconRes)
+                    ImageViewCompat.setImageTintList(ivIcon, ColorStateList.valueOf(iconTintColor))
+                    iconContainer.backgroundTintList = ColorStateList.valueOf(medallionTint)
+                }
                 progressBar?.setBackgroundColor(iconTintColor)
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

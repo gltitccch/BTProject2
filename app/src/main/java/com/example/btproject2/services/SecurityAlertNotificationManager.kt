@@ -98,7 +98,8 @@ object SecurityAlertNotificationManager {
         )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_kintrace_notif_crest)
+            .setColor(android.graphics.Color.parseColor("#A94D0B"))
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

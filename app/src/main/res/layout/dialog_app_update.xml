@@ -7,19 +7,21 @@
     android:orientation="vertical"
     android:padding="24dp">
 
-    <!-- Crest Medallion Icon -->
+    <!-- Official KinTrace Crest Medallion -->
     <LinearLayout
         android:layout_width="64dp"
         android:layout_height="64dp"
         android:layout_gravity="center_horizontal"
         android:background="@drawable/bg_demo_medallion"
-        android:gravity="center">
+        android:gravity="center"
+        android:padding="3dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="✨"
-            android:textSize="26sp" />
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:src="@drawable/ic_kintrace_brand_crest"
+            android:scaleType="fitCenter"
+            android:contentDescription="KinTrace Logo" />
     </LinearLayout>
 
     <!-- Version Tag Pill -->

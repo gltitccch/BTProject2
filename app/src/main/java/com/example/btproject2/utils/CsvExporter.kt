@@ -109,11 +109,12 @@ object CsvExporter {
             }
 
             val vitalText = when {
+                policy.hideDeceasedStatus -> "Protected"
+                p.isLiving && policy.hideLivingProfiles -> "Protected"
                 p.isLiving -> "Living"
-                policy.hideDeceasedStatus -> "Recorded"
                 else -> "Deceased"
             }
-            val birthDateCell = if (p.isLiving && (policy.protectLiving || policy.hideBirthDates)) {
+            val birthDateCell = if ((p.isLiving && (policy.protectLiving || policy.hideBirthDates)) || policy.hideAllBirthDates) {
                 "Protected"
             } else {
                 p.birthDate
@@ -123,7 +124,7 @@ object CsvExporter {
                 p.isPrivate -> "Private"
                 else -> "Standard"
             }
-            val bioCell = if (includeBiography && (!p.isLiving || (!policy.hideNotes && !(policy.protectLiving && p.isPrivate)))) {
+            val bioCell = if (includeBiography && !policy.hideNotes && (!p.isLiving || !policy.protectLiving)) {
                 p.biography
             } else {
                 ""

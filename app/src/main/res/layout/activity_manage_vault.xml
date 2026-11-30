@@ -301,24 +301,51 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="32dp"
-                        android:layout_height="32dp"
-                        android:background="@drawable/bg_pillar_ic_slate"
-                        android:layout_marginEnd="11dp">
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="10dp"
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
 
-                        <ImageView
-                            android:layout_width="16dp"
-                            android:layout_height="16dp"
+                        <FrameLayout
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
                             android:layout_gravity="center"
-                            android:src="@drawable/ic_pillar_shield"
-                            app:tint="@color/pillar_slate"
-                            android:contentDescription="@null" />
+                            android:background="@drawable/bg_pillar_ic_slate">
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/ic_pillar_shield"
+                                app:tint="@color/pillar_slate"
+                                android:contentDescription="@null" />
+                        </FrameLayout>
+
+                        <View
+                            android:id="@+id/viewManagePrivacyDot"
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:layout_gravity="top|end"
+                            android:background="@drawable/bg_live_indicator_green"
+                            android:visibility="gone" />
                     </FrameLayout>
 
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Privacy &amp; Access" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Manage editors, viewers &amp; join approvals" android:textSize="11sp" android:textColor="@color/pillar_ink_2" android:layout_marginTop="1dp" />
+                        <TextView android:id="@+id/tvVaultPrivacySub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Manage editors, viewers &amp; join approvals" android:textSize="11sp" android:textColor="@color/pillar_ink_2" android:layout_marginTop="1dp" />
                     </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvVaultPrivacyBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_sage"
+                        android:layout_marginEnd="8dp"
+                        android:visibility="gone" />
 
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/pillar_ink_3" />
                 </LinearLayout>

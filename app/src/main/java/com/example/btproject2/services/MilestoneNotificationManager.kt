@@ -136,15 +136,77 @@ object MilestoneNotificationManager {
         }
     }
 
+    private const val KEY_RESTRICTED_TREE_PREFIX = "restricted_mask_"
+
+    fun saveViewerNotificationPolicy(
+        context: Context,
+        treeId: String,
+        privacy: com.example.btproject2.models.PrivacySettings,
+        role: com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole
+    ) {
+        if (treeId.isBlank()) return
+        val prefs = getPrefs(context)
+        val redactMode = com.example.btproject2.utils.TreePrivacyPolicyEngine.isPrivacyRedactedForRole(role)
+        val mask = buildString {
+            append(if (redactMode && privacy.protectLivingRelatives) "1" else "0")
+            append("|")
+            append(if (redactMode && privacy.hideBirthDates) "1" else "0")
+            append("|")
+            append(if (redactMode && privacy.hideDeceasedStatus) "1" else "0")
+        }
+        prefs.edit().putString("$KEY_RESTRICTED_TREE_PREFIX$treeId", mask).apply()
+    }
+
+    fun clearForTree(context: Context, treeId: String) {
+        val prefs = getPrefs(context)
+        val editor = prefs.edit()
+        if (treeId.isNotBlank()) {
+            editor.remove("$KEY_RESTRICTED_TREE_PREFIX$treeId")
+        }
+        val activeId = TreePreferences.getActiveTreeId(context)
+        if (treeId.isBlank() || activeId == treeId) {
+            editor.remove(KEY_CACHED_MEMBERS_JSON)
+            editor.remove(KEY_LAST_CHECKED_YMD)
+        }
+        editor.apply()
+    }
+
+    fun clearAll(context: Context) {
+        getPrefs(context).edit().clear().apply()
+    }
+
     /**
      * Caches active family members into SharedPreferences so milestones can be computed
-     * while the device is offline or the app is closed.
+     * while the device is offline or the app is closed. Respects Viewer RA 10173 privacy rules.
      */
-    fun cacheTreeMembersForOfflineMilestones(context: Context, members: List<Person>) {
+    fun cacheTreeMembersForOfflineMilestones(
+        context: Context,
+        members: List<Person>,
+        privacy: com.example.btproject2.models.PrivacySettings? = null,
+        role: com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole =
+            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.OWNER
+    ) {
         if (members.isEmpty()) return
+        val activeTreeId = members.firstOrNull()?.treeId?.takeIf { it.isNotBlank() }
+            ?: TreePreferences.getActiveTreeId(context)
+        if (privacy != null && activeTreeId.isNotBlank()) {
+            saveViewerNotificationPolicy(context, activeTreeId, privacy, role)
+        }
+        val isRestrictedRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.isPrivacyRedactedForRole(role)
         try {
             val jsonArray = JSONArray()
-            for (p in members) {
+            for (raw in members) {
+                val p = if (isRestrictedRole && privacy != null) {
+                    com.example.btproject2.utils.TreePrivacyPolicyEngine.redactPersonForRole(raw, privacy, role)
+                } else if (isRestrictedRole && privacy == null) {
+                    com.example.btproject2.utils.TreePrivacyPolicyEngine.redactPersonForRole(
+                        raw,
+                        com.example.btproject2.models.PrivacySettings(treeId = raw.treeId, protectLivingRelatives = true),
+                        role
+                    )
+                } else {
+                    raw
+                }
                 val obj = JSONObject().apply {
                     put("id", p.id)
                     put("firstName", p.firstName)
@@ -224,10 +286,29 @@ object MilestoneNotificationManager {
 
         if (members.isEmpty()) return
 
+        val activeTreeId = TreePreferences.getActiveTreeId(context)
+        val maskParts = getPrefs(context)
+            .getString("$KEY_RESTRICTED_TREE_PREFIX$activeTreeId", "0|0|0")
+            ?.split("|") ?: listOf("0", "0", "0")
+        val maskLiving = maskParts.getOrNull(0) == "1"
+        val maskBirth = maskParts.getOrNull(1) == "1"
+        val maskDeceased = maskParts.getOrNull(2) == "1"
+        val memberById = members.associateBy { it.id }
+
         val milestones = HeritageMilestoneEngine.findMilestonesForDate(members, todayCal, allowQuestFallback = true)
+            .filter { m ->
+                when (m.category) {
+                    HeritageMilestoneEngine.MilestoneCategory.BIRTHDAY -> {
+                        val isLiving = memberById[m.personId]?.isLiving ?: true
+                        !(maskBirth || (maskLiving && isLiving))
+                    }
+                    HeritageMilestoneEngine.MilestoneCategory.MEMORIAL,
+                    HeritageMilestoneEngine.MilestoneCategory.UNDAS_REMEMBRANCE -> !maskDeceased
+                    else -> true
+                }
+            }
         android.util.Log.d("MilestoneNotification", "Found ${milestones.size} milestones for today. Force=$force")
         if (milestones.isNotEmpty()) {
-            val activeTreeId = TreePreferences.getActiveTreeId(context)
             for ((index, m) in milestones.withIndex()) {
                 showMilestoneNotification(context, m, activeTreeId, notificationId = 2000 + index)
             }
@@ -270,7 +351,7 @@ object MilestoneNotificationManager {
         val goldColor = Color.parseColor("#D4AF37")
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_header_notification_bell)
+            .setSmallIcon(R.drawable.ic_kintrace_notif_crest)
             .setContentTitle(milestone.eventTitle)
             .setContentText(milestone.eventSubtitle)
             .setStyle(NotificationCompat.BigTextStyle().bigText(milestone.eventSubtitle))

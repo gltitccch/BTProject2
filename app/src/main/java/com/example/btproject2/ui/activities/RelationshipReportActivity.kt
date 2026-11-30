@@ -204,17 +204,22 @@ class RelationshipReportActivity : AppCompatActivity() {
     }
 
     private fun formatVitalAndBirthLine(p: com.example.btproject2.models.Person): String {
-        val hideBirth = isViewer && treePrivacy.hideBirthDates
-        val hideDeceased = isViewer && treePrivacy.hideDeceasedStatus
+        val role = if (isViewer) {
+            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+        } else {
+            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.EDITOR
+        }
+        val hideBirth = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideBirthDate(p, treePrivacy, role)
+        val hideDeceased = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, role)
         val genderStr = p.gender.ifBlank { "Member" }
         val livingStr = when {
+            hideDeceased -> "Protected"
             p.isLiving -> "Living"
-            hideDeceased -> "Archived"
-            p.deathDate.isNotEmpty() -> "Deceased (d. ${p.deathDate})"
+            !hideBirth && p.deathDate.isNotEmpty() -> "Deceased (d. ${p.deathDate})"
             else -> "Deceased"
         }
         val bDate = when {
-            hideBirth && p.isLiving -> "Date Protected"
+            hideBirth -> "Date Protected"
             p.birthDate.isNotEmpty() -> "b. ${p.birthDate}"
             else -> "Birthdate unrecorded"
         }

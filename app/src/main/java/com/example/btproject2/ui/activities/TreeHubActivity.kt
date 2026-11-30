@@ -17,8 +17,10 @@ import com.example.btproject2.firebase.FirestoreHelper
 import com.example.btproject2.models.Person
 import com.example.btproject2.sync.AffectedScreen
 import com.example.btproject2.sync.CentralTreeSynchronizer
+import com.example.btproject2.sync.SyncChangeType
 import com.example.btproject2.sync.SyncEventListener
 import com.example.btproject2.sync.TreeSyncEvent
+import com.example.btproject2.ui.dialogs.FamilyTreeSwitcherBottomSheet
 import com.example.btproject2.ui.navigation.FloatingNavigationCoordinator
 import com.example.btproject2.ui.views.TreeConstellationPreviewView
 import com.example.btproject2.utils.AdaptiveLayoutHelper
@@ -52,6 +54,13 @@ class TreeHubActivity : AppCompatActivity() {
         override fun onSyncEvent(event: TreeSyncEvent) {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
+                    if (event.changeType == SyncChangeType.ACTIVE_TREE_SWITCHED && event.treeId.isNotBlank()) {
+                        treeId = event.treeId
+                        treeName = TreePreferences.getActiveTreeName(this@TreeHubActivity).ifBlank { "Family Tree" }
+                    } else if (event.changeType == SyncChangeType.TREE_RENAMED && event.treeId == treeId) {
+                        val renamed = event.relationshipChange?.newValue
+                        if (!renamed.isNullOrBlank()) treeName = renamed
+                    }
                     loadTreeOverview()
                 }
             }
@@ -74,6 +83,23 @@ class TreeHubActivity : AppCompatActivity() {
         treeName = TreePreferences.getActiveTreeName(this).ifBlank { "Family Tree" }
 
         tvTreeHubSub = findViewById(R.id.tvTreeHubSub)
+        tvTreeHubSub.setOnClickListener {
+            FamilyTreeSwitcherBottomSheet.show(
+                activity = this,
+                activeTreeId = treeId,
+                onTreeSelected = { selected ->
+                    treeId = selected.tree.id
+                    treeName = selected.tree.name.ifBlank { "Family Tree" }
+                    loadTreeOverview()
+                },
+                onTreeRenamed = { renamedId, newName ->
+                    if (renamedId == treeId) {
+                        treeName = newName
+                        loadTreeOverview()
+                    }
+                }
+            )
+        }
         treePreview = findViewById(R.id.treeConstellationPreview)
         AdaptiveLayoutHelper.applySerifHeading(findViewById(R.id.tvTreeHubTitle))
 

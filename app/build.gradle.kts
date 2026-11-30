@@ -1,11 +1,30 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     id("com.google.gms.google-services")
 }
 
+val localProps = Properties().apply {
+    val localPropsFile = rootProject.file("local.properties")
+    if (localPropsFile.exists()) {
+        localPropsFile.inputStream().use { load(it) }
+    }
+}
+
+val xenditSecretKey: String = (
+    localProps.getProperty("XENDIT_SECRET_KEY")
+        ?: System.getenv("XENDIT_SECRET_KEY")
+        ?: ""
+).trim().replace("\"", "\\\"")
+
 android {
     namespace = "com.example.btproject2"
     compileSdk = 36
+
+    buildFeatures {
+        buildConfig = true
+    }
 
     defaultConfig {
         applicationId = "com.example.btproject2"
@@ -13,6 +32,8 @@ android {
         targetSdk = 36
         versionCode = 19
         versionName = "1.6.0"
+
+        buildConfigField("String", "XENDIT_SECRET_KEY", "\"$xenditSecretKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -35,7 +35,9 @@ object MemberFormLiveValidator {
         SET_MARITAL_MARRIED,
         SET_MARITAL_WIDOWED,
         CLEAR_DEATH_DATE,
-        CLEAR_MARRIAGE_DATE
+        CLEAR_MARRIAGE_DATE,
+        MATCH_FATHER_NAME_FOR_JR,
+        CLEAR_SUFFIX
     }
 
     data class FieldValidationIssue(
@@ -725,7 +727,84 @@ object MemberFormLiveValidator {
             }
         }
 
+        validatePsaSuffixConsistency(draft, issues)
+
         return MemberFormValidationSummary(issues)
+    }
+
+    private fun normalizeNameToken(raw: String): String =
+        raw.trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT)
+
+    private fun validatePsaSuffixConsistency(
+        draft: MemberFormDraft,
+        issues: MutableMap<String, FieldValidationIssue>
+    ) {
+        val normalizedSuffix = PhilippineNameRules.normalizeSuffix(draft.suffix)
+        if (normalizedSuffix.isBlank()) return
+
+        if (draft.gender.equals("Female", ignoreCase = true) &&
+            (normalizedSuffix == "Jr." || normalizedSuffix == "Sr.")
+        ) {
+            if (FIELD_SUFFIX !in issues) {
+                issues[FIELD_SUFFIX] = FieldValidationIssue(
+                    fieldKey = FIELD_SUFFIX,
+                    stepIndex = 0,
+                    severity = GuardSeverity.SOFT_HINT,
+                    title = "Double-Check Suffix",
+                    badge = "Naming Tip",
+                    message = "\"$normalizedSuffix\" is usually used for male family members. You can clear the suffix in one tap, or keep it if that is what appears on her official birth certificate.",
+                    fixLabel = "Clear Suffix",
+                    fixType = FixActionType.CLEAR_SUFFIX
+                )
+            }
+            return
+        }
+
+        val father = draft.father
+        if (normalizedSuffix == "Jr." && father != null) {
+            val childFirst = normalizeNameToken(draft.firstName)
+            val childLast = normalizeNameToken(draft.lastName)
+            val fatherFirst = normalizeNameToken(father.firstName)
+            val fatherLast = normalizeNameToken(father.lastName)
+            if (fatherFirst.isBlank() && fatherLast.isBlank()) return
+            if (childFirst.isBlank() && childLast.isBlank()) return
+
+            // Philippine middle names normally come from the mother's maiden surname, so only First + Last must align.
+            val sameFirst = fatherFirst.isBlank() || childFirst.isBlank() || childFirst == fatherFirst
+            val sameLast = fatherLast.isBlank() || childLast.isBlank() || childLast == fatherLast
+            if (!sameFirst || !sameLast) {
+                val fatherDisplay = listOf(father.firstName.trim(), father.lastName.trim())
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+                    .ifBlank { "the father" }
+                val tipMessage = "Usually, \"Jr.\" is only used when a son has the exact same first and last name as his father ($fatherDisplay). If he was named after a grandfather or uncle instead, use \"II\". You can still save as-is if this is what appears on his birth certificate."
+
+                if (FIELD_SUFFIX !in issues) {
+                    issues[FIELD_SUFFIX] = FieldValidationIssue(
+                        fieldKey = FIELD_SUFFIX,
+                        stepIndex = 0,
+                        severity = GuardSeverity.SOFT_HINT,
+                        title = "Name Differs From Father",
+                        badge = "Naming Tip",
+                        message = tipMessage,
+                        fixLabel = "Match Father's Name",
+                        fixType = FixActionType.MATCH_FATHER_NAME_FOR_JR
+                    )
+                }
+                if (FIELD_FATHER !in issues) {
+                    issues[FIELD_FATHER] = FieldValidationIssue(
+                        fieldKey = FIELD_FATHER,
+                        stepIndex = 1,
+                        severity = GuardSeverity.SOFT_HINT,
+                        title = "Name Differs From Father",
+                        badge = "Naming Tip",
+                        message = tipMessage,
+                        fixLabel = "Match Father's Name",
+                        fixType = FixActionType.MATCH_FATHER_NAME_FOR_JR
+                    )
+                }
+            }
+        }
     }
 
     /**

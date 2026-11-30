@@ -86,7 +86,7 @@ class TreeAuditActivity : AppCompatActivity(), SyncEventListener {
         treeId = intent.getStringExtra("TREE_ID")
             ?: intent.getStringExtra("treeId")
             ?: com.example.btproject2.utils.TreePreferences.getActiveTreeId(this)
-        isViewer = intent.getBooleanExtra("isViewer", false)
+        isViewer = true
 
         initViews()
         setupListeners()
@@ -98,36 +98,65 @@ class TreeAuditActivity : AppCompatActivity(), SyncEventListener {
 
     private fun checkViewerPermissions() {
         val currentUserId = authHelper.getCurrentUserId().orEmpty()
-        if (treeId.isBlank() || currentUserId.isBlank()) return
-        firestoreHelper.getTree(
+        if (treeId.isBlank() || currentUserId.isBlank()) {
+            isViewer = true
+            return
+        }
+        firestoreHelper.getPrivacySettings(
             treeId = treeId,
-            onSuccess = { tree ->
-                currentTreeName = tree?.name ?: "Family Tree"
-                val isOwner = tree == null || tree.isOwnedBy(currentUserId)
-                if (!isOwner) {
-                    firestoreHelper.getUserMembership(
-                        userId = currentUserId,
-                        treeId = treeId,
-                        onSuccess = { member ->
-                            if (member?.role.equals("Viewer", ignoreCase = true)) {
-                                isViewer = true
-                                runOnUiThread { currentReport?.let { displayAuditReport(it) } }
-                            }
-                        },
-                        onFailure = {}
-                    )
-                }
+            onSuccess = { privacy ->
+                firestoreHelper.getTree(
+                    treeId = treeId,
+                    onSuccess = { tree ->
+                        currentTreeName = tree?.name ?: "Family Tree"
+                        if (tree == null) {
+                            isViewer = true
+                            runOnUiThread { currentReport?.let { displayAuditReport(it) } }
+                        } else {
+                            firestoreHelper.getUserMembership(
+                                userId = currentUserId,
+                                treeId = treeId,
+                                onSuccess = { member ->
+                                    val role = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(
+                                        currentUserId = currentUserId,
+                                        tree = tree,
+                                        member = member,
+                                        privacy = privacy,
+                                        networkFailed = false
+                                    )
+                                    isViewer = !role.hasEditRights
+                                    runOnUiThread { currentReport?.let { displayAuditReport(it) } }
+                                },
+                                onFailure = {
+                                    isViewer = true
+                                    runOnUiThread { currentReport?.let { displayAuditReport(it) } }
+                                }
+                            )
+                        }
+                    },
+                    onFailure = {
+                        isViewer = true
+                        runOnUiThread { currentReport?.let { displayAuditReport(it) } }
+                    }
+                )
             },
-            onFailure = {}
+            onFailure = {
+                isViewer = true
+            }
         )
     }
+
+    private val accessGuard = com.example.btproject2.sync.ActiveTreeAccessGuard()
 
     override fun onStart() {
         super.onStart()
         CentralTreeSynchronizer.getInstance().registerListener(this)
+        val effectiveTreeId = treeId.ifBlank { com.example.btproject2.utils.TreePreferences.getActiveTreeId(this) }
+        accessGuard.attach(this, effectiveTreeId) { recreate() }
     }
 
     override fun onStop() {
+        accessGuard.detach()
         super.onStop()
         CentralTreeSynchronizer.getInstance().unregisterListener(this)
     }
@@ -550,13 +579,18 @@ class TreeAuditActivity : AppCompatActivity(), SyncEventListener {
                 )
             }
 
-            btnSecondary.setOnClickListener {
-                dialog.dismiss()
-                val intent = Intent(this, EditMemberActivity::class.java).apply {
-                    putExtra("personId", item.personId)
-                    putExtra("TREE_ID", treeId)
+            if (isViewer) {
+                btnSecondary.visibility = android.view.View.GONE
+            } else {
+                btnSecondary.visibility = android.view.View.VISIBLE
+                btnSecondary.setOnClickListener {
+                    dialog.dismiss()
+                    val intent = Intent(this, EditMemberActivity::class.java).apply {
+                        putExtra("personId", item.personId)
+                        putExtra("TREE_ID", treeId)
+                    }
+                    startActivity(intent)
                 }
-                startActivity(intent)
             }
         }
 

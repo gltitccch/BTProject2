@@ -15,16 +15,17 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.example.btproject2.R
 import com.example.btproject2.firebase.AuthHelper
 import com.example.btproject2.firebase.FirestoreHelper
+import com.example.btproject2.utils.OnboardingIdentityHelper
+import com.example.btproject2.utils.ThemePreferences
 import com.example.btproject2.utils.TreePreferences
 
 class VerifyEmailActivity : AppCompatActivity() {
@@ -40,12 +41,13 @@ class VerifyEmailActivity : AppCompatActivity() {
     private var resendTimer: CountDownTimer? = null
 
     private lateinit var tvUserEmail: TextView
-    private lateinit var btnCheckVerified: Button
-    private lateinit var btnResendEmail: Button
+    private lateinit var btnCheckVerified: TextView
+    private lateinit var btnResendEmail: TextView
     private lateinit var btnBackOrLogout: TextView
     private lateinit var btnChangeEmail: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemePreferences.applyTheme(ThemePreferences.getThemeMode(this))
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_verify_email)
 
@@ -55,9 +57,41 @@ class VerifyEmailActivity : AppCompatActivity() {
         btnBackOrLogout = findViewById(R.id.btnBackOrLogout)
         btnChangeEmail = findViewById(R.id.btnChangeEmail)
 
+        val btnOpenEmailApp = findViewById<TextView?>(R.id.btnOpenEmailApp)
+        val tvVerifyStep3Body = findViewById<TextView?>(R.id.tvVerifyStep3Body)
+        val btnVerifyThemeToggle = findViewById<View?>(R.id.btnVerifyThemeToggle)
+        val ivVerifyThemeIcon = findViewById<ImageView?>(R.id.ivVerifyThemeIcon)
+
+        val isDark = ThemePreferences.isDarkTheme(this)
+        ivVerifyThemeIcon?.setImageResource(
+            if (isDark) R.drawable.ic_pillar_sun else R.drawable.ic_pillar_moon
+        )
+        btnVerifyThemeToggle?.setOnClickListener {
+            val nextMode = if (ThemePreferences.isDarkTheme(this)) {
+                ThemePreferences.THEME_LIGHT
+            } else {
+                ThemePreferences.THEME_DARK
+            }
+            ThemePreferences.setThemeMode(this, nextMode)
+            recreate()
+        }
+
         val currentUser = authHelper.getCurrentUser()
         val email = currentUser?.email.orEmpty().ifEmpty { "your email" }
         tvUserEmail.text = email
+
+        val displayName = intent.getStringExtra("EXTRA_DISPLAY_NAME")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && !OnboardingIdentityHelper.isLikelyEmailOrPlaceholder(it) }
+            ?: currentUser?.displayName?.trim()
+                ?.takeIf { it.isNotEmpty() && !OnboardingIdentityHelper.isLikelyEmailOrPlaceholder(it) }
+        if (displayName != null) {
+            tvVerifyStep3Body?.text = "$displayName will already be pre-filled on your starter node."
+        }
+
+        btnOpenEmailApp?.setOnClickListener {
+            openDefaultEmailApp()
+        }
 
         // Manage initial & persistent resend cooldown
         val startWithCooldown = intent.getBooleanExtra("EXTRA_INITIAL_COOLDOWN", false)
@@ -333,4 +367,3 @@ class VerifyEmailActivity : AppCompatActivity() {
         }
     }
 }
-

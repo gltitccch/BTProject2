@@ -2,6 +2,7 @@ package com.example.btproject2.ui.activities
 
 import android.animation.ObjectAnimator
 import android.app.DatePickerDialog
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -38,6 +39,10 @@ import java.util.Calendar
 import java.util.Locale
 
 class CreateTreeActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_RETURN_TO_HOME = "EXTRA_RETURN_TO_HOME"
+    }
 
     private val authHelper = AuthHelper()
     private val firestoreHelper = FirestoreHelper()
@@ -766,19 +771,35 @@ class CreateTreeActivity : AppCompatActivity() {
                     val remaining = (850L - elapsed).coerceAtLeast(0L)
                     Handler(Looper.getMainLooper()).postDelayed({
                         if (!isFinishing && !isDestroyed) {
+                            CentralTreeSynchronizer.getInstance().notifyActiveTreeSwitched(
+                                createdTree.id,
+                                "Create Tree"
+                            )
+                            val shouldReturnHome = intent.getBooleanExtra(EXTRA_RETURN_TO_HOME, true)
                             val needsFirstTimeVaultPin = cachedUserProfile?.hasVaultPin != true
                             if (needsFirstTimeVaultPin) {
                                 startActivity(
                                     ClanVaultPinActivity.createIntent(
                                         context = this,
                                         mode = ClanVaultPinActivity.MODE_SETUP_FIRST_CLAN,
-                                        treeName = createdTree.name
+                                        treeName = createdTree.name,
+                                        returnToHome = shouldReturnHome,
+                                        returnTreeId = createdTree.id
                                     )
                                 )
                             } else {
+                                if (shouldReturnHome) {
+                                    startActivity(
+                                        Intent(this, HomeActivity::class.java).apply {
+                                            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                            putExtra("TREE_ID", createdTree.id)
+                                            putExtra("NEWLY_PLANTED_TREE_ID", createdTree.id)
+                                        }
+                                    )
+                                }
                                 KinTraceAlert.show(
                                     this,
-                                    "${createdTree.name} planted! Your Main Dashboard is live."
+                                    "${createdTree.name} planted! Grow from you on your dashboard."
                                 )
                             }
                             finish()

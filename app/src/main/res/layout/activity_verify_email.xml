@@ -1,120 +1,141 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background"
-    android:fillViewport="true"
-    android:overScrollMode="never"
+    android:orientation="vertical"
+    android:background="@color/pillar_bg"
+    android:fitsSystemWindows="true"
     tools:context=".ui.activities.VerifyEmailActivity">
 
+    <!-- Top Navigation Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingHorizontal="24dp"
-        android:paddingTop="28dp"
-        android:paddingBottom="36dp"
-        android:gravity="center_horizontal">
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="8dp">
 
-        <!-- Top Navigation Bar -->
+        <TextView
+            android:id="@+id/btnBackOrLogout"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_register_cta_secondary"
+            android:gravity="center_vertical"
+            android:paddingStart="13dp"
+            android:paddingEnd="15dp"
+            android:text="← Login"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:textColor="@color/pillar_ink"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <FrameLayout
+            android:id="@+id/btnVerifyThemeToggle"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_register_cta_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="Toggle Light or Dark theme">
+
+            <ImageView
+                android:id="@+id/ivVerifyThemeIcon"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_pillar_moon"
+                app:tint="@color/pillar_ink_2"
+                android:contentDescription="Theme Icon" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:overScrollMode="ifContentScrolls">
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginBottom="24dp">
+            android:orientation="vertical"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="32dp"
+            android:gravity="center_horizontal">
 
-            <TextView
-                android:id="@+id/btnBackOrLogout"
+            <!-- Crisp Line Envelope Crest -->
+            <FrameLayout
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:background="@drawable/bg_register_badge_soft"
+                android:layout_marginBottom="16dp">
+
+                <ImageView
+                    android:id="@+id/ivMailIcon"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_mail_minimal"
+                    app:tint="@color/pillar_accent"
+                    android:contentDescription="Verification Email" />
+            </FrameLayout>
+
+            <!-- Title -->
+            <com.example.btproject2.ui.views.HeritageSerifTextView
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:background="@drawable/bg_nav_back_pill"
-                android:gravity="center_vertical"
-                android:paddingStart="12dp"
-                android:paddingEnd="14dp"
-                android:text="← Back to Login"
-                android:textSize="12sp"
+                android:layout_height="wrap_content"
+                android:text="Check your inbox"
+                android:textSize="26sp"
                 android:textStyle="bold"
-                android:textColor="@color/primary"
-                android:clickable="true"
-                android:focusable="true" />
-        </LinearLayout>
+                android:textColor="@color/pillar_ink"
+                android:layout_marginBottom="6dp" />
 
-        <!-- Hero Icon Badge -->
-        <FrameLayout
-            android:layout_width="88dp"
-            android:layout_height="88dp"
-            android:background="@drawable/bg_verify_hero_badge"
-            android:layout_marginBottom="20dp">
+            <!-- Subtitle -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="We sent a one-tap activation link to"
+                android:textSize="13.5sp"
+                android:textColor="@color/pillar_ink_2"
+                android:layout_marginBottom="12dp" />
 
-            <ImageView
-                android:id="@+id/ivMailIcon"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_mail_verify"
-                app:tint="@color/primary"
-                android:contentDescription="Verification Email" />
-        </FrameLayout>
-
-        <!-- Title -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Verify Your Email"
-            android:textSize="24sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_primary"
-            android:layout_marginBottom="6dp" />
-
-        <!-- Subtitle -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="We sent a verification link to"
-            android:textSize="14sp"
-            android:textColor="@color/text_secondary"
-            android:layout_marginBottom="10dp" />
-
-        <!-- User Email Pill -->
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:background="@drawable/bg_verify_email_pill"
-            android:paddingHorizontal="18dp"
-            android:paddingVertical="8dp"
-            android:layout_marginBottom="24dp">
-
+            <!-- User Email Pill -->
             <TextView
                 android:id="@+id/tvUserEmail"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="user@example.com"
-                android:textSize="15sp"
+                android:textSize="13.5sp"
                 android:textStyle="bold"
-                android:textColor="@color/primary" />
-        </LinearLayout>
+                android:textColor="@color/pillar_accent"
+                android:background="@drawable/bg_register_cta_secondary"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:layout_marginBottom="20dp" />
 
-        <!-- Modern Heritage Guidance Card -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:cardCornerRadius="18dp"
-            app:cardElevation="1dp"
-            app:strokeWidth="1dp"
-            app:strokeColor="@color/border"
-            app:cardBackgroundColor="@color/card_bg"
-            android:layout_marginBottom="28dp">
-
+            <!-- Hairline 3-Step Guidance Ledger -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="20dp">
+                android:background="@drawable/bg_register_grouped_sheet"
+                android:layout_marginBottom="20dp">
 
                 <!-- Step 1 -->
                 <LinearLayout
@@ -122,17 +143,20 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="top"
-                    android:layout_marginBottom="16dp">
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <TextView
-                        android:layout_width="26dp"
-                        android:layout_height="26dp"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
                         android:gravity="center"
-                        android:background="@drawable/bg_verify_step_circle"
+                        android:background="@drawable/bg_register_badge_soft"
                         android:text="1"
-                        android:textSize="13sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold"
-                        android:textColor="@color/primary"
+                        android:textColor="@color/pillar_accent"
                         android:layout_marginEnd="12dp"
                         android:layout_marginTop="1dp" />
 
@@ -145,46 +169,47 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Check your inbox"
-                            android:textSize="14sp"
+                            android:text="Open the message from KinTrace"
+                            android:textSize="13.5sp"
                             android:textStyle="bold"
-                            android:textColor="@color/text_primary"
+                            android:textColor="@color/pillar_ink"
                             android:layout_marginBottom="2dp" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Tap the confirmation link in the email sent by KinTrace."
+                            android:text="Tap the confirmation link inside to prove ownership of this inbox."
                             android:textSize="12sp"
-                            android:textColor="@color/text_secondary"
-                            android:lineSpacingMultiplier="1.2" />
+                            android:textColor="@color/pillar_ink_2"
+                            android:lineSpacingMultiplier="1.25" />
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Divider line -->
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/border"
-                    android:layout_marginBottom="16dp" />
+                    android:background="@color/pillar_border_hair" />
 
-                <!-- Step 2 (Mobile spam tip) -->
+                <!-- Step 2 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="top"
-                    android:layout_marginBottom="16dp">
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <TextView
-                        android:layout_width="26dp"
-                        android:layout_height="26dp"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
                         android:gravity="center"
-                        android:background="@drawable/bg_verify_step_circle"
+                        android:background="@drawable/bg_register_badge_soft"
                         android:text="2"
-                        android:textSize="13sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold"
-                        android:textColor="@color/primary"
+                        android:textColor="@color/pillar_accent"
                         android:layout_marginEnd="12dp"
                         android:layout_marginTop="1dp" />
 
@@ -197,45 +222,47 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Can't tap the link on mobile?"
-                            android:textSize="14sp"
+                            android:text="Check Spam if it's missing"
+                            android:textSize="13.5sp"
                             android:textStyle="bold"
-                            android:textColor="@color/text_primary"
+                            android:textColor="@color/pillar_ink"
                             android:layout_marginBottom="2dp" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="If it landed in Spam, Gmail disables links. Tap 'Report not spam' to activate it, or open the link on a computer."
+                            android:text="If Gmail filtered it, tap 'Report not spam' first so the link becomes clickable."
                             android:textSize="12sp"
-                            android:textColor="@color/text_secondary"
-                            android:lineSpacingMultiplier="1.2" />
+                            android:textColor="@color/pillar_ink_2"
+                            android:lineSpacingMultiplier="1.25" />
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Divider line -->
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/border"
-                    android:layout_marginBottom="16dp" />
+                    android:background="@color/pillar_border_hair" />
 
                 <!-- Step 3 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
-                    android:gravity="top">
+                    android:gravity="top"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <TextView
-                        android:layout_width="26dp"
-                        android:layout_height="26dp"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
                         android:gravity="center"
-                        android:background="@drawable/bg_verify_step_circle"
+                        android:background="@drawable/bg_register_badge_soft"
                         android:text="3"
-                        android:textSize="13sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold"
-                        android:textColor="@color/primary"
+                        android:textColor="@color/pillar_accent"
                         android:layout_marginEnd="12dp"
                         android:layout_marginTop="1dp" />
 
@@ -248,66 +275,83 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Return &amp; access your tree"
-                            android:textSize="14sp"
+                            android:text="Return here to grow your tree"
+                            android:textSize="13.5sp"
                             android:textStyle="bold"
-                            android:textColor="@color/text_primary"
+                            android:textColor="@color/pillar_ink"
                             android:layout_marginBottom="2dp" />
 
                         <TextView
+                            android:id="@+id/tvVerifyStep3Body"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Once verified, tap the button below to start building your family records."
+                            android:text="Once verified, your name will already be pre-filled on your starter node."
                             android:textSize="12sp"
-                            android:textColor="@color/text_secondary"
-                            android:lineSpacingMultiplier="1.2" />
+                            android:textColor="@color/pillar_ink_2"
+                            android:lineSpacingMultiplier="1.25" />
                     </LinearLayout>
                 </LinearLayout>
-
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
 
-        <!-- Check Status Button (Solid Warm Gold Primary) -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnCheckVerified"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:text="I've Verified My Email"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            android:textColor="@color/white"
-            app:backgroundTint="@color/primary"
-            app:cornerRadius="14dp"
-            android:textAllCaps="false"
-            android:layout_marginBottom="12dp" />
+            <!-- Primary Action: Open Email App -->
+            <TextView
+                android:id="@+id/btnOpenEmailApp"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:gravity="center"
+                android:text="Open Email App →"
+                android:textSize="14.5sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_accent_fg"
+                android:background="@drawable/bg_register_cta_primary"
+                android:clickable="true"
+                android:focusable="true"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Resend Link Button (Outlined Warm Gold Secondary) -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnResendEmail"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:text="Resend Verification Link"
-            android:textSize="14sp"
-            android:textColor="@color/primary"
-            app:strokeColor="@color/primary"
-            app:strokeWidth="1.5dp"
-            app:cornerRadius="14dp"
-            android:textAllCaps="false"
-            android:layout_marginBottom="20dp" />
+            <!-- Secondary Action: I've Verified My Email -->
+            <TextView
+                android:id="@+id/btnCheckVerified"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center"
+                android:text="I've Verified My Email"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_ink"
+                android:background="@drawable/bg_register_cta_secondary"
+                android:clickable="true"
+                android:focusable="true"
+                android:layout_marginBottom="14dp" />
 
-        <!-- Change Email / Sign Out -->
-        <TextView
-            android:id="@+id/btnChangeEmail"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Entered the wrong email? Sign out"
-            android:textSize="13sp"
-            android:textColor="@color/text_secondary"
-            android:clickable="true"
-            android:focusable="true"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="8dp" />
+            <!-- Resend Verification Link (Outlined / Clean Pill) -->
+            <TextView
+                android:id="@+id/btnResendEmail"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:gravity="center"
+                android:text="Resend Verification Link"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_accent"
+                android:background="@drawable/bg_register_cta_secondary"
+                android:clickable="true"
+                android:focusable="true"
+                android:layout_marginBottom="14dp" />
 
-    </LinearLayout>
-</ScrollView>
+            <!-- Change Email / Sign Out -->
+            <TextView
+                android:id="@+id/btnChangeEmail"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Wrong email? Use another address"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_ink_2"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="8dp" />
+
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

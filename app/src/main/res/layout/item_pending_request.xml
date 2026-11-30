@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@drawable/card_bg"
+    android:background="@drawable/bg_pillar_card_18"
     android:padding="14dp"
     android:layout_marginBottom="10dp">
 
@@ -13,20 +13,19 @@
         android:orientation="horizontal"
         android:gravity="center_vertical">
 
-        <!-- Avatar Initial -->
         <TextView
             android:id="@+id/tvPendingAvatar"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
             android:gravity="center"
-            android:text="U"
-            android:textSize="15sp"
+            android:text="R"
+            android:fontFamily="serif"
+            android:textSize="13.5sp"
             android:textStyle="bold"
-            android:textColor="#F4F7F4"
-            android:background="@drawable/avatar_bg"
+            android:textColor="@color/pillar_accent_fg"
+            android:background="@drawable/bg_pillar_seal_circle"
             android:layout_marginEnd="12dp" />
 
-        <!-- Name & Email -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -37,73 +36,68 @@
                 android:id="@+id/tvPendingName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="User Name"
+                android:text="Member Name"
                 android:textSize="14sp"
                 android:textStyle="bold"
-                android:textColor="@color/text_primary" />
+                android:textColor="@color/pillar_ink" />
 
             <TextView
                 android:id="@+id/tvPendingEmail"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="user@email.com"
-                android:textSize="12sp"
-                android:textColor="@color/text_secondary"
+                android:text="member@email.com"
+                android:textSize="11.5sp"
+                android:textColor="@color/pillar_ink_2"
                 android:layout_marginTop="2dp" />
         </LinearLayout>
 
-        <!-- Requested Role Badge -->
         <TextView
             android:id="@+id/tvRequestedRoleTag"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="🍃 Editor"
+            android:text="Join request"
             android:textSize="11sp"
             android:textStyle="bold"
-            android:textColor="@color/gold_accent"
-            android:background="@drawable/badge_pill_dark"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="4dp" />
+            android:textColor="@color/pillar_sage" />
     </LinearLayout>
 
-    <!-- Divider Line -->
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/card_border"
-        android:layout_marginVertical="10dp" />
+        android:background="@color/pillar_border_hair"
+        android:layout_marginTop="12dp"
+        android:layout_marginBottom="10dp" />
 
-    <!-- Action Buttons Row -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="end|center_vertical">
+        android:orientation="horizontal">
 
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnReject"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="36dp"
+            android:layout_weight="1"
             android:text="Decline"
             android:textSize="12sp"
             android:textStyle="bold"
-            android:textColor="#EF4444"
-            android:background="@drawable/badge_pill_dark"
-            android:paddingHorizontal="14dp"
+            android:textColor="@color/folio_danger"
+            android:background="@drawable/bg_pillar_btn_danger_soft"
             android:textAllCaps="false"
+            android:stateListAnimator="@null"
             android:layout_marginEnd="8dp" />
 
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnApprove"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="36dp"
-            android:text="Approve as Editor ✓"
+            android:layout_weight="1.35"
+            android:text="Approve"
             android:textSize="12sp"
             android:textStyle="bold"
-            android:textColor="@color/btn_gold_text"
-            android:background="@drawable/btn_primary_bg"
-            android:paddingHorizontal="16dp"
-            android:textAllCaps="false" />
+            android:textColor="@color/pillar_accent_fg"
+            android:background="@drawable/bg_pillar_btn_primary"
+            android:textAllCaps="false"
+            android:stateListAnimator="@null" />
     </LinearLayout>
-
 </LinearLayout>

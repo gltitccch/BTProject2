@@ -35,18 +35,31 @@ class ClanVaultPinActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_MODE = "EXTRA_PIN_MODE"
         const val EXTRA_TREE_NAME = "EXTRA_TREE_NAME"
+        const val EXTRA_RETURN_TO_HOME = "EXTRA_RETURN_TO_HOME"
+        const val EXTRA_RETURN_TREE_ID = "EXTRA_RETURN_TREE_ID"
 
         const val MODE_SETUP_FIRST_CLAN = "SETUP_FIRST_CLAN"
         const val MODE_MANAGE = "MANAGE"
         const val MODE_FORGOT_DIRECT = "FORGOT_DIRECT"
 
-        fun createIntent(context: Context, mode: String, treeName: String = ""): Intent {
+        fun createIntent(
+            context: Context,
+            mode: String,
+            treeName: String = "",
+            returnToHome: Boolean = false,
+            returnTreeId: String = ""
+        ): Intent {
             return Intent(context, ClanVaultPinActivity::class.java).apply {
                 putExtra(EXTRA_MODE, mode)
                 if (treeName.isNotBlank()) putExtra(EXTRA_TREE_NAME, treeName)
+                if (returnToHome) putExtra(EXTRA_RETURN_TO_HOME, true)
+                if (returnTreeId.isNotBlank()) putExtra(EXTRA_RETURN_TREE_ID, returnTreeId)
             }
         }
     }
+
+    private var returnToHome: Boolean = false
+    private var returnTreeId: String = ""
 
     private enum class ScreenPanel {
         MANAGE_OVERVIEW,
@@ -117,6 +130,8 @@ class ClanVaultPinActivity : AppCompatActivity() {
         setContentView(R.layout.activity_clan_vault_pin)
 
         mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_SETUP_FIRST_CLAN
+        returnToHome = intent.getBooleanExtra(EXTRA_RETURN_TO_HOME, false)
+        returnTreeId = intent.getStringExtra(EXTRA_RETURN_TREE_ID).orEmpty()
         treeName = intent.getStringExtra(EXTRA_TREE_NAME).orEmpty().ifBlank { "your clan" }
 
         bindViews()
@@ -250,7 +265,7 @@ class ClanVaultPinActivity : AppCompatActivity() {
         btnVerifyForgotPin.setOnClickListener { verifyPasswordAndRecoveryAnswer() }
         btnDoneVaultPin.setOnClickListener {
             setResult(RESULT_OK)
-            finish()
+            finishWithOptionalHomeRoute()
         }
     }
 
@@ -647,8 +662,24 @@ class ClanVaultPinActivity : AppCompatActivity() {
             mode == MODE_MANAGE && activePanel != ScreenPanel.MANAGE_OVERVIEW && activePanel != ScreenPanel.SEALED_DONE && profile?.hasVaultPin == true -> {
                 showManagePanel(profile)
             }
-            else -> finish()
+            else -> finishWithOptionalHomeRoute()
         }
+    }
+
+    private fun finishWithOptionalHomeRoute() {
+        if (returnToHome && mode == MODE_SETUP_FIRST_CLAN) {
+            val targetId = returnTreeId.ifBlank { com.example.btproject2.utils.TreePreferences.getActiveTreeId(this) }
+            startActivity(
+                Intent(this, HomeActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    if (targetId.isNotBlank()) {
+                        putExtra("TREE_ID", targetId)
+                        putExtra("NEWLY_PLANTED_TREE_ID", targetId)
+                    }
+                }
+            )
+        }
+        finish()
     }
 
     @Deprecated("Deprecated in Java")

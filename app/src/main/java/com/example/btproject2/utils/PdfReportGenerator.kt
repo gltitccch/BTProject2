@@ -132,17 +132,18 @@ object PdfReportGenerator {
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         }
 
-        val hideBirth = isViewer && (privacySettings?.hideBirthDates == true)
+        val hideLivingDetails = isViewer && (privacySettings?.protectLivingRelatives ?: true)
+        val hideAllBirth = isViewer && (privacySettings?.hideBirthDates == true)
         val hideDeceased = isViewer && (privacySettings?.hideDeceasedStatus == true)
         fun formatDetails(p: com.example.btproject2.models.Person): String {
             val bStr = when {
-                hideBirth && p.isLiving -> "Date Protected"
+                hideAllBirth || (p.isLiving && hideLivingDetails) || p.isPrivate -> "Date Protected"
                 p.birthDate.isNotEmpty() -> "b. ${p.birthDate}"
                 else -> "b. Unknown"
             }
             val vStr = when {
+                hideDeceased -> "Protected"
                 p.isLiving -> "Living"
-                hideDeceased -> "Archived"
                 else -> "Memorial"
             }
             return "${p.gender.ifBlank { "Member" }}  ·  $bStr  ·  $vStr"

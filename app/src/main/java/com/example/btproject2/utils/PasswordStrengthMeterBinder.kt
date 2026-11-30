@@ -1,16 +1,19 @@
 package com.example.btproject2.utils
 
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.core.widget.doOnTextChanged
 import com.example.btproject2.R
 
 /**
- * Reusable dynamic UI binder for Direction 1 Password Strength Meter & Criteria Badges.
- * Provides 60fps real-time visual feedback across Registration and Change Password dialogs.
+ * Reusable dynamic UI binder for the Password Strength Meter & Criteria Indicators.
+ * Automatically adapts cleanly across Light Parchment and Dark Forest on Register, Home,
+ * Clan Profile, and Admin Change Password screens.
  */
 class PasswordStrengthMeterBinder(
     private val container: View,
@@ -42,7 +45,7 @@ class PasswordStrengthMeterBinder(
     private val textSym: TextView? = container.findViewById(R.id.tvCritTextSymbol)
 
     init {
-        etPassword.doOnTextChanged { text, _, _, _ ->
+        etPassword.doOnTextChanged { _, _, _, _ ->
             updateUi()
         }
         etConfirmPassword?.doOnTextChanged { _, _, _, _ ->
@@ -52,15 +55,28 @@ class PasswordStrengthMeterBinder(
     }
 
     fun updateUi() {
+        val ctx = container.context
         val passText = etPassword.text?.toString().orEmpty()
         val confirmText = etConfirmPassword?.text?.toString().orEmpty()
 
         val evaluation = PasswordSecurityPolicy.evaluate(passText)
-        val activeColor = Color.parseColor(evaluation.colorHex)
-        val inactiveColor = Color.parseColor("#152B1E")
+        val (displayLabel, activeColor) = when (evaluation.strengthLevel) {
+            PasswordEvaluation.StrengthLevel.EMPTY ->
+                "Not set" to ContextCompat.getColor(ctx, R.color.pillar_ink_3)
+            PasswordEvaluation.StrengthLevel.VERY_WEAK,
+            PasswordEvaluation.StrengthLevel.WEAK ->
+                "Weak" to ContextCompat.getColor(ctx, R.color.folio_danger)
+            PasswordEvaluation.StrengthLevel.FAIR ->
+                "Fair" to ContextCompat.getColor(ctx, R.color.warning)
+            PasswordEvaluation.StrengthLevel.STRONG ->
+                "Good" to ContextCompat.getColor(ctx, R.color.pillar_accent)
+            PasswordEvaluation.StrengthLevel.IMPENETRABLE ->
+                "Strong" to ContextCompat.getColor(ctx, R.color.pillar_sage)
+        }
+        val inactiveColor = ContextCompat.getColor(ctx, R.color.pillar_border)
 
         // 1. Update Strength Label
-        tvScoreLabel?.text = evaluation.label
+        tvScoreLabel?.text = displayLabel
         tvScoreLabel?.setTextColor(activeColor)
 
         // 2. Update 4-Segment Progress Bar
@@ -73,7 +89,7 @@ class PasswordStrengthMeterBinder(
                 ?: seg.setBackgroundColor(colorToApply)
         }
 
-        // 3. Update Criteria Badges
+        // 3. Update Criteria Indicators
         updateBadge(badgeLen, iconLen, textLen, evaluation.hasMinLength)
         updateBadge(badgeUpper, iconUpper, textUpper, evaluation.hasUppercase)
         updateBadge(badgeNum, iconNum, textNum, evaluation.hasDigit)
@@ -85,12 +101,12 @@ class PasswordStrengthMeterBinder(
             tvMatchPill?.visibility = View.VISIBLE
             if (matches) {
                 tvMatchPill?.setBackgroundResource(R.drawable.bg_pill_password_match)
-                tvMatchPill?.text = "✓ Passwords Match"
-                tvMatchPill?.setTextColor(Color.parseColor("#4ADE80"))
+                tvMatchPill?.text = "✓ Passwords match"
+                tvMatchPill?.setTextColor(ContextCompat.getColor(ctx, R.color.pillar_sage))
             } else {
                 tvMatchPill?.setBackgroundResource(R.drawable.bg_pill_password_mismatch)
-                tvMatchPill?.text = "✕ Passwords Do Not Match"
-                tvMatchPill?.setTextColor(Color.parseColor("#F87171"))
+                tvMatchPill?.text = "✕ Passwords do not match yet"
+                tvMatchPill?.setTextColor(ContextCompat.getColor(ctx, R.color.folio_danger))
             }
             matches
         } else {
@@ -103,18 +119,21 @@ class PasswordStrengthMeterBinder(
 
     private fun updateBadge(badge: View?, icon: TextView?, text: TextView?, isMet: Boolean) {
         if (badge == null || icon == null || text == null) return
+        val ctx = badge.context
         if (isMet) {
             badge.setBackgroundResource(R.drawable.bg_criterion_badge_met)
             icon.setBackgroundResource(R.drawable.bg_criterion_icon_met)
             icon.text = "✓"
-            icon.setTextColor(Color.parseColor("#050B07"))
-            text.setTextColor(Color.parseColor("#E2E8F0"))
+            icon.setTextColor(Color.WHITE)
+            text.setTextColor(ContextCompat.getColor(ctx, R.color.pillar_sage))
+            text.setTypeface(null, Typeface.BOLD)
         } else {
             badge.setBackgroundResource(R.drawable.bg_criterion_badge_default)
             icon.setBackgroundResource(R.drawable.bg_criterion_icon_default)
-            icon.text = "✕"
-            icon.setTextColor(Color.parseColor("#64748B"))
-            text.setTextColor(Color.parseColor("#64748B"))
+            icon.text = ""
+            icon.setTextColor(Color.TRANSPARENT)
+            text.setTextColor(ContextCompat.getColor(ctx, R.color.pillar_ink_3))
+            text.setTypeface(null, Typeface.NORMAL)
         }
     }
 }

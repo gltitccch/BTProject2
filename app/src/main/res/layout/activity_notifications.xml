@@ -198,14 +198,20 @@
             android:visibility="gone"
             android:padding="32dp">
 
-            <TextView
+            <FrameLayout
                 android:layout_width="64dp"
                 android:layout_height="64dp"
-                android:gravity="center"
-                android:text="🔔"
-                android:textSize="28sp"
                 android:background="@drawable/circle_dark_action"
-                android:layout_marginBottom="16dp" />
+                android:layout_marginBottom="16dp">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_header_notification_bell"
+                    android:tint="@color/gold_accent"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
 
             <TextView
                 android:layout_width="wrap_content"

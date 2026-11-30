@@ -79,7 +79,9 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
     private var hasPromptedPersonBFromIntent = false
     private var latestPersonMap: Map<String, Person> = emptyMap()
     private var isNodeInspectorExpanded = false
-    private var isViewer: Boolean = false
+    private var isViewer: Boolean = true
+    private var effectiveRole: com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole =
+        com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
     private var treePrivacy = com.example.btproject2.models.PrivacySettings()
 
     // One-to-Everyone Bloodline Storybook state
@@ -553,33 +555,45 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
     private fun loadTreeRoleAndPrivacy() {
         if (treeId.isBlank()) return
         val uid = authHelper.getCurrentUserId().orEmpty()
-        firestoreHelper.getTree(treeId,
-            onSuccess = { tree ->
-                val ownerMatch = tree == null || tree.isOwnedBy(uid)
-                if (ownerMatch) {
-                    isViewer = false
-                    refreshPrivacyProtectedUi()
-                } else {
-                    firestoreHelper.getUserMembership(uid, treeId,
-                        onSuccess = { member ->
-                            isViewer = !member?.role.equals("Editor", ignoreCase = true)
-                            refreshPrivacyProtectedUi()
-                        },
-                        onFailure = {
-                            isViewer = true
-                            refreshPrivacyProtectedUi()
-                        }
-                    )
-                }
-            },
-            onFailure = { /* keep current */ }
-        )
         firestoreHelper.getPrivacySettings(treeId,
             onSuccess = { settings ->
                 treePrivacy = settings
                 refreshPrivacyProtectedUi()
             },
             onFailure = {}
+        )
+        firestoreHelper.getTree(treeId,
+            onSuccess = { tree ->
+                if (tree == null) {
+                    effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                    isViewer = true
+                    refreshPrivacyProtectedUi()
+                } else {
+                    firestoreHelper.getUserMembership(uid, treeId,
+                        onSuccess = { member ->
+                            effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(
+                                currentUserId = uid,
+                                tree = tree,
+                                member = member,
+                                privacy = treePrivacy,
+                                networkFailed = false
+                            )
+                            isViewer = !effectiveRole.hasEditRights
+                            refreshPrivacyProtectedUi()
+                        },
+                        onFailure = {
+                            effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                            isViewer = true
+                            refreshPrivacyProtectedUi()
+                        }
+                    )
+                }
+            },
+            onFailure = {
+                effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                isViewer = true
+                refreshPrivacyProtectedUi()
+            }
         )
     }
 
@@ -592,17 +606,19 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
     }
 
     private fun formatBirthYearProtected(p: Person): String {
-        val hideBirth = isViewer && treePrivacy.hideBirthDates
-        if (hideBirth) return "Date Protected"
+        if (com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideBirthDate(p, treePrivacy, effectiveRole)) {
+            return "Date Protected"
+        }
         val yr = p.birthDate.takeLast(4).takeIf { it.all(Char::isDigit) && it.length == 4 }
             ?: p.birthDate.ifBlank { "Year N/A" }
         return if (yr == "Year N/A") yr else "b. $yr"
     }
 
     private fun formatVitalStatusProtected(p: Person): String {
-        val hideDeceased = isViewer && treePrivacy.hideDeceasedStatus
-        return if (p.isLiving) "Living" else if (hideDeceased) "Archived" else "Deceased"
+        return com.example.btproject2.utils.TreePrivacyPolicyEngine.displayVitalStatusLabel(p, treePrivacy, effectiveRole)
     }
+
+    private val accessGuard = com.example.btproject2.sync.ActiveTreeAccessGuard()
 
     override fun onStart() {
         super.onStart()
@@ -612,9 +628,12 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
             CentralTreeSynchronizer.getInstance().startRealtimeListener(treeId)
         }
         CentralTreeSynchronizer.getInstance().registerListener(this)
+        val effectiveTreeId = treeId.ifBlank { com.example.btproject2.utils.TreePreferences.getActiveTreeId(this) }
+        accessGuard.attach(this, effectiveTreeId) { recreate() }
     }
 
     override fun onStop() {
+        accessGuard.detach()
         CentralTreeSynchronizer.getInstance().unregisterListener(this)
         super.onStop()
     }

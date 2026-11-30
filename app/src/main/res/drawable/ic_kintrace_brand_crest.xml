@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+
+    <group>
+        <clip-path android:pathData="M36,0A36,36 0 1,0 36,72A36,36 0 1,0 36,0Z" />
+
+        <group
+            android:translateX="-18"
+            android:translateY="-18">
+
+            <!-- Matte Deep Forest Radial Ground -->
+            <path android:pathData="M0,0H108V108H0Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:centerX="34.56"
+                        android:centerY="25.92"
+                        android:gradientRadius="88.56"
+                        android:type="radial">
+                        <item
+                            android:color="#FF1A3A2A"
+                            android:offset="0.0" />
+                        <item
+                            android:color="#FF10241A"
+                            android:offset="0.55" />
+                        <item
+                            android:color="#FF08140E"
+                            android:offset="1.0" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+
+            <!-- Sculpted Editorial Serif Vertical Stem -->
+            <path
+                android:fillColor="#FFF5EFE3"
+                android:pathData="M32,32.5H48.2V34.8C45.4,35.1 44.3,36.1 44.3,39.2V68.8C44.3,71.9 45.4,72.9 48.2,73.2V75.5H32V73.2C34.8,72.9 35.9,71.9 35.9,68.8V39.2C35.9,36.1 34.8,35.1 32,34.8Z" />
+
+            <!-- Sculpted Lower Serif Leg -->
+            <path
+                android:fillColor="#FFF5EFE3"
+                android:pathData="M44.3,53.2L49.6,48.3L68.8,70.6C70.4,72.4 71.8,73.0 74.6,73.2V75.5H58.2V73.2C60.7,72.9 61.3,72.0 59.8,70.2Z" />
+
+            <!-- Tapered Upper Brass Lineage Arm -->
+            <path
+                android:fillColor="#FFD8AA60"
+                android:pathData="M44.3,53.6L44.3,48.0L62.0,34.2L65.2,37.8Z" />
+
+            <!-- Brass Heirloom Anchor Seal with Hollow Center -->
+            <path
+                android:fillColor="#FFD8AA60"
+                android:fillType="evenOdd"
+                android:pathData="M68.5,27.7A6.8,6.8 0 1,0 68.5,41.3A6.8,6.8 0 1,0 68.5,27.7ZM68.5,31.9A2.6,2.6 0 1,0 68.5,37.1A2.6,2.6 0 1,0 68.5,31.9Z" />
+        </group>
+    </group>
+</vector>

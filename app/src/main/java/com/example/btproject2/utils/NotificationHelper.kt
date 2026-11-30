@@ -23,6 +23,7 @@ object NotificationHelper {
     const val CATEGORY_VALIDATION = "VALIDATION"
     const val CATEGORY_SECURITY = "SECURITY"
     const val CATEGORY_EDUCATIONAL = "EDUCATIONAL"
+    const val CATEGORY_MOMENTS = "MOMENTS"
 
     /**
      * Cleans any stray corrupted leading prefix characters (e.g. `"s  Clan Quota Expanded"`)
@@ -41,7 +42,7 @@ object NotificationHelper {
             id = "notif_edu_${System.currentTimeMillis()}",
             treeId = "",
             userId = userId,
-            title = "🎓 Welcome to KinTrace • Academic & Heritage Notice",
+            title = "Welcome to KinTrace • Academic & Heritage Notice",
             message = "Welcome to KinTrace! This platform is dedicated to genealogical research, family heritage preservation, and the academic study of kinship ties and legal consanguinity (under the Philippine Family Code). Data contributed helps piece together your clan's living history. Tap KinAcademy on your dashboard anytime to explore kinship lessons, legal guardrails, and our Kamag-anak Dictionary.",
             type = CATEGORY_EDUCATIONAL,
             isRead = false,
@@ -74,6 +75,7 @@ object NotificationHelper {
         } else if (category.equals(CATEGORY_RECORDS, ignoreCase = true)) {
             sorted.filter {
                 it.type.equals(CATEGORY_RECORDS, ignoreCase = true) ||
+                    it.type.equals(CATEGORY_MOMENTS, ignoreCase = true) ||
                     it.type.equals("CLAN_MERGE_COMPLETED", ignoreCase = true)
             }
         } else {

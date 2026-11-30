@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.util.Log
+import com.example.btproject2.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -15,34 +16,86 @@ import java.util.concurrent.Executors
 
 /**
  * Xendit Payment Engine for KinTrace
- * Handles GCash invoice creation, status checking, and sandbox payment simulation.
- * Uses official Xendit Invoice API v2.
+ * Handles GCash invoice creation, status checking, and sandbox-only payment simulation.
+ * Uses official Xendit Invoice API v2 with key loaded strictly from BuildConfig / local.properties.
  */
 object XenditPaymentEngine {
 
     private const val TAG = "XenditPaymentEngine"
     private const val XENDIT_API_URL = "https://api.xendit.co/v2/invoices"
-
-    // User's Xendit Development Secret Key
-    private const val XENDIT_SECRET_KEY = "xnd_development_NnDCYbaprpcPHUlyiPidiZ72UY0nJSPVuwg64WXFgMNSAU83fOsGV0lxbEDmp9"
+    private const val INVOICE_DURATION_SECONDS = 1800 // 30 minutes
 
     const val HERITAGE_PASS_PRICE_PHP = 99.0
     const val CLAN_BOOSTER_PRICE_PHP = 50.0
     const val HERITAGE_PASS_EXPANSION_SLOTS = 150
+    const val HERITAGE_PASS_MOMENTS_CAP = 300
+    const val BOOSTER_MOMENTS_STEP = 300
+    const val FREE_MEMBER_QUOTA = 50
+    const val FREE_MOMENT_QUOTA = 15
 
     enum class ProductType(val pricePhp: Double, val expansionSlots: Int, val title: String) {
         HERITAGE_PASS(99.0, 150, "KinTrace Heritage Pass (One-Time Lifetime)"),
         CLAN_BOOSTER(50.0, 150, "Clan Capacity Expansion Pack (+150 Slots)")
     }
 
-    private val executor = Executors.newCachedThreadPool()
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val executor by lazy { Executors.newCachedThreadPool() }
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+
+    private val secretKey: String
+        get() = BuildConfig.XENDIT_SECRET_KEY.trim()
+
+    /**
+     * True when running with a Xendit development/sandbox key or a debug build.
+     * Production release builds with live keys strictly disable the sandbox bypass button.
+     */
+    val isSandboxMode: Boolean
+        get() = isSandboxKey(secretKey) || BuildConfig.DEBUG
+
+    fun isSandboxKey(key: String): Boolean {
+        val trimmed = key.trim()
+        return trimmed.isEmpty() || trimmed.startsWith("xnd_development_", ignoreCase = true)
+    }
+
+    fun isConfigured(): Boolean = secretKey.isNotBlank()
+
+    fun buildExternalId(
+        productType: ProductType,
+        treeId: String,
+        timestampMs: Long = System.currentTimeMillis()
+    ): String {
+        val prefix = if (productType == ProductType.HERITAGE_PASS) "KT-PASS" else "KT-BOOST"
+        val safeTreeSlice = treeId.replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "TREE" }
+        return "$prefix-$safeTreeSlice-$timestampMs"
+    }
+
+    /**
+     * Pure calculation of updated (memberQuota, momentQuota) after a verified GCash purchase.
+     */
+    fun computeUpgradedQuotas(
+        currentMemberQuota: Int,
+        currentMomentQuota: Int,
+        productType: ProductType
+    ): Pair<Int, Int> {
+        val safeMemberBase = currentMemberQuota.coerceAtLeast(FREE_MEMBER_QUOTA)
+        val safeMomentBase = currentMomentQuota.coerceAtLeast(FREE_MOMENT_QUOTA)
+        val nextMembers = if (productType == ProductType.HERITAGE_PASS && safeMemberBase < 200) {
+            200
+        } else {
+            safeMemberBase + productType.expansionSlots
+        }
+        val nextMoments = if (productType == ProductType.HERITAGE_PASS) {
+            maxOf(safeMomentBase, HERITAGE_PASS_MOMENTS_CAP)
+        } else {
+            maxOf(safeMomentBase, HERITAGE_PASS_MOMENTS_CAP) + BOOSTER_MOMENTS_STEP
+        }
+        return nextMembers to nextMoments
+    }
 
     data class XenditInvoice(
         val id: String = "",
         val externalId: String = "",
         val invoiceUrl: String = "",
-        val status: String = "PENDING", // PENDING, PAID, EXPIRED
+        val status: String = "PENDING", // PENDING, PAID, SETTLED, EXPIRED, FAILED, VOIDED
         val amount: Double = HERITAGE_PASS_PRICE_PHP,
         val payerEmail: String = "",
         val paymentMethod: String = "GCASH",
@@ -53,10 +106,19 @@ object XenditPaymentEngine {
     ) {
         val isPaid: Boolean
             get() = status.equals("PAID", ignoreCase = true) || status.equals("SETTLED", ignoreCase = true)
+
+        val isExpired: Boolean
+            get() = status.equals("EXPIRED", ignoreCase = true)
+
+        val isFailed: Boolean
+            get() = status.equals("FAILED", ignoreCase = true) || status.equals("VOIDED", ignoreCase = true)
+
+        val isPending: Boolean
+            get() = !isPaid && !isExpired && !isFailed
     }
 
     private fun getBasicAuthHeader(): String {
-        val credentials = "$XENDIT_SECRET_KEY:"
+        val credentials = "$secretKey:"
         val base64 = Base64.encodeToString(credentials.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         return "Basic $base64"
     }
@@ -73,6 +135,13 @@ object XenditPaymentEngine {
         onSuccess: (XenditInvoice) -> Unit,
         onError: (String) -> Unit
     ) {
+        if (!isConfigured()) {
+            mainHandler.post {
+                onError("GCash payment gateway is not configured on this build. Add XENDIT_SECRET_KEY in local.properties.")
+            }
+            return
+        }
+
         executor.execute {
             var connection: HttpURLConnection? = null
             try {
@@ -86,14 +155,14 @@ object XenditPaymentEngine {
                 connection.readTimeout = 15000
                 connection.doOutput = true
 
-                val prefix = if (productType == ProductType.HERITAGE_PASS) "KT-PASS" else "KT-BOOST"
-                val externalId = "$prefix-${treeId.take(8)}-${System.currentTimeMillis()}"
+                val externalId = buildExternalId(productType, treeId)
                 val resolvedEmail = userEmail.ifBlank { "heritage.member@kintrace.app" }
 
                 val payload = JSONObject().apply {
                     put("external_id", externalId)
                     put("amount", productType.pricePhp.toInt())
                     put("currency", "PHP")
+                    put("invoice_duration", INVOICE_DURATION_SECONDS)
                     put("description", "${productType.title} - $treeName")
                     put("payer_email", resolvedEmail)
 
@@ -156,6 +225,12 @@ object XenditPaymentEngine {
             onError("Invoice ID is empty")
             return
         }
+        if (!isConfigured()) {
+            mainHandler.post {
+                onError("GCash payment gateway is not configured on this build.")
+            }
+            return
+        }
 
         executor.execute {
             var connection: HttpURLConnection? = null
@@ -192,18 +267,24 @@ object XenditPaymentEngine {
 
     /**
      * Defense-Ready Sandbox Simulator:
-     * Fast-forwards payment to PAID status for smooth capstone demonstration.
+     * Fast-forwards payment to PAID status strictly when running in Sandbox/Debug mode.
      */
     fun simulatePaidInvoice(
         existingInvoice: XenditInvoice? = null,
         treeId: String = "",
         productType: ProductType = ProductType.HERITAGE_PASS,
-        onSuccess: (XenditInvoice) -> Unit
+        onSuccess: (XenditInvoice) -> Unit,
+        onError: ((String) -> Unit)? = null
     ) {
-        val prefix = if (productType == ProductType.HERITAGE_PASS) "KT-PASS" else "KT-BOOST"
+        if (!isSandboxMode) {
+            mainHandler.post {
+                onError?.invoke("Sandbox verification is disabled in live production mode.")
+            }
+            return
+        }
         val inv = existingInvoice ?: XenditInvoice(
             id = "sim_${System.currentTimeMillis()}",
-            externalId = "$prefix-${treeId.take(8)}-${System.currentTimeMillis()}",
+            externalId = buildExternalId(productType, treeId),
             invoiceUrl = "https://checkout-staging.xendit.co/web/mock",
             status = "PAID",
             amount = productType.pricePhp,

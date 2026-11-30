@@ -34,7 +34,7 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
-        android:label="Bloodline Tracer"
+        android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:hardwareAccelerated="true"
@@ -46,10 +46,12 @@
             android:exported="true" />
         <activity
             android:name=".ui.activities.RegisterActivity"
-            android:exported="true" />
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".ui.activities.VerifyEmailActivity"
-            android:exported="true" />
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.activities.ForgotPasswordActivity" />
         <activity android:name=".ui.activities.InteractiveTreeActivity"
             android:exported="false"
@@ -98,6 +100,8 @@
 
         <!-- ── NEW ACTIVITIES ──────────────────────────────────── -->
         <activity android:name=".ui.activities.FamilyTreeActivity" />
+        <activity android:name=".ui.activities.FamilyMomentsActivity"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.activities.ExportTreeActivity" />
         <activity android:name=".ui.activities.PrivacyControlsActivity" />
         <activity android:name=".ui.activities.CreateTreeActivity" />
@@ -164,7 +168,7 @@
         <!-- KinClash Test Receiver for automated party game orchestration -->
         <receiver
             android:name=".receivers.KinClashTestReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="com.example.btproject2.START_KINCLASH" />
                 <action android:name="com.example.btproject2.NEXT_QUESTION" />

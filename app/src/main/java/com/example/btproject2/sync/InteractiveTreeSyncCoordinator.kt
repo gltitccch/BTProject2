@@ -144,6 +144,12 @@ class InteractiveTreeSyncCoordinator(
                 onTreeLayoutChanged?.invoke()
                 onTreeUpdated?.invoke(allPersonsList, true)
             }
+            SyncChangeType.ACTIVE_TREE_SWITCHED -> {}
+            SyncChangeType.TREE_RENAMED -> {}
+            SyncChangeType.PRIVACY_SETTINGS_CHANGED -> {}
+            SyncChangeType.MEMBER_ACCESS_CHANGED -> {}
+            SyncChangeType.MOMENT_CHANGED -> {}
+            SyncChangeType.TREE_QUOTA_UPGRADED -> {}
         }
     }
 

@@ -119,6 +119,12 @@ class RecordsSyncCoordinator(
             SyncChangeType.TREE_CREATED -> {}
                         SyncChangeType.CLAN_MERGE_REQUEST_UPDATED -> {}
             SyncChangeType.TREE_LAYOUT_CHANGED -> {}
+            SyncChangeType.ACTIVE_TREE_SWITCHED -> {}
+            SyncChangeType.TREE_RENAMED -> {}
+            SyncChangeType.PRIVACY_SETTINGS_CHANGED -> {}
+            SyncChangeType.MEMBER_ACCESS_CHANGED -> {}
+            SyncChangeType.MOMENT_CHANGED -> {}
+            SyncChangeType.TREE_QUOTA_UPGRADED -> {}
         }
     }
 

@@ -72,6 +72,49 @@ object RegistrationValidator {
 
     val RECOMMENDED_DOMAINS = listOf("@gmail.com", "@yahoo.com", "@outlook.com", "@icloud.com")
 
+    private val EMAIL_TYPO_CORRECTIONS = mapOf(
+        "gamil.com" to "gmail.com",
+        "gmial.com" to "gmail.com",
+        "gnail.com" to "gmail.com",
+        "gmal.com" to "gmail.com",
+        "gmai.com" to "gmail.com",
+        "gmail.con" to "gmail.com",
+        "gmail.cmo" to "gmail.com",
+        "gmail.co" to "gmail.com",
+        "gmail.om" to "gmail.com",
+        "yaho.com" to "yahoo.com",
+        "yahooo.com" to "yahoo.com",
+        "yhoo.com" to "yahoo.com",
+        "yahoo.con" to "yahoo.com",
+        "yahoo.cmo" to "yahoo.com",
+        "ymail.con" to "ymail.com",
+        "outlok.com" to "outlook.com",
+        "outllok.com" to "outlook.com",
+        "outloook.com" to "outlook.com",
+        "outlook.con" to "outlook.com",
+        "hotmial.com" to "hotmail.com",
+        "hotmal.com" to "hotmail.com",
+        "hotmail.con" to "hotmail.com",
+        "iclod.com" to "icloud.com",
+        "icoud.com" to "icloud.com",
+        "icloud.con" to "icloud.com",
+        "live.con" to "live.com"
+    )
+
+    /**
+     * Returns a corrected full email string when a common domain misspelling
+     * such as `gamil.com` or `outlok.com` is spotted, or null if none applies.
+     */
+    fun suggestEmailTypoCorrection(email: String): String? {
+        val trimmed = email.trim().lowercase()
+        if (!trimmed.contains("@")) return null
+        val localPart = trimmed.substringBefore("@")
+        val domain = trimmed.substringAfter("@")
+        if (localPart.isBlank() || domain.isBlank()) return null
+        val fixedDomain = EMAIL_TYPO_CORRECTIONS[domain] ?: return null
+        return "$localPart@$fixedDomain"
+    }
+
     /**
      * Checks if a domain is a known burner/disposable service or contains suspicious burner heuristics.
      */

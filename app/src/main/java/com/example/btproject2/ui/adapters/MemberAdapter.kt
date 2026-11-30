@@ -93,12 +93,16 @@ class MemberAdapter(
         val ctx = holder.itemView.context
         val person = members[position]
 
-        val shouldHideDeceased = isViewer && treePrivacy.hideDeceasedStatus
-        val shouldHideBirth = isViewer && treePrivacy.hideBirthDates
+        val roleForMask = if (isViewer) {
+            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+        } else {
+            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.EDITOR
+        }
+        val shouldHideDeceased = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, roleForMask)
+        val shouldHideBirth = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideBirthDate(person, treePrivacy, roleForMask)
+        val shouldHideDocs = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideDocuments(person, treePrivacy, roleForMask)
 
-        val displayName = person.standardDisplayName.ifBlank {
-            "${person.firstName} ${person.lastName}".trim()
-        }.ifBlank { "Unnamed Relative" }
+        val displayName = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayNameFor(person, treePrivacy, roleForMask)
         holder.tvMemberName.text = displayName
 
         val effectiveFocal = resolveEffectiveFocal()
@@ -130,11 +134,19 @@ class MemberAdapter(
             }
         }
 
-        // Subtitle: Kinship + Lifespan/Origin (RA 10173 privacy-masked when Viewer restricted)
+        // Subtitle: Kinship + Lifespan/Origin (RA 10173 privacy-masked uniformly for Viewers)
         val kinship = getPrecomputedKinshipTitle(person, effectiveFocal)
         val parts = mutableListOf<String>()
         if (!kinship.isNullOrBlank()) parts.add(kinship)
-        if (!person.isLiving && !shouldHideDeceased) {
+        if (shouldHideDeceased) {
+            parts.add("Protected")
+            if (shouldHideBirth) {
+                parts.add("Date Protected")
+            } else {
+                val bYr = FamilyLinkValidator.extractYear(person.birthDate)?.toString()
+                if (bYr != null) parts.add("b. $bYr")
+            }
+        } else if (!person.isLiving) {
             val bYr = FamilyLinkValidator.extractYear(person.birthDate)?.toString()
             val dYr = FamilyLinkValidator.extractYear(person.deathDate)?.toString()
             val yearsText = when {
@@ -159,8 +171,8 @@ class MemberAdapter(
         if (person.isVerifiedConsanguineousBirth) parts.add("Biological Parentage")
         holder.tvMemberInfo.text = parts.joinToString(" · ")
 
-        // Proof & Gap Strip (Zero Emojis)
-        val docCount = person.documents.size
+        // Proof & Gap Strip (Respects RA 10173 document protection for Viewers)
+        val docCount = if (shouldHideDocs) 0 else person.documents.size
         val voiceCount = person.voiceCapsules.size
         val sageColor = ContextCompat.getColor(ctx, R.color.pillar_sage)
         val mutedColor = ContextCompat.getColor(ctx, R.color.pillar_ink_3)

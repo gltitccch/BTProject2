@@ -8,12 +8,18 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.example.btproject2.R
+import com.example.btproject2.models.FamilyTree
 import com.example.btproject2.models.TreeMember
+import com.example.btproject2.utils.TreePrivacyPolicyEngine
 
 class AuthorizedMemberAdapter(
-    private val isOwner: Boolean,
+    private val actorRole: TreePrivacyPolicyEngine.EffectiveTreeRole,
     private val currentUserId: String = "",
+    private val treeProvider: () -> FamilyTree? = { null },
+    private val backupStewardUidProvider: () -> String = { "" },
     private val onSetRole: ((TreeMember, String) -> Unit)? = null,
+    private val onSetBackupSteward: ((TreeMember) -> Unit)? = null,
+    private val onTransferOwnership: ((TreeMember) -> Unit)? = null,
     private val onRemoveMember: ((TreeMember) -> Unit)? = null,
     private val onRoleClick: (TreeMember) -> Unit = {}
 ) : RecyclerView.Adapter<AuthorizedMemberAdapter.ViewHolder>() {
@@ -46,10 +52,19 @@ class AuthorizedMemberAdapter(
         val member = items[position]
         val key = memberKey(member)
         val isExpanded = (expandedMemberKey == key)
+        val tree = treeProvider()
+        val canManageThisMember = TreePrivacyPolicyEngine.canManageTargetMember(actorRole, member, tree)
+        val isSteward = backupStewardUidProvider().isNotBlank() &&
+            backupStewardUidProvider() == member.userId
+
         holder.bind(
+            position = position,
             member = member,
-            isOwner = isOwner,
+            canManage = canManageThisMember,
+            isPrimaryOwnerActor = actorRole == TreePrivacyPolicyEngine.EffectiveTreeRole.OWNER,
+            isSteward = isSteward,
             currentUserId = currentUserId,
+            tree = tree,
             isExpanded = isExpanded,
             onToggleExpand = {
                 expandedMemberKey = if (expandedMemberKey == key) null else key
@@ -58,25 +73,28 @@ class AuthorizedMemberAdapter(
             onSetRole = { targetMember, newRole ->
                 expandedMemberKey = null
                 notifyDataSetChanged()
-                if (onSetRole != null) {
-                    onSetRole.invoke(targetMember, newRole)
-                } else {
-                    onRoleClick(targetMember)
-                }
+                if (onSetRole != null) onSetRole.invoke(targetMember, newRole) else onRoleClick(targetMember)
+            },
+            onSetSteward = { targetMember ->
+                expandedMemberKey = null
+                notifyDataSetChanged()
+                onSetBackupSteward?.invoke(targetMember)
+            },
+            onTransferOwner = { targetMember ->
+                expandedMemberKey = null
+                notifyDataSetChanged()
+                onTransferOwnership?.invoke(targetMember)
             },
             onRemoveMember = { targetMember ->
                 expandedMemberKey = null
                 notifyDataSetChanged()
-                if (onRemoveMember != null) {
-                    onRemoveMember.invoke(targetMember)
-                } else {
-                    onRoleClick(targetMember)
-                }
+                if (onRemoveMember != null) onRemoveMember.invoke(targetMember) else onRoleClick(targetMember)
             }
         )
     }
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val viewHairline: View? = view.findViewById(R.id.viewMemberHairline)
         private val rowMemberHeader: View? = view.findViewById(R.id.rowMemberHeader)
         private val tvAvatar: TextView = view.findViewById(R.id.tvMemberAvatar)
         private val tvName: TextView = view.findViewById(R.id.tvMemberName)
@@ -85,87 +103,107 @@ class AuthorizedMemberAdapter(
         private val layoutInlineMemberActions: View? = view.findViewById(R.id.layoutInlineMemberActions)
         private val btnInlineSetEditor: Button? = view.findViewById(R.id.btnInlineSetEditor)
         private val btnInlineSetViewer: Button? = view.findViewById(R.id.btnInlineSetViewer)
+        private val btnInlineBackupSteward: Button? = view.findViewById(R.id.btnInlineBackupSteward)
+        private val btnInlineTransferOwner: Button? = view.findViewById(R.id.btnInlineTransferOwner)
         private val btnInlineRemoveMember: Button? = view.findViewById(R.id.btnInlineRemoveMember)
 
         fun bind(
+            position: Int,
             member: TreeMember,
-            isOwner: Boolean,
+            canManage: Boolean,
+            isPrimaryOwnerActor: Boolean,
+            isSteward: Boolean,
             currentUserId: String,
+            tree: FamilyTree?,
             isExpanded: Boolean,
             onToggleExpand: () -> Unit,
             onSetRole: (TreeMember, String) -> Unit,
+            onSetSteward: (TreeMember) -> Unit,
+            onTransferOwner: (TreeMember) -> Unit,
             onRemoveMember: (TreeMember) -> Unit
         ) {
             val context = itemView.context
-            val initial = member.userName.firstOrNull()?.uppercase()
-                ?: member.userEmail.firstOrNull()?.uppercase() ?: "U"
-            tvAvatar.text = initial
-            tvName.text = member.userName.ifBlank { member.userEmail.substringBefore("@") }
-            tvEmail.text = member.userEmail
+            viewHairline?.visibility = if (position == 0) View.GONE else View.VISIBLE
 
-            val isSelfOwnerRow = member.role.equals("Owner", ignoreCase = true) &&
-                (currentUserId.isBlank() || member.userId.isBlank() || member.userId == currentUserId)
-            val canManageMember = isOwner && !isSelfOwnerRow
-
-            val roleBadgeLabel = when {
-                isSelfOwnerRow -> "🌳 Owner"
-                member.role.equals("Editor", ignoreCase = true) -> if (isExpanded) "🌿 Editor ▴" else "🌿 Editor ▾"
-                member.role.equals("Viewer", ignoreCase = true) -> if (isExpanded) "🌱 Viewer ▴" else "🌱 Viewer ▾"
-                else -> if (isExpanded) "${member.role} ▴" else "${member.role} ▾"
+            val cleanName = member.userName.ifBlank { member.userEmail.substringBefore("@").ifBlank { "Relative" } }
+            val parts = cleanName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+            val monogram = when {
+                parts.size >= 2 -> "${parts.first().first().uppercaseChar()}${parts.last().first().uppercaseChar()}"
+                parts.size == 1 -> parts.first().take(2).uppercase()
+                else -> "R"
             }
-            tvRole.text = roleBadgeLabel
+            tvAvatar.text = monogram
+            tvName.text = if (currentUserId.isNotBlank() && member.userId == currentUserId) {
+                "$cleanName (You)"
+            } else {
+                cleanName
+            }
 
-            if (canManageMember) {
-                tvRole.setBackgroundResource(R.drawable.btn_outline_bg)
-                val toggleClick = View.OnClickListener { onToggleExpand() }
-                tvRole.setOnClickListener(toggleClick)
-                rowMemberHeader?.setOnClickListener(toggleClick)
-                itemView.setOnClickListener(toggleClick)
+            val baseEmail = member.userEmail.ifBlank { "Tree member" }
+            tvEmail.text = if (isSteward) "$baseEmail · Backup Steward" else baseEmail
 
+            val isProtectedOwner = member.role.equals("Owner", ignoreCase = true) ||
+                (tree != null && (tree.ownerId == member.userId || tree.coOwnerIds.contains(member.userId)))
+            val displayRole = when {
+                isProtectedOwner -> if (tree != null && tree.coOwnerIds.contains(member.userId) && tree.ownerId != member.userId) "Co-Owner" else "Owner"
+                member.role.equals("Editor", ignoreCase = true) -> "Editor"
+                else -> "Viewer"
+            }
+
+            tvRole.text = if (canManage) {
+                "$displayRole ${if (isExpanded) "▴" else "▾"}"
+            } else {
+                displayRole
+            }
+            tvRole.setTextColor(
+                ContextCompat.getColor(
+                    context,
+                    if (isProtectedOwner) R.color.pillar_accent else R.color.pillar_ink_2
+                )
+            )
+
+            if (canManage) {
                 layoutInlineMemberActions?.visibility = if (isExpanded) View.VISIBLE else View.GONE
 
-                val isCurrentlyEditor = member.role.equals("Editor", ignoreCase = true)
-                val isCurrentlyViewer = member.role.equals("Viewer", ignoreCase = true)
+                val isEditorRole = member.role.equals("Editor", ignoreCase = true)
+                btnInlineSetEditor?.setBackgroundResource(
+                    if (isEditorRole) R.drawable.bg_pillar_btn_primary else R.drawable.bg_pillar_btn_secondary
+                )
+                btnInlineSetEditor?.setTextColor(
+                    ContextCompat.getColor(context, if (isEditorRole) R.color.pillar_accent_fg else R.color.pillar_ink)
+                )
+                btnInlineSetViewer?.setBackgroundResource(
+                    if (!isEditorRole) R.drawable.bg_pillar_btn_primary else R.drawable.bg_pillar_btn_secondary
+                )
+                btnInlineSetViewer?.setTextColor(
+                    ContextCompat.getColor(context, if (!isEditorRole) R.color.pillar_accent_fg else R.color.pillar_ink)
+                )
 
-                btnInlineSetEditor?.apply {
-                    text = if (isCurrentlyEditor) "✓ Editor" else "🌿 Set Editor"
-                    setBackgroundResource(if (isCurrentlyEditor) R.drawable.btn_primary_bg else R.drawable.btn_outline_bg)
-                    setTextColor(
-                        ContextCompat.getColor(
-                            context,
-                            if (isCurrentlyEditor) R.color.btn_gold_text else R.color.text_primary
-                        )
-                    )
-                    setOnClickListener {
-                        if (!isCurrentlyEditor) onSetRole(member, "Editor") else onToggleExpand()
-                    }
-                }
+                btnInlineBackupSteward?.text = if (isSteward) "Steward Set ✓" else "Backup Steward"
+                btnInlineBackupSteward?.setBackgroundResource(
+                    if (isSteward) R.drawable.bg_pillar_btn_sage else R.drawable.bg_pillar_btn_secondary
+                )
+                btnInlineBackupSteward?.setTextColor(
+                    ContextCompat.getColor(context, if (isSteward) R.color.pillar_accent_fg else R.color.pillar_ink)
+                )
 
-                btnInlineSetViewer?.apply {
-                    text = if (isCurrentlyViewer) "✓ Viewer" else "🌱 Set Viewer"
-                    setBackgroundResource(if (isCurrentlyViewer) R.drawable.btn_primary_bg else R.drawable.btn_outline_bg)
-                    setTextColor(
-                        ContextCompat.getColor(
-                            context,
-                            if (isCurrentlyViewer) R.color.btn_gold_text else R.color.text_primary
-                        )
-                    )
-                    setOnClickListener {
-                        if (!isCurrentlyViewer) onSetRole(member, "Viewer") else onToggleExpand()
-                    }
-                }
+                btnInlineTransferOwner?.visibility = if (isPrimaryOwnerActor) View.VISIBLE else View.GONE
 
-                btnInlineRemoveMember?.setOnClickListener {
-                    onRemoveMember(member)
+                rowMemberHeader?.setOnClickListener { onToggleExpand() }
+                btnInlineSetEditor?.setOnClickListener {
+                    if (!isEditorRole) onSetRole(member, "Editor") else onToggleExpand()
                 }
+                btnInlineSetViewer?.setOnClickListener {
+                    if (isEditorRole) onSetRole(member, "Viewer") else onToggleExpand()
+                }
+                btnInlineBackupSteward?.setOnClickListener { onSetSteward(member) }
+                btnInlineTransferOwner?.setOnClickListener { onTransferOwner(member) }
+                btnInlineRemoveMember?.setOnClickListener { onRemoveMember(member) }
             } else {
-                tvRole.setBackgroundResource(R.drawable.tag_lineal_bg)
-                tvRole.setOnClickListener(null)
-                rowMemberHeader?.setOnClickListener(null)
-                itemView.setOnClickListener(null)
                 layoutInlineMemberActions?.visibility = View.GONE
+                rowMemberHeader?.setOnClickListener(null)
+                rowMemberHeader?.isClickable = false
             }
         }
     }
 }
-

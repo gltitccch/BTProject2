@@ -29,20 +29,13 @@
             android:paddingTop="15dp"
             android:paddingBottom="11dp">
 
-            <FrameLayout
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:background="@drawable/bg_pillar_ic_copper"
-                android:layout_marginEnd="10dp">
-
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_pillar_compass"
-                    app:tint="@color/pillar_accent"
-                    android:contentDescription="@null" />
-            </FrameLayout>
+            <ImageView
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginEnd="10dp"
+                android:src="@drawable/ic_kintrace_brand_crest"
+                android:scaleType="fitCenter"
+                android:contentDescription="KinTrace Logo" />
 
             <LinearLayout
                 android:layout_width="0dp"

@@ -1312,6 +1312,83 @@ class AdminPortalActivity : AppCompatActivity() {
             layoutDeletedMembersList.visibility = View.VISIBLE
             layoutRestoredHistoryList.visibility = View.GONE
 
+            // Surface pending lost-owner / stewardship recovery verification tickets
+            firestoreHelper.getPendingOwnershipRecoveryTickets(
+                onSuccess = { tickets ->
+                    if (isFinishing || isDestroyed || tickets.isEmpty()) return@getPendingOwnershipRecoveryTickets
+                    val matchingTickets = if (q.isBlank()) tickets
+                    else tickets.filter {
+                        it.treeName.lowercase().contains(q) ||
+                            it.requesterName.lowercase().contains(q) ||
+                            it.requesterEmail.lowercase().contains(q)
+                    }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || matchingTickets.isEmpty()) return@runOnUiThread
+                        tvNoDeletedMembers.visibility = View.GONE
+                        scrollDeletedRecoveryVault.visibility = View.VISIBLE
+                        val adminEmail = authHelper.getCurrentUser()?.email?.ifBlank { "admin@kintrace" } ?: "admin@kintrace"
+                        for (ticket in matchingTickets) {
+                            val itemView = layoutInflater.inflate(R.layout.item_deleted_member_recovery, layoutDeletedMembersList, false)
+                            val tvName = itemView.findViewById<TextView>(R.id.tvDeletedMemberName)
+                            val tvTree = itemView.findViewById<TextView>(R.id.tvDeletedMemberTree)
+                            val tvTimeAgo = itemView.findViewById<TextView>(R.id.tvDeletedTimeAgo)
+                            val tvDetails = itemView.findViewById<TextView>(R.id.tvDeletedMemberDetails)
+                            val btnRestore = itemView.findViewById<Button>(R.id.btnRestoreMemberItem)
+                            val btnPurge = itemView.findViewById<TextView>(R.id.btnPurgeMemberItem)
+                            val tvBadge = itemView.findViewById<TextView>(R.id.tvRestorationRequestBadge)
+
+                            tvName.text = "${ticket.requesterName.ifBlank { "Member" }} -> Ownership Recovery"
+                            tvTree.text = "${ticket.treeName.ifBlank { ticket.treeId }} · Lost Owner Verification"
+                            tvTimeAgo.text = "Ticket"
+                            tvDetails.text = "${ticket.requesterEmail.ifBlank { "No email" }} · ${ticket.reason.ifBlank { "Owner account recovery" }}"
+                            tvBadge?.visibility = View.GONE
+
+                            btnRestore.isEnabled = true
+                            btnRestore.text = "Approve"
+                            btnRestore.setOnClickListener {
+                                btnRestore.isEnabled = false
+                                btnRestore.text = "..."
+                                firestoreHelper.resolveOwnershipRecoveryTicket(
+                                    ticket = ticket,
+                                    approve = true,
+                                    adminEmail = adminEmail,
+                                    onSuccess = {
+                                        KinTraceAlert.show(this, "Ownership transferred to ${ticket.requesterName}.")
+                                        loadArchivedDeletedMembers()
+                                    },
+                                    onFailure = { err ->
+                                        btnRestore.isEnabled = true
+                                        btnRestore.text = "Approve"
+                                        KinTraceAlert.show(this, err.message ?: "Approval failed.")
+                                    }
+                                )
+                            }
+
+                            btnPurge?.visibility = View.VISIBLE
+                            btnPurge?.text = "Decline"
+                            btnPurge?.setOnClickListener {
+                                btnPurge.isEnabled = false
+                                firestoreHelper.resolveOwnershipRecoveryTicket(
+                                    ticket = ticket,
+                                    approve = false,
+                                    adminEmail = adminEmail,
+                                    onSuccess = {
+                                        KinTraceAlert.show(this, "Recovery ticket declined.")
+                                        loadArchivedDeletedMembers()
+                                    },
+                                    onFailure = { err ->
+                                        btnPurge.isEnabled = true
+                                        KinTraceAlert.show(this, err.message ?: "Decline failed.")
+                                    }
+                                )
+                            }
+                            layoutDeletedMembersList.addView(itemView, 0)
+                        }
+                    }
+                },
+                onFailure = {}
+            )
+
             // Also surface soft-deleted clans so Super Admin can assist owners with 1-tap restore
             firestoreHelper.getAllSoftDeletedTrees(
                 onSuccess = { softDeletedTrees ->
@@ -1491,7 +1568,7 @@ class AdminPortalActivity : AppCompatActivity() {
                         onFailure = { err ->
                             runOnUiThread {
                                 btnPurge.isEnabled = true
-                                Toast.makeText(this, "Purge failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                                com.example.btproject2.utils.KinTraceAlert.show(this, "Purge failed: ${err.message}")
                             }
                         }
                     )

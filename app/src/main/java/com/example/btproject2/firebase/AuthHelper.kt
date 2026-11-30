@@ -165,6 +165,7 @@ class AuthHelper {
         logout()
         com.example.btproject2.ui.activities.HomeActivity.resetThemeSessionFlags()
         com.example.btproject2.utils.TreePreferences.clear(activity)
+        com.example.btproject2.services.MilestoneNotificationManager.clearAll(activity)
         com.example.btproject2.firebase.FirestoreHelper.clearCache()
         com.example.btproject2.sync.CentralTreeSynchronizer.getInstance().stopRealtimeListener()
         com.example.btproject2.sync.CentralTreeSynchronizer.getInstance().resetForTesting()

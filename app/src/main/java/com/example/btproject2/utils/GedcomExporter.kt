@@ -229,7 +229,7 @@ object GedcomExporter {
                 if (p.birthPlace.isNotBlank()) sb.appendLine("2 PLAC ${p.birthPlace.trim()}")
             }
 
-            if (!p.isLiving || p.deathDate.isNotBlank() || p.deathPlace.isNotBlank()) {
+            if (!policy.hideDeceasedStatus && (!p.isLiving || p.deathDate.isNotBlank() || p.deathPlace.isNotBlank())) {
                 sb.appendLine("1 DEAT Y")
                 val dDateGed = formatGedcomDate(p.deathDate)
                 if (dDateGed.isNotBlank()) sb.appendLine("2 DATE $dDateGed")

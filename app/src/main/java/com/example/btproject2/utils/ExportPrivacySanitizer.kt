@@ -22,7 +22,8 @@ object ExportPrivacySanitizer {
         val hideNotes: Boolean,
         val hideDeceasedStatus: Boolean,
         val hideLivingProfiles: Boolean,
-        val lockedByOwner: Boolean
+        val lockedByOwner: Boolean,
+        val hideAllBirthDates: Boolean = false
     )
 
     data class FamilyUnitSummary(
@@ -48,16 +49,28 @@ object ExportPrivacySanitizer {
         isOwner: Boolean,
         userProtectToggle: Boolean
     ): ExportPrivacyPolicy {
-        val ownerEnforced = treePrivacy.hideBirthDates || treePrivacy.hideNotes || treePrivacy.hideLivingMembers
+        val ownerEnforced = treePrivacy.protectLivingRelatives ||
+            treePrivacy.hideBirthDates ||
+            treePrivacy.hideNotes ||
+            treePrivacy.hideLivingMembers ||
+            treePrivacy.hideDeceasedStatus
         val locked = !isOwner && ownerEnforced
-        val effectiveProtect = if (locked) true else userProtectToggle
+        val effectiveProtect = if (!isOwner && (treePrivacy.protectLivingRelatives || treePrivacy.hideLivingMembers || treePrivacy.hideBirthDates)) {
+            true
+        } else if (locked) {
+            true
+        } else {
+            userProtectToggle
+        }
+        val hideAllDates = (!isOwner && treePrivacy.hideBirthDates)
         return ExportPrivacyPolicy(
             protectLiving = effectiveProtect,
             hideBirthDates = effectiveProtect || treePrivacy.hideBirthDates,
-            hideNotes = treePrivacy.hideNotes,
+            hideNotes = if (isOwner) treePrivacy.hideNotes else treePrivacy.hideNotes || effectiveProtect,
             hideDeceasedStatus = !isOwner && treePrivacy.hideDeceasedStatus,
             hideLivingProfiles = treePrivacy.hideLivingMembers && (locked || effectiveProtect),
-            lockedByOwner = locked
+            lockedByOwner = locked,
+            hideAllBirthDates = hideAllDates
         )
     }
 
@@ -65,28 +78,42 @@ object ExportPrivacySanitizer {
      * Returns non-mutating redacted copies of [persons] according to [policy].
      */
     fun sanitizePersons(persons: List<Person>, policy: ExportPrivacyPolicy): List<Person> {
-        if (!policy.protectLiving && !policy.hideBirthDates && !policy.hideNotes && !policy.hideLivingProfiles) {
+        if (!policy.protectLiving &&
+            !policy.hideBirthDates &&
+            !policy.hideAllBirthDates &&
+            !policy.hideNotes &&
+            !policy.hideLivingProfiles &&
+            !policy.hideDeceasedStatus
+        ) {
             return persons
         }
         return persons.map { p ->
             if (!p.isLiving) {
-                if (policy.protectLiving && p.isPrivate) {
-                    p.copy(
-                        firstName = "Private",
-                        middleName = "",
-                        birthPlace = "",
-                        deathPlace = "",
-                        biography = "",
-                        photoBase64 = "",
-                        photoUri = ""
-                    )
+                val maskPrivateIdentity = policy.protectLiving && p.isPrivate
+                val maskBirth = policy.hideAllBirthDates || maskPrivateIdentity
+                val maskDeceasedInfo = policy.hideDeceasedStatus || maskPrivateIdentity
+                val maskNotes = policy.hideNotes || maskPrivateIdentity
+                val cleanMarital = if (policy.hideDeceasedStatus && p.maritalStatus.equals("Widowed", ignoreCase = true)) {
+                    "Married"
                 } else {
-                    p
+                    p.maritalStatus
                 }
+                p.copy(
+                    firstName = if (maskPrivateIdentity) "Private" else p.firstName,
+                    middleName = if (maskPrivateIdentity) "" else p.middleName,
+                    birthDate = if (maskBirth) "" else p.birthDate,
+                    birthPlace = if (maskBirth) "" else p.birthPlace,
+                    deathDate = if (maskDeceasedInfo) "" else p.deathDate,
+                    deathPlace = if (maskDeceasedInfo) "" else p.deathPlace,
+                    maritalStatus = cleanMarital,
+                    biography = if (maskNotes) "" else p.biography,
+                    photoBase64 = if (maskPrivateIdentity) "" else p.photoBase64,
+                    photoUri = if (maskPrivateIdentity) "" else p.photoUri
+                )
             } else {
                 val maskIdentity = (policy.protectLiving && p.isPrivate) || policy.hideLivingProfiles
                 val maskBirth = policy.protectLiving || policy.hideBirthDates
-                val maskBio = policy.hideNotes || maskIdentity
+                val maskBio = policy.hideNotes || policy.protectLiving || maskIdentity
                 p.copy(
                     firstName = if (maskIdentity) "Living" else p.firstName,
                     middleName = if (maskIdentity) "" else p.middleName,
@@ -166,6 +193,9 @@ object ExportPrivacySanitizer {
      * "b. 1954", or "Protected" when living birth details are redacted).
      */
     fun formatLifespan(person: Person, policy: ExportPrivacyPolicy): String {
+        if (policy.hideDeceasedStatus) {
+            return "Protected"
+        }
         val bYear = extractYear(person.birthDate)
         val dYear = extractYear(person.deathDate)
         if (person.isLiving) {
@@ -173,6 +203,9 @@ object ExportPrivacySanitizer {
                 return "Protected"
             }
             return if (bYear.isNotEmpty()) "b. $bYear" else "Living"
+        }
+        if (policy.hideAllBirthDates) {
+            return if (dYear.isNotEmpty()) "† $dYear" else "Memorial"
         }
         return when {
             bYear.isNotEmpty() && dYear.isNotEmpty() -> "$bYear – $dYear"

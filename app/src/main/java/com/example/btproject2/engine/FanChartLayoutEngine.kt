@@ -1046,15 +1046,16 @@ object FanChartLayoutEngine {
         query: String,
         persons: List<Person>,
         genMap: Map<String, Int> = emptyMap(),
-        limit: Int = 12
+        limit: Int = 12,
+        privacy: com.example.btproject2.models.PrivacySettings? = null,
+        role: com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole =
+            com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.OWNER
     ): List<Person> {
         val clean = query.trim().lowercase()
         if (clean.isEmpty() || persons.isEmpty()) return emptyList()
         return persons
             .filter { p ->
-                val full = "${p.firstName} ${p.middleName} ${p.lastName} ${p.suffix} ${p.maidenName}".lowercase()
-                val shortFull = "${p.firstName} ${p.lastName}".lowercase()
-                shortFull.contains(clean) || full.contains(clean) || p.birthDate.lowercase().contains(clean)
+                com.example.btproject2.utils.TreePrivacyPolicyEngine.matchesSafeSearchQuery(p, clean, privacy, role)
             }
             .sortedWith(
                 compareBy<Person> {

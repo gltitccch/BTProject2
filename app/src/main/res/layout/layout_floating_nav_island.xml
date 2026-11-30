@@ -206,12 +206,30 @@
                 android:clickable="true"
                 android:focusable="true">
 
-                <ImageView
-                    android:id="@+id/ivNavManage"
-                    android:layout_width="17dp"
-                    android:layout_height="17dp"
-                    android:src="@drawable/ic_pillar_manage"
-                    android:contentDescription="Manage Tab" />
+                <FrameLayout
+                    android:layout_width="28dp"
+                    android:layout_height="22dp"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+
+                    <ImageView
+                        android:id="@+id/ivNavManage"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_pillar_manage"
+                        android:contentDescription="Manage Tab" />
+
+                    <View
+                        android:id="@+id/viewNavManageDot"
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:layout_gravity="top|end"
+                        android:layout_marginTop="0dp"
+                        android:layout_marginEnd="1dp"
+                        android:background="@drawable/bg_live_indicator_green"
+                        android:visibility="gone" />
+                </FrameLayout>
 
                 <TextView
                     android:id="@+id/tvNavManage"

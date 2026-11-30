@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -15,7 +16,7 @@
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
         android:layout_marginBottom="14dp"
-        android:background="@drawable/badge_pill_dark" />
+        android:background="@drawable/bg_meter_segment" />
 
     <!-- Header Row -->
     <LinearLayout
@@ -25,19 +26,20 @@
         android:gravity="center_vertical"
         android:layout_marginBottom="10dp">
 
-        <LinearLayout
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:gravity="center"
-            android:background="@drawable/circle_dark_action"
+        <FrameLayout
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_moment_pill_soft"
             android:layout_marginEnd="12dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="📜"
-                android:textSize="20sp" />
-        </LinearLayout>
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_doc_minimal"
+                app:tint="@color/pillar_accent"
+                android:contentDescription="Terms Document" />
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="0dp"
@@ -45,14 +47,14 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <TextView
+            <com.example.btproject2.ui.views.HeritageSerifTextView
                 android:id="@+id/tvTermsTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Terms &amp; Clan Stewardship"
-                android:textSize="17.5sp"
+                android:textSize="18sp"
                 android:textStyle="bold"
-                android:textColor="@color/text_primary" />
+                android:textColor="@color/pillar_ink" />
 
             <TextView
                 android:id="@+id/tvTermsSubtitle"
@@ -60,20 +62,20 @@
                 android:layout_height="wrap_content"
                 android:text="16-Clause Legal &amp; Heritage Data Agreement"
                 android:textSize="11.5sp"
-                android:textColor="@color/dark_subtext"
+                android:textColor="@color/pillar_ink_2"
                 android:layout_marginTop="2dp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/btnTermsClose"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:gravity="center"
             android:text="✕"
-            android:textSize="16sp"
+            android:textSize="15sp"
             android:textStyle="bold"
-            android:textColor="@color/dark_subtext"
-            android:background="@drawable/circle_dark_action"
+            android:textColor="@color/pillar_ink_2"
+            android:background="@drawable/bg_moment_pill_idle"
             android:clickable="true"
             android:focusable="true" />
     </LinearLayout>
@@ -83,27 +85,27 @@
         android:id="@+id/pbScrollProgress"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="6dp"
+        android:layout_height="5dp"
         android:max="100"
         android:progress="0"
-        android:progressTint="@color/gold_accent"
-        android:progressBackgroundTint="@color/card_border"
+        android:progressTint="@color/pillar_accent"
+        android:progressBackgroundTint="@color/pillar_border"
         android:layout_marginBottom="6dp" />
 
     <TextView
         android:id="@+id/tvScrollBadge"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="⬇ Please scroll through all 16 sections to accept (0%)"
+        android:text="Scroll through all 16 sections to accept (0%)"
         android:textSize="11sp"
         android:textStyle="bold"
-        android:textColor="@color/gold_accent"
+        android:textColor="@color/pillar_accent"
         android:gravity="center"
         android:paddingTop="2dp"
         android:paddingBottom="4dp"
         android:layout_marginBottom="8dp" />
 
-    <!-- Direction 1: Quick-Jump Part Chips -->
+    <!-- Quick-Jump Part Chips -->
     <HorizontalScrollView
         android:id="@+id/hsvTermsPartChips"
         android:layout_width="match_parent"
@@ -124,8 +126,8 @@
                 android:text="I. Core &amp; Services (1–4)"
                 android:textSize="10.5sp"
                 android:textStyle="bold"
-                android:textColor="@color/gold_accent"
-                android:background="@drawable/pill_btn_emerald"
+                android:textColor="@color/pillar_accent"
+                android:background="@drawable/bg_moment_pill_soft"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:paddingTop="5dp"
@@ -141,8 +143,8 @@
                 android:text="II. Stewardship &amp; Privacy (5–8)"
                 android:textSize="10.5sp"
                 android:textStyle="bold"
-                android:textColor="@color/gold_accent"
-                android:background="@drawable/pill_btn_emerald"
+                android:textColor="@color/pillar_accent"
+                android:background="@drawable/bg_moment_pill_soft"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:paddingTop="5dp"
@@ -158,8 +160,8 @@
                 android:text="III. Conduct &amp; Quotas (9–12)"
                 android:textSize="10.5sp"
                 android:textStyle="bold"
-                android:textColor="@color/gold_accent"
-                android:background="@drawable/pill_btn_emerald"
+                android:textColor="@color/pillar_accent"
+                android:background="@drawable/bg_moment_pill_soft"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:paddingTop="5dp"
@@ -175,8 +177,8 @@
                 android:text="IV. Liability &amp; PH Law (13–16)"
                 android:textSize="10.5sp"
                 android:textStyle="bold"
-                android:textColor="@color/gold_accent"
-                android:background="@drawable/pill_btn_emerald"
+                android:textColor="@color/pillar_accent"
+                android:background="@drawable/bg_moment_pill_soft"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:paddingTop="5dp"
@@ -192,7 +194,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="@drawable/bg_quick_assist_card"
+        android:background="@drawable/bg_moment_card"
         android:padding="16dp"
         android:fillViewport="true">
 
@@ -259,7 +261,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="KinTrace is a mobile-based genealogical record management and relationship validation platform designed to facilitate family history preservation, lineage visualization (Interactive Family Tree, Ancestor Pedigree View, and Fan Chart), and the educational study of biological consanguinity degrees under the Family Code of the Philippines (Executive Order No. 209) and the Civil Code of the Philippines (Republic Act No. 386).\n\nIMPORTANT EDUCATIONAL DISCLAIMER: KinTrace is an academic research and heritage organization tool. It is NOT an official government civil registry archive or judicial authority. Any relationship degree calculations, marriage eligibility flags (Articles 35, 37, and 38), or bloodline charts generated by the app are for informational and educational reference only and do not constitute formal legal advice or certified civil status documents."
+                android:text="KinTrace is a mobile-based genealogical record management and relationship validation platform designed to facilitate family history preservation, lineage visualization (Interactive Family Tree, Ancestor Pedigree View, Radial Fan Chart, and Bloodline Storybook), private family photo journaling (Family Moments), Oral History voice capsules &amp; Proof Documents, educational tools (KinAcademy &amp; KinClash reunion trivia), and the educational study of biological consanguinity degrees under the Family Code of the Philippines (Executive Order No. 209) and the Civil Code of the Philippines (Republic Act No. 386).\n\nIMPORTANT EDUCATIONAL DISCLAIMER: KinTrace is an academic research and heritage organization tool. It is NOT an official government civil registry archive or judicial authority. Any relationship degree calculations, marriage eligibility flags (Articles 35, 37, and 38), or bloodline charts generated by the app are for informational and educational reference only and do not constitute formal legal advice or certified civil status documents."
                 android:textSize="12sp"
                 android:textColor="@color/text_primary"
                 android:lineSpacingExtra="3dp"
@@ -383,7 +385,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="KinTrace enforces a three-tier botanical role governance model: (a) Canopy Owner / Co-Owner: Full administrative control over tree visibility, member approvals, role assignments, branch merging, and privacy switches. (b) Branch Editor: Authorized to add, edit, and link family members and relationships, subject to biological and legal validation checks. (c) Sprout Viewer: Read-only access to explore the interactive tree, fan chart, and unredacted family records, with the ability to send a 'Golden Leaf' request for Editor privileges. If a Founding Tree Owner deletes their account or leaves a shared tree, ownership does not collapse; it automatically succeeds to the first designated Co-Owner or senior active Editor to guarantee uninterrupted clan governance."
+                android:text="KinTrace enforces structured clan governance: (a) Canopy Owner / Co-Owner: Full administrative control over tree visibility, member approvals, role assignments, branch merging, privacy switches, and Family Moments moderation. (b) Branch Editor: Authorized to add, edit, and link family members and relationships, subject to biological and legal validation checks. (c) Backup Steward: Designated guardian who ensures uninterrupted clan succession if the Founding Owner steps away. (d) Sprout Viewer: Approved family members with read-only access to the tree, fan chart, and unredacted family records, who may also share reunion photos, react, and comment inside Family Moments, or request Editor privileges. If a Founding Tree Owner deletes their account or leaves a shared tree, ownership succeeds automatically to the designated Co-Owner, Backup Steward, or senior active Editor so clan records remain protected."
                 android:textSize="12sp"
                 android:textColor="@color/text_primary"
                 android:lineSpacingExtra="3dp"
@@ -435,7 +437,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Each newly created family tree starts on the Free Tier with space for up to fifty (50) recorded family members, PDF/CSV/GEDCOM exports, and introductory voice stories. When a growing family needs more space or keepsake visual tools, the Tree Owner may activate the one-time ₱99 GCash Heritage Pass right inside the app, which expands tree capacity (+150 member slots, up to 200+ members) and unlocks HD PNG Charts, Circular Fan Chart Posters, and unlimited family voice stories."
+                android:text="Each newly created family tree starts on the Free Tier with space for up to fifty (50) recorded family members, up to fifteen (15) Family Moments posts (2 photos per post), PDF/CSV/GEDCOM exports, and introductory voice stories. When a growing family needs more space or keepsake visual tools, the Tree Owner may activate the one-time ₱99 Heritage Pass right inside the app, which expands capacity (+150 member slots, up to 200 members), raises Family Moments to 300 posts (3 photos per post), and unlocks HD PNG Charts, Circular Fan Chart Posters, and unlimited Oral History stories. Optional ₱50 Expansion Packs add +150 member slots and +300 Family Moments whenever your clan grows further."
                 android:textSize="12sp"
                 android:textColor="@color/text_primary"
                 android:lineSpacingExtra="3dp"
@@ -589,10 +591,10 @@
         android:layout_height="50dp"
         android:gravity="center"
         android:text="Scroll To The Bottom To Accept (0/16)"
-        android:textSize="13.5sp"
+        android:textSize="14sp"
         android:textStyle="bold"
-        android:textColor="@color/white"
-        android:background="@drawable/btn_disabled_bg"
+        android:textColor="@color/pillar_ink_3"
+        android:background="@drawable/bg_moment_pill_idle"
         android:clickable="false"
         android:focusable="false"
         android:layout_marginTop="14dp" />

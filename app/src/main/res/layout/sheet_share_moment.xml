@@ -1,0 +1,442 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/pillar_surface"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="26dp">
+
+        <!-- Sheet Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingBottom="12dp">
+
+            <TextView
+                android:id="@+id/btnSheetCancelMoment"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Cancel"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_ink_2"
+                android:background="@drawable/bg_moment_pill_idle"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="Share Family Moment"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_ink" />
+
+            <TextView
+                android:id="@+id/btnSheetPostMoment"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="Post"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_accent_fg"
+                android:background="@drawable/bg_moment_pill_active"
+                android:clickable="true"
+                android:focusable="true" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/pillar_border_hair"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Photos Row Header + Cloud-safe KB Pill -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="7dp">
+
+            <TextView
+                android:id="@+id/tvPhotosLimitHeader"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="PHOTOS (UP TO 2)"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.08"
+                android:textColor="@color/pillar_ink_2" />
+
+            <TextView
+                android:id="@+id/tvPhotosSizePill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Add 1+ photo · Cloud-safe"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_sage"
+                android:background="@drawable/bg_moment_pill_soft"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp" />
+        </LinearLayout>
+
+        <!-- 3 Photo Picker Slots -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="84dp"
+            android:orientation="horizontal"
+            android:layout_marginBottom="13dp">
+
+            <!-- Slot 1 -->
+            <androidx.cardview.widget.CardView
+                android:id="@+id/slotMomentPhoto1"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                app:cardCornerRadius="12dp"
+                app:cardElevation="0dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                android:clickable="true"
+                android:focusable="true">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_moment_photo_slot">
+
+                    <ImageView
+                        android:id="@+id/ivSlotPhoto1"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="centerCrop"
+                        android:visibility="gone"
+                        android:contentDescription="Selected photo 1" />
+
+                    <TextView
+                        android:id="@+id/tvSlotAdd1"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:gravity="center"
+                        android:text="+ Add Photo"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3" />
+
+                    <TextView
+                        android:id="@+id/btnRemovePhoto1"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="top|end"
+                        android:layout_margin="5dp"
+                        android:gravity="center"
+                        android:text="×"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="#FFFFFF"
+                        android:background="@drawable/badge_pill_dark"
+                        android:visibility="gone" />
+                </FrameLayout>
+            </androidx.cardview.widget.CardView>
+
+            <!-- Slot 2 -->
+            <androidx.cardview.widget.CardView
+                android:id="@+id/slotMomentPhoto2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                app:cardCornerRadius="12dp"
+                app:cardElevation="0dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                android:clickable="true"
+                android:focusable="true">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_moment_photo_slot">
+
+                    <ImageView
+                        android:id="@+id/ivSlotPhoto2"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="centerCrop"
+                        android:visibility="gone"
+                        android:contentDescription="Selected photo 2" />
+
+                    <TextView
+                        android:id="@+id/tvSlotAdd2"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:gravity="center"
+                        android:text="+ Add Photo"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3" />
+
+                    <TextView
+                        android:id="@+id/btnRemovePhoto2"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="top|end"
+                        android:layout_margin="5dp"
+                        android:gravity="center"
+                        android:text="×"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="#FFFFFF"
+                        android:background="@drawable/badge_pill_dark"
+                        android:visibility="gone" />
+                </FrameLayout>
+            </androidx.cardview.widget.CardView>
+
+            <!-- Slot 3 (Heritage Pass 3rd Photo Slot) -->
+            <androidx.cardview.widget.CardView
+                android:id="@+id/slotMomentPhoto3"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                app:cardCornerRadius="12dp"
+                app:cardElevation="0dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                android:clickable="true"
+                android:focusable="true">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_moment_photo_slot">
+
+                    <ImageView
+                        android:id="@+id/ivSlotPhoto3"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="centerCrop"
+                        android:visibility="gone"
+                        android:contentDescription="Selected photo 3" />
+
+                    <TextView
+                        android:id="@+id/tvSlotAdd3"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:gravity="center"
+                        android:text="+ 3rd Photo"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3" />
+
+                    <TextView
+                        android:id="@+id/btnRemovePhoto3"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="top|end"
+                        android:layout_margin="5dp"
+                        android:gravity="center"
+                        android:text="×"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="#FFFFFF"
+                        android:background="@drawable/badge_pill_dark"
+                        android:visibility="gone" />
+                </FrameLayout>
+            </androidx.cardview.widget.CardView>
+        </LinearLayout>
+
+        <!-- Occasion Picker -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="OCCASION"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.08"
+            android:textColor="@color/pillar_ink_2"
+            android:layout_marginBottom="6dp" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none"
+            android:layout_marginBottom="13dp">
+
+            <LinearLayout
+                android:id="@+id/layoutSheetOccasions"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <!-- Story / Caption -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="STORY / CAPTION"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.08"
+            android:textColor="@color/pillar_ink_2"
+            android:layout_marginBottom="6dp" />
+
+        <EditText
+            android:id="@+id/etSheetMomentCaption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="76dp"
+            android:gravity="top|start"
+            android:hint="Write what happened — who cooked, where you gathered, or a memory worth keeping..."
+            android:textColorHint="@color/pillar_ink_3"
+            android:textColor="@color/pillar_ink"
+            android:textSize="13sp"
+            android:padding="12dp"
+            android:background="@drawable/bg_moment_comment_box"
+            android:inputType="textMultiLine|textCapSentences"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Place + Date Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="13dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_marginEnd="6dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="PLACE (OPTIONAL)"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08"
+                    android:textColor="@color/pillar_ink_2"
+                    android:layout_marginBottom="4dp" />
+
+                <EditText
+                    android:id="@+id/etSheetMomentPlace"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:hint="e.g. Tagaytay"
+                    android:textColorHint="@color/pillar_ink_3"
+                    android:textColor="@color/pillar_ink"
+                    android:textSize="12sp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:background="@drawable/bg_moment_comment_box"
+                    android:singleLine="true"
+                    android:imeOptions="actionDone"
+                    android:inputType="textCapWords" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_marginStart="6dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="MOMENT DATE"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08"
+                    android:textColor="@color/pillar_ink_2"
+                    android:layout_marginBottom="4dp" />
+
+                <EditText
+                    android:id="@+id/etSheetMomentDate"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:hint="Nov 30, 2026"
+                    android:textColorHint="@color/pillar_ink_3"
+                    android:textColor="@color/pillar_ink"
+                    android:textSize="12sp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:background="@drawable/bg_moment_comment_box"
+                    android:imeOptions="actionDone"
+                    android:singleLine="true" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Tag Relatives Section -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="TAG RELATIVES ON TREE"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.08"
+            android:textColor="@color/pillar_ink_2"
+            android:layout_marginBottom="6dp" />
+
+        <EditText
+            android:id="@+id/etSheetTagSearch"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:hint="Search family member to tag..."
+            android:textColorHint="@color/pillar_ink_3"
+            android:textColor="@color/pillar_ink"
+            android:textSize="12sp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:background="@drawable/bg_moment_comment_box"
+            android:singleLine="true"
+            android:layout_marginBottom="8dp" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/layoutSheetTagRelatives"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <ProgressBar
+            android:id="@+id/pbSheetPosting"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="12dp"
+            android:indeterminateTint="@color/pillar_accent"
+            android:visibility="gone" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

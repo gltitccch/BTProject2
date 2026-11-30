@@ -59,8 +59,10 @@ class MemberDetailActivity : AppCompatActivity() {
     private var currentTreeName = "Family Tree"
     private var currentTree: com.example.btproject2.models.FamilyTree? = null
 
-    private var isOwner: Boolean = true
-    private var isViewer: Boolean = false
+    private var isOwner: Boolean = false
+    private var isViewer: Boolean = true
+    private var effectiveRole: com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole =
+        com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
     private var treePrivacy = PrivacySettings()
 
     private var currentPerson: Person? = null
@@ -311,6 +313,10 @@ class MemberDetailActivity : AppCompatActivity() {
     private lateinit var btnSaveBio: Button
     private lateinit var btnCancelBio: Button
     private lateinit var layoutTimeline: LinearLayout
+    private lateinit var layoutTaggedMomentsStrip: LinearLayout
+    private lateinit var scrollTaggedMoments: HorizontalScrollView
+    private lateinit var tvNoTaggedMoments: TextView
+    private val taggedMomentsExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private lateinit var layoutBioView: LinearLayout
     private lateinit var layoutBioEdit: LinearLayout
     private lateinit var rowSpouse: LinearLayout
@@ -421,6 +427,17 @@ class MemberDetailActivity : AppCompatActivity() {
         btnSaveBio          = findViewById(R.id.btnSaveBio)
         btnCancelBio        = findViewById(R.id.btnCancelBio)
         layoutTimeline      = findViewById(R.id.layoutTimeline)
+        layoutTaggedMomentsStrip = findViewById(R.id.layoutTaggedMomentsStrip)
+        scrollTaggedMoments = findViewById(R.id.scrollTaggedMoments)
+        tvNoTaggedMoments = findViewById(R.id.tvNoTaggedMoments)
+        findViewById<TextView?>(R.id.btnAddTaggedMoment)?.setOnClickListener {
+            val intent = Intent(this, FamilyMomentsActivity::class.java).apply {
+                if (treeId.isNotBlank()) putExtra("TREE_ID", treeId)
+                putExtra("OPEN_COMPOSER", true)
+                putExtra("PRETAG_PERSON_ID", personId)
+            }
+            startActivity(intent)
+        }
         layoutBioView       = findViewById(R.id.layoutBioView)
         layoutBioEdit       = findViewById(R.id.layoutBioEdit)
         rowSpouse           = findViewById(R.id.rowSpouse)
@@ -610,9 +627,33 @@ class MemberDetailActivity : AppCompatActivity() {
         )
     }
 
+    private val accessGuard = com.example.btproject2.sync.ActiveTreeAccessGuard()
+
+    private val momentsSyncListener = object : com.example.btproject2.sync.SyncEventListener {
+        override val subscriberKey: String = "MemberDetailMoments@${System.identityHashCode(this)}"
+        override val screenType: com.example.btproject2.sync.AffectedScreen =
+            com.example.btproject2.sync.AffectedScreen.MEMBER_DETAIL
+        override val interestedTreeId: String? get() = treeId.ifBlank { null }
+
+        override fun onSyncEvent(event: com.example.btproject2.sync.TreeSyncEvent) {
+            if (event.changeType == com.example.btproject2.sync.SyncChangeType.MOMENT_CHANGED &&
+                event.treeId == treeId
+            ) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        currentPerson?.let { loadTaggedMoments(it) }
+                    }
+                }
+            }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         syncCoordinator.register()
+        com.example.btproject2.sync.CentralTreeSynchronizer.getInstance().registerListener(momentsSyncListener)
+        val effectiveTreeId = treeId.ifBlank { com.example.btproject2.utils.TreePreferences.getActiveTreeId(this) }
+        accessGuard.attach(this, effectiveTreeId) { recreate() }
     }
 
     override fun onResume() {
@@ -623,6 +664,7 @@ class MemberDetailActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        accessGuard.detach()
         super.onStop()
         AudioTimeCapsuleEngine.stopAudio()
     }
@@ -630,6 +672,8 @@ class MemberDetailActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         syncCoordinator.unregister()
+        com.example.btproject2.sync.CentralTreeSynchronizer.getInstance().unregisterListener(momentsSyncListener)
+        taggedMomentsExecutor.shutdownNow()
         AudioTimeCapsuleEngine.releaseAll()
     }
 
@@ -761,28 +805,27 @@ class MemberDetailActivity : AppCompatActivity() {
 
     private fun displayPerson(person: Person) {
 
-        val shouldHideBirth = !isOwner && treePrivacy.hideBirthDates
-        val shouldHideNotes = !isOwner && treePrivacy.hideNotes
-        val shouldHideDeceased = !isOwner && treePrivacy.hideDeceasedStatus
+        val shouldHideBirth = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideBirthDate(person, treePrivacy, effectiveRole)
+        val shouldHideNotes = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideNotes(person, treePrivacy, effectiveRole)
+        val shouldHideDeceased = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, effectiveRole)
+        val shouldHideIdentity = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideIdentity(person, treePrivacy, effectiveRole)
 
         // ── Avatar initials & Profile Photo with Direction A Gender Ring ──
         com.example.btproject2.utils.GenderMedallionPalette.bindAvatarMedallion(
             context = this,
             textView = tvAvatar,
-            photoView = ivDetailPhoto,
+            photoView = if (shouldHideIdentity) null else ivDetailPhoto,
             person = person,
-            initialsFallback = person.avatarMonogram.ifBlank { "?" },
+            initialsFallback = if (shouldHideIdentity) "PR" else person.avatarMonogram.ifBlank { "?" },
             sizeDp = 64,
             strokeDp = 2.6f,
             hideDeceasedStyling = shouldHideDeceased
         )
 
         // ── Header text ───────────────────────────────────────────
-        val fullDisplayName = person.standardDisplayName.ifBlank {
-            "${person.firstName} ${person.lastName}".trim()
-        }
+        val fullDisplayName = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayNameFor(person, treePrivacy, effectiveRole)
         tvFullName.text = fullDisplayName
-        val maidenTrimmed = person.maidenName.trim()
+        val maidenTrimmed = if (shouldHideIdentity) "" else person.maidenName.trim()
         if (maidenTrimmed.isNotBlank() && !maidenTrimmed.equals(person.lastName.trim(), ignoreCase = true)) {
             tvMaidenNameBadge?.visibility = View.VISIBLE
             tvMaidenNameBadge?.text = "Born / Maiden: $maidenTrimmed"
@@ -801,7 +844,9 @@ class MemberDetailActivity : AppCompatActivity() {
         val resolvedSpouse = allMembers.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, person.spouseId) }
             ?: allMembers.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, person.id) }
         val effectiveMaritalStatus = if (resolvedSpouse != null) {
-            if (person.maritalStatus.isBlank() || person.maritalStatus.equals("Single", ignoreCase = true)) {
+            if (shouldHideDeceased && person.maritalStatus.equals("Widowed", ignoreCase = true)) {
+                "Married"
+            } else if (person.maritalStatus.isBlank() || person.maritalStatus.equals("Single", ignoreCase = true)) {
                 "Married"
             } else {
                 person.maritalStatus
@@ -810,10 +855,14 @@ class MemberDetailActivity : AppCompatActivity() {
             person.maritalStatus
         }
 
-        tvSubtitle.text    = if (shouldHideBirth) "$kinshipSub · ${person.gender}" else "$kinshipSub · ${person.gender} · $effectiveMaritalStatus"
+        tvSubtitle.text = if (shouldHideBirth) "$kinshipSub · ${person.gender}" else "$kinshipSub · ${person.gender} · $effectiveMaritalStatus"
 
         if (shouldHideDeceased) {
-            tvLivingBadge.visibility = View.GONE
+            tvLivingBadge.visibility = View.VISIBLE
+            tvLivingBadge.text = "Protected"
+            tvLivingBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.pillar_ink_3))
+            tvLivingBadge.isClickable = false
+            tvLivingBadge.isFocusable = false
         } else {
             tvLivingBadge.visibility = View.VISIBLE
             if (isViewer) {
@@ -991,8 +1040,8 @@ class MemberDetailActivity : AppCompatActivity() {
             tvSpouseName.text = if (allLinkedSpouses.size > 1) {
                 allLinkedSpouses.joinToString(" · ") { sp ->
                     val isPrimary = com.example.btproject2.engine.FamilyLinkValidator.isSameId(sp.id, person.spouseId)
-                    val tag = if (isPrimary) "" else if (!sp.isLiving || sp.deathDate.isNotBlank()) " (Late)" else " (Former)"
-                    val spDisp = sp.standardDisplayName.ifBlank { "${sp.firstName} ${sp.lastName}" }
+                    val tag = if (isPrimary) "" else if (!shouldHideDeceased && (!sp.isLiving || sp.deathDate.isNotBlank())) " (Late)" else " (Former)"
+                    val spDisp = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayNameFor(sp, treePrivacy, effectiveRole)
                     "$spDisp$tag"
                 }
             } else {
@@ -1086,6 +1135,9 @@ class MemberDetailActivity : AppCompatActivity() {
             showSiblingsBreakdownDialog(person, siblingGroup)
         }
 
+        // ── Tagged Family Moments ─────────────────────────────────
+        loadTaggedMoments(person)
+
         // ── Timeline ──────────────────────────────────────────────
         buildTimeline(person)
 
@@ -1159,9 +1211,17 @@ class MemberDetailActivity : AppCompatActivity() {
 
     private fun renderAttachedDocuments(person: Person) {
         layoutDetailDocsContainer.removeAllViews()
-        val docs = person.documents
+        val docsHidden = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideDocuments(person, treePrivacy, effectiveRole)
+        val docs = if (docsHidden) emptyList() else person.documents
 
-        if (docs.isEmpty()) {
+        if (docsHidden) {
+            tvDetailNoDocs.text = "Documents hidden by tree privacy rules"
+            tvDetailNoDocs.visibility = View.VISIBLE
+            tvDetailVerificationBadge.text = "Privacy Shield Active"
+            tvDetailVerificationBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.pillar_ink_3))
+            tvDetailVerificationBadge.setBackgroundResource(R.drawable.badge_pill_dark)
+        } else if (docs.isEmpty()) {
+            tvDetailNoDocs.text = "No documents attached yet."
             tvDetailNoDocs.visibility = View.VISIBLE
             tvDetailVerificationBadge.text = "⚠️ Unverified"
             tvDetailVerificationBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.audit_warning_text))
@@ -2652,6 +2712,101 @@ class MemberDetailActivity : AppCompatActivity() {
     }
 
     // ══════════════════════════════════════════════════════════════
+    // TAGGED FAMILY MOMENTS
+    // ══════════════════════════════════════════════════════════════
+
+    private fun loadTaggedMoments(person: Person) {
+        if (treeId.isBlank() || person.id.isBlank()) {
+            scrollTaggedMoments.visibility = View.GONE
+            tvNoTaggedMoments.visibility = View.VISIBLE
+            return
+        }
+        firestoreHelper.getMomentsForPerson(
+            treeId = treeId,
+            personId = person.id,
+            limit = 15,
+            onSuccess = { tagged ->
+                if (isFinishing || isDestroyed) return@getMomentsForPerson
+                layoutTaggedMomentsStrip.removeAllViews()
+                if (tagged.isEmpty()) {
+                    scrollTaggedMoments.visibility = View.GONE
+                    tvNoTaggedMoments.visibility = View.VISIBLE
+                    return@getMomentsForPerson
+                }
+                scrollTaggedMoments.visibility = View.VISIBLE
+                tvNoTaggedMoments.visibility = View.GONE
+                val density = resources.displayMetrics.density
+                val thumbPx = (86 * density).toInt()
+
+                tagged.forEach { moment ->
+                    val tile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(0, 0, (10 * density).toInt(), 0)
+                        setOnClickListener {
+                            val intent = Intent(this@MemberDetailActivity, FamilyMomentsActivity::class.java).apply {
+                                putExtra("TREE_ID", treeId)
+                                putExtra("FOCUS_MOMENT_ID", moment.id)
+                            }
+                            startActivity(intent)
+                        }
+                    }
+
+                    val card = androidx.cardview.widget.CardView(this).apply {
+                        radius = 12f * density
+                        cardElevation = 0f
+                        layoutParams = LinearLayout.LayoutParams(thumbPx, thumbPx)
+                    }
+                    val iv = ImageView(this).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setBackgroundColor(ContextCompat.getColor(context, R.color.pillar_surface_2))
+                        layoutParams = FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            FrameLayout.LayoutParams.MATCH_PARENT
+                        )
+                    }
+                    card.addView(iv)
+                    tile.addView(card)
+
+                    val firstPhoto = moment.photos.firstOrNull()
+                    if (firstPhoto != null) {
+                        val cached = com.example.btproject2.utils.MomentPhotoStorageHelper.getMemoryCachedBitmap(firstPhoto)
+                        if (cached != null) {
+                            iv.setImageBitmap(cached)
+                        } else {
+                            val pid = firstPhoto.id
+                            iv.tag = pid
+                            taggedMomentsExecutor.execute {
+                                val bmp = com.example.btproject2.utils.MomentPhotoStorageHelper.loadBitmap(applicationContext, firstPhoto)
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed && iv.tag == pid && bmp != null) {
+                                        iv.setImageBitmap(bmp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val label = TextView(this).apply {
+                        text = "${moment.occasion}\n${moment.momentDateLabel.ifBlank { "Memory" }}"
+                        textSize = 10.5f
+                        maxLines = 2
+                        setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                        layoutParams = LinearLayout.LayoutParams(thumbPx, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                            topMargin = (5 * density).toInt()
+                        }
+                    }
+                    tile.addView(label)
+                    layoutTaggedMomentsStrip.addView(tile)
+                }
+            },
+            onFailure = {
+                scrollTaggedMoments.visibility = View.GONE
+                tvNoTaggedMoments.visibility = View.VISIBLE
+            }
+        )
+    }
+
+    // ══════════════════════════════════════════════════════════════
     // TIMELINE
     // ══════════════════════════════════════════════════════════════
 
@@ -2682,6 +2837,15 @@ class MemberDetailActivity : AppCompatActivity() {
     }
 
     private fun confirmDeletePerson() {
+        val caps = com.example.btproject2.utils.TreePrivacyPolicyEngine.capabilitiesFor(effectiveRole, treePrivacy)
+        if (!caps.canDeleteRelative) {
+            KinTraceAlert.warning(
+                this,
+                "Owner Permission Required",
+                if (treePrivacy.isTreeLocked) "This family tree is currently locked by its owner." else "Deleting relatives is restricted to the Tree Owner in Privacy & Access."
+            )
+            return
+        }
         val p = currentPerson
         val targetId = p?.id?.takeIf { it.isNotBlank() } ?: personId
         if (targetId.isBlank()) {
@@ -2697,7 +2861,7 @@ class MemberDetailActivity : AppCompatActivity() {
                     targetId,
                     onSuccess = {
                         val currentUserId = authHelper.getCurrentUserId() ?: ""
-                        val currentUserName = authHelper.getCurrentUser()?.displayName ?: "User"
+                        val currentUserName = authHelper.getCurrentUser()?.displayName?.takeIf { it.isNotBlank() } ?: "Member"
 
                         firestoreHelper.logActivity(
                             treeId = treeId,
@@ -2708,15 +2872,31 @@ class MemberDetailActivity : AppCompatActivity() {
                             targetId = targetId,
                             targetName = name
                         )
-
-                        firestoreHelper.addNotification(
+                        firestoreHelper.logSecurityEvent(
                             treeId = treeId,
-                            userId = currentUserId,
-                            title = "Member Record Deleted",
-                            message = "$name was removed from the family tree.",
-                            type = "RECORDS",
-                            targetId = targetId
+                            actorUid = currentUserId,
+                            actorName = currentUserName,
+                            action = "Relative Record Deleted",
+                            detail = "$currentUserName deleted $name from $currentTreeName.",
+                            severity = "warn"
                         )
+
+                        // Notify Tree Owner & all Co-Owners whenever a relative is deleted
+                        val recipients = linkedSetOf<String>().apply {
+                            currentTree?.ownerId?.takeIf { it.isNotBlank() }?.let { add(it) }
+                            currentTree?.coOwnerIds?.filter { it.isNotBlank() }?.forEach { add(it) }
+                            if (isEmpty() && currentUserId.isNotBlank()) add(currentUserId)
+                        }
+                        recipients.forEach { ownerUid ->
+                            firestoreHelper.addNotification(
+                                treeId = treeId,
+                                userId = ownerUid,
+                                title = "Member Record Deleted",
+                                message = "$currentUserName deleted $name from $currentTreeName.",
+                                type = "RECORDS",
+                                targetId = targetId
+                            )
+                        }
 
                         KinTraceAlert.show(this, "$name deleted")
                         val resultData = Intent().apply {
@@ -2736,43 +2916,62 @@ class MemberDetailActivity : AppCompatActivity() {
 
     private fun loadRoleAndPrivacy() {
         val currentUserId = authHelper.getCurrentUserId() ?: ""
+        firestoreHelper.getPrivacySettings(treeId,
+            onSuccess = { settings ->
+                treePrivacy = settings
+                applyPermissionsToUI()
+                currentPerson?.let { displayPerson(it) }
+            },
+            onFailure = {}
+        )
         firestoreHelper.getTree(treeId,
             onSuccess = { tree ->
                 currentTree = tree
                 currentTreeName = tree?.name ?: "Family Tree"
-                isOwner = tree == null || tree.isOwnedBy(currentUserId)
-                firestoreHelper.getUserMembership(currentUserId, treeId,
-                    onSuccess = { member ->
-                        isViewer = !isOwner && member?.role.equals("Viewer", ignoreCase = true)
-                        applyPermissionsToUI()
-                        currentPerson?.let { displayPerson(it) }
-                    },
-                    onFailure = {
-                        isViewer = !isOwner
-                        applyPermissionsToUI()
-                        currentPerson?.let { displayPerson(it) }
-                    }
-                )
+                if (tree == null) {
+                    effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                    isOwner = false
+                    isViewer = true
+                    applyPermissionsToUI()
+                    currentPerson?.let { displayPerson(it) }
+                } else {
+                    firestoreHelper.getUserMembership(currentUserId, treeId,
+                        onSuccess = { member ->
+                            effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(
+                                currentUserId = currentUserId,
+                                tree = tree,
+                                member = member,
+                                privacy = treePrivacy,
+                                networkFailed = false
+                            )
+                            isOwner = effectiveRole.isOwnerOrCoOwner
+                            isViewer = !effectiveRole.hasEditRights
+                            applyPermissionsToUI()
+                            currentPerson?.let { displayPerson(it) }
+                        },
+                        onFailure = {
+                            effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                            isOwner = false
+                            isViewer = true
+                            applyPermissionsToUI()
+                            currentPerson?.let { displayPerson(it) }
+                        }
+                    )
+                }
             },
             onFailure = {
+                effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
                 isOwner = false
                 isViewer = true
                 applyPermissionsToUI()
                 currentPerson?.let { displayPerson(it) }
             }
         )
-
-        firestoreHelper.getPrivacySettings(treeId,
-            onSuccess = { settings ->
-                treePrivacy = settings
-                currentPerson?.let { displayPerson(it) }
-            },
-            onFailure = {}
-        )
     }
 
     private fun applyPermissionsToUI() {
-        if (isViewer) {
+        val caps = com.example.btproject2.utils.TreePrivacyPolicyEngine.capabilitiesFor(effectiveRole, treePrivacy)
+        if (!caps.canEditProfile) {
             btnEdit.visibility = View.GONE
             btnAutoGenerate.visibility = View.GONE
             btnDeleteMember.visibility = View.GONE
@@ -2799,8 +2998,9 @@ class MemberDetailActivity : AppCompatActivity() {
         } else {
             btnEdit.visibility = View.VISIBLE
             btnAutoGenerate.visibility = View.VISIBLE
-            btnDeleteMember.visibility = View.VISIBLE
-            btnTopDeleteMember.visibility = View.VISIBLE
+            val deleteVis = if (caps.canDeleteRelative) View.VISIBLE else View.GONE
+            btnDeleteMember.visibility = deleteVis
+            btnTopDeleteMember.visibility = deleteVis
             btnTopEditMember.visibility = View.VISIBLE
             btnAddChildDirect.visibility = View.VISIBLE
             btnLinkChildExisting.visibility = View.VISIBLE

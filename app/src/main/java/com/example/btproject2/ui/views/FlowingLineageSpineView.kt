@@ -77,15 +77,21 @@ class FlowingLineageSpineView @JvmOverloads constructor(
     }
 
     private fun colorForNodeIndex(index: Int, totalNodes: Int): Int {
-        return if (totalNodes >= 5) {
-            when (index) {
+        return when {
+            totalNodes >= 6 -> when (index) {
+                0, 1 -> accent
+                2 -> accent
+                3 -> slate
+                4 -> sage
+                else -> accent
+            }
+            totalNodes == 5 -> when (index) {
                 0, 1 -> accent
                 2 -> slate
                 3 -> sage
                 else -> accent
             }
-        } else {
-            when (index) {
+            else -> when (index) {
                 0 -> accent
                 1 -> slate
                 2 -> sage

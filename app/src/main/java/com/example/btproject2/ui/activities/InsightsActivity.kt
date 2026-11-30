@@ -13,7 +13,10 @@ import com.example.btproject2.models.Person
 class InsightsActivity : AppCompatActivity() {
 
     private val firestoreHelper = FirestoreHelper()
+    private val authHelper = com.example.btproject2.firebase.AuthHelper()
     private var treeId = ""
+    private var treePrivacy = com.example.btproject2.models.PrivacySettings()
+    private var effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
 
     private val profileChecker = ProfileCompletenessChecker()
 
@@ -38,9 +41,18 @@ class InsightsActivity : AppCompatActivity() {
         }
     }
 
+    private val accessGuard = com.example.btproject2.sync.ActiveTreeAccessGuard()
+
     override fun onStart() {
         super.onStart()
         com.example.btproject2.sync.CentralTreeSynchronizer.getInstance().registerListener(insightsSyncListener)
+        val effectiveTreeId = treeId.ifBlank { com.example.btproject2.utils.TreePreferences.getActiveTreeId(this) }
+        accessGuard.attach(this, effectiveTreeId) { recreate() }
+    }
+
+    override fun onStop() {
+        accessGuard.detach()
+        super.onStop()
     }
 
     override fun onResume() {
@@ -87,6 +99,52 @@ class InsightsActivity : AppCompatActivity() {
     }
 
     private fun loadInsights() {
+        val uid = authHelper.getCurrentUserId().orEmpty()
+        firestoreHelper.getPrivacySettings(
+            treeId,
+            onSuccess = { privacy ->
+                treePrivacy = privacy
+                firestoreHelper.getTree(
+                    treeId,
+                    onSuccess = { tree ->
+                        if (tree == null) {
+                            effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                            fetchPersonsForInsights()
+                        } else {
+                            firestoreHelper.getUserMembership(
+                                userId = uid,
+                                treeId = treeId,
+                                onSuccess = { member ->
+                                    effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.resolveEffectiveRole(
+                                        currentUserId = uid,
+                                        tree = tree,
+                                        member = member,
+                                        privacy = treePrivacy,
+                                        networkFailed = false
+                                    )
+                                    fetchPersonsForInsights()
+                                },
+                                onFailure = {
+                                    effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                                    fetchPersonsForInsights()
+                                }
+                            )
+                        }
+                    },
+                    onFailure = {
+                        effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                        fetchPersonsForInsights()
+                    }
+                )
+            },
+            onFailure = {
+                effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
+                fetchPersonsForInsights()
+            }
+        )
+    }
+
+    private fun fetchPersonsForInsights() {
         firestoreHelper.getPersonsByTree(
             treeId,
             onSuccess = { persons ->
@@ -101,6 +159,7 @@ class InsightsActivity : AppCompatActivity() {
         persons: List<Person>,
         avgCompleteness: Int
     ) {
+        val hideVital = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, effectiveRole)
         val total = persons.size
         val livingCount = persons.count { it.isLiving }
         val deceasedCount = persons.count { !it.isLiving }
@@ -120,8 +179,8 @@ class InsightsActivity : AppCompatActivity() {
         val tvLivingView = findViewById<TextView>(R.id.tvLivingMembers)
         val tvDeceasedView = findViewById<TextView>(R.id.tvDeceasedMembers)
         tvTotalView?.text = total.toString()
-        tvLivingView?.text = livingCount.toString()
-        tvDeceasedView?.text = deceasedCount.toString()
+        tvLivingView?.text = if (hideVital) "Protected" else livingCount.toString()
+        tvDeceasedView?.text = if (hideVital) "Protected" else deceasedCount.toString()
         findViewById<TextView>(R.id.tvMaxGen)?.text = maxGen.toString()
         findViewById<TextView>(R.id.tvRelationshipsCount)?.text = totalRelationships.toString()
 
@@ -135,8 +194,12 @@ class InsightsActivity : AppCompatActivity() {
         }
 
         (tvTotalView?.parent as? android.view.View)?.setOnClickListener { openRecordsWithFilter("ALL") }
-        (tvLivingView?.parent as? android.view.View)?.setOnClickListener { openRecordsWithFilter("LIVING") }
-        (tvDeceasedView?.parent as? android.view.View)?.setOnClickListener { openRecordsWithFilter("DECEASED") }
+        (tvLivingView?.parent as? android.view.View)?.setOnClickListener {
+            openRecordsWithFilter(if (hideVital) "ALL" else "LIVING")
+        }
+        (tvDeceasedView?.parent as? android.view.View)?.setOnClickListener {
+            openRecordsWithFilter(if (hideVital) "ALL" else "DECEASED")
+        }
 
         val tvBranchesCountView = findViewById<TextView>(R.id.tvBranchesCount)
         tvBranchesCountView?.text = branchCount.toString()
@@ -277,15 +340,25 @@ class InsightsActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.tvHealthLabel)?.text = qualityLabel
 
+        val hideBirth = com.example.btproject2.utils.TreePrivacyPolicyEngine.isPrivacyRedactedForRole(effectiveRole) &&
+            (treePrivacy.hideBirthDates || treePrivacy.protectLivingRelatives)
         val withBirthDates = persons.count { it.birthDate.isNotBlank() }
         val noParentCount = FamilyRecordsActivity.countMissingParents(persons)
         val withParents = (total - noParentCount).coerceAtLeast(0)
-        val withBio = persons.count { it.biography.isNotBlank() }
+        val withBio = if (com.example.btproject2.utils.TreePrivacyPolicyEngine.isPrivacyRedactedForRole(effectiveRole) && treePrivacy.hideNotes) {
+            0
+        } else {
+            persons.count { it.biography.isNotBlank() }
+        }
         val layoutDeductions = findViewById<LinearLayout>(R.id.layoutHealthDeductions)
         if (layoutDeductions != null) {
             layoutDeductions.removeAllViews()
             val summaryRow = TextView(this).apply {
-                text = "📅 Birth Dates: $withBirthDates/$total   ·   🌳 Parent Links: $withParents/$total   ·   📖 Biographies: $withBio/$total"
+                text = if (hideBirth) {
+                    "Parent Links: $withParents/$total   ·   Birth Dates: Protected"
+                } else {
+                    "Birth Dates: $withBirthDates/$total   ·   Parent Links: $withParents/$total   ·   Biographies: $withBio/$total"
+                }
                 textSize = 11.5f
                 setTextColor(androidx.core.content.ContextCompat.getColor(this@InsightsActivity, R.color.text_secondary))
             }
