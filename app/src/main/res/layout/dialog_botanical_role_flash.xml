@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/rootBotanicalFlashOverlay"
     android:layout_width="match_parent"
@@ -109,7 +109,7 @@
                     android:id="@+id/tvCapIcon1"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="•"
+                    android:text="â€¢"
                     android:textSize="12.5sp"
                     android:layout_marginEnd="7dp" />
                 <TextView
@@ -142,7 +142,7 @@
                     android:id="@+id/tvCapIcon2"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="•"
+                    android:text="â€¢"
                     android:textSize="12.5sp"
                     android:layout_marginEnd="7dp" />
                 <TextView
@@ -175,7 +175,7 @@
                     android:id="@+id/tvCapIcon3"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="•"
+                    android:text="â€¢"
                     android:textSize="12.5sp"
                     android:layout_marginEnd="7dp" />
                 <TextView
@@ -208,7 +208,7 @@
                     android:id="@+id/tvCapIcon4"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="•"
+                    android:text="â€¢"
                     android:textSize="12.5sp"
                     android:layout_marginEnd="7dp" />
                 <TextView
@@ -253,7 +253,7 @@
             android:text="Request Access from Tree Owner"
             android:textSize="13sp"
             android:textStyle="bold"
-            android:textColor="#060D09"
+            android:textColor="#0C0B0A"
             android:background="@drawable/bg_botanical_gold_gradient_btn"
             android:textAllCaps="false"
             android:layout_marginBottom="8dp" />

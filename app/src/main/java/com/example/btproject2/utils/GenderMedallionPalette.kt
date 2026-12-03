@@ -46,54 +46,54 @@ object GenderMedallionPalette {
         val isMale = g.equals("Male", ignoreCase = true)
 
         return if (isDark) {
-            val sep = 0xFF07120D.toInt()
+            val sep = 0xFF11100E.toInt()
             if (!isLiving) {
-                val fill = 0xFF1B2530.toInt()
-                val ink = 0xFFCBD5E1.toInt()
+                val fill = 0xFF1D1D1E.toInt()
+                val ink = 0xFFD4CFC7.toInt()
                 when {
                     isFemale -> MedallionColors(
-                        ring = 0xFFAD6D8C.toInt(),
+                        ring = 0xFF9C6D80.toInt(),
                         fill = fill,
                         ink = ink,
-                        innerHair = 0x26AD6D8C.toInt(),
+                        innerHair = 0x269C6D80.toInt(),
                         separatorRim = sep
                     )
                     isMale -> MedallionColors(
-                        ring = 0xFF688CB3.toInt(),
+                        ring = 0xFF657C94.toInt(),
                         fill = fill,
                         ink = ink,
-                        innerHair = 0x26688CB3.toInt(),
+                        innerHair = 0x26657C94.toInt(),
                         separatorRim = sep
                     )
                     else -> MedallionColors(
-                        ring = 0xFF7D91A1.toInt(),
+                        ring = 0xFF7D7872.toInt(),
                         fill = fill,
                         ink = ink,
-                        innerHair = 0x267D91A1.toInt(),
+                        innerHair = 0x267D7872.toInt(),
                         separatorRim = sep
                     )
                 }
             } else {
                 when {
                     isFemale -> MedallionColors(
-                        ring = 0xFFF178B6.toInt(),
-                        fill = 0xFF291321.toInt(),
-                        ink = 0xFFFCD6EA.toInt(),
-                        innerHair = 0x38F178B6.toInt(),
+                        ring = 0xFFC97893.toInt(),
+                        fill = 0xFF291B21.toInt(),
+                        ink = 0xFFF0C9D6.toInt(),
+                        innerHair = 0x38C97893.toInt(),
                         separatorRim = sep
                     )
                     isMale -> MedallionColors(
-                        ring = 0xFF5CA4F8.toInt(),
-                        fill = 0xFF0D2134.toInt(),
-                        ink = 0xFFCBE2FF.toInt(),
-                        innerHair = 0x385CA4F8.toInt(),
+                        ring = 0xFF6C9AC4.toInt(),
+                        fill = 0xFF17212B.toInt(),
+                        ink = 0xFFC5DCEF.toInt(),
+                        innerHair = 0x386C9AC4.toInt(),
                         separatorRim = sep
                     )
                     else -> MedallionColors(
-                        ring = 0xFFD4AF37.toInt(),
-                        fill = 0xFF162C21.toInt(),
-                        ink = 0xFFF5D77F.toInt(),
-                        innerHair = 0x38D4AF37.toInt(),
+                        ring = 0xFFD98A4E.toInt(),
+                        fill = 0xFF25201B.toInt(),
+                        ink = 0xFFE9AE7D.toInt(),
+                        innerHair = 0x38D98A4E.toInt(),
                         separatorRim = sep
                     )
                 }

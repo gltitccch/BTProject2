@@ -42,7 +42,7 @@ class HeroBotanicalBoughView @JvmOverloads constructor(
 
     private var woodMainColor = Color.parseColor("#8B431A")
     private var woodDarkColor = Color.parseColor("#4A200A")
-    private var nodeBgColor = Color.parseColor("#0B1F14")
+    private var nodeBgColor = Color.parseColor("#1A1816")
     private var goldRingColor = Color.parseColor("#E5B94B")
     private var goldPersonColor = Color.parseColor("#D4A359")
     private var goldLeafColor = Color.parseColor("#E09F2D")
@@ -115,9 +115,9 @@ class HeroBotanicalBoughView @JvmOverloads constructor(
         if (isDark) {
             woodMainColor = Color.parseColor("#8B431A")
             woodDarkColor = Color.parseColor("#4A200A")
-            nodeBgColor = Color.parseColor("#0B1F14")
-            goldRingColor = Color.parseColor("#E5B94B")
-            goldPersonColor = Color.parseColor("#D4A359")
+            nodeBgColor = Color.parseColor("#1A1816")
+            goldRingColor = Color.parseColor("#E9AE7D")
+            goldPersonColor = Color.parseColor("#D98A4E")
         } else {
             woodMainColor = Color.parseColor("#7C3A16")
             woodDarkColor = Color.parseColor("#4A200A")

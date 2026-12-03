@@ -1180,7 +1180,7 @@ object TreeGridLayoutEngine {
         }.sortedWith(
             compareBy<String> { unitsById[it]!!.genRow }
                 .thenByDescending { countReachableDescendants(it, mutableSetOf()) }
-                .thenBy { FamilyLinkValidator.extractYear(unitsById[it]!!.primary.birthDate) ?: 9999 }
+                .thenBy { BirthOrderEngine.fullDateSortKey(unitsById[it]!!.primary.birthDate) }
                 .thenBy { it }
         )
 
@@ -1296,20 +1296,21 @@ object TreeGridLayoutEngine {
                     }
                 }
 
-                // Sort children deterministically by birth year (pushing bridged in-law spouses cleanly to outer edge)
-                val sortedChildEntries = childUnitMap.entries.sortedWith(
-                    compareBy<Map.Entry<String, MutableList<Person>>> { (_, kids) ->
-                        val child = kids.first()
-                        val matchesFormer = unit.formerSpouses.any { f ->
-                            canon(f.id) == canon(child.fatherId) || canon(f.id) == canon(child.motherId)
-                        }
-                        if (matchesFormer) 0 else 1
-                    }.thenBy { (_, kids) ->
-                        FamilyLinkValidator.extractYear(kids.first().birthDate) ?: 9999
-                    }.thenBy { (_, kids) ->
-                        kids.first().firstName
-                    }
-                )
+                // Sort children deterministically left-to-right (oldest -> youngest) using PSA Form 102
+                // Birth Order (5c), full birth date (Year->Month->Day), and multiple-birth sequence (5b),
+                // while keeping former-spouse children grouped neatly on the former wing.
+                val sortedChildEntries = childUnitMap.entries.sortedWith { a, b ->
+                    val childA = a.value.first()
+                    val childB = b.value.first()
+                    val formerA = if (unit.formerSpouses.any { f ->
+                            canon(f.id) == canon(childA.fatherId) || canon(f.id) == canon(childA.motherId)
+                        }) 0 else 1
+                    val formerB = if (unit.formerSpouses.any { f ->
+                            canon(f.id) == canon(childB.fatherId) || canon(f.id) == canon(childB.motherId)
+                        }) 0 else 1
+                    if (formerA != formerB) formerA.compareTo(formerB)
+                    else BirthOrderEngine.compareSiblings(childA, childB)
+                }
 
                 sortedChildEntries.forEach { (cUid, matchingKids) ->
                     if (cUid in claimedChildUnitIds) return@forEach

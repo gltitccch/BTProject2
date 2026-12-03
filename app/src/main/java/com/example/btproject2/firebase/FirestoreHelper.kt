@@ -183,6 +183,22 @@ class FirestoreHelper {
                 ?: (data["verifiedConsanguineousBirth"] as? Boolean)
                 ?: p.isVerifiedConsanguineousBirth
             val consangNote = (data["consanguineousParentageNote"] as? String) ?: p.consanguineousParentageNote
+            val parsedBirthOrder = (data["birthOrder"] as? Number)?.toInt()?.takeIf { it > 0 }
+                ?: p.birthOrder?.takeIf { it > 0 }
+            val parsedBirthType = (data["birthType"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: p.birthType.trim().ifEmpty { "Single" }
+            val parsedMultiBirthOrder = (data["multipleBirthOrder"] as? Number)?.toInt()?.takeIf { it > 0 }
+                ?: p.multipleBirthOrder?.takeIf { it > 0 }
+            val parsedTwinGroupId = (data["twinGroupId"] as? String)?.trim() ?: p.twinGroupId.trim()
+            val parsedIdenticalTwin = (data["isIdenticalTwin"] as? Boolean)
+                ?: (data["identicalTwin"] as? Boolean)
+                ?: p.isIdenticalTwin
+            val parsedBirthCertStatus = (data["birthCertVerificationStatus"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: p.birthCertVerificationStatus.trim().ifEmpty { "NONE" }
+            val parsedBirthCertRegistryNo = (data["birthCertRegistryNo"] as? String)?.trim() ?: p.birthCertRegistryNo.trim()
+            val parsedBirthCertSpellingNote = (data["birthCertSpellingNote"] as? String)?.trim() ?: p.birthCertSpellingNote.trim()
+            val parsedBirthCertPhotoStored = (data["birthCertPhotoStored"] as? Boolean) ?: p.birthCertPhotoStored
+            val parsedBirthCertCheckedAt = (data["birthCertCheckedAt"] as? Number)?.toLong() ?: p.birthCertCheckedAt
             val createdAtVal = (data["createdAt"] as? Number)?.toLong() ?: 0L
             val parsedFormerSpouses = ((data["formerSpouseIds"] as? List<*>)
                 ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
@@ -222,7 +238,17 @@ class FirestoreHelper {
                 isVerifiedConsanguineousBirth = verifiedConsangBirth,
                 consanguineousParentageNote = consangNote,
                 formerSpouseIds = parsedFormerSpouses,
-                marriageRecords = parsedMarriageRecords
+                marriageRecords = parsedMarriageRecords,
+                birthOrder = parsedBirthOrder,
+                birthType = parsedBirthType,
+                multipleBirthOrder = parsedMultiBirthOrder,
+                twinGroupId = parsedTwinGroupId,
+                isIdenticalTwin = parsedIdenticalTwin,
+                birthCertVerificationStatus = parsedBirthCertStatus,
+                birthCertRegistryNo = parsedBirthCertRegistryNo,
+                birthCertSpellingNote = parsedBirthCertSpellingNote,
+                birthCertPhotoStored = parsedBirthCertPhotoStored,
+                birthCertCheckedAt = parsedBirthCertCheckedAt
             )
             return com.example.btproject2.utils.KinTraceCryptoEngine.decryptPersonFromCloud(rawPerson)
         }
@@ -542,7 +568,17 @@ class FirestoreHelper {
                         lineageRole = if (isFullProfileUpdate || updated.lineageRole.isNotEmpty()) updated.lineageRole else existing.lineageRole,
                         voiceCapsules = if (isFullProfileUpdate || updated.voiceCapsules.isNotEmpty()) updated.voiceCapsules else existing.voiceCapsules,
                         isVerifiedConsanguineousBirth = if (isFullProfileUpdate) updated.isVerifiedConsanguineousBirth else (updated.isVerifiedConsanguineousBirth || existing.isVerifiedConsanguineousBirth),
-                        consanguineousParentageNote = if (isFullProfileUpdate || updated.consanguineousParentageNote.isNotEmpty()) updated.consanguineousParentageNote else existing.consanguineousParentageNote
+                        consanguineousParentageNote = if (isFullProfileUpdate || updated.consanguineousParentageNote.isNotEmpty()) updated.consanguineousParentageNote else existing.consanguineousParentageNote,
+                        birthOrder = if (isFullProfileUpdate || updated.birthOrder != null) updated.birthOrder else existing.birthOrder,
+                        birthType = if (isFullProfileUpdate || (updated.birthType.isNotBlank() && !updated.birthType.equals("Single", ignoreCase = true))) updated.birthType.ifBlank { "Single" } else existing.birthType.ifBlank { "Single" },
+                        multipleBirthOrder = if (isFullProfileUpdate || updated.multipleBirthOrder != null) updated.multipleBirthOrder else existing.multipleBirthOrder,
+                        twinGroupId = if (isFullProfileUpdate || updated.twinGroupId.isNotEmpty()) updated.twinGroupId else existing.twinGroupId,
+                        isIdenticalTwin = if (isFullProfileUpdate) updated.isIdenticalTwin else (updated.isIdenticalTwin || existing.isIdenticalTwin),
+                        birthCertVerificationStatus = if (isFullProfileUpdate || !updated.birthCertVerificationStatus.equals("NONE", ignoreCase = true)) updated.birthCertVerificationStatus.ifBlank { "NONE" } else existing.birthCertVerificationStatus.ifBlank { "NONE" },
+                        birthCertRegistryNo = if (isFullProfileUpdate || updated.birthCertRegistryNo.isNotEmpty()) updated.birthCertRegistryNo else existing.birthCertRegistryNo,
+                        birthCertSpellingNote = if (isFullProfileUpdate || updated.birthCertSpellingNote.isNotEmpty()) updated.birthCertSpellingNote else existing.birthCertSpellingNote,
+                        birthCertPhotoStored = if (isFullProfileUpdate) updated.birthCertPhotoStored else (updated.birthCertPhotoStored || existing.birthCertPhotoStored),
+                        birthCertCheckedAt = if (updated.birthCertCheckedAt > 0L) updated.birthCertCheckedAt else existing.birthCertCheckedAt
                     )
                 } else existing
             }
@@ -773,7 +809,17 @@ class FirestoreHelper {
                 op.hasTimelineConflict != np.hasTimelineConflict ||
                 op.lineageRole != np.lineageRole ||
                 op.isVerifiedConsanguineousBirth != np.isVerifiedConsanguineousBirth ||
-                op.consanguineousParentageNote != np.consanguineousParentageNote
+                op.consanguineousParentageNote != np.consanguineousParentageNote ||
+                op.birthOrder != np.birthOrder ||
+                op.birthType != np.birthType ||
+                op.multipleBirthOrder != np.multipleBirthOrder ||
+                op.twinGroupId != np.twinGroupId ||
+                op.isIdenticalTwin != np.isIdenticalTwin ||
+                op.birthCertVerificationStatus != np.birthCertVerificationStatus ||
+                op.birthCertRegistryNo != np.birthCertRegistryNo ||
+                op.birthCertSpellingNote != np.birthCertSpellingNote ||
+                op.birthCertPhotoStored != np.birthCertPhotoStored ||
+                op.birthCertCheckedAt != np.birthCertCheckedAt
         }
 
         fun hasListDiverged(oldList: List<Person>?, newList: List<Person>): Boolean {
@@ -2397,6 +2443,73 @@ class FirestoreHelper {
     }
 
     /**
+     * Atomically updates Birth Order / Multiple-Birth metadata for one or more siblings in a single
+     * Firestore WriteBatch, refreshes the local cache, and broadcasts a live refresh via [CentralTreeSynchronizer].
+     */
+    fun updateSiblingBirthOrders(
+        treeId: String,
+        updatesByPersonId: Map<String, Person>,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (updatesByPersonId.isEmpty()) {
+            onSuccess()
+            return
+        }
+        val now = System.currentTimeMillis()
+        val batch = db.batch()
+        val updatedList = mutableListOf<Person>()
+        for ((pid, p) in updatesByPersonId) {
+            val cleanId = pid.trim()
+            if (cleanId.isEmpty()) continue
+            val cleanType = p.birthType.trim().ifEmpty { "Single" }
+            val isMulti = !cleanType.equals("Single", ignoreCase = true)
+            val cleanMultiOrder = if (isMulti) p.multipleBirthOrder?.takeIf { it > 0 } else null
+            val cleanIdentical = isMulti && p.isIdenticalTwin
+            val cleanTwinGroup = if (isMulti) p.twinGroupId.trim() else ""
+            val cleanBirthOrder = p.birthOrder?.takeIf { it > 0 }
+
+            val fields = hashMapOf<String, Any?>(
+                "birthOrder" to cleanBirthOrder,
+                "birthType" to cleanType,
+                "multipleBirthOrder" to cleanMultiOrder,
+                "twinGroupId" to cleanTwinGroup,
+                "isIdenticalTwin" to cleanIdentical,
+                "updatedAt" to now
+            )
+            batch.set(
+                db.collection("persons").document(cleanId),
+                fields,
+                com.google.firebase.firestore.SetOptions.merge()
+            )
+            updatedList.add(
+                p.copy(
+                    birthOrder = cleanBirthOrder,
+                    birthType = cleanType,
+                    multipleBirthOrder = cleanMultiOrder,
+                    twinGroupId = cleanTwinGroup,
+                    isIdenticalTwin = cleanIdentical,
+                    updatedAt = now
+                )
+            )
+        }
+
+        batch.commit()
+            .addOnSuccessListener {
+                updatedList.forEach { updatePersonInCache(it, allowBlankOverwrite = true) }
+                if (treeId.isNotBlank()) touchTreeUpdatedAt(treeId, now)
+                updatedList.firstOrNull()?.let { first ->
+                    CentralTreeSynchronizer.getInstance().notifyProfileEdited(
+                        first,
+                        sourceScreen = "updateSiblingBirthOrders"
+                    )
+                }
+                onSuccess()
+            }
+            .addOnFailureListener { onFailure(it) }
+    }
+
+    /**
      * Atomically updates a person's vital status (isLiving, deathDate, deathPlace),
      * auto-updates surviving spouse marital status, persists to Cloud Firestore,
      * refreshes local cache, and notifies CentralTreeSynchronizer.
@@ -2591,6 +2704,91 @@ class FirestoreHelper {
                             sourceScreen = "removeDocument"
                         )
                         onSuccess()
+                    }
+                    .addOnFailureListener { onFailure(it) }
+            },
+            onFailure = { onFailure(it) }
+        )
+    }
+
+    /**
+     * Persists offline PSA Municipal Form No. 102 reference validation results atomically to
+     * Cloud Firestore (encrypting sensitive registry number and RA 9048 clerical spelling notes
+     * via AES-256-GCM), optionally updating an adopted name spelling or attaching an optional
+     * archival document copy, and notifies [CentralTreeSynchronizer] across all open screens.
+     */
+    fun updateBirthCertVerification(
+        personId: String,
+        verificationStatus: String,
+        registryNo: String = "",
+        spellingNote: String = "",
+        photoStored: Boolean = false,
+        adoptedFirstName: String? = null,
+        adoptedLastName: String? = null,
+        optionalDocument: com.example.btproject2.models.AttachedDocument? = null,
+        onSuccess: (Person) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        getPerson(
+            personId = personId,
+            onSuccess = { p ->
+                if (p == null) {
+                    onFailure(Exception("Member record not found"))
+                    return@getPerson
+                }
+                val now = System.currentTimeMillis()
+                val nextFirst = adoptedFirstName?.trim()?.takeIf { it.isNotEmpty() } ?: p.firstName
+                val nextLast = adoptedLastName?.trim()?.takeIf { it.isNotEmpty() } ?: p.lastName
+                val nextDocs = if (optionalDocument != null) {
+                    val existingBase64Len = p.documents.sumOf { it.fileBase64.length }
+                    val safeDoc = if (optionalDocument.fileBase64.isNotEmpty() &&
+                        (optionalDocument.fileBase64.length > 260_000 || existingBase64Len + optionalDocument.fileBase64.length > 450_000)
+                    ) {
+                        optionalDocument.copy(fileBase64 = "")
+                    } else {
+                        optionalDocument
+                    }
+                    p.documents + safeDoc
+                } else {
+                    p.documents
+                }
+
+                val encRegistry = com.example.btproject2.utils.KinTraceCryptoEngine.encryptField(registryNo.trim(), p.treeId)
+                val encNote = com.example.btproject2.utils.KinTraceCryptoEngine.encryptField(spellingNote.trim(), p.treeId)
+
+                val updates = hashMapOf<String, Any>(
+                    "firstName" to nextFirst,
+                    "lastName" to nextLast,
+                    "birthCertVerificationStatus" to verificationStatus.trim().ifEmpty { "NONE" },
+                    "birthCertRegistryNo" to encRegistry,
+                    "birthCertSpellingNote" to encNote,
+                    "birthCertPhotoStored" to photoStored,
+                    "birthCertCheckedAt" to now,
+                    "documents" to nextDocs,
+                    "updatedAt" to now
+                )
+
+                db.collection("persons").document(personId)
+                    .update(updates)
+                    .addOnSuccessListener {
+                        val updatedPerson = p.copy(
+                            firstName = nextFirst,
+                            lastName = nextLast,
+                            birthCertVerificationStatus = verificationStatus.trim().ifEmpty { "NONE" },
+                            birthCertRegistryNo = registryNo.trim(),
+                            birthCertSpellingNote = spellingNote.trim(),
+                            birthCertPhotoStored = photoStored,
+                            birthCertCheckedAt = now,
+                            documents = nextDocs,
+                            updatedAt = now
+                        )
+                        updatePersonInCache(updatedPerson, allowBlankOverwrite = true)
+                        CentralTreeSynchronizer.getInstance().notifyProfileEdited(
+                            updatedPerson = updatedPerson,
+                            previousPerson = p,
+                            sourceScreen = "updateBirthCertVerification"
+                        )
+                        onSuccess(updatedPerson)
                     }
                     .addOnFailureListener { onFailure(it) }
             },

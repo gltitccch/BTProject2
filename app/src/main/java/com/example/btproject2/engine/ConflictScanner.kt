@@ -1225,6 +1225,40 @@ class ConflictScanner {
             }
         }
 
+        // 11. Optional Birth Order vs. Birth Date chronological sanity check (PSA Form 102 Item 5c)
+        BirthOrderEngine.findBirthOrderConflicts(allPersons).forEach { boConflict ->
+            val p = boConflict.youngerMarkedEarlier
+            val pName = p.standardDisplayName.ifBlank { "${p.firstName} ${p.lastName}".trim() }
+            val q = "“Does ${p.firstName}’s birth order match their birth date?”"
+            conflicts.add(
+                Conflict(
+                    type = "birth_order_mismatch",
+                    personId = p.id,
+                    personName = pName,
+                    description = "$q ${boConflict.message}",
+                    severity = "warning",
+                    field = "birthOrder",
+                    relatedPersonId = boConflict.olderMarkedLater.id,
+                    questionHeadline = q,
+                    simpleExplanation = boConflict.message,
+                    helperPrompt = "Check Birth Order (Item 5c) or birth dates for ${boConflict.parentLabel}'s children.",
+                    primaryActionLabel = "Open ${p.firstName}’s profile to review",
+                    secondaryActionLabel = "Dismiss",
+                    canAutoFix = false,
+                    options = listOf(
+                        ResolutionOption(
+                            id = "review_birth_order",
+                            title = "Edit Birth Order or Birth Date",
+                            tag = "Review",
+                            tagType = "edit",
+                            description = "Opens ${p.firstName}'s profile so you can adjust their birth order or birth date.",
+                            actionType = ResolutionActionType.EDIT_PROFILE
+                        )
+                    )
+                )
+            )
+        }
+
         return conflicts.distinctBy { "${it.personId}-${it.type}-${it.field}-${it.description}" }
     }
 

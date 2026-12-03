@@ -46,11 +46,11 @@ class LoginBotanicalBackdropView @JvmOverloads constructor(
     )
 
     private var isDark = true
-    private var bgCenterColor = Color.parseColor("#132C1E")
-    private var bgEdgeColor = Color.parseColor("#060D09")
+    private var bgCenterColor = Color.parseColor("#1C1916")
+    private var bgEdgeColor = Color.parseColor("#11100E")
     private var woodMainColor = Color.parseColor("#8F491F")
     private var woodDarkColor = Color.parseColor("#421D08")
-    private var nodeBgColor = Color.parseColor("#0F2318")
+    private var nodeBgColor = Color.parseColor("#1A1816")
     private var goldLeafColor = Color.parseColor("#E8AD3A")
     private var greenLeafColor = Color.parseColor("#26C958")
     private var greenLeafShineColor = Color.parseColor("#97F7A6")
@@ -116,14 +116,14 @@ class LoginBotanicalBackdropView @JvmOverloads constructor(
     fun refreshThemePalette() {
         isDark = ThemePreferences.isDarkTheme(context)
         if (isDark) {
-            bgCenterColor = Color.parseColor("#132C1E")
-            bgEdgeColor = Color.parseColor("#060D09")
+            bgCenterColor = Color.parseColor("#1C1916")
+            bgEdgeColor = Color.parseColor("#11100E")
             woodMainColor = Color.parseColor("#8F491F")
             woodDarkColor = Color.parseColor("#421D08")
-            nodeBgColor = Color.parseColor("#0F2318")
-            goldLeafColor = Color.parseColor("#E8AD3A")
-            greenLeafColor = Color.parseColor("#26C958")
-            greenLeafShineColor = Color.parseColor("#97F7A6")
+            nodeBgColor = Color.parseColor("#1A1816")
+            goldLeafColor = Color.parseColor("#D98A4E")
+            greenLeafColor = Color.parseColor("#5FA882")
+            greenLeafShineColor = Color.parseColor("#8FD4AF")
         } else {
             bgCenterColor = Color.parseColor("#FFF9DF")
             bgEdgeColor = Color.parseColor("#F2E2B0")

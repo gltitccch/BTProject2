@@ -211,20 +211,20 @@ class StorybookLiquidDiagramView @JvmOverloads constructor(
     fun updateThemeColors() {
         isDark = ThemePreferences.isDarkTheme(context)
         if (isDark) {
-            cCanvasBg = Color.parseColor("#0A150F")
-            cBandAlt = Color.argb(12, 212, 163, 89)
-            cBorderHair = Color.parseColor("#172A20")
-            cSurface = Color.parseColor("#102018")
-            cSurfaceSoft = Color.parseColor("#0C1912")
-            cInk = Color.parseColor("#F2F5F2")
-            cInk3 = Color.parseColor("#6E8477")
-            cAccent = Color.parseColor("#D4A359")
-            cAccentDeep = Color.parseColor("#EBC37A")
-            cPipeIdle = Color.parseColor("#1E382A")
-            cWaterCore = Color.parseColor("#1D9E75")
-            cWaterCrest = Color.parseColor("#6EE7B7")
-            cWaterAura = Color.argb(72, 29, 158, 117)
-            cWaterDrop = Color.parseColor("#ECFDF5")
+            cCanvasBg = Color.parseColor("#0D0C0B")
+            cBandAlt = Color.argb(12, 217, 138, 78)
+            cBorderHair = Color.parseColor("#24211D")
+            cSurface = Color.parseColor("#1A1816")
+            cSurfaceSoft = Color.parseColor("#141210")
+            cInk = Color.parseColor("#F2EDE6")
+            cInk3 = Color.parseColor("#746B62")
+            cAccent = Color.parseColor("#D98A4E")
+            cAccentDeep = Color.parseColor("#E9AE7D")
+            cPipeIdle = Color.parseColor("#2E2A25")
+            cWaterCore = Color.parseColor("#D98A4E")
+            cWaterCrest = Color.parseColor("#F0C18C")
+            cWaterAura = Color.argb(66, 217, 138, 78)
+            cWaterDrop = Color.parseColor("#FFF4E6")
             val mSpec = com.example.btproject2.utils.GenderMedallionPalette.resolveColors("Male", isLiving = true, isDark = true)
             val fSpec = com.example.btproject2.utils.GenderMedallionPalette.resolveColors("Female", isLiving = true, isDark = true)
             cMaleRing = mSpec.ring
@@ -234,9 +234,9 @@ class StorybookLiquidDiagramView @JvmOverloads constructor(
             cFemaleFill = fSpec.fill
             cFemaleInk = fSpec.ink
             cSeparatorRim = mSpec.separatorRim
-            cMarriageAura = Color.argb(66, 241, 120, 182)
-            cDimRing = Color.parseColor("#244031")
-            cDimInk = Color.parseColor("#5A7265")
+            cMarriageAura = Color.argb(60, 201, 120, 147)
+            cDimRing = Color.parseColor("#342F2A")
+            cDimInk = Color.parseColor("#746B62")
         } else {
             cCanvasBg = Color.parseColor("#EFECE4")
             cBandAlt = Color.argb(14, 164, 128, 86)

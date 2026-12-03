@@ -1225,12 +1225,16 @@
                 </LinearLayout>
 
                 <TextView
+                    android:id="@+id/tvDetailProofDesc"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Attach birth certificates, IDs, or legal documents to prove this family member's existence and lineage."
+                    android:text="Optional offline birth-certificate reference check (PSA Form 102) or attach any family proof document."
                     android:textSize="12sp"
                     android:textColor="@color/text_secondary"
                     android:layout_marginBottom="12dp" />
+
+                <!-- Animated PSA Verification Seal Celebration Card (Shown when Verified via Form 102) -->
+                <include layout="@layout/include_psa_seal_card" />
 
                 <!-- Dynamic Documents Container -->
                 <LinearLayout
@@ -1250,13 +1254,28 @@
                     android:textColor="@color/text_hint"
                     android:padding="10dp" />
 
+                <!-- Verify with PSA Birth Certificate Offline (Optional Privacy-First) -->
+                <TextView
+                    android:id="@+id/btnDetailVerifyBirthCert"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:gravity="center"
+                    android:text="Verify with Birth Certificate (Offline)"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/btn_gold_text"
+                    android:background="@drawable/btn_gold_primary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:layout_marginTop="8dp" />
+
                 <!-- Attach Document Button -->
                 <TextView
                     android:id="@+id/btnDetailAttachDoc"
                     android:layout_width="match_parent"
                     android:layout_height="40dp"
                     android:gravity="center"
-                    android:text="+ Attach PDF / Birth Certificate"
+                    android:text="+ Attach PDF / Other Proof Document"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="@color/emerald_accent"

@@ -249,6 +249,9 @@ class AddMemberActivity : AppCompatActivity() {
     private lateinit var btnSave: Button
     private lateinit var branchWaxSealOverlay: BranchWaxSealOverlayView
     private lateinit var guardBinder: MemberFormGuardBinder
+    private lateinit var birthOrderBinder: com.example.btproject2.utils.BirthOrderFormBinder
+    private lateinit var psaFormBinder: com.example.btproject2.utils.PsaFormSectionBinder
+    private val psaScanner by lazy { com.example.btproject2.ui.dialogs.PsaBirthCertScannerController(this) }
     private val touchedFields = mutableSetOf<String>()
     private var latestValidationSummary = MemberFormValidationSummary(emptyMap())
     private var wasStepNextBlocked = false
@@ -437,6 +440,12 @@ class AddMemberActivity : AppCompatActivity() {
         btnSave = findViewById(R.id.btnSaveMember)
         branchWaxSealOverlay = findViewById(R.id.branchWaxSealOverlay)
         guardBinder = MemberFormGuardBinder(this)
+        birthOrderBinder = com.example.btproject2.utils.BirthOrderFormBinder(this)
+        // Eagerly initialize ActivityResultLaunchers before lifecycle reaches STARTED
+        psaScanner.hashCode()
+        psaFormBinder = com.example.btproject2.utils.PsaFormSectionBinder(this) {
+            openPsaBirthCertHelper(allowRegularFile = false)
+        }
     }
 
     private fun setupListeners() {
@@ -459,7 +468,7 @@ class AddMemberActivity : AppCompatActivity() {
             )
         }
         findViewById<View>(R.id.btnAttachDocument)?.setOnClickListener {
-            addDocPickerLauncher.launch("*/*")
+            openPsaBirthCertHelper(allowRegularFile = true)
         }
         btnSelectChildren.setOnClickListener { showChildrenSelectionDialog() }
 
@@ -1063,7 +1072,7 @@ class AddMemberActivity : AppCompatActivity() {
             }
         } else selectedCivilStatus
 
-        return Person(
+        val baseDraft = Person(
             id = "__draft_new_member__",
             firstName = firstName,
             middleName = middleName,
@@ -1092,6 +1101,129 @@ class AddMemberActivity : AppCompatActivity() {
             photoBase64 = attachedPhotoBase64,
             documents = attachedDocumentsList.toList()
         )
+        val withBirthOrder = if (::birthOrderBinder.isInitialized) birthOrderBinder.applyTo(baseDraft) else baseDraft
+        return if (::psaFormBinder.isInitialized) psaFormBinder.applyTo(withBirthOrder) else withBirthOrder
+    }
+
+    private fun openPsaBirthCertHelper(allowRegularFile: Boolean) {
+        psaScanner.open(
+            com.example.btproject2.ui.dialogs.PsaBirthCertScannerController.ScanRequest(
+                personIdForStorage = "temp_${System.currentTimeMillis()}",
+                treeFirstName = etFirstName.text?.toString()?.trim().orEmpty(),
+                treeLastName = etLastName.text?.toString()?.trim().orEmpty(),
+                treeSex = selectedGender,
+                treeBirthDate = selectedDate,
+                allowRegularFileOption = allowRegularFile,
+                onAttachRegularFile = { addDocPickerLauncher.launch("*/*") },
+                onCompleted = { result ->
+                    handlePsaScanResult(result)
+                }
+            )
+        )
+    }
+
+    private fun handlePsaScanResult(result: com.example.btproject2.ui.dialogs.PsaBirthCertScannerController.PsaScanResult) {
+        if (::psaFormBinder.isInitialized) {
+            psaFormBinder.applyScanResult(result)
+        }
+        val parsed = result.parsed
+        val isPartialReadable = result.verificationStatus == "PARTIAL_UNVERIFIED"
+        val verifiedOrAuto = result.verificationStatus.startsWith("VERIFIED")
+        if (!verifiedOrAuto && !isPartialReadable) {
+            return
+        }
+
+        val animatedViews = mutableListOf<View>()
+        isProgrammaticNameUpdate = true
+        if (result.adoptedFirstName != null) {
+            etFirstName.setText(result.adoptedFirstName)
+            animatedViews.add(etFirstName)
+        } else if (etFirstName.text.isNullOrBlank() && parsed.childFirstName.isNotBlank()) {
+            etFirstName.setText(parsed.childFirstName)
+            animatedViews.add(etFirstName)
+        }
+
+        if (etMiddleName.text.isNullOrBlank() && parsed.childMiddleName.isNotBlank()) {
+            etMiddleName.setText(parsed.childMiddleName)
+            animatedViews.add(etMiddleName)
+        }
+
+        if (result.adoptedLastName != null) {
+            etLastName.setText(result.adoptedLastName)
+            animatedViews.add(etLastName)
+        } else if (etLastName.text.isNullOrBlank() && parsed.childLastName.isNotBlank()) {
+            etLastName.setText(parsed.childLastName)
+            animatedViews.add(etLastName)
+        }
+        isProgrammaticNameUpdate = false
+
+        if (etSuffix.text.isNullOrBlank() && parsed.childSuffix.isNotBlank()) {
+            isProgrammaticSuffixUpdate = true
+            etSuffix.setText(parsed.childSuffix)
+            isProgrammaticSuffixUpdate = false
+            updateSuffixChipUi()
+        }
+
+        if (parsed.sex.isNotBlank() && result.isAutoFillMode) {
+            setGenderSelection(parsed.sex)
+        }
+
+        if (selectedDate.isBlank() && parsed.birthDateIso.isNotBlank()) {
+            selectedDate = parsed.birthDateIso
+            etBirthDate.setText(MemberFormUiHelper.formatDisplayDate(parsed.birthDateIso))
+            animatedViews.add(etBirthDate)
+        }
+
+        if (etBirthPlace.text.isNullOrBlank() && parsed.birthPlace.isNotBlank()) {
+            etBirthPlace.setText(parsed.birthPlace)
+            animatedViews.add(etBirthPlace)
+        }
+
+        // Seamless Milestone 1 bridge: auto-fill Birth Order / Twin fields if Form 102 Items 5a-5c were detected
+        if (::birthOrderBinder.isInitialized && (parsed.birthOrder != null || !parsed.birthType.equals("Single", true))) {
+            birthOrderBinder.populateFromPerson(
+                Person(
+                    birthOrder = parsed.birthOrder,
+                    birthType = parsed.birthType,
+                    multipleBirthOrder = parsed.multipleBirthOrder
+                )
+            )
+        }
+
+        // Suggest matching existing Father / Mother from current family tree on Step 2
+        val suggested = com.example.btproject2.engine.PsaBirthCertificateEngine.matchExistingParents(
+            parsed = parsed,
+            allPersons = getEffectiveTreeMembers()
+        )
+        if (selectedFather == null && suggested.father != null) {
+            selectedFather = suggested.father
+        }
+        if (selectedMother == null && suggested.mother != null) {
+            selectedMother = suggested.mother
+        }
+        updateParentSelectorTextUi()
+
+        result.attachedDocument?.let { doc ->
+            attachedDocumentsList.add(doc)
+        }
+
+        if (animatedViews.isNotEmpty()) {
+            com.example.btproject2.utils.PsaFormFieldAnimator.animateAutoFillCascade(animatedViews)
+        }
+        updatePassportPreview()
+        runLiveValidation()
+
+        val toastDetail = when {
+            isPartialReadable ->
+                "Filled readable details offline. Name was redacted/faint, so record stays Self-Entered."
+            result.verificationStatus == "VERIFIED_TYPO_KEPT" ->
+                "Kept unified family spelling; RA 9048 spelling note saved privately."
+            result.keepPhotoCopy ->
+                "Read Form 102 offline and queued copy for Proof Documents."
+            else ->
+                "Read Form 102 offline — zero photo stored (Privacy Mode)."
+        }
+        KinTraceAlert.show(this, toastDetail)
     }
 
     private fun openFatherPicker(startInQuickCreate: Boolean) {

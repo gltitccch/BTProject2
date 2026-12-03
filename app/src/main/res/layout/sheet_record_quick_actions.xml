@@ -192,6 +192,22 @@
             android:focusable="true" />
 
         <TextView
+            android:id="@+id/btnSheetVerifyBirthCert"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="Verify Birth Certificate (Offline)"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="@color/psa_sage"
+            android:background="@drawable/bg_pillar_btn_secondary"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <TextView
             android:id="@+id/btnSheetAttachDoc"
             android:layout_width="match_parent"
             android:layout_height="44dp"

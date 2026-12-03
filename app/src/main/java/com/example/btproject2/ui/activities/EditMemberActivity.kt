@@ -177,6 +177,10 @@ class EditMemberActivity : AppCompatActivity() {
     private lateinit var btnSave: Button
     private lateinit var branchWaxSealOverlay: BranchWaxSealOverlayView
     private lateinit var guardBinder: MemberFormGuardBinder
+    private lateinit var birthOrderBinder: com.example.btproject2.utils.BirthOrderFormBinder
+    private lateinit var psaFormBinder: com.example.btproject2.utils.PsaFormSectionBinder
+    private val psaScanner by lazy { com.example.btproject2.ui.dialogs.PsaBirthCertScannerController(this) }
+    private val newlyAttachedPsaDocs = mutableListOf<com.example.btproject2.models.AttachedDocument>()
     private val touchedFields = mutableSetOf<String>()
     private var latestValidationSummary = MemberFormValidationSummary(emptyMap())
     private var wasStepNextBlocked = false
@@ -293,6 +297,14 @@ class EditMemberActivity : AppCompatActivity() {
         btnSave = findViewById(R.id.btnSaveMember)
         branchWaxSealOverlay = findViewById(R.id.branchWaxSealOverlay)
         guardBinder = MemberFormGuardBinder(this)
+        birthOrderBinder = com.example.btproject2.utils.BirthOrderFormBinder(this)
+        psaScanner.hashCode()
+        psaFormBinder = com.example.btproject2.utils.PsaFormSectionBinder(this) {
+            openPsaBirthCertHelper()
+        }
+        findViewById<View>(R.id.btnAttachDocument)?.setOnClickListener {
+            openPsaBirthCertHelper()
+        }
     }
 
     private fun setupListeners() {
@@ -611,6 +623,12 @@ class EditMemberActivity : AppCompatActivity() {
         selectedBirthDate = p.birthDate
         etBirthDate.setText(MemberFormUiHelper.formatDisplayDate(p.birthDate))
         etBirthPlace.setText(p.birthPlace)
+        if (::birthOrderBinder.isInitialized) {
+            birthOrderBinder.populateFromPerson(p)
+        }
+        if (::psaFormBinder.isInitialized) {
+            psaFormBinder.populateFromPerson(p)
+        }
 
         selectedDeathDate = p.deathDate
         etDeathDate.setText(MemberFormUiHelper.formatDisplayDate(p.deathDate))
@@ -1676,7 +1694,7 @@ class EditMemberActivity : AppCompatActivity() {
         val parentsChanged = !FamilyLinkValidator.isSameId(fatherId, originalPerson.fatherId) ||
             !FamilyLinkValidator.isSameId(motherId, originalPerson.motherId)
 
-        val updated = originalPerson.copy(
+        val baseUpdated = originalPerson.copy(
             firstName = firstName,
             middleName = middleName,
             lastName = lastName,
@@ -1701,6 +1719,13 @@ class EditMemberActivity : AppCompatActivity() {
             isVerifiedConsanguineousBirth = if (parentsChanged || fatherId == null || motherId == null) false else originalPerson.isVerifiedConsanguineousBirth,
             consanguineousParentageNote = if (parentsChanged || fatherId == null || motherId == null) "" else originalPerson.consanguineousParentageNote
         )
+        val withBirthOrder = if (::birthOrderBinder.isInitialized) birthOrderBinder.applyTo(baseUpdated) else baseUpdated
+        val withDocs = if (newlyAttachedPsaDocs.isNotEmpty()) {
+            withBirthOrder.copy(documents = originalPerson.documents + newlyAttachedPsaDocs)
+        } else {
+            withBirthOrder
+        }
+        val updated = if (::psaFormBinder.isInitialized) psaFormBinder.applyTo(withDocs) else withDocs
 
         val fatherObj = FamilyLinkValidator.findPersonInList(fatherId, effectiveMembers)
         val motherObj = FamilyLinkValidator.findPersonInList(motherId, effectiveMembers)
@@ -2279,5 +2304,82 @@ class EditMemberActivity : AppCompatActivity() {
                 interceptViewerAccess()
             }
         )
+    }
+
+    private fun openPsaBirthCertHelper() {
+        psaScanner.open(
+            com.example.btproject2.ui.dialogs.PsaBirthCertScannerController.ScanRequest(
+                personIdForStorage = currentPerson?.id ?: personId,
+                treeFirstName = etFirstName.text?.toString()?.trim().orEmpty(),
+                treeLastName = etLastName.text?.toString()?.trim().orEmpty(),
+                treeSex = selectedGender,
+                treeBirthDate = selectedBirthDate,
+                allowRegularFileOption = false,
+                onCompleted = { result ->
+                    handlePsaScanResult(result)
+                }
+            )
+        )
+    }
+
+    private fun handlePsaScanResult(result: com.example.btproject2.ui.dialogs.PsaBirthCertScannerController.PsaScanResult) {
+        if (::psaFormBinder.isInitialized) {
+            psaFormBinder.applyScanResult(result)
+        }
+        val parsed = result.parsed
+        if (!result.verificationStatus.startsWith("VERIFIED")) return
+
+        val animatedViews = mutableListOf<View>()
+        isProgrammaticNameUpdate = true
+        if (result.adoptedFirstName != null) {
+            etFirstName.setText(result.adoptedFirstName)
+            animatedViews.add(etFirstName)
+        }
+        if (etMiddleName.text.isNullOrBlank() && parsed.childMiddleName.isNotBlank()) {
+            etMiddleName.setText(parsed.childMiddleName)
+            animatedViews.add(etMiddleName)
+        }
+        if (result.adoptedLastName != null) {
+            etLastName.setText(result.adoptedLastName)
+            animatedViews.add(etLastName)
+        }
+        isProgrammaticNameUpdate = false
+
+        if (selectedBirthDate.isBlank() && parsed.birthDateIso.isNotBlank()) {
+            selectedBirthDate = parsed.birthDateIso
+            etBirthDate.setText(MemberFormUiHelper.formatDisplayDate(parsed.birthDateIso))
+            animatedViews.add(etBirthDate)
+        }
+        if (etBirthPlace.text.isNullOrBlank() && parsed.birthPlace.isNotBlank()) {
+            etBirthPlace.setText(parsed.birthPlace)
+            animatedViews.add(etBirthPlace)
+        }
+        if (::birthOrderBinder.isInitialized && (parsed.birthOrder != null || !parsed.birthType.equals("Single", true))) {
+            birthOrderBinder.populateFromPerson(
+                Person(
+                    birthOrder = parsed.birthOrder,
+                    birthType = parsed.birthType,
+                    multipleBirthOrder = parsed.multipleBirthOrder
+                )
+            )
+        }
+        result.attachedDocument?.let { doc ->
+            newlyAttachedPsaDocs.add(doc)
+        }
+        if (animatedViews.isNotEmpty()) {
+            com.example.btproject2.utils.PsaFormFieldAnimator.animateAutoFillCascade(animatedViews)
+        }
+        updatePassportPreview()
+        runLiveValidation()
+
+        val toastDetail = when {
+            result.verificationStatus == "VERIFIED_TYPO_KEPT" ->
+                "Kept family spelling; RA 9048 spelling note ready to save."
+            result.keepPhotoCopy ->
+                "Verified offline and queued archival copy for Proof Documents."
+            else ->
+                "Verified offline — zero photo stored (Privacy Mode)."
+        }
+        KinTraceAlert.show(this, toastDetail)
     }
 }

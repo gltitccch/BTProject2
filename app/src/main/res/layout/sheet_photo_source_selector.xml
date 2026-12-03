@@ -1,9 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="#0B1C13"
+    android:background="#141210"
     android:padding="20dp">
 
     <!-- Handle -->
@@ -11,7 +11,7 @@
         android:layout_width="44dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
-        android:background="#254B35"
+        android:background="#38332D"
         android:layout_marginBottom="16dp" />
 
     <!-- Header -->
@@ -32,7 +32,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
         android:text="Choose how you want to add or change this picture"
-        android:textColor="#8FA899"
+        android:textColor="#A89F94"
         android:textSize="12sp"
         android:layout_marginBottom="18dp" />
 
@@ -53,7 +53,7 @@
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:gravity="center"
-            android:text="📸"
+            android:text="ðŸ“¸"
             android:textSize="20sp"
             android:background="@drawable/avatar_circle_dark"
             android:layout_marginEnd="14dp" />
@@ -76,7 +76,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Snap a fresh picture using your device camera"
-                android:textColor="#8FA899"
+                android:textColor="#A89F94"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
@@ -98,7 +98,7 @@
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:gravity="center"
-            android:text="🖼️"
+            android:text="ðŸ–¼ï¸"
             android:textSize="20sp"
             android:background="@drawable/avatar_circle_dark"
             android:layout_marginEnd="14dp" />
@@ -121,7 +121,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Pick an existing picture or archival document"
-                android:textColor="#8FA899"
+                android:textColor="#A89F94"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
@@ -143,7 +143,7 @@
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:gravity="center"
-            android:text="🗑️"
+            android:text="ðŸ—‘ï¸"
             android:textSize="18sp"
             android:background="@drawable/avatar_circle_dark"
             android:layout_marginEnd="14dp" />
@@ -166,7 +166,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Revert back to the golden initial letter crest"
-                android:textColor="#8FA899"
+                android:textColor="#A89F94"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
@@ -177,7 +177,7 @@
         android:layout_width="match_parent"
         android:layout_height="44dp"
         android:text="Cancel"
-        android:textColor="#8FA899"
-        android:backgroundTint="#132B1E" />
+        android:textColor="#A89F94"
+        android:backgroundTint="#1E1B18" />
 
 </LinearLayout>

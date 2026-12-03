@@ -1971,15 +1971,15 @@
                             android:text="Dark Mode"
                             android:textSize="19.5sp"
                             android:textStyle="bold"
-                            android:textColor="#F7DF8B"
+                            android:textColor="#E9AE7D"
                             android:layout_marginBottom="3dp" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Deep emerald night · gentle on your eyes"
+                            android:text="Warm obsidian night · gentle on your eyes"
                             android:textSize="12.5sp"
-                            android:textColor="#C8D8CE"
+                            android:textColor="#A89F94"
                             android:layout_marginBottom="10dp" />
 
                         <TextView

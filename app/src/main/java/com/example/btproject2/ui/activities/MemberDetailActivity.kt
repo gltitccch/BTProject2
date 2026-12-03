@@ -287,6 +287,13 @@ class MemberDetailActivity : AppCompatActivity() {
     private lateinit var layoutDetailDocsContainer: LinearLayout
     private lateinit var tvDetailNoDocs: TextView
     private lateinit var btnDetailAttachDoc: TextView
+    private lateinit var btnDetailVerifyBirthCert: TextView
+    private var cardPsaSealCelebration: View? = null
+    private var viewPsaSealStamp: com.example.btproject2.ui.views.PsaVerificationSealView? = null
+    private var layoutPsaSealCopy: View? = null
+    private var tvPsaSealSummary: TextView? = null
+    private var shouldAnimateSealNextRender: Boolean = false
+    private val psaScanner by lazy { com.example.btproject2.ui.dialogs.PsaBirthCertScannerController(this) }
     private lateinit var layoutDetailVoiceContainer: LinearLayout
     private lateinit var tvDetailNoVoice: TextView
     private lateinit var tvDetailVoiceCountBadge: TextView
@@ -357,6 +364,13 @@ class MemberDetailActivity : AppCompatActivity() {
         layoutDetailDocsContainer = findViewById(R.id.layoutDetailDocsContainer)
         tvDetailNoDocs      = findViewById(R.id.tvDetailNoDocs)
         btnDetailAttachDoc  = findViewById(R.id.btnDetailAttachDoc)
+        btnDetailVerifyBirthCert = findViewById(R.id.btnDetailVerifyBirthCert)
+        cardPsaSealCelebration = findViewById(R.id.cardPsaSealCelebration)
+        viewPsaSealStamp = findViewById(R.id.viewPsaSealStamp)
+        layoutPsaSealCopy = findViewById(R.id.layoutPsaSealCopy)
+        tvPsaSealSummary = findViewById(R.id.tvPsaSealSummary)
+        // Eagerly register camera/document launchers before STARTED
+        psaScanner.hashCode()
 
         val openRelativePhotoStudio: () -> Unit = {
             val p = currentPerson
@@ -380,6 +394,14 @@ class MemberDetailActivity : AppCompatActivity() {
                 this,
                 com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.MEMBER_DETAIL
             )
+        }
+        btnDetailVerifyBirthCert.setOnClickListener {
+            val target = currentPerson ?: return@setOnClickListener
+            if (isViewer) {
+                KinTraceAlert.warning(this, "Read-Only Access", "Read-only Viewers cannot run birth certificate verification.")
+                return@setOnClickListener
+            }
+            launchPsaVerificationForProfile(target)
         }
         btnDetailAttachDoc.setOnClickListener {
             detailDocPickerLauncher.launch("*/*")
@@ -952,7 +974,9 @@ class MemberDetailActivity : AppCompatActivity() {
             tvDetailBirthDate.text = "Hidden"
             tvDetailBirthPlace.text = "Hidden"
         } else {
-            tvDetailBirthDate.text = person.birthDate.ifBlank { "—" }
+            val birthOrderSummary = com.example.btproject2.engine.BirthOrderEngine.formatProfileBirthOrderLabel(person)
+            val rawBirth = person.birthDate.ifBlank { "—" }
+            tvDetailBirthDate.text = if (birthOrderSummary.isNotEmpty()) "$rawBirth · $birthOrderSummary" else rawBirth
             tvDetailBirthPlace.text = person.birthPlace.ifBlank { "—" }
         }
 
@@ -1155,15 +1179,24 @@ class MemberDetailActivity : AppCompatActivity() {
                 return@buildString
             }
             if (siblingGroup.fullSiblings.isNotEmpty()) {
-                append("🟢 Full Siblings (Share both biological parents):\n")
-                siblingGroup.fullSiblings.forEach {
-                    append("  • ${it.standardDisplayName.ifBlank { "${it.firstName} ${it.lastName}" }} (${it.gender})\n")
+                append("🟢 Full Siblings (Oldest to Youngest):\n")
+                val orderedFull = com.example.btproject2.engine.BirthOrderEngine.sortSiblings(siblingGroup.fullSiblings + person)
+                orderedFull.forEach { sib ->
+                    val nameStr = sib.standardDisplayName.ifBlank { "${sib.firstName} ${sib.lastName}" }
+                    val ordStr = com.example.btproject2.engine.BirthOrderEngine.formatProfileBirthOrderLabel(sib)
+                    val tag = buildList {
+                        if (sib.id == person.id) add("This Profile")
+                        if (ordStr.isNotEmpty()) add(ordStr)
+                        else if (sib.birthDate.isNotBlank()) add(sib.birthDate)
+                    }.joinToString(" · ")
+                    val suffix = if (tag.isNotEmpty()) " — $tag" else ""
+                    append("  • $nameStr (${sib.gender})$suffix\n")
                 }
                 append("\n")
             }
             if (siblingGroup.halfSiblings.isNotEmpty()) {
                 append("🟡 Half-Siblings (Share one biological parent):\n")
-                siblingGroup.halfSiblings.forEach {
+                com.example.btproject2.engine.BirthOrderEngine.sortSiblings(siblingGroup.halfSiblings).forEach {
                     val sharedParentNames = listOfNotNull(
                         if (it.fatherId == person.fatherId && !it.fatherId.isNullOrBlank()) "Father" else null,
                         if (it.motherId == person.motherId && !it.motherId.isNullOrBlank()) "Mother" else null
@@ -1174,14 +1207,14 @@ class MemberDetailActivity : AppCompatActivity() {
             }
             if (siblingGroup.stepSiblings.isNotEmpty()) {
                 append("🟣 Step-Siblings (Parents married, share no biological parent):\n")
-                siblingGroup.stepSiblings.forEach {
+                com.example.btproject2.engine.BirthOrderEngine.sortSiblings(siblingGroup.stepSiblings).forEach {
                     append("  • ${it.standardDisplayName.ifBlank { "${it.firstName} ${it.lastName}" }} (${it.gender})\n")
                 }
                 append("\n")
             }
             if (siblingGroup.adoptiveSiblings.isNotEmpty()) {
                 append("🔵 Adoptive Siblings:\n")
-                siblingGroup.adoptiveSiblings.forEach {
+                com.example.btproject2.engine.BirthOrderEngine.sortSiblings(siblingGroup.adoptiveSiblings).forEach {
                     append("  • ${it.standardDisplayName.ifBlank { "${it.firstName} ${it.lastName}" }} (${it.gender})\n")
                 }
             }
@@ -1199,13 +1232,21 @@ class MemberDetailActivity : AppCompatActivity() {
     // ══════════════════════════════════════════════════════════════
 
     private fun loadAndDisplayChildren(person: Person) {
-        val actualKids = allMembers.filter { it.hasAnyParent(person.id) }
-            .distinctBy { it.id.trim().lowercase() }
+        val actualKids = com.example.btproject2.engine.BirthOrderEngine.sortSiblings(
+            allMembers.filter { it.hasAnyParent(person.id) }
+                .distinctBy { it.id.trim().lowercase() }
+        )
         tvChildrenNames.text =
             if (actualKids.isEmpty()) "Tap to add"
             else actualKids.joinToString(", ") { kid ->
                 val base = kid.standardDisplayName.ifBlank { "${kid.firstName} ${kid.lastName}" }
-                if (kid.hasAdoptiveParent(person.id)) "$base (Adoptive)" else base
+                val tags = mutableListOf<String>()
+                if (kid.hasAdoptiveParent(person.id)) tags.add("Adoptive")
+                if (kid.isMultipleBirth()) {
+                    val seq = kid.multipleBirthOrder?.takeIf { it > 0 }
+                    tags.add(if (seq != null) "${kid.birthType} $seq" else kid.birthType)
+                }
+                if (tags.isNotEmpty()) "$base (${tags.joinToString(" · ")})" else base
             }
     }
 
@@ -1215,22 +1256,68 @@ class MemberDetailActivity : AppCompatActivity() {
         val docs = if (docsHidden) emptyList() else person.documents
 
         if (docsHidden) {
+            cardPsaSealCelebration?.visibility = View.GONE
             tvDetailNoDocs.text = "Documents hidden by tree privacy rules"
             tvDetailNoDocs.visibility = View.VISIBLE
             tvDetailVerificationBadge.text = "Privacy Shield Active"
             tvDetailVerificationBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.pillar_ink_3))
             tvDetailVerificationBadge.setBackgroundResource(R.drawable.badge_pill_dark)
-        } else if (docs.isEmpty()) {
-            tvDetailNoDocs.text = "No documents attached yet."
-            tvDetailNoDocs.visibility = View.VISIBLE
-            tvDetailVerificationBadge.text = "⚠️ Unverified"
-            tvDetailVerificationBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.audit_warning_text))
-            tvDetailVerificationBadge.setBackgroundResource(R.drawable.badge_pill_dark)
         } else {
-            tvDetailNoDocs.visibility = View.GONE
-            tvDetailVerificationBadge.text = "✓ Verified (${docs.size} Docs)"
-            tvDetailVerificationBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.gold_accent))
-            tvDetailVerificationBadge.setBackgroundResource(R.drawable.badge_pill_dark)
+            val isPsaVerified = person.isBirthCertVerified()
+            if (isPsaVerified) {
+                cardPsaSealCelebration?.visibility = View.VISIBLE
+                val summaryLines = mutableListOf<String>()
+                val coreLine = if (person.birthCertVerificationStatus == "VERIFIED_TYPO_KEPT" && person.birthCertSpellingNote.isNotBlank()) {
+                    "Core identity matched cleanly. ${person.birthCertSpellingNote}"
+                } else if (person.birthCertRegistryNo.isNotBlank()) {
+                    "Core identity (Name, Sex, Birth Date) matched cleanly · Reg. ${person.birthCertRegistryNo}."
+                } else {
+                    "Core identity (Name, Sex, Birth Date) matched cleanly."
+                }
+                summaryLines.add(coreLine)
+                summaryLines.add(
+                    if (person.birthCertPhotoStored) "Archival copy saved in Proof Documents."
+                    else "Zero photo stored — checked offline on device only."
+                )
+                tvPsaSealSummary?.text = summaryLines.joinToString("\n")
+                if (shouldAnimateSealNextRender) {
+                    shouldAnimateSealNextRender = false
+                    viewPsaSealStamp?.playSealAnimation()
+                    layoutPsaSealCopy?.let { com.example.btproject2.utils.PsaFormFieldAnimator.animateSealPop(it) }
+                } else {
+                    viewPsaSealStamp?.showSealedImmediately()
+                }
+                tvDetailVerificationBadge.text = "✓ Birth Record Verified"
+                tvDetailVerificationBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.psa_sage))
+                tvDetailVerificationBadge.setBackgroundResource(R.drawable.bg_psa_pill_sage)
+                btnDetailVerifyBirthCert.text = "Re-Check Birth Certificate (Offline)"
+            } else {
+                cardPsaSealCelebration?.visibility = View.GONE
+                btnDetailVerifyBirthCert.text = "Verify with Birth Certificate (Offline)"
+                if (docs.isNotEmpty()) {
+                    tvDetailVerificationBadge.text = "✓ ${docs.size} Proof ${if (docs.size == 1) "Doc" else "Docs"}"
+                    tvDetailVerificationBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.gold_accent))
+                    tvDetailVerificationBadge.setBackgroundResource(R.drawable.badge_pill_dark)
+                } else {
+                    tvDetailVerificationBadge.text = "Self-Entered"
+                    tvDetailVerificationBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary))
+                    tvDetailVerificationBadge.setBackgroundResource(R.drawable.badge_pill_dark)
+                }
+            }
+
+            if (docs.isEmpty()) {
+                tvDetailNoDocs.text = if (isPsaVerified) {
+                    "No photo copy stored (Privacy Mode active)."
+                } else {
+                    "No documents attached yet — documents are always optional."
+                }
+                tvDetailNoDocs.visibility = View.VISIBLE
+            } else {
+                tvDetailNoDocs.visibility = View.GONE
+            }
+        }
+
+        if (!docsHidden && docs.isNotEmpty()) {
 
             docs.forEach { doc ->
                 val docView = layoutInflater.inflate(R.layout.item_attached_document, layoutDetailDocsContainer, false)
@@ -1276,6 +1363,55 @@ class MemberDetailActivity : AppCompatActivity() {
                 layoutDetailDocsContainer.addView(docView)
             }
         }
+    }
+
+    private fun launchPsaVerificationForProfile(person: Person) {
+        psaScanner.open(
+            com.example.btproject2.ui.dialogs.PsaBirthCertScannerController.ScanRequest(
+                personIdForStorage = person.id,
+                treeFirstName = person.firstName,
+                treeLastName = person.lastName,
+                treeSex = person.gender,
+                treeBirthDate = person.birthDate,
+                allowRegularFileOption = true,
+                onAttachRegularFile = { detailDocPickerLauncher.launch("*/*") },
+                onCompleted = { result ->
+                    if (!result.verificationStatus.startsWith("VERIFIED")) return@ScanRequest
+                    firestoreHelper.updateBirthCertVerification(
+                        personId = person.id,
+                        verificationStatus = result.verificationStatus,
+                        registryNo = result.parsed.registryNumber,
+                        spellingNote = result.spellingNote,
+                        photoStored = result.keepPhotoCopy,
+                        adoptedFirstName = result.adoptedFirstName,
+                        adoptedLastName = result.adoptedLastName,
+                        optionalDocument = result.attachedDocument,
+                        onSuccess = { updatedPerson ->
+                            currentPerson = updatedPerson
+                            shouldAnimateSealNextRender = true
+                            setResult(RESULT_OK)
+                            loadAllAndDisplay()
+                            val msg = when {
+                                result.verificationStatus == "VERIFIED_TYPO_KEPT" ->
+                                    "Birth Record Verified! Kept family spelling with private RA 9048 note."
+                                result.keepPhotoCopy ->
+                                    "Birth Record Verified and archival copy saved in Proof Documents."
+                                else ->
+                                    "Birth Record Verified offline — zero photo stored (Privacy Mode)."
+                            }
+                            KinTraceAlert.show(this, msg)
+                        },
+                        onFailure = { err ->
+                            KinTraceAlert.warning(
+                                this,
+                                "Could Not Save Verification",
+                                err.localizedMessage ?: "Please check your connection and try again."
+                            )
+                        }
+                    )
+                }
+            )
+        )
     }
 
     private fun renderMarriageHistory(person: Person) {
@@ -2980,6 +3116,7 @@ class MemberDetailActivity : AppCompatActivity() {
             btnAddChildDirect.visibility = View.GONE
             btnLinkChildExisting.visibility = View.GONE
             btnDetailChangePhoto.visibility = View.GONE
+            btnDetailVerifyBirthCert.visibility = View.GONE
             btnDetailAttachDoc.visibility = View.GONE
             btnDetailRecordVoice.visibility = View.GONE
 
@@ -3005,6 +3142,7 @@ class MemberDetailActivity : AppCompatActivity() {
             btnAddChildDirect.visibility = View.VISIBLE
             btnLinkChildExisting.visibility = View.VISIBLE
             btnDetailChangePhoto.visibility = View.VISIBLE
+            btnDetailVerifyBirthCert.visibility = View.VISIBLE
             btnDetailAttachDoc.visibility = View.VISIBLE
             btnDetailRecordVoice.visibility = View.VISIBLE
 

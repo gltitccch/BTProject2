@@ -59,7 +59,7 @@ class KinTraceSpotlightView @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
 
     private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#DF060D09") // 88% alpha deep heritage emerald/black
+        color = Color.parseColor("#DF0A0908") // 88% alpha warm obsidian scrim
         style = Paint.Style.FILL
     }
 
@@ -69,30 +69,30 @@ class KinTraceSpotlightView @JvmOverloads constructor(
     }
 
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#D4AF37")
+        color = Color.parseColor("#D98A4E")
         style = Paint.Style.STROKE
         strokeWidth = 2.2f * density
     }
 
     private val pulseHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#55D4AF37")
+        color = Color.parseColor("#55D98A4E")
         style = Paint.Style.STROKE
         strokeWidth = 3f * density
     }
 
     private val beaconBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#D4AF37")
+        color = Color.parseColor("#D98A4E")
         style = Paint.Style.FILL
     }
 
     private val beaconStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#060D09")
+        color = Color.parseColor("#11100E")
         style = Paint.Style.STROKE
         strokeWidth = 2f * density
     }
 
     private val beaconTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#060D09")
+        color = Color.parseColor("#14100C")
         textSize = 11.5f * density
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
@@ -100,9 +100,8 @@ class KinTraceSpotlightView @JvmOverloads constructor(
 
     /**
      * Dynamically synchronizes coachmark scrim and beacon colors with the active application theme.
-     * In Dark Mode: Preserves KinTrace's signature deep emerald-black scrim (#DF060D09).
-     * In Light Mode: Uses a soft neutral charcoal-sage dim (~62% opacity) to eliminate murky green tinting
-     * over light cream cards while maintaining strong visual contrast.
+     * In Dark Mode: Uses Warm Obsidian focus scrim (#DF0A0908).
+     * In Light Mode: Uses a soft neutral charcoal dim (~62% opacity) over light linen cards.
      */
     fun updateAdaptiveThemeColors() {
         val isDark = ThemePreferences.isDarkTheme(context)
@@ -119,8 +118,8 @@ class KinTraceSpotlightView @JvmOverloads constructor(
         beaconBgPaint.color = copperAccent
         beaconTextPaint.color = copperFg
         if (isDark) {
-            scrimPaint.color = Color.parseColor("#D6050B08")
-            beaconStrokePaint.color = Color.parseColor("#08130D")
+            scrimPaint.color = Color.parseColor("#D60A0908")
+            beaconStrokePaint.color = Color.parseColor("#11100E")
         } else {
             scrimPaint.color = Color.argb(173, 26, 20, 14) // Soft warm parchment charcoal focus dim
             beaconStrokePaint.color = Color.parseColor("#FFFDF8")
@@ -427,8 +426,8 @@ class KinTraceSpotlightView @JvmOverloads constructor(
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = 4f * density
                     setColor(
-                        if (isActive) Color.parseColor("#D4AF37")
-                        else Color.parseColor("#4D9EB3A6")
+                        if (isActive) Color.parseColor("#D98A4E")
+                        else Color.parseColor("#4DA89F94")
                     )
                 }
                 setOnClickListener {

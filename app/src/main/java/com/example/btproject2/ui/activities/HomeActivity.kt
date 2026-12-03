@@ -389,6 +389,7 @@ class HomeActivity : AppCompatActivity() {
         }
 
         setContentView(R.layout.activity_home)
+        com.example.btproject2.utils.ThemeTransitionController.consumePendingGustIfAny(this)
 
         com.example.btproject2.sync.MergedClanAutoSyncCoordinator.getInstance()
             .attachToSynchronizer(com.example.btproject2.sync.CentralTreeSynchronizer.getInstance())
@@ -556,12 +557,12 @@ class HomeActivity : AppCompatActivity() {
 
         updateAllThemeToggles()
 
-        btnThemeToggle?.setOnClickListener {
-            requestThemeToggleWithSpinAndWave()
+        btnThemeToggle?.setOnClickListener { view ->
+            requestThemeToggleWithSpinAndWave(view)
         }
 
-        btnEmptyThemeToggle?.setOnClickListener {
-            requestThemeToggleWithSpinAndWave()
+        btnEmptyThemeToggle?.setOnClickListener { view ->
+            requestThemeToggleWithSpinAndWave(view)
         }
 
         btnEmptyThemeToggle?.setOnLongClickListener {
@@ -1249,7 +1250,7 @@ class HomeActivity : AppCompatActivity() {
         overlay.apply {
             visibility = View.VISIBLE
             alpha = 1f
-            setBackgroundColor(android.graphics.Color.argb(236, 3, 8, 5))
+            setBackgroundColor(android.graphics.Color.argb(236, 11, 10, 9))
         }
 
         spotlightContent?.apply {
@@ -1353,20 +1354,23 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun requestThemeToggleWithSpinAndWave() {
+    private fun requestThemeToggleWithSpinAndWave(anchorView: View? = null) {
         if (isPlayingThemeMorphAnimation) return
         OnboardingPreferences.setHasChosenInitialTheme(this, true)
         val currentlyDark = ThemePreferences.isDarkTheme(this)
         val newMode = if (currentlyDark) ThemePreferences.THEME_LIGHT else ThemePreferences.THEME_DARK
 
-        // Commit the global theme switch at 0ms so the entire screen changes on the exact same frame
-        // (zero 0.1s hybrid state), then immediately burst the 360° Celestial Spin + Radial Color Wave on Frame 0!
+        // Stage a 1-frame snapshot for the 60fps Gust of Heritage Leaves reveal and commit the global theme
+        // switch seamlessly with zero flicker.
         isRecreatingFromEmptyStateThemeSwitch = true
         pendingCornerButtonPop = true
         pendingThemeWaveMode = newMode
         justCompletedThemeMorphInSession = true
-        ThemePreferences.setThemeMode(this, newMode)
-        overridePendingTransition(0, 0)
+        com.example.btproject2.utils.ThemeTransitionController.switchThemeWithLeafGust(
+            activity = this,
+            anchorView = anchorView,
+            targetMode = newMode
+        )
     }
 
     private fun runWallClockAnimation(
@@ -1426,7 +1430,7 @@ class HomeActivity : AppCompatActivity() {
         overlay?.apply {
             visibility = View.VISIBLE
             alpha = 1f
-            setBackgroundColor(android.graphics.Color.argb(236, 3, 8, 5))
+            setBackgroundColor(android.graphics.Color.argb(236, 11, 10, 9))
         }
         spotlightContent?.apply {
             alpha = 1f
@@ -1500,7 +1504,7 @@ class HomeActivity : AppCompatActivity() {
 
                         // 2. Smoothly dissolve ONLY the dimmed backdrop color alpha (236 -> 0)
                         val scrimAlpha = (236f * (1f - f)).toInt().coerceIn(0, 236)
-                        overlay.setBackgroundColor(android.graphics.Color.argb(scrimAlpha, 3, 8, 5))
+                        overlay.setBackgroundColor(android.graphics.Color.argb(scrimAlpha, 11, 10, 9))
 
                         // 3. Smoothly un-blur and rise Empty State interface into full focus
                         normalBody?.apply {
@@ -1526,7 +1530,7 @@ class HomeActivity : AppCompatActivity() {
                         isPlayingThemeMorphAnimation = false
                         isRecreatingFromEmptyStateThemeSwitch = false
                         overlay.visibility = View.GONE
-                        overlay.setBackgroundColor(android.graphics.Color.argb(236, 3, 8, 5))
+                        overlay.setBackgroundColor(android.graphics.Color.argb(236, 11, 10, 9))
                         pulseRing?.visibility = View.GONE
                         spotlightContent?.apply {
                             translationX = 0f
@@ -1562,29 +1566,8 @@ class HomeActivity : AppCompatActivity() {
         anchorButton.post {
             if (isFinishing || isDestroyed) return@post
 
-            val rootView = wave?.parent as? View
-            if (wave != null && rootView != null && anchorButton.width > 0 && rootView.width > 0) {
-                val btnLoc = IntArray(2)
-                val rootLoc = IntArray(2)
-                anchorButton.getLocationOnScreen(btnLoc)
-                rootView.getLocationOnScreen(rootLoc)
-                val btnCenterX = btnLoc[0] + anchorButton.width / 2f
-                val btnCenterY = btnLoc[1] + anchorButton.height / 2f
-                val rootCenterX = rootLoc[0] + rootView.width / 2f
-                val rootCenterY = rootLoc[1] + rootView.height / 2f
-                wave.translationX = btnCenterX - rootCenterX
-                wave.translationY = btnCenterY - rootCenterY
-            }
-
-            wave?.apply {
-                setBackgroundResource(
-                    if (wantsDark) R.drawable.bg_theme_wave_dark else R.drawable.bg_theme_wave_light
-                )
-                visibility = View.VISIBLE
-                scaleX = 0f
-                scaleY = 0f
-                alpha = 0.90f
-            }
+            // Hide legacy flat radial circle since LeafGustTransitionOverlayView handles the full-screen sweep
+            wave?.visibility = View.GONE
 
             val spinInterpolator = android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)
 
@@ -1592,31 +1575,16 @@ class HomeActivity : AppCompatActivity() {
                 durationMs = 640L,
                 interpolator = spinInterpolator,
                 onUpdate = { f ->
-                    // 1. 360° Celestial Spin on the Sun/Moon glyph + Spring Pop on the Pill
+                    // Playful 360° Celestial Spin on the Sun/Moon glyph + Spring Pop on the Pill
                     iconView?.rotation = 360f * f
-                    val springScale = 1f + 0.34f * kotlin.math.sin(f * Math.PI).toFloat()
+                    val springScale = 1f + 0.30f * kotlin.math.sin(f * Math.PI).toFloat()
                     anchorButton.scaleX = springScale
                     anchorButton.scaleY = springScale
-
-                    // 2. Radial Color Wave Burst expanding from the icon across the newly-themed screen
-                    wave?.apply {
-                        val s = 0.5f + (56f * f)
-                        scaleX = s
-                        scaleY = s
-                        alpha = (0.90f * (1f - f)).coerceIn(0f, 0.90f)
-                    }
                 },
                 onEnd = {
                     iconView?.rotation = 0f
                     anchorButton.scaleX = 1f
                     anchorButton.scaleY = 1f
-                    wave?.apply {
-                        visibility = View.GONE
-                        scaleX = 0f
-                        scaleY = 0f
-                        translationX = 0f
-                        translationY = 0f
-                    }
                 }
             )
         }

@@ -166,7 +166,7 @@ class TreeMemberAdapter(
 
                 if (isSelf) {
                     tvKinshipPill.setBackgroundResource(R.drawable.badge_pill_gold)
-                    tvKinshipPill.setTextColor(android.graphics.Color.parseColor("#060D09"))
+                    tvKinshipPill.setTextColor(android.graphics.Color.parseColor("#14100C"))
                     layoutMemberCard?.setBackgroundResource(R.drawable.bg_forest_card_highlight_gold)
                 } else {
                     tvKinshipPill.setBackgroundResource(R.drawable.badge_pill_dark)

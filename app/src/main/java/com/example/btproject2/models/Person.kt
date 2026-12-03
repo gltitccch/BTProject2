@@ -51,7 +51,21 @@ data class Person(
     var isVerifiedConsanguineousBirth: Boolean = false,
     val consanguineousParentageNote: String = "",
     val adoptiveFatherId: String? = null,
-    val adoptiveMotherId: String? = null
+    val adoptiveMotherId: String? = null,
+    // PSA Municipal Form No. 102 (Items 5a, 5b, 5c) — Strictly Optional & Backward-Compatible
+    val birthOrder: Int? = null,
+    val birthType: String = "Single", // "Single", "Twin", "Triplet", "Multiple"
+    val multipleBirthOrder: Int? = null, // 1 = 1st delivered, 2 = 2nd, 3 = 3rd
+    val twinGroupId: String = "",
+    @get:PropertyName("isIdenticalTwin") @set:PropertyName("isIdenticalTwin")
+    var isIdenticalTwin: Boolean = false,
+    // PSA Form 102 Offline Reference Validation (RA 10173 Privacy-First — Strictly Optional)
+    val birthCertVerificationStatus: String = "NONE", // "NONE", "VERIFIED_EXACT", "VERIFIED_TYPO_KEPT", "VERIFIED_TYPO_ADOPTED"
+    val birthCertRegistryNo: String = "",
+    val birthCertSpellingNote: String = "",
+    @get:PropertyName("birthCertPhotoStored") @set:PropertyName("birthCertPhotoStored")
+    var birthCertPhotoStored: Boolean = false,
+    val birthCertCheckedAt: Long = 0L
 ) {
     @get:Exclude
     val middleInitial: String
@@ -290,6 +304,25 @@ data class Person(
     @Exclude
     fun hasDualAdoptiveParentage(): Boolean {
         return !adoptiveFatherId.isNullOrBlank() || !adoptiveMotherId.isNullOrBlank()
+    }
+
+    /**
+     * Returns true when this member is recorded as part of a multiple birth (Twin, Triplet, or Multiple).
+     */
+    @Exclude
+    fun isMultipleBirth(): Boolean {
+        val norm = birthType.trim()
+        return norm.isNotEmpty() && !norm.equals("Single", ignoreCase = true)
+    }
+
+    /**
+     * Returns true when this member's core identity was cross-checked offline against
+     * a Philippine PSA Municipal Form No. 102 (Certificate of Live Birth).
+     */
+    @Exclude
+    fun isBirthCertVerified(): Boolean {
+        val norm = birthCertVerificationStatus.trim().uppercase()
+        return norm == "VERIFIED_EXACT" || norm == "VERIFIED_TYPO_KEPT" || norm == "VERIFIED_TYPO_ADOPTED"
     }
 
     private fun deduplicateIds(ids: List<String>): List<String> {

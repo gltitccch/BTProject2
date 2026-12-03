@@ -162,14 +162,17 @@ class RegisterActivity : AppCompatActivity() {
         }
         refreshThemeIcon()
 
-        btnThemeToggle?.setOnClickListener {
+        btnThemeToggle?.setOnClickListener { view ->
             val nextMode = if (ThemePreferences.isDarkTheme(this)) {
                 ThemePreferences.THEME_LIGHT
             } else {
                 ThemePreferences.THEME_DARK
             }
-            ThemePreferences.setThemeMode(this, nextMode)
-            recreate()
+            com.example.btproject2.utils.ThemeTransitionController.switchThemeWithLeafGust(
+                activity = this,
+                anchorView = view,
+                targetMode = nextMode
+            )
         }
 
         // Helpers for structured full name

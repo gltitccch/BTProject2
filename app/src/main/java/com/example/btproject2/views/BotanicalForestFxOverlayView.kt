@@ -69,7 +69,7 @@ class BotanicalForestFxOverlayView @JvmOverloads constructor(
     private val veinPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
-        color = Color.argb(90, 6, 13, 9)
+        color = Color.argb(90, 17, 16, 14)
     }
     private val ripplePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE

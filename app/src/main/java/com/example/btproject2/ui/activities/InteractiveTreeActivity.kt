@@ -151,6 +151,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
     private var layoutFocalMemberList: LinearLayout? = null
     private var activeDockTray: String? = null
     private var activeBloodlineLens: String = "ALL"
+    private var showBirthOrderChips: Boolean = false
     private var pendingInitialBloodlineLens: String? = null
     private var lastGenLabels: Map<Int, String> = emptyMap()
     private var lastActiveGenRow: Int = 0
@@ -373,6 +374,19 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         chipLensPaternal?.setOnClickListener { applyLensUI("PATERNAL") }
         chipLensMaternal?.setOnClickListener { applyLensUI("MATERNAL") }
         chipLens4thDegree?.setOnClickListener { applyLensUI("FOURTH_DEGREE") }
+        findViewById<TextView?>(R.id.chipLensBirthOrder)?.setOnClickListener {
+            showBirthOrderChips = !showBirthOrderChips
+            if (::treeView.isInitialized) {
+                treeView.setShowBirthOrderChips(showBirthOrderChips)
+            }
+            updateLensChipSelectionUI(activeBloodlineLens)
+            updateDockVisuals()
+            closeAllOverlays()
+            KinTraceAlert.show(
+                this,
+                if (showBirthOrderChips) "Birth Order chips shown on tree" else "Birth Order chips hidden"
+            )
+        }
 
         layoutTraceBanner = findViewById(R.id.layoutTraceBanner)
         tvTraceBannerText = findViewById(R.id.tvTraceBannerText)
@@ -929,6 +943,10 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             chip?.setBackgroundResource(if (active) R.drawable.badge_pill_gold else R.drawable.badge_pill_dark)
             chip?.setTextColor(if (active) activeText else inactiveText)
         }
+        findViewById<TextView?>(R.id.chipLensBirthOrder)?.let { boChip ->
+            boChip.setBackgroundResource(if (showBirthOrderChips) R.drawable.badge_pill_gold else R.drawable.badge_pill_dark)
+            boChip.setTextColor(if (showBirthOrderChips) activeText else inactiveText)
+        }
     }
 
     private fun closeAllOverlays() {
@@ -977,10 +995,10 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             "PATERNAL" -> "Paternal"
             "MATERNAL" -> "Maternal"
             "FOURTH_DEGREE" -> "≤4th Deg"
-            else -> "Lens"
+            else -> if (showBirthOrderChips) "Birth Order" else "Lens"
         }
-        viewDockLensDot?.visibility = if (activeBloodlineLens != "ALL") View.VISIBLE else View.GONE
-        val lensActive = activeDockTray == "LENS" || activeBloodlineLens != "ALL"
+        viewDockLensDot?.visibility = if (activeBloodlineLens != "ALL" || showBirthOrderChips) View.VISIBLE else View.GONE
+        val lensActive = activeDockTray == "LENS" || activeBloodlineLens != "ALL" || showBirthOrderChips
 
         tvDockGen?.text = "Gen ${lastActiveGenRow + 1}"
         val genActive = activeDockTray == "GEN"
@@ -1611,7 +1629,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         val maleSpec = com.example.btproject2.utils.GenderMedallionPalette.resolveColors("Male", isLiving = true, isDark = isDark)
         val femaleSpec = com.example.btproject2.utils.GenderMedallionPalette.resolveColors("Female", isLiving = true, isDark = isDark)
         val decSpec = com.example.btproject2.utils.GenderMedallionPalette.resolveColors("Male", isLiving = false, isDark = isDark)
-        val goldCol = if (isDark) Color.parseColor("#D4AF37") else Color.parseColor("#B45309")
+        val goldCol = if (isDark) Color.parseColor("#D98A4E") else Color.parseColor("#B45309")
 
         dialogView.findViewById<View>(R.id.viewLegendMaleSample)?.background = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.OVAL
@@ -1639,9 +1657,9 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         val viewBioLine = dialogView.findViewById<View>(R.id.viewLegendBioLine)
 
         if (isDark) {
-            tvBioLineTitle?.text = "Solid Emerald Green Line"
-            tvMaritalTitle?.text = "Solid Warm Gold Line + [ ♥ ] Badge"
-            viewBioLine?.setBackgroundColor(Color.parseColor("#1D9E75"))
+            tvBioLineTitle?.text = "Solid Warm Stone Line"
+            tvMaritalTitle?.text = "Solid Burnished Copper Line + [ ♥ ] Badge"
+            viewBioLine?.setBackgroundColor(Color.parseColor("#6B6257"))
         } else {
             tvBioLineTitle?.text = "Solid Amber-Brown Line"
             tvMaritalTitle?.text = "Solid Warm Amber Line + [ ♥ ] Badge"
@@ -1797,6 +1815,10 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
                             treeView.centerOnPerson(explicitFocus, animate = true)
                         }
                     }
+                } else if (currentMode == "TRACE_HIGHLIGHT") {
+                    treeView.post {
+                        treeView.frameTracePath()
+                    }
                 } else if (!focalPedigreePersonId.isNullOrEmpty()) {
                     treeView.post {
                         treeView.centerOnPerson(focalPedigreePersonId!!, animate = false)
@@ -1807,6 +1829,9 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
                 val cachedLayout = com.example.btproject2.firebase.FirestoreHelper.getCachedCustomLayout(effectiveTreeId)
                 if (cachedLayout != null && (cachedLayout.nodePositions.isNotEmpty() || cachedLayout.busOffsets.isNotEmpty())) {
                     treeView.applyCustomLayout(cachedLayout)
+                    if (currentMode == "TRACE_HIGHLIGHT") {
+                        treeView.post { treeView.frameTracePath() }
+                    }
                 }
                 // Asynchronously fetch latest custom layout from Firestore to guarantee persistence across app restarts
                 firestoreHelper.getCustomTreeLayout(
@@ -1814,6 +1839,9 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
                     onSuccess = { layout ->
                         if (layout != null && (layout.nodePositions.isNotEmpty() || layout.busOffsets.isNotEmpty())) {
                             treeView.applyCustomLayout(layout)
+                            if (currentMode == "TRACE_HIGHLIGHT") {
+                                treeView.post { treeView.frameTracePath() }
+                            }
                         }
                     }
                 )
@@ -2566,7 +2594,9 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         } else {
             val bDate = person.birthDate.ifEmpty { "Unknown" }
             val bPlace = if (person.birthPlace.isNotEmpty()) " · ${person.birthPlace}" else ""
-            tvBirth.text = "$bDate$bPlace"
+            val birthOrderSummary = com.example.btproject2.engine.BirthOrderEngine.formatProfileBirthOrderLabel(person)
+            val orderSuffix = if (birthOrderSummary.isNotEmpty()) " · $birthOrderSummary" else ""
+            tvBirth.text = "$bDate$bPlace$orderSuffix"
             tvBirth.setTextColor(resources.getColor(R.color.text_primary, null))
             tvBirth.setTypeface(null, android.graphics.Typeface.NORMAL)
         }
@@ -3396,7 +3426,7 @@ class FamilyTreeView @JvmOverloads constructor(
     private val tfJetBrainsMono: Typeface = ResourcesCompat.getFont(context, R.font.jetbrains_mono_medium) ?: Typeface.MONOSPACE
 
     // ── Paints ───────────────────────────────────────────────────
-    private val pMale     = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0F6E56") }
+    private val pMale     = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2B5F8A") }
     private val pFemale   = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#9D174D") }
     private val pDeceased = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#475569") }
     private val pMrcaNode = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B45309") }
@@ -3425,10 +3455,10 @@ class FamilyTreeView @JvmOverloads constructor(
 
     // Rectangular Node Card Paints (Matching Reference Diagram & Tree Legend)
     private val pCardBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#0F241A"); style = Paint.Style.FILL
+        color = Color.parseColor("#1A1816"); style = Paint.Style.FILL
     }
     private val pCardBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#234E3B"); style = Paint.Style.STROKE; strokeWidth = 2f
+        color = Color.parseColor("#2E2A25"); style = Paint.Style.STROKE; strokeWidth = 2f
     }
     private val pCardDeceasedBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#334155"); style = Paint.Style.FILL // Slate Gray
@@ -3443,10 +3473,10 @@ class FamilyTreeView @JvmOverloads constructor(
         color = Color.parseColor("#475569"); alpha = 70
     }
     private val pCardHighlightBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#1B3B2B"); style = Paint.Style.FILL
+        color = Color.parseColor("#29231C"); style = Paint.Style.FILL
     }
     private val pCardHighlightBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#D4A359"); style = Paint.Style.STROKE; strokeWidth = 3f
+        color = Color.parseColor("#D98A4E"); style = Paint.Style.STROKE; strokeWidth = 3f
     }
     private val pCardMrcaBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#2A1F08"); style = Paint.Style.FILL
@@ -3459,7 +3489,7 @@ class FamilyTreeView @JvmOverloads constructor(
     }
 
     private val pLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#1D9E75"); style = Paint.Style.STROKE; strokeWidth = 3.5f
+        color = Color.parseColor("#6B6257"); style = Paint.Style.STROKE; strokeWidth = 3.5f
     }
     private val pLineAdoptive = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#64748B"); style = Paint.Style.STROKE
@@ -3483,10 +3513,10 @@ class FamilyTreeView @JvmOverloads constructor(
 
     // Marital Center Pill Paints
     private val pMaritalPillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#1B2E24"); style = Paint.Style.FILL
+        color = Color.parseColor("#23201D"); style = Paint.Style.FILL
     }
     private val pMaritalPillBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#D4A359"); style = Paint.Style.STROKE; strokeWidth = 1.5f
+        color = Color.parseColor("#D98A4E"); style = Paint.Style.STROKE; strokeWidth = 1.5f
     }
     private val pMaritalPillText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#F5D77F"); textSize = 13f; textAlign = Paint.Align.CENTER; typeface = tfSoraBold
@@ -3494,7 +3524,7 @@ class FamilyTreeView @JvmOverloads constructor(
 
     // In-Law Lineage Badge Paints (Mega-Clan Scale >= 100 members)
     private val pInLawBadgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#183324"); style = Paint.Style.FILL
+        color = Color.parseColor("#23201D"); style = Paint.Style.FILL
     }
     private val pInLawBadgeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#D4AF37"); style = Paint.Style.STROKE; strokeWidth = 1.2f
@@ -3533,11 +3563,11 @@ class FamilyTreeView @JvmOverloads constructor(
 
     // Kinship Title Badge Pill Paints
     private val pTitleBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#132B20")
+        color = Color.parseColor("#23201D")
         style = Paint.Style.FILL
     }
     private val pTitleBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#D4A359")
+        color = Color.parseColor("#D98A4E")
         style = Paint.Style.STROKE
         strokeWidth = 1.5f
     }
@@ -3550,13 +3580,13 @@ class FamilyTreeView @JvmOverloads constructor(
 
     // Dashed circle and connector for empty/unadded ancestor slots
     private val pDashedCircle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#5A6E60")
+        color = Color.parseColor("#4E4740")
         style = Paint.Style.STROKE
         strokeWidth = 3.5f
         pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
     }
     private val pDashedLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#344C3D")
+        color = Color.parseColor("#38332D")
         style = Paint.Style.STROKE
         strokeWidth = 2.5f
         pathEffect = DashPathEffect(floatArrayOf(8f, 8f), 0f)
@@ -3573,10 +3603,10 @@ class FamilyTreeView @JvmOverloads constructor(
         pathEffect = DashPathEffect(floatArrayOf(8f, 8f), 0f)
     }
     private val pDashedText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#A3B899"); textSize = 22f; textAlign = Paint.Align.CENTER; typeface = tfSoraBold
+        color = Color.parseColor("#A89F94"); textSize = 22f; textAlign = Paint.Align.CENTER; typeface = tfSoraBold
     }
     private val pDashedLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#7A9A88"); textSize = 20f; textAlign = Paint.Align.CENTER; typeface = tfInterMedium
+        color = Color.parseColor("#746B62"); textSize = 20f; textAlign = Paint.Align.CENTER; typeface = tfInterMedium
     }
 
     private val pInitials = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -3586,21 +3616,21 @@ class FamilyTreeView @JvmOverloads constructor(
         color = Color.WHITE; textSize = 16f; textAlign = Paint.Align.CENTER; typeface = tfSoraBold
     }
     private val pLastName = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#A3B899"); textSize = 14f; textAlign = Paint.Align.CENTER; typeface = tfInterMedium
+        color = Color.parseColor("#A89F94"); textSize = 14f; textAlign = Paint.Align.CENTER; typeface = tfInterMedium
     }
     private val pYear = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#7A9A88"); textSize = 12f; textAlign = Paint.Align.CENTER; typeface = tfJetBrainsMono
+        color = Color.parseColor("#746B62"); textSize = 12f; textAlign = Paint.Align.CENTER; typeface = tfJetBrainsMono
     }
     private val pMrcaBadge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#D4A359"); textSize = 12f; textAlign = Paint.Align.CENTER; typeface = tfInterBold
+        color = Color.parseColor("#D98A4E"); textSize = 12f; textAlign = Paint.Align.CENTER; typeface = tfInterBold
     }
 
     // Role Badges for Bloodline Tracing
     private val pPersonABadge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#D4A359"); textSize = 11f; textAlign = Paint.Align.CENTER; typeface = tfInterBold
+        color = Color.parseColor("#D98A4E"); textSize = 11f; textAlign = Paint.Align.CENTER; typeface = tfInterBold
     }
     private val pPersonBBadge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#4ECCA3"); textSize = 11f; textAlign = Paint.Align.CENTER; typeface = tfInterBold
+        color = Color.parseColor("#5FA882"); textSize = 11f; textAlign = Paint.Align.CENTER; typeface = tfInterBold
     }
     private val pBloodlineBadge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#F5D77F"); textSize = 11f; textAlign = Paint.Align.CENTER; typeface = tfInterBold
@@ -3646,19 +3676,29 @@ class FamilyTreeView @JvmOverloads constructor(
 
     private val pMemBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#334155") }
     private val pMemTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 13f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
-    private val pCheckBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#10B981") }
+    private val pCheckBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#5FA882") }
     private val pCheckTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 14f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
     private val pVoiceBadgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B45309") }
     private val pVoiceBadgeTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 13f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
-    private val pLensBadgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0F2A1E"); style = Paint.Style.FILL }
-    private val pLensBadgeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#34D399"); style = Paint.Style.STROKE; strokeWidth = 1.4f }
-    private val pLensBadgeTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#6EE7B7"); textSize = 9.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    private val pLensBadgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#18241D"); style = Paint.Style.FILL }
+    private val pLensBadgeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#5FA882"); style = Paint.Style.STROKE; strokeWidth = 1.4f }
+    private val pLensBadgeTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#88CCA8"); textSize = 9.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
     private val pBioWarningBadgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#451A03"); style = Paint.Style.FILL }
     private val pBioWarningBadgeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F59E0B"); style = Paint.Style.STROKE; strokeWidth = 1.4f }
     private val pBioWarningBadgeTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FCD34D"); textSize = 8.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
     private val pAdoptiveNodeBadgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2A2312"); style = Paint.Style.FILL }
     private val pAdoptiveNodeBadgeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D4A359"); style = Paint.Style.STROKE; strokeWidth = 1.4f }
     private val pAdoptiveNodeBadgeTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F0C36D"); textSize = 8.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    // Genogram Twin V-Fork & Optional Birth Order Rank Chip Paints (PSA Form 102 Items 5a-5c)
+    private val pTwinLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E8BE78"); style = Paint.Style.STROKE; strokeWidth = 3.6f; strokeCap = Paint.Cap.ROUND }
+    private val pTwinLineDim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E8BE78"); alpha = 70; style = Paint.Style.STROKE; strokeWidth = 3.2f; strokeCap = Paint.Cap.ROUND }
+    private val pTwinApexDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E8BE78"); style = Paint.Style.FILL }
+    private val pTwinPillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2E2516"); style = Paint.Style.FILL }
+    private val pTwinPillBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D4A359"); style = Paint.Style.STROKE; strokeWidth = 1.2f }
+    private val pTwinPillTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F0C36D"); textSize = 8.2f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    private val pBirthOrderPillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2E2516"); style = Paint.Style.FILL }
+    private val pBirthOrderPillBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D4A359"); style = Paint.Style.STROKE; strokeWidth = 1.1f }
+    private val pBirthOrderPillTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F0C36D"); textSize = 8.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
     private val pAdoptiveFocusArcGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#33F0C36D"); style = Paint.Style.STROKE; strokeWidth = 10f }
     private val pAdoptiveFocusArc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#F0C36D"); style = Paint.Style.STROKE
@@ -3680,18 +3720,18 @@ class FamilyTreeView @JvmOverloads constructor(
     }
 
     // Concept 1: Compact Floating Relationship Pills Above Circular Nodes (Zero-GC Pre-allocated Paints)
-    private val pKinshipYouBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D4A359"); style = Paint.Style.FILL }
-    private val pKinshipYouBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D4A359"); style = Paint.Style.STROKE; strokeWidth = 1.0f }
-    private val pKinshipYouTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#08130D"); textSize = 8.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    private val pKinshipYouBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D98A4E"); style = Paint.Style.FILL }
+    private val pKinshipYouBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D98A4E"); style = Paint.Style.STROKE; strokeWidth = 1.0f }
+    private val pKinshipYouTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#14100C"); textSize = 8.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
     private val pKinshipFemaleBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#281A20"); style = Paint.Style.FILL }
     private val pKinshipFemaleBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8C5364"); style = Paint.Style.STROKE; strokeWidth = 1.0f }
     private val pKinshipFemaleTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E8A6B8"); textSize = 8.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
     private val pKinshipMaleBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#15242E"); style = Paint.Style.FILL }
     private val pKinshipMaleBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#426D8E"); style = Paint.Style.STROKE; strokeWidth = 1.0f }
     private val pKinshipMaleTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8EC2EC"); textSize = 8.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
-    private val pKinshipNeutralBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#13251C"); style = Paint.Style.FILL }
-    private val pKinshipNeutralBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#264534"); style = Paint.Style.STROKE; strokeWidth = 1.0f }
-    private val pKinshipNeutralTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D8E2DC"); textSize = 8.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    private val pKinshipNeutralBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#23201D"); style = Paint.Style.FILL }
+    private val pKinshipNeutralBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#403932"); style = Paint.Style.STROKE; strokeWidth = 1.0f }
+    private val pKinshipNeutralTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E8E1D7"); textSize = 8.5f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
     private val tempKinshipPillRect = RectF()
     var showKinshipLabels: Boolean = context
         .getSharedPreferences("kintrace_tree_ui_prefs", Context.MODE_PRIVATE)
@@ -3716,19 +3756,19 @@ class FamilyTreeView @JvmOverloads constructor(
     }
     private val pAddBtnBorder = Paint(pBorder).apply { strokeWidth = 2.5f }
 
-    private val pAddBtn = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#10B981") }
+    private val pAddBtn = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#5FA882") }
     private val pAddIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE; textSize = 16f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
     }
     private val pEmpty = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#A3B899"); textSize = 40f; textAlign = Paint.Align.CENTER
+        color = Color.parseColor("#A89F94"); textSize = 40f; textAlign = Paint.Align.CENTER
     }
     private val pEmptySub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#7A9A88"); textSize = 28f; textAlign = Paint.Align.CENTER
+        color = Color.parseColor("#746B62"); textSize = 28f; textAlign = Paint.Align.CENTER
     }
-    private val pFab = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D4A359") }
+    private val pFab = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D98A4E") }
     private val pFabIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#0A1B12"); textSize = 22f * sp; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
+        color = Color.parseColor("#14100C"); textSize = 22f * sp; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
     }
 
     // Concept A Heritage Medallion, Generation Band, Grid Guide, Sticky Ruler & Foldable Pill Paints
@@ -3993,63 +4033,63 @@ class FamilyTreeView @JvmOverloads constructor(
     private fun applyConceptADarkColors() {
         applyConceptACommonTypography()
         applyGenderMedallionPaints(isDark = true)
-        pGenBandOdd.color = Color.parseColor("#500E2118")
-        pGenBandDivider.color = Color.parseColor("#1A3528")
-        pGridGuideLine.color = Color.parseColor("#48D4AF37")
-        pGridGuideText.color = Color.parseColor("#D4AF37")
+        pGenBandOdd.color = Color.parseColor("#501A1714")
+        pGenBandDivider.color = Color.parseColor("#26221E")
+        pGridGuideLine.color = Color.parseColor("#48D98A4E")
+        pGridGuideText.color = Color.parseColor("#D98A4E")
 
-        pRingPrimary.color = Color.parseColor("#D4AF37")
-        pRingInLaw.color = Color.parseColor("#E07A5F")
-        pRingMergedDesc.color = Color.parseColor("#34D399")
-        pRingFormer.color = Color.parseColor("#F87171")
-        pRingDeceased.color = Color.parseColor("#7D91A1")
-        pRingDim.color = Color.parseColor("#334155"); pRingDim.alpha = 110
+        pRingPrimary.color = Color.parseColor("#D98A4E")
+        pRingInLaw.color = Color.parseColor("#D9836A")
+        pRingMergedDesc.color = Color.parseColor("#5FA882")
+        pRingFormer.color = Color.parseColor("#E06C6C")
+        pRingDeceased.color = Color.parseColor("#7D7872")
+        pRingDim.color = Color.parseColor("#3D3730"); pRingDim.alpha = 110
 
-        pFillPrimary.color = Color.parseColor("#183226")
-        pFillInLaw.color = Color.parseColor("#2B1D1A")
-        pFillMergedDesc.color = Color.parseColor("#112D24")
-        pFillFormer.color = Color.parseColor("#2B1618")
-        pFillDeceased.color = Color.parseColor("#1E293B")
-        pFillDim.color = Color.parseColor("#0F1E17"); pFillDim.alpha = 110
+        pFillPrimary.color = Color.parseColor("#23201D")
+        pFillInLaw.color = Color.parseColor("#2B1F1B")
+        pFillMergedDesc.color = Color.parseColor("#18241D")
+        pFillFormer.color = Color.parseColor("#2B1818")
+        pFillDeceased.color = Color.parseColor("#1D1D1E")
+        pFillDim.color = Color.parseColor("#161412"); pFillDim.alpha = 110
 
-        pMonoPrimary.color = Color.parseColor("#F5D77F")
-        pMonoInLaw.color = Color.parseColor("#F4A28C")
-        pMonoMergedDesc.color = Color.parseColor("#6EE7B7")
-        pMonoFormer.color = Color.parseColor("#FCA5A5")
-        pMonoDeceased.color = Color.parseColor("#CBD5E1")
+        pMonoPrimary.color = Color.parseColor("#E9AE7D")
+        pMonoInLaw.color = Color.parseColor("#F0B29F")
+        pMonoMergedDesc.color = Color.parseColor("#88CCA8")
+        pMonoFormer.color = Color.parseColor("#F2A5A5")
+        pMonoDeceased.color = Color.parseColor("#D4CFC7")
 
-        pClanBoxFill.color = Color.parseColor("#18E07A5F")
-        pClanBoxBorder.color = Color.parseColor("#E07A5F")
-        pClanBoxLabel.color = Color.parseColor("#F4A28C")
+        pClanBoxFill.color = Color.parseColor("#18D9836A")
+        pClanBoxBorder.color = Color.parseColor("#D9836A")
+        pClanBoxLabel.color = Color.parseColor("#F0B29F")
 
-        pClanPillBg.color = Color.parseColor("#192E22")
-        pClanPillBorder.color = Color.parseColor("#D4AF37")
-        pClanPillText.color = Color.parseColor("#F5D77F")
-        pClanPillActiveBg.color = Color.parseColor("#2B1D1A")
-        pClanPillActiveBorder.color = Color.parseColor("#E07A5F")
-        pClanPillActiveText.color = Color.parseColor("#F4A28C")
+        pClanPillBg.color = Color.parseColor("#23201D")
+        pClanPillBorder.color = Color.parseColor("#D98A4E")
+        pClanPillText.color = Color.parseColor("#E9AE7D")
+        pClanPillActiveBg.color = Color.parseColor("#2B1F1B")
+        pClanPillActiveBorder.color = Color.parseColor("#D9836A")
+        pClanPillActiveText.color = Color.parseColor("#F0B29F")
 
-        pFoldBubbleBg.color = Color.parseColor("#232B18")
-        pFoldBubbleBorder.color = Color.parseColor("#D4AF37")
-        pFoldBubbleText.color = Color.parseColor("#F5D77F")
-        pFoldBubbleOpenBg.color = Color.parseColor("#12261C")
-        pFoldBubbleOpenBorder.color = Color.parseColor("#2C5340")
-        pFoldBubbleOpenText.color = Color.parseColor("#9AB5A5")
+        pFoldBubbleBg.color = Color.parseColor("#29231C")
+        pFoldBubbleBorder.color = Color.parseColor("#D98A4E")
+        pFoldBubbleText.color = Color.parseColor("#E9AE7D")
+        pFoldBubbleOpenBg.color = Color.parseColor("#1A1816")
+        pFoldBubbleOpenBorder.color = Color.parseColor("#403932")
+        pFoldBubbleOpenText.color = Color.parseColor("#A89F94")
 
-        pRulerBg.color = Color.parseColor("#0E2218")
-        pRulerBorder.color = Color.parseColor("#264E3B")
-        pRulerTitle.color = Color.parseColor("#D4AF37")
-        pRulerEra.color = Color.parseColor("#8CA698")
-        pHeartFill.color = Color.parseColor("#F5D77F")
+        pRulerBg.color = Color.parseColor("#1A1816")
+        pRulerBorder.color = Color.parseColor("#2E2A25")
+        pRulerTitle.color = Color.parseColor("#D98A4E")
+        pRulerEra.color = Color.parseColor("#746B62")
+        pHeartFill.color = Color.parseColor("#E9AE7D")
 
-        pWingBoxFill.color = Color.parseColor("#14D4AF37")
-        pWingBoxBorder.color = Color.parseColor("#88D4AF37")
-        pWingHeaderText.color = Color.parseColor("#F5D77F")
-        pFormerStubLine.color = Color.parseColor("#94A3B8")
-        pFormerPagerBg.color = Color.parseColor("#132B1E")
-        pFormerPagerBorder.color = Color.parseColor("#D4AF37")
-        pFormerPagerText.color = Color.parseColor("#F3F6F4")
-        pFormerArrowText.color = Color.parseColor("#D4AF37")
+        pWingBoxFill.color = Color.parseColor("#14D98A4E")
+        pWingBoxBorder.color = Color.parseColor("#88D98A4E")
+        pWingHeaderText.color = Color.parseColor("#E9AE7D")
+        pFormerStubLine.color = Color.parseColor("#8A8177")
+        pFormerPagerBg.color = Color.parseColor("#23201D")
+        pFormerPagerBorder.color = Color.parseColor("#D98A4E")
+        pFormerPagerText.color = Color.parseColor("#F2EDE6")
+        pFormerArrowText.color = Color.parseColor("#D98A4E")
     }
 
     init {
@@ -4057,100 +4097,109 @@ class FamilyTreeView @JvmOverloads constructor(
     }
 
     fun applyDarkPalette() {
-        pCardBg.color = Color.parseColor("#0F241A")
-        pCardBorder.color = Color.parseColor("#234E3B")
-        pCardBgDim.color = Color.parseColor("#0F241A"); pCardBgDim.alpha = 70
-        pCardBorderDim.color = Color.parseColor("#234E3B"); pCardBorderDim.alpha = 70
-        pCardDeceasedBg.color = Color.parseColor("#334155")
-        pCardDeceasedBorder.color = Color.parseColor("#94A3B8")
-        pCardDeceasedBgDim.color = Color.parseColor("#1E293B"); pCardDeceasedBgDim.alpha = 70
-        pCardDeceasedBorderDim.color = Color.parseColor("#475569"); pCardDeceasedBorderDim.alpha = 70
-        pCardHighlightBg.color = Color.parseColor("#1B3B2B")
-        pCardHighlightBorder.color = Color.parseColor("#D4A359")
-        pCardMrcaBg.color = Color.parseColor("#2A1F08")
-        pCardMrcaBorder.color = Color.parseColor("#F5D77F")
-        pFirstName.color = Color.WHITE
-        pFirstNameDim.color = Color.WHITE; pFirstNameDim.alpha = 80
-        pLastName.color = Color.parseColor("#A3B899")
-        pLastNameDim.color = Color.parseColor("#A3B899"); pLastNameDim.alpha = 80
-        pYear.color = Color.parseColor("#7A9A88")
-        pYearDim.color = Color.parseColor("#7A9A88"); pYearDim.alpha = 80
-        pYearDeceased.color = Color.parseColor("#94A3B8")
-        pYearDeceasedDim.color = Color.parseColor("#94A3B8"); pYearDeceasedDim.alpha = 80
-        pDashedCircle.color = Color.parseColor("#5A6E60")
-        pDashedLine.color = Color.parseColor("#344C3D")
-        pPedigreeLine.color = Color.parseColor("#1D9E75")
-        pPedigreeDashedLine.color = Color.parseColor("#344C3D")
-        pDashedText.color = Color.parseColor("#A3B899")
-        pDashedLabel.color = Color.parseColor("#7A9A88")
-        pLine.color = Color.parseColor("#1D9E75")
-        pLineDim.color = Color.parseColor("#1D9E75"); pLineDim.alpha = 70
-        pLineAdoptive.color = Color.parseColor("#64748B")
-        pLineAdoptiveDim.color = Color.parseColor("#64748B"); pLineAdoptiveDim.alpha = 70
-        pSpouseLine.color = Color.parseColor("#D4A359")
-        pSpouseLineDim.color = Color.parseColor("#D4A359"); pSpouseLineDim.alpha = 70
-        pSpouseLineWidowed.color = Color.parseColor("#94A3B8")
-        pSpouseLineWidowedDim.color = Color.parseColor("#94A3B8"); pSpouseLineWidowedDim.alpha = 70
-        pSpouseLineEnded.color = Color.parseColor("#94A3B8")
-        pSpouseLineEndedDim.color = Color.parseColor("#94A3B8"); pSpouseLineEndedDim.alpha = 70
-        pGoldPathLine.color = Color.parseColor("#D4A359")
-        pMaritalPillBg.color = Color.parseColor("#1B2E24")
-        pMaritalPillBorder.color = Color.parseColor("#D4A359")
-        pMaritalPillText.color = Color.parseColor("#F5D77F")
-        pMaritalPillBgDim.color = Color.parseColor("#1B2E24"); pMaritalPillBgDim.alpha = 80
-        pMaritalPillBorderDim.color = Color.parseColor("#D4A359"); pMaritalPillBorderDim.alpha = 80
-        pMaritalPillTextDim.color = Color.parseColor("#F5D77F"); pMaritalPillTextDim.alpha = 80
-        pInLawBadgeBg.color = Color.parseColor("#183324")
-        pInLawBadgeBorder.color = Color.parseColor("#D4AF37")
-        pInLawBadgeText.color = Color.parseColor("#F3E5AB")
-        pTitleBg.color = Color.parseColor("#132B20")
-        pTitleBorder.color = Color.parseColor("#D4A359")
-        pTitleText.color = Color.parseColor("#F5D77F")
-        pTitleBgDim.color = Color.parseColor("#132B20"); pTitleBgDim.alpha = 70
-        pTitleBorderDim.color = Color.parseColor("#D4A359"); pTitleBorderDim.alpha = 70
-        pTitleTextDim.color = Color.parseColor("#F5D77F"); pTitleTextDim.alpha = 70
-        pDeceasedTitleBg.color = Color.parseColor("#1E293B")
-        pDeceasedTitleBorder.color = Color.parseColor("#64748B")
-        pDeceasedTitleText.color = Color.parseColor("#CBD5E1")
-        pDeceasedTitleBgDim.color = Color.parseColor("#1E293B"); pDeceasedTitleBgDim.alpha = 70
-        pDeceasedTitleBorderDim.color = Color.parseColor("#64748B"); pDeceasedTitleBorderDim.alpha = 70
-        pDeceasedTitleTextDim.color = Color.parseColor("#CBD5E1"); pDeceasedTitleTextDim.alpha = 70
-        pMemBg.color = Color.parseColor("#334155")
-        pPersonABadge.color = Color.parseColor("#D4A359")
-        pPersonBBadge.color = Color.parseColor("#4ECCA3")
-        pBloodlineBadge.color = Color.parseColor("#F5D77F")
-        pMrcaBadge.color = Color.parseColor("#D4A359")
-        pFab.color = Color.parseColor("#D4A359")
-        pFabIcon.color = Color.parseColor("#0A1B12")
-        pEmpty.color = Color.parseColor("#A3B899")
-        pEmptySub.color = Color.parseColor("#7A9A88")
-        pCheckBg.color = Color.parseColor("#10B981")
-        pAddBtn.color = Color.parseColor("#10B981")
-        pAddBtnBorder.color = Color.parseColor("#060D09")
+        pCardBg.color = Color.parseColor("#1A1816")
+        pCardBorder.color = Color.parseColor("#2E2A25")
+        pCardBgDim.color = Color.parseColor("#1A1816"); pCardBgDim.alpha = 70
+        pCardBorderDim.color = Color.parseColor("#2E2A25"); pCardBorderDim.alpha = 70
+        pCardDeceasedBg.color = Color.parseColor("#232221")
+        pCardDeceasedBorder.color = Color.parseColor("#7D7872")
+        pCardDeceasedBgDim.color = Color.parseColor("#1C1B1A"); pCardDeceasedBgDim.alpha = 70
+        pCardDeceasedBorderDim.color = Color.parseColor("#4A4641"); pCardDeceasedBorderDim.alpha = 70
+        pCardHighlightBg.color = Color.parseColor("#29231C")
+        pCardHighlightBorder.color = Color.parseColor("#D98A4E")
+        pCardMrcaBg.color = Color.parseColor("#2B2115")
+        pCardMrcaBorder.color = Color.parseColor("#E9AE7D")
+        pFirstName.color = Color.parseColor("#F2EDE6")
+        pFirstNameDim.color = Color.parseColor("#F2EDE6"); pFirstNameDim.alpha = 80
+        pLastName.color = Color.parseColor("#A89F94")
+        pLastNameDim.color = Color.parseColor("#A89F94"); pLastNameDim.alpha = 80
+        pYear.color = Color.parseColor("#746B62")
+        pYearDim.color = Color.parseColor("#746B62"); pYearDim.alpha = 80
+        pYearDeceased.color = Color.parseColor("#8A837A")
+        pYearDeceasedDim.color = Color.parseColor("#8A837A"); pYearDeceasedDim.alpha = 80
+        pDashedCircle.color = Color.parseColor("#4E4740")
+        pDashedLine.color = Color.parseColor("#38332D")
+        pPedigreeLine.color = Color.parseColor("#6B6257")
+        pPedigreeDashedLine.color = Color.parseColor("#38332D")
+        pDashedText.color = Color.parseColor("#A89F94")
+        pDashedLabel.color = Color.parseColor("#746B62")
+        pLine.color = Color.parseColor("#6B6257")
+        pLineDim.color = Color.parseColor("#6B6257"); pLineDim.alpha = 70
+        pLineAdoptive.color = Color.parseColor("#746B62")
+        pLineAdoptiveDim.color = Color.parseColor("#746B62"); pLineAdoptiveDim.alpha = 70
+        pSpouseLine.color = Color.parseColor("#D98A4E")
+        pSpouseLineDim.color = Color.parseColor("#D98A4E"); pSpouseLineDim.alpha = 70
+        pSpouseLineWidowed.color = Color.parseColor("#8A837A")
+        pSpouseLineWidowedDim.color = Color.parseColor("#8A837A"); pSpouseLineWidowedDim.alpha = 70
+        pSpouseLineEnded.color = Color.parseColor("#8A837A")
+        pSpouseLineEndedDim.color = Color.parseColor("#8A837A"); pSpouseLineEndedDim.alpha = 70
+        pGoldPathLine.color = Color.parseColor("#D98A4E")
+        pMaritalPillBg.color = Color.parseColor("#23201D")
+        pMaritalPillBorder.color = Color.parseColor("#D98A4E")
+        pMaritalPillText.color = Color.parseColor("#E9AE7D")
+        pMaritalPillBgDim.color = Color.parseColor("#23201D"); pMaritalPillBgDim.alpha = 80
+        pMaritalPillBorderDim.color = Color.parseColor("#D98A4E"); pMaritalPillBorderDim.alpha = 80
+        pMaritalPillTextDim.color = Color.parseColor("#E9AE7D"); pMaritalPillTextDim.alpha = 80
+        pInLawBadgeBg.color = Color.parseColor("#23201D")
+        pInLawBadgeBorder.color = Color.parseColor("#D98A4E")
+        pInLawBadgeText.color = Color.parseColor("#E9AE7D")
+        pTitleBg.color = Color.parseColor("#23201D")
+        pTitleBorder.color = Color.parseColor("#D98A4E")
+        pTitleText.color = Color.parseColor("#E9AE7D")
+        pTitleBgDim.color = Color.parseColor("#23201D"); pTitleBgDim.alpha = 70
+        pTitleBorderDim.color = Color.parseColor("#D98A4E"); pTitleBorderDim.alpha = 70
+        pTitleTextDim.color = Color.parseColor("#E9AE7D"); pTitleTextDim.alpha = 70
+        pDeceasedTitleBg.color = Color.parseColor("#1D1D1E")
+        pDeceasedTitleBorder.color = Color.parseColor("#6E6A65")
+        pDeceasedTitleText.color = Color.parseColor("#D4CFC7")
+        pDeceasedTitleBgDim.color = Color.parseColor("#1D1D1E"); pDeceasedTitleBgDim.alpha = 70
+        pDeceasedTitleBorderDim.color = Color.parseColor("#6E6A65"); pDeceasedTitleBorderDim.alpha = 70
+        pDeceasedTitleTextDim.color = Color.parseColor("#D4CFC7"); pDeceasedTitleTextDim.alpha = 70
+        pMemBg.color = Color.parseColor("#262422")
+        pPersonABadge.color = Color.parseColor("#D98A4E")
+        pPersonBBadge.color = Color.parseColor("#5FA882")
+        pBloodlineBadge.color = Color.parseColor("#E9AE7D")
+        pMrcaBadge.color = Color.parseColor("#D98A4E")
+        pFab.color = Color.parseColor("#D98A4E")
+        pFabIcon.color = Color.parseColor("#14100C")
+        pEmpty.color = Color.parseColor("#A89F94")
+        pEmptySub.color = Color.parseColor("#746B62")
+        pCheckBg.color = Color.parseColor("#5FA882")
+        pAddBtn.color = Color.parseColor("#5FA882")
+        pAddBtnBorder.color = Color.parseColor("#11100E")
         pAddBtnBorder.strokeWidth = 2.0f * dp
-        pLensBadgeBg.color = Color.parseColor("#0F2A1E")
-        pLensBadgeBorder.color = Color.parseColor("#34D399")
-        pLensBadgeTxt.color = Color.parseColor("#6EE7B7")
-        pAdoptiveNodeBadgeBg.color = Color.parseColor("#2A2312")
-        pAdoptiveNodeBadgeBorder.color = Color.parseColor("#D4A359")
-        pAdoptiveNodeBadgeTxt.color = Color.parseColor("#F0C36D")
-        pAdoptiveFocusArcGlow.color = Color.parseColor("#33F0C36D")
-        pAdoptiveFocusArc.color = Color.parseColor("#F0C36D")
-        pAdoptiveArcPillBg.color = Color.parseColor("#1D190E")
-        pAdoptiveArcPillBorder.color = Color.parseColor("#F0C36D")
-        pAdoptiveArcPillTxt.color = Color.parseColor("#F0C36D")
-        pKinshipYouBg.color = Color.parseColor("#D4A359")
-        pKinshipYouBorder.color = Color.parseColor("#D4A359")
-        pKinshipYouTxt.color = Color.parseColor("#08130D")
-        pKinshipFemaleBg.color = Color.parseColor("#281A20")
-        pKinshipFemaleBorder.color = Color.parseColor("#8C5364")
-        pKinshipFemaleTxt.color = Color.parseColor("#E8A6B8")
-        pKinshipMaleBg.color = Color.parseColor("#15242E")
-        pKinshipMaleBorder.color = Color.parseColor("#426D8E")
-        pKinshipMaleTxt.color = Color.parseColor("#8EC2EC")
-        pKinshipNeutralBg.color = Color.parseColor("#13251C")
-        pKinshipNeutralBorder.color = Color.parseColor("#264534")
-        pKinshipNeutralTxt.color = Color.parseColor("#D8E2DC")
+        pLensBadgeBg.color = Color.parseColor("#18241D")
+        pLensBadgeBorder.color = Color.parseColor("#5FA882")
+        pLensBadgeTxt.color = Color.parseColor("#88CCA8")
+        pAdoptiveNodeBadgeBg.color = Color.parseColor("#29231C")
+        pAdoptiveNodeBadgeBorder.color = Color.parseColor("#D98A4E")
+        pAdoptiveNodeBadgeTxt.color = Color.parseColor("#E9AE7D")
+        pTwinLine.color = Color.parseColor("#D98A4E"); pTwinLine.strokeWidth = 2.4f * dp
+        pTwinLineDim.color = Color.parseColor("#D98A4E"); pTwinLineDim.alpha = 70; pTwinLineDim.strokeWidth = 2.0f * dp
+        pTwinApexDot.color = Color.parseColor("#D98A4E")
+        pTwinPillBg.color = Color.parseColor("#29231C")
+        pTwinPillBorder.color = Color.parseColor("#D98A4E"); pTwinPillBorder.strokeWidth = 1.1f * dp
+        pTwinPillTxt.color = Color.parseColor("#E9AE7D"); pTwinPillTxt.textSize = 7.8f * sp
+        pBirthOrderPillBg.color = Color.parseColor("#29231C")
+        pBirthOrderPillBorder.color = Color.parseColor("#D98A4E"); pBirthOrderPillBorder.strokeWidth = 1.1f * dp
+        pBirthOrderPillTxt.color = Color.parseColor("#E9AE7D"); pBirthOrderPillTxt.textSize = 8.2f * sp
+        pAdoptiveFocusArcGlow.color = Color.parseColor("#33E9AE7D")
+        pAdoptiveFocusArc.color = Color.parseColor("#E9AE7D")
+        pAdoptiveArcPillBg.color = Color.parseColor("#231D16")
+        pAdoptiveArcPillBorder.color = Color.parseColor("#E9AE7D")
+        pAdoptiveArcPillTxt.color = Color.parseColor("#E9AE7D")
+        pKinshipYouBg.color = Color.parseColor("#D98A4E")
+        pKinshipYouBorder.color = Color.parseColor("#D98A4E")
+        pKinshipYouTxt.color = Color.parseColor("#14100C")
+        pKinshipFemaleBg.color = Color.parseColor("#2B1D23")
+        pKinshipFemaleBorder.color = Color.parseColor("#8A4F63")
+        pKinshipFemaleTxt.color = Color.parseColor("#F0C9D6")
+        pKinshipMaleBg.color = Color.parseColor("#19222C")
+        pKinshipMaleBorder.color = Color.parseColor("#4A6E8E")
+        pKinshipMaleTxt.color = Color.parseColor("#BDD7EE")
+        pKinshipNeutralBg.color = Color.parseColor("#23201D")
+        pKinshipNeutralBorder.color = Color.parseColor("#403932")
+        pKinshipNeutralTxt.color = Color.parseColor("#E6E0D8")
         applyConceptADarkColors()
     }
 
@@ -4231,6 +4280,15 @@ class FamilyTreeView @JvmOverloads constructor(
             pLensBadgeBg.color = Color.parseColor("#FFFBEB")
             pLensBadgeBorder.color = Color.parseColor("#B45309")
             pLensBadgeTxt.color = Color.parseColor("#92400E")
+            pTwinLine.color = Color.parseColor("#A94D0B"); pTwinLine.strokeWidth = 2.4f * dp
+            pTwinLineDim.color = Color.parseColor("#A94D0B"); pTwinLineDim.alpha = 70; pTwinLineDim.strokeWidth = 2.0f * dp
+            pTwinApexDot.color = Color.parseColor("#A94D0B")
+            pTwinPillBg.color = Color.parseColor("#F7E8D2")
+            pTwinPillBorder.color = Color.parseColor("#A94D0B"); pTwinPillBorder.strokeWidth = 1.0f * dp
+            pTwinPillTxt.color = Color.parseColor("#A94D0B"); pTwinPillTxt.textSize = 7.8f * sp
+            pBirthOrderPillBg.color = Color.parseColor("#F7E8D2")
+            pBirthOrderPillBorder.color = Color.parseColor("#A94D0B"); pBirthOrderPillBorder.strokeWidth = 1.0f * dp
+            pBirthOrderPillTxt.color = Color.parseColor("#A94D0B"); pBirthOrderPillTxt.textSize = 8.2f * sp
             pPersonABadge.color = Color.parseColor("#B45309")
             pPersonBBadge.color = Color.parseColor("#9F2B48")
             pBloodlineBadge.color = Color.parseColor("#92400E")
@@ -4275,6 +4333,13 @@ class FamilyTreeView @JvmOverloads constructor(
     private val sharedLinePath = Path()
     private val sharedPedigreePath = Path()
     private var activeBloodlineLens: String = "ALL"
+    private var showBirthOrderChips: Boolean = false
+
+    fun setShowBirthOrderChips(show: Boolean) {
+        if (showBirthOrderChips == show) return
+        showBirthOrderChips = show
+        invalidate()
+    }
 
     // Precomputed Card Display Cache
     data class CardDisplayData(
@@ -4287,7 +4352,8 @@ class FamilyTreeView @JvmOverloads constructor(
         val bloodBadgeText: String = "",
         val isVerifiedConsanguineousBirth: Boolean = false,
         val isDimmedByLens: Boolean = false,
-        val shortKinshipLabel: String = ""
+        val shortKinshipLabel: String = "",
+        val birthOrderBadgeText: String = ""
     )
     private val cardDisplayCache = mutableMapOf<String, CardDisplayData>()
 
@@ -4315,6 +4381,15 @@ class FamilyTreeView @JvmOverloads constructor(
         val isNonBiological: Boolean = false
     )
 
+    private data class PrecomputedTwinFork(
+        val apexX: Float,
+        val yBus: Float,
+        val apexY: Float,
+        val childDrops: List<PrecomputedChildDrop>,
+        val isIdentical: Boolean,
+        val label: String
+    )
+
     private data class PrecomputedFamilyBus(
         val primaryId: String,
         val spouseId: String?,
@@ -4326,7 +4401,8 @@ class FamilyTreeView @JvmOverloads constructor(
         val childDrops: List<PrecomputedChildDrop>,
         val bridgeTargetX: Float = (busLeft + busRight) / 2f,
         val bridgeStepY: Float = (dropStartY + yBus) / 2f,
-        val hasSteppedBridge: Boolean = false
+        val hasSteppedBridge: Boolean = false,
+        val twinForks: List<PrecomputedTwinFork> = emptyList()
     )
 
     private data class PrecomputedFallbackLine(
@@ -4749,9 +4825,13 @@ class FamilyTreeView @JvmOverloads constructor(
     }
 
     fun frameTracePath() {
+        if (width <= 0 || height <= 0) {
+            post { frameTracePath() }
+            return
+        }
         val targetIds = highlightIds + mrcaPersonIds + listOfNotNull(mrcaPersonId, tracePersonAId, tracePersonBId)
         val targetPoints = targetIds.mapNotNull { posMap[it] }
-        if (targetPoints.isEmpty() || width <= 0 || height <= 0) return
+        if (targetPoints.isEmpty()) return
 
         val minX = targetPoints.minOf { it.x } - CARD_W
         val maxX = targetPoints.maxOf { it.x } + CARD_W
@@ -4761,16 +4841,17 @@ class FamilyTreeView @JvmOverloads constructor(
         val pathW = maxOf(maxX - minX, CARD_W * 2)
         val pathH = maxOf(maxY - minY, CARD_H * 2)
 
-        val fitScaleX = width * 0.85f / pathW
-        val fitScaleY = height * 0.85f / pathH
-        val newScale = minOf(fitScaleX, fitScaleY).coerceIn(0.15f, 1.5f)
+        val fitScaleX = width * 0.82f / pathW
+        val fitScaleY = height * 0.72f / pathH
+        val newScale = minOf(fitScaleX, fitScaleY).coerceIn(0.15f, 1.15f)
 
         val midX = (minX + maxX) / 2f
         val midY = (minY + maxY) / 2f
 
+        cameraAnimator?.cancel()
         scaleFactor = newScale
         offsetX = (width / 2f - midX) - (width - canvasW) / 2f
-        offsetY = (height / 2f - midY) - MARGIN / 2f
+        offsetY = (height * 0.52f - midY) - MARGIN / 2f
         invalidate()
     }
 
@@ -4785,7 +4866,13 @@ class FamilyTreeView @JvmOverloads constructor(
                 op.formerSpouseIds != np.formerSpouseIds ||
                 op.gender != np.gender ||
                 op.fatherRelationshipType != np.fatherRelationshipType ||
-                op.motherRelationshipType != np.motherRelationshipType
+                op.motherRelationshipType != np.motherRelationshipType ||
+                op.birthDate != np.birthDate ||
+                op.birthOrder != np.birthOrder ||
+                op.birthType != np.birthType ||
+                op.multipleBirthOrder != np.multipleBirthOrder ||
+                op.twinGroupId != np.twinGroupId ||
+                op.isIdenticalTwin != np.isIdenticalTwin
             ) {
                 return false
             }
@@ -5206,6 +5293,19 @@ class FamilyTreeView @JvmOverloads constructor(
             emptyMap()
         }
 
+        // Pre-group biological children by parent pair for O(N) birth-order rank chip calculation
+        val siblingsByParentKey = mutableMapOf<String, MutableList<Person>>()
+        allPersons.forEach { member ->
+            val fId = member.effectiveBiologicalFatherId()?.trim()?.lowercase().orEmpty()
+            val mId = member.effectiveBiologicalMotherId()?.trim()?.lowercase().orEmpty()
+            if (fId.isNotEmpty() || mId.isNotEmpty()) {
+                siblingsByParentKey.getOrPut("$fId|$mId") { mutableListOf() }.add(member)
+            }
+        }
+        val sortedSiblingsByKey = siblingsByParentKey.mapValues { (_, list) ->
+            com.example.btproject2.engine.BirthOrderEngine.sortSiblings(list)
+        }
+
         allPersons.forEach { p ->
             val hideIdentity = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideIdentity(p, treePrivacy, roleForMask)
             val suffixNorm = com.example.btproject2.utils.PhilippineNameRules.normalizeSuffix(p.suffix)
@@ -5273,6 +5373,12 @@ class FamilyTreeView @JvmOverloads constructor(
                 }
             } else ""
 
+            val pKey = "${p.effectiveBiologicalFatherId()?.trim()?.lowercase().orEmpty()}|${p.effectiveBiologicalMotherId()?.trim()?.lowercase().orEmpty()}"
+            val sibGroup = if (pKey != "|") sortedSiblingsByKey[pKey].orEmpty() else emptyList()
+            val birthOrderBadge = if (hideIdentity) "" else {
+                com.example.btproject2.engine.BirthOrderEngine.formatCompactRankChip(p, sibGroup).orEmpty()
+            }
+
             cardDisplayCache[p.id] = CardDisplayData(
                 displayFirstName = first,
                 displayLastName = last,
@@ -5283,7 +5389,8 @@ class FamilyTreeView @JvmOverloads constructor(
                 bloodBadgeText = badgeText,
                 isVerifiedConsanguineousBirth = p.isVerifiedConsanguineousBirth,
                 isDimmedByLens = isDimmed,
-                shortKinshipLabel = shortKinshipLabel
+                shortKinshipLabel = shortKinshipLabel,
+                birthOrderBadgeText = birthOrderBadge
             )
         }
     }
@@ -5705,7 +5812,7 @@ class FamilyTreeView @JvmOverloads constructor(
                     }
                     val yBus = rawYBus.coerceIn(minSafeY, maxSafeY)
 
-                    val childDrops = childDropsRaw.map { (cid, cPos, targetY) ->
+                    val allChildDrops = childDropsRaw.map { (cid, cPos, targetY) ->
                         val childObj = byCanonId[cid.trim().lowercase()]
                         val isNonBio = if (childObj != null) {
                             isNonBiologicalLink(childObj, u.leftPersonId, u.rightPersonId)
@@ -5721,8 +5828,48 @@ class FamilyTreeView @JvmOverloads constructor(
                         )
                     }
 
-                    val busLeft = minOf(dropX, childDrops.minOf { it.x })
-                    val busRight = maxOf(dropX, childDrops.maxOf { it.x })
+                    // Detect Multiple-Birth clusters (Twins / Triplets — PSA Form 102 Items 5a-5b)
+                    // and upgrade them to standard McGoldrick & Gerson Genogram V-Forks (/\)
+                    val unionChildPersons = childDropsRaw.mapNotNull { (cid, _, _) -> byCanonId[cid.trim().lowercase()] }
+                    val twinClusters = com.example.btproject2.engine.BirthOrderEngine.detectMultipleBirthClusters(unionChildPersons)
+                    val dropByCanonId = allChildDrops.associateBy { it.childId.trim().lowercase() }
+                    val clusteredChildCanons = mutableSetOf<String>()
+                    val twinForks = mutableListOf<PrecomputedTwinFork>()
+
+                    for (cluster in twinClusters) {
+                        val clusterDrops = cluster.memberIds.mapNotNull { dropByCanonId[it.trim().lowercase()] }
+                        if (clusterDrops.size < 2) continue
+                        clusterDrops.forEach { clusteredChildCanons.add(it.childId.trim().lowercase()) }
+                        val minX = clusterDrops.minOf { it.x }
+                        val maxX = clusterDrops.maxOf { it.x }
+                        val minTargetY = clusterDrops.minOf { it.targetY }
+                        val apexX = (minX + maxX) / 2f
+                        val stemDrop = minOf(15f * dp, ((minTargetY - yBus) * 0.34f).coerceAtLeast(6f * dp))
+                        val apexY = (yBus + stemDrop).coerceAtMost(minTargetY - 12f * dp)
+                        val forkLabel = when {
+                            cluster.birthType.equals("Triplet", ignoreCase = true) -> "TRIPLETS"
+                            cluster.isIdentical -> "IDENTICAL TWINS"
+                            else -> "TWINS"
+                        }
+                        twinForks.add(
+                            PrecomputedTwinFork(
+                                apexX = apexX,
+                                yBus = yBus,
+                                apexY = apexY,
+                                childDrops = clusterDrops.sortedBy { it.x },
+                                isIdentical = cluster.isIdentical,
+                                label = forkLabel
+                            )
+                        )
+                    }
+
+                    val singleChildDrops = allChildDrops.filter { it.childId.trim().lowercase() !in clusteredChildCanons }
+                    val busAnchorXs = mutableListOf(dropX)
+                    singleChildDrops.forEach { busAnchorXs.add(it.x) }
+                    twinForks.forEach { busAnchorXs.add(it.apexX) }
+                    val busLeft = busAnchorXs.minOrNull() ?: dropX
+                    val busRight = busAnchorXs.maxOrNull() ?: dropX
+
                     precomputedBuses.add(
                         PrecomputedFamilyBus(
                             primaryId = u.leftPersonId,
@@ -5732,10 +5879,11 @@ class FamilyTreeView @JvmOverloads constructor(
                             yBus = yBus,
                             busLeft = busLeft,
                             busRight = busRight,
-                            childDrops = childDrops,
+                            childDrops = singleChildDrops,
                             bridgeTargetX = dropX,
                             bridgeStepY = yBus,
-                            hasSteppedBridge = false
+                            hasSteppedBridge = false,
+                            twinForks = twinForks
                         )
                     )
                     if (isOrganizeMode) {
@@ -6205,13 +6353,16 @@ class FamilyTreeView @JvmOverloads constructor(
             }
         }
 
-        // 2. Orthogonal Parent Drop -> Horizontal Sibling Bus -> Child Medallion Drops
+        // 2. Orthogonal Parent Drop -> Horizontal Sibling Bus -> Child Medallion Drops & Genogram Twin V-Forks
         for (i in 0 until precomputedBuses.size) {
             val bus = precomputedBuses[i]
-            val minBusX = minOf(bus.dropX, bus.busLeft, bus.bridgeTargetX)
-            val maxBusX = maxOf(bus.dropX, bus.busRight, bus.bridgeTargetX)
-            val minBusY = minOf(bus.dropStartY, bus.yBus, bus.bridgeStepY)
-            val maxBusY = maxOf(bus.dropStartY, bus.yBus, bus.bridgeStepY, bus.childDrops.maxOfOrNull { it.targetY } ?: bus.yBus)
+            val twinMinX = bus.twinForks.minOfOrNull { tf -> tf.childDrops.minOfOrNull { it.x } ?: tf.apexX } ?: bus.busLeft
+            val twinMaxX = bus.twinForks.maxOfOrNull { tf -> tf.childDrops.maxOfOrNull { it.x } ?: tf.apexX } ?: bus.busRight
+            val twinMaxY = bus.twinForks.maxOfOrNull { tf -> tf.childDrops.maxOfOrNull { it.targetY } ?: tf.apexY } ?: bus.yBus
+            val minBusX = minOf(bus.dropX, bus.busLeft, bus.bridgeTargetX, twinMinX)
+            val maxBusX = maxOf(bus.dropX, bus.busRight, bus.bridgeTargetX, twinMaxX)
+            val minBusY = minOf(bus.dropStartY, bus.yBus, bus.bridgeStepY) - 22f * dp
+            val maxBusY = maxOf(bus.dropStartY, bus.yBus, bus.bridgeStepY, bus.childDrops.maxOfOrNull { it.targetY } ?: bus.yBus, twinMaxY)
             if (maxBusX < cullLeft || minBusX > cullRight || maxBusY < cullTop || minBusY > cullBottom) continue
 
             val isParentOnTrace = isTraceMode && (
@@ -6225,8 +6376,10 @@ class FamilyTreeView @JvmOverloads constructor(
             val isParentDimmedByLens = !isTraceMode && activeBloodlineLens != "ALL" &&
                 (cardDisplayCache[bus.primaryId]?.isDimmedByLens != false) &&
                 (bus.spouseId == null || cardDisplayCache[bus.spouseId]?.isDimmedByLens != false)
+            val allBusChildren = bus.childDrops + bus.twinForks.flatMap { it.childDrops }
             val allChildrenDimmedByLens = !isTraceMode && activeBloodlineLens != "ALL" &&
-                bus.childDrops.all { cardDisplayCache[it.childId]?.isDimmedByLens == true }
+                allBusChildren.isNotEmpty() &&
+                allBusChildren.all { cardDisplayCache[it.childId]?.isDimmedByLens == true }
 
             val busBasePaint = if (isTraceMode || isParentDimmedByLens || allChildrenDimmedByLens) pLineDim else pLine
             canvas.drawLine(bus.dropX, bus.dropStartY, bus.dropX, bus.yBus, busBasePaint)
@@ -6261,6 +6414,73 @@ class FamilyTreeView @JvmOverloads constructor(
                         else -> pLine
                     }
                     canvas.drawLine(drop.x, drop.yBus, drop.x, drop.targetY, cLinePaint)
+                }
+            }
+
+            // Genogram Multiple-Birth V-Forks (/\ for Fraternal Twins/Triplets, A-crossbar for Identical Twins)
+            for (tfIdx in 0 until bus.twinForks.size) {
+                val tf = bus.twinForks[tfIdx]
+                val allTwinsDimmed = isTraceMode || isParentDimmedByLens ||
+                    (!isTraceMode && activeBloodlineLens != "ALL" && tf.childDrops.all { cardDisplayCache[it.childId]?.isDimmedByLens == true })
+                val stemPaint = if (allTwinsDimmed) pTwinLineDim else pTwinLine
+
+                // Shared stem from sibling bus down to the shared birth-event apex
+                canvas.drawLine(tf.apexX, tf.yBus, tf.apexX, tf.apexY, stemPaint)
+
+                // Diagonal diverging branches from shared apex to each twin/triplet medallion
+                for (k in 0 until tf.childDrops.size) {
+                    val drop = tf.childDrops[k]
+                    val isChildOnTrace = isTraceMode && (highlightIds.contains(drop.childId) || drop.childId == mrcaPersonId || mrcaPersonIds.contains(drop.childId))
+                    val isSegmentTrace = isParentOnTrace && isChildOnTrace
+                    val isChildLensDimmed = !isTraceMode && activeBloodlineLens != "ALL" &&
+                        (cardDisplayCache[drop.childId]?.isDimmedByLens == true || isParentDimmedByLens)
+
+                    if (isSegmentTrace) {
+                        sharedTracePath.reset()
+                        sharedTracePath.moveTo(bus.dropX, bus.dropStartY)
+                        sharedTracePath.lineTo(bus.dropX, bus.yBus)
+                        sharedTracePath.lineTo(tf.apexX, tf.yBus)
+                        sharedTracePath.lineTo(tf.apexX, tf.apexY)
+                        sharedTracePath.lineTo(drop.x, drop.targetY)
+                        canvas.drawPath(sharedTracePath, pGoldPathGlow)
+                        canvas.drawPath(sharedTracePath, pGoldPathLine)
+                    } else {
+                        val branchPaint = if (isTraceMode || isChildLensDimmed) pTwinLineDim else pTwinLine
+                        canvas.drawLine(tf.apexX, tf.apexY, drop.x, drop.targetY, branchPaint)
+                    }
+                }
+
+                // Official Identical (Monozygotic) Twin Horizontal Crossbar connecting the outer V-fork legs
+                if (tf.isIdentical && tf.childDrops.size >= 2) {
+                    val leftDrop = tf.childDrops.first()
+                    val rightDrop = tf.childDrops.last()
+                    val frac = 0.50f
+                    val crossLeftX = tf.apexX + (leftDrop.x - tf.apexX) * frac
+                    val crossLeftY = tf.apexY + (leftDrop.targetY - tf.apexY) * frac
+                    val crossRightX = tf.apexX + (rightDrop.x - tf.apexX) * frac
+                    val crossRightY = tf.apexY + (rightDrop.targetY - tf.apexY) * frac
+                    val crossY = (crossLeftY + crossRightY) / 2f
+                    canvas.drawLine(crossLeftX, crossY, crossRightX, crossY, stemPaint)
+                }
+
+                // Shared Birth-Event Apex Dot
+                val prevDotAlpha = pTwinApexDot.alpha
+                pTwinApexDot.alpha = if (allTwinsDimmed) 85 else 255
+                canvas.drawCircle(tf.apexX, tf.apexY, 4.0f * dp, pTwinApexDot)
+                pTwinApexDot.alpha = prevDotAlpha
+
+                // Restrained Twin / Identical Twins Pill neatly centered above the bus apex
+                if (!allTwinsDimmed) {
+                    val pillH = 14.5f * dp
+                    val pillBot = tf.yBus - 4.5f * dp
+                    val pillTop = pillBot - pillH
+                    val halfW = maxOf(26f * dp, pTwinPillTxt.measureText(tf.label) / 2f + 6.5f * dp)
+                    tempLensRect.set(tf.apexX - halfW, pillTop, tf.apexX + halfW, pillBot)
+                    canvas.drawRoundRect(tempLensRect, pillH / 2f, pillH / 2f, pTwinPillBg)
+                    canvas.drawRoundRect(tempLensRect, pillH / 2f, pillH / 2f, pTwinPillBorder)
+                    val fm = pTwinPillTxt.fontMetrics
+                    val txtY = (pillTop + pillBot) / 2f - (fm.ascent + fm.descent) / 2f
+                    canvas.drawText(tf.label, tf.apexX, txtY, pTwinPillTxt)
                 }
             }
         }
@@ -6751,18 +6971,33 @@ class FamilyTreeView @JvmOverloads constructor(
         }
 
         // Guardrail 1: Compact gold Adoptive badge on child node card
+        var nextBadgeTop = when {
+            cached?.isVerifiedConsanguineousBirth == true -> (if (drewLensPill) lensPillBottom + 20f * dp else avatarCy + r + 52f * dp)
+            drewLensPill -> lensPillBottom + 3f * dp
+            else -> avatarCy + r + 35f * dp
+        }
         if ((p.hasDualAdoptiveParentage() || p.effectiveAdoptiveFatherId() != null || p.effectiveAdoptiveMotherId() != null) && !shouldDim) {
-            val baseOffset = when {
-                cached?.isVerifiedConsanguineousBirth == true -> (if (drewLensPill) lensPillBottom + 20f * dp else avatarCy + r + 52f * dp)
-                drewLensPill -> lensPillBottom + 3f * dp
-                else -> avatarCy + r + 35f * dp
-            }
-            val aBot = baseOffset + 15f * dp
+            val aBot = nextBadgeTop + 15f * dp
             val aHalfW = maxOf(34f * dp, pAdoptiveNodeBadgeTxt.measureText("ADOPTIVE") / 2f + 7f * dp)
-            tempAdoptivePillRect.set(cx - aHalfW, baseOffset, cx + aHalfW, aBot)
+            tempAdoptivePillRect.set(cx - aHalfW, nextBadgeTop, cx + aHalfW, aBot)
             canvas.drawRoundRect(tempAdoptivePillRect, 7.5f * dp, 7.5f * dp, pAdoptiveNodeBadgeBg)
             canvas.drawRoundRect(tempAdoptivePillRect, 7.5f * dp, 7.5f * dp, pAdoptiveNodeBadgeBorder)
             canvas.drawText("ADOPTIVE", cx, aBot - 4.2f * dp, pAdoptiveNodeBadgeTxt)
+            nextBadgeTop = aBot + 3f * dp
+        }
+
+        // Direction 1 Toggleable Birth Order Rank Chip (1st · Eldest, 2nd, Twin 1, Twin 2)
+        val birthOrderText = cached?.birthOrderBadgeText
+        if (showBirthOrderChips && !birthOrderText.isNullOrEmpty() && !shouldDim) {
+            val boH = 14.5f * dp
+            val boBot = nextBadgeTop + boH
+            val boHalfW = maxOf(24f * dp, pBirthOrderPillTxt.measureText(birthOrderText) / 2f + 6.5f * dp)
+            tempLensRect.set(cx - boHalfW, nextBadgeTop, cx + boHalfW, boBot)
+            canvas.drawRoundRect(tempLensRect, boH / 2f, boH / 2f, pBirthOrderPillBg)
+            canvas.drawRoundRect(tempLensRect, boH / 2f, boH / 2f, pBirthOrderPillBorder)
+            val fm = pBirthOrderPillTxt.fontMetrics
+            val txtY = (nextBadgeTop + boBot) / 2f - (fm.ascent + fm.descent) / 2f
+            canvas.drawText(birthOrderText, cx, txtY, pBirthOrderPillTxt)
         }
     }
 
@@ -7291,13 +7526,13 @@ class FamilyTreeView @JvmOverloads constructor(
                 canvas.scale(scale, scale)
             }
 
-            val bgColor = if (isDarkMode) Color.parseColor("#0A1810") else Color.parseColor("#F7F3EA")
-            val cardColor = if (isDarkMode) Color.parseColor("#11261B") else Color.parseColor("#FFFDF8")
-            val borderColor = if (isDarkMode) Color.parseColor("#D4A359") else Color.parseColor("#A94D0B")
-            val titleColor = if (isDarkMode) Color.parseColor("#F5F1E9") else Color.parseColor("#221B15")
-            val subColor = if (isDarkMode) Color.parseColor("#D4A359") else Color.parseColor("#A94D0B")
-            val metaColor = if (isDarkMode) Color.parseColor("#9CB2A5") else Color.parseColor("#5A5045")
-            val legDivider = if (isDarkMode) Color.parseColor("#213C2D") else Color.parseColor("#DDD2BE")
+            val bgColor = if (isDarkMode) Color.parseColor("#11100E") else Color.parseColor("#F7F3EA")
+            val cardColor = if (isDarkMode) Color.parseColor("#1A1816") else Color.parseColor("#FFFDF8")
+            val borderColor = if (isDarkMode) Color.parseColor("#D98A4E") else Color.parseColor("#A94D0B")
+            val titleColor = if (isDarkMode) Color.parseColor("#F2EDE6") else Color.parseColor("#221B15")
+            val subColor = if (isDarkMode) Color.parseColor("#D98A4E") else Color.parseColor("#A94D0B")
+            val metaColor = if (isDarkMode) Color.parseColor("#A89F94") else Color.parseColor("#5A5045")
+            val legDivider = if (isDarkMode) Color.parseColor("#2E2A25") else Color.parseColor("#DDD2BE")
 
             canvas.drawColor(bgColor)
 
@@ -7398,7 +7633,7 @@ class FamilyTreeView @JvmOverloads constructor(
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val solidLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isDarkMode) Color.parseColor("#1D9E75") else bioColor
+            color = if (isDarkMode) Color.parseColor("#6B6257") else bioColor
             strokeWidth = 3f * scale
         }
         val adoptLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -7554,11 +7789,11 @@ class FamilyTreeView @JvmOverloads constructor(
             val footerH = 22f
             val tileRect = RectF(margin, margin + headerH, pageW - margin, pageH - margin - footerH)
 
-            val paperBg = if (isDarkMode) Color.parseColor("#0A1810") else Color.parseColor("#FAF7F0")
-            val accent = if (isDarkMode) Color.parseColor("#D4A359") else Color.parseColor("#A94D0B")
-            val ink = if (isDarkMode) Color.parseColor("#F5F1E9") else Color.parseColor("#221B15")
-            val muted = if (isDarkMode) Color.parseColor("#9CB2A5") else Color.parseColor("#665B4F")
-            val border = if (isDarkMode) Color.parseColor("#213C2D") else Color.parseColor("#DDD2BE")
+            val paperBg = if (isDarkMode) Color.parseColor("#11100E") else Color.parseColor("#FAF7F0")
+            val accent = if (isDarkMode) Color.parseColor("#D98A4E") else Color.parseColor("#A94D0B")
+            val ink = if (isDarkMode) Color.parseColor("#F2EDE6") else Color.parseColor("#221B15")
+            val muted = if (isDarkMode) Color.parseColor("#A89F94") else Color.parseColor("#665B4F")
+            val border = if (isDarkMode) Color.parseColor("#2E2A25") else Color.parseColor("#DDD2BE")
 
             val tileWWorld = worldW / cols.toFloat()
             val tileHWorld = worldH / rows.toFloat()

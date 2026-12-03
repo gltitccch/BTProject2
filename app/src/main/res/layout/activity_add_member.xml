@@ -789,6 +789,9 @@
                             android:layout_marginTop="8dp"
                             android:visibility="gone" />
                     </LinearLayout>
+
+                    <!-- Quiet Optional PSA Birth Certificate Auto-Fill Helper (Step 1) -->
+                    <include layout="@layout/include_psa_step1_helper" />
                 </LinearLayout>
             </ScrollView>
 
@@ -1613,6 +1616,8 @@
                             android:layout_height="wrap_content"
                             android:visibility="gone" />
 
+                        <include layout="@layout/include_birth_order_section" />
+
                         <!-- Vital Status Card -->
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -2032,6 +2037,9 @@
                                 android:src="@drawable/ic_kt_chevron_right"
                                 android:contentDescription="Attach Record" />
                         </LinearLayout>
+
+                        <!-- Inline PSA Birth Certificate Reference Reaction Card (Step 3) -->
+                        <include layout="@layout/include_psa_live_guard" />
 
                         <EditText
                             android:id="@+id/etBiography"

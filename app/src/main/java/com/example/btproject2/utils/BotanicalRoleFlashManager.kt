@@ -176,7 +176,7 @@ object BotanicalRoleFlashManager {
             val rootOverlay = rootView.findViewById<View?>(R.id.rootBotanicalFlashOverlay)
 
             val isDark = ThemePreferences.isDarkTheme(activity)
-            val mainTextHex = if (isDark) "#F4F7F4" else "#1C241E"
+            val mainTextHex = if (isDark) "#F2EDE6" else "#1C241E"
             applyThemePalette(activity, rootView)
 
             // Guarantee Georgia Serif Bold on the modal title (Matches Photo 2)
@@ -211,7 +211,7 @@ object BotanicalRoleFlashManager {
                 val tv = statusViews.getOrNull(idx) ?: return@forEachIndexed
                 tv.text = item.statusText
                 tv.setTextColor(
-                    if (item.isUnlocked) Color.parseColor("#34D399") else Color.parseColor("#D4AF37")
+                    if (item.isUnlocked) Color.parseColor("#5FA882") else Color.parseColor("#D98A4E")
                 )
             }
 
@@ -401,13 +401,13 @@ object BotanicalRoleFlashManager {
         val isDark = ThemePreferences.isDarkTheme(context)
         val density = context.resources.displayMetrics.density
 
-        // Exact CSS variables from kintrace_role_badge_flash_prototype.html (:root vs body.light-theme)
-        val bgCard = Color.parseColor(if (isDark) "#0C1C13" else "#FDFBF7")
-        val bgSurface = Color.parseColor(if (isDark) "#132B1E" else "#EAE4D7")
-        val borderEmerald = Color.parseColor(if (isDark) "#1E3F2B" else "#C9BFA8")
-        val gold = Color.parseColor(if (isDark) "#D4AF37" else "#9A5B13")
-        val textMain = Color.parseColor(if (isDark) "#F4F7F4" else "#1C241E")
-        val textMuted = Color.parseColor(if (isDark) "#9DB2A4" else "#57635A")
+        // Warm Obsidian & Linen Ink (Dark) vs Light Linen (Light)
+        val bgCard = Color.parseColor(if (isDark) "#161412" else "#FDFBF7")
+        val bgSurface = Color.parseColor(if (isDark) "#1E1B18" else "#EAE4D7")
+        val borderEmerald = Color.parseColor(if (isDark) "#2E2A25" else "#C9BFA8")
+        val gold = Color.parseColor(if (isDark) "#D98A4E" else "#9A5B13")
+        val textMain = Color.parseColor(if (isDark) "#F2EDE6" else "#1C241E")
+        val textMuted = Color.parseColor(if (isDark) "#A89F94" else "#57635A")
 
         rootView.findViewById<View?>(R.id.cardBotanicalFlashModal)?.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -441,8 +441,8 @@ object BotanicalRoleFlashManager {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 12f * density
-                setColor(Color.parseColor("#1434D399"))
-                setStroke((1f * density).toInt().coerceAtLeast(1), Color.parseColor("#66D4AF37"))
+                setColor(Color.parseColor("#14D98A4E"))
+                setStroke((1f * density).toInt().coerceAtLeast(1), Color.parseColor("#66D98A4E"))
             }
         }
 
@@ -451,7 +451,7 @@ object BotanicalRoleFlashManager {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 14f * density
-                setColor(if (isDark) Color.parseColor("#08140D") else Color.TRANSPARENT)
+                setColor(if (isDark) Color.parseColor("#1A1816") else Color.TRANSPARENT)
                 setStroke((1.5f * density).toInt().coerceAtLeast(1), borderEmerald)
             }
         }

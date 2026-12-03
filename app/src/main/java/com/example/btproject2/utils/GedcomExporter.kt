@@ -1,5 +1,6 @@
 package com.example.btproject2.utils
 
+import com.example.btproject2.BuildConfig
 import com.example.btproject2.models.Person
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -21,8 +22,26 @@ object GedcomExporter {
         "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
         "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"
     )
+    private val MONTH_NAME_TO_INDEX = mapOf(
+        "jan" to 0, "january" to 0,
+        "feb" to 1, "february" to 1,
+        "mar" to 2, "march" to 2,
+        "apr" to 3, "april" to 3,
+        "may" to 4,
+        "jun" to 5, "june" to 5,
+        "jul" to 6, "july" to 6,
+        "aug" to 7, "august" to 7,
+        "sep" to 8, "sept" to 8, "september" to 8,
+        "oct" to 9, "october" to 9,
+        "nov" to 10, "november" to 10,
+        "dec" to 11, "december" to 11
+    )
     private val ISO_FULL_REGEX = Regex("""^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$""")
     private val ISO_YM_REGEX = Regex("""^\s*(\d{4})-(\d{1,2})\s*$""")
+    private val US_SLASH_REGEX = Regex("""^\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*$""")
+    private val WORD_MDY_REGEX = Regex("""^\s*([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})\s*$""")
+    private val WORD_DMY_REGEX = Regex("""^\s*(\d{1,2})\s+([A-Za-z]+)\.?,?\s+(\d{4})\s*$""")
+    private val CIRCA_YEAR_REGEX = Regex("""^\s*(?:c\.|ca\.|abt\.?)\s*(\d{4})\s*$""", RegexOption.IGNORE_CASE)
     private val YEAR_ONLY_REGEX = Regex("""^\s*(\d{4})\s*$""")
     private const val MAX_GEDCOM_VALUE_LEN = 200
 
@@ -30,9 +49,10 @@ object GedcomExporter {
         val famId: String,
         val husbId: String?,
         val wifeId: String?,
-        val marriageDate: String = "",
-        val endDate: String = "",
-        val status: String = "Active",
+        var isMarried: Boolean = false,
+        var marriageDate: String = "",
+        var endDate: String = "",
+        var status: String = "Active",
         val childIds: MutableList<String> = mutableListOf()
     )
 
@@ -55,9 +75,41 @@ object GedcomExporter {
                 return "${MONTH_NAMES[monthIdx]} $year"
             }
         }
+        US_SLASH_REGEX.matchEntire(trimmed)?.let { m ->
+            val first = m.groupValues[1].toIntOrNull() ?: -1
+            val second = m.groupValues[2].toIntOrNull() ?: -1
+            val year = m.groupValues[3]
+            val (monthIdx, day) = when {
+                first in 1..12 && second in 1..31 -> (first - 1) to second
+                second in 1..12 && first in 1..31 -> (second - 1) to first
+                else -> -1 to -1
+            }
+            if (monthIdx in 0..11 && day in 1..31) {
+                return "$day ${MONTH_NAMES[monthIdx]} $year"
+            }
+        }
+        WORD_MDY_REGEX.matchEntire(trimmed)?.let { m ->
+            val monthIdx = MONTH_NAME_TO_INDEX[m.groupValues[1].lowercase(Locale.US)] ?: -1
+            val day = m.groupValues[2].toIntOrNull() ?: -1
+            val year = m.groupValues[3]
+            if (monthIdx in 0..11 && day in 1..31) {
+                return "$day ${MONTH_NAMES[monthIdx]} $year"
+            }
+        }
+        WORD_DMY_REGEX.matchEntire(trimmed)?.let { m ->
+            val day = m.groupValues[1].toIntOrNull() ?: -1
+            val monthIdx = MONTH_NAME_TO_INDEX[m.groupValues[2].lowercase(Locale.US)] ?: -1
+            val year = m.groupValues[3]
+            if (monthIdx in 0..11 && day in 1..31) {
+                return "$day ${MONTH_NAMES[monthIdx]} $year"
+            }
+        }
+        CIRCA_YEAR_REGEX.matchEntire(trimmed)?.let { m ->
+            return "ABT ${m.groupValues[1]}"
+        }
         YEAR_ONLY_REGEX.matchEntire(trimmed)?.let { return it.groupValues[1] }
 
-        // Already GEDCOM-style or freeform date: normalize month names uppercase when obvious
+        // Already GEDCOM-style or freeform date
         return trimmed
     }
 
@@ -74,7 +126,8 @@ object GedcomExporter {
             hideLivingProfiles = false,
             lockedByOwner = false
         ),
-        exportDate: Date = Date()
+        exportDate: Date = Date(),
+        appVersion: String = BuildConfig.VERSION_NAME
     ): String {
         val safePersons = ExportPrivacySanitizer.sanitizePersons(persons, policy)
         val todayGed = SimpleDateFormat("dd MMM yyyy", Locale.US).format(exportDate).uppercase(Locale.US)
@@ -84,7 +137,7 @@ object GedcomExporter {
         sb.appendLine("0 HEAD")
         sb.appendLine("1 SOUR KinTrace")
         sb.appendLine("2 NAME KinTrace Heritage Lineage System")
-        sb.appendLine("2 VERS 2.0")
+        sb.appendLine("2 VERS ${appVersion.ifBlank { "1.6.1" }}")
         sb.appendLine("1 DATE $todayGed")
         sb.appendLine("1 FILE ${fileName.ifBlank { "FamilyTree_Lineage.ged" }}")
         sb.appendLine("1 SUBM @SUBM1@")
@@ -112,6 +165,7 @@ object GedcomExporter {
         fun getOrCreateFamily(
             fatherId: String?,
             motherId: String?,
+            isMarried: Boolean = false,
             marriageDate: String = "",
             endDate: String = "",
             status: String = "Active"
@@ -120,16 +174,25 @@ object GedcomExporter {
             val mValid = motherId?.takeIf { personById.containsKey(it) }
             if (fValid == null && mValid == null) return null
             val key = "${fValid.orEmpty()}|${mValid.orEmpty()}"
-            return familyUnits.getOrPut(key) {
-                GedcomFamilyUnit(
-                    famId = "F${famCounter++}",
-                    husbId = fValid,
-                    wifeId = mValid,
-                    marriageDate = marriageDate,
-                    endDate = endDate,
-                    status = status
-                )
+            val existing = familyUnits[key]
+            if (existing != null) {
+                if (isMarried) existing.isMarried = true
+                if (existing.marriageDate.isBlank() && marriageDate.isNotBlank()) existing.marriageDate = marriageDate
+                if (existing.endDate.isBlank() && endDate.isNotBlank()) existing.endDate = endDate
+                if (existing.status == "Active" && status.isNotBlank() && status != "Active") existing.status = status
+                return existing
             }
+            val created = GedcomFamilyUnit(
+                famId = "F${famCounter++}",
+                husbId = fValid,
+                wifeId = mValid,
+                isMarried = isMarried,
+                marriageDate = marriageDate,
+                endDate = endDate,
+                status = status
+            )
+            familyUnits[key] = created
+            return created
         }
 
         // 1. Register spousal unions (including per-spouse MarriageRecord start/end/status)
@@ -152,7 +215,7 @@ object GedcomExporter {
                 }
                 val endDate = rec?.endDate.orEmpty()
                 val status = rec?.status?.takeIf { it.isNotBlank() } ?: "Active"
-                getOrCreateFamily(husb, wife, mDate, endDate, status)
+                getOrCreateFamily(husb, wife, isMarried = true, marriageDate = mDate, endDate = endDate, status = status)
             }
         }
 
@@ -264,7 +327,7 @@ object GedcomExporter {
             fam.wifeId?.let { wId -> indiTagById[wId]?.let { sb.appendLine("1 WIFE @$it@") } }
 
             val marrDateGed = formatGedcomDate(fam.marriageDate)
-            if (marrDateGed.isNotBlank() || fam.husbId != null && fam.wifeId != null) {
+            if (fam.isMarried || marrDateGed.isNotBlank()) {
                 sb.appendLine("1 MARR")
                 if (marrDateGed.isNotBlank()) sb.appendLine("2 DATE $marrDateGed")
             }
@@ -278,7 +341,11 @@ object GedcomExporter {
                 if (endDateGed.isNotBlank()) sb.appendLine("2 DATE $endDateGed")
             }
 
-            fam.childIds.forEach { cId ->
+            val orderedChildIds = fam.childIds
+                .mapNotNull { personById[it] }
+                .let { com.example.btproject2.engine.BirthOrderEngine.sortSiblings(it) }
+                .map { it.id }
+            orderedChildIds.forEach { cId ->
                 indiTagById[cId]?.let { sb.appendLine("1 CHIL @$it@") }
             }
         }

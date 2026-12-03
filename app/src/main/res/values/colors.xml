@@ -118,6 +118,21 @@
     <color name="alert_badge_border">#21785634</color>
     <color name="alert_badge_text">#A64B0A</color>
 
+    <!-- PSA Municipal Form No. 102 Reference Validation Tokens (Light Linen) -->
+    <color name="psa_sage">#059669</color>
+    <color name="psa_sage_bg">#ECFDF5</color>
+    <color name="psa_sage_border">#A7F3D0</color>
+    <color name="psa_warn">#B45309</color>
+    <color name="psa_warn_bg">#FFFBEB</color>
+    <color name="psa_warn_border">#F59E0B</color>
+    <color name="psa_danger">#DC2626</color>
+    <color name="psa_danger_bg">#FEF2F2</color>
+    <color name="psa_danger_border">#FCA5A5</color>
+    <color name="psa_secpa_bg">#F3EDC4</color>
+    <color name="psa_secpa_line">#B5AB6E</color>
+    <color name="psa_secpa_ink">#2D2A16</color>
+    <color name="psa_scan_beam_mid">#47B45309</color>
+
     <!-- UI 1 Soft Mint & Warm Amber Pastel Semantic Tokens (Light Mode) -->
     <color name="sandbox_banner_bg">#E6F6EF</color>
     <color name="sandbox_banner_border">#A7DEC5</color>

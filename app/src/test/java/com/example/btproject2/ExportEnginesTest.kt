@@ -93,6 +93,32 @@ class ExportEnginesTest {
         assertEquals("18 MAR 1890", GedcomExporter.formatGedcomDate("1890-03-18"))
         assertEquals("JUN 1945", GedcomExporter.formatGedcomDate("1945-06"))
         assertEquals("1900", GedcomExporter.formatGedcomDate("1900"))
+        assertEquals("18 MAR 1890", GedcomExporter.formatGedcomDate("03/18/1890"))
+        assertEquals("18 MAR 1890", GedcomExporter.formatGedcomDate("March 18, 1890"))
+        assertEquals("18 MAR 1890", GedcomExporter.formatGedcomDate("18 March 1890"))
+        assertEquals("ABT 1890", GedcomExporter.formatGedcomDate("c. 1890"))
+    }
+
+    @Test
+    fun gedcomOutput_omitsMarrTagForUnmarriedCoParentsAndStampsRealAppVersion() {
+        val bioDad = Person(id = "u_dad", firstName = "Marco", lastName = "Reyes", gender = "Male", isLiving = false)
+        val bioMom = Person(id = "u_mom", firstName = "Elena", lastName = "Cruz", gender = "Female", isLiving = false)
+        val child = Person(
+            id = "u_child",
+            firstName = "Lia",
+            lastName = "Reyes",
+            gender = "Female",
+            fatherId = "u_dad",
+            motherId = "u_mom",
+            isLiving = false
+        )
+        val ged = GedcomExporter.buildGedcom(listOf(bioDad, bioMom, child), treeName = "Reyes Tree")
+        assertTrue(ged.contains("2 VERS ${BuildConfig.VERSION_NAME}"))
+        assertTrue(ged.contains("0 @F1@ FAM"))
+        assertTrue(ged.contains("1 HUSB @I_1_udad@"))
+        assertTrue(ged.contains("1 WIFE @I_2_umom@"))
+        assertTrue(ged.contains("1 CHIL @I_3_uchild@"))
+        assertFalse("Unmarried biological co-parents must not emit 1 MARR", ged.contains("1 MARR"))
     }
 
     @Test

@@ -122,11 +122,20 @@ For every new feature, enhancement, or newly added update proposed in the KinTra
 Whenever the user signals either mode or cue, immediately shift mental operational frameworks and adhere strictly to that state:
 
 ### 1. `Manuscript Mode` Cue:
-- **Core Focus**: Academic capstone manuscript writing, Chapter deliverables (Feasibility Studies, System Validation Matrices, Functional Testing tables, defense slide content).
+- **Core Focus**: Academic capstone manuscript writing, Chapter 1-to-app realignment, Chapter deliverables (Feasibility Studies, System Validation Matrices, Functional Testing tables, defense slide content).
 - **Formatting & Style**:
   - Plain layman's terms that anyone can read aloud to defense panelists without stumbling over unexplained computer-science jargon.
   - Strict formal STI guidelines (Times New Roman, 100% monochrome black-and-white, 1.5" left margin binding, no decimal heading codes like 4.0/4.1, clean single-level lists `a. Title – Description.`).
   - Read-only codebase policy: Never touch production Android code while in this mode. Deliver cleanly formatted `.docx` and `.md` artifacts ready for academic submission.
+- **Manuscript-to-App Realignment Protocol**:
+  - **Three-Bucket Gap Audit First**: Before rewriting any section, audit the draft against the live codebase and flag **(1) Aligned**, **(2) Outdated / Overpromised**, and **(3) Missing Features** currently built in the app.
+  - **1-to-1 Objective-to-Demo Traceability**: Ensure every Specific Objective and Scope item maps directly to a real, permanent, demonstrable screen or feature in the app so panelists can verify every claim live. Exclude temporary evaluation-only conveniences (such as hardcoded demo login accounts planned for removal after final defense) from permanent Scope.
+  - **Defensible Limitations Alignment**: Perform a deep read-only codebase audit before finalizing Limitations so real technical, genealogical, legal, storage, offline, and platform boundaries are stated honestly—while keeping internal coding bugs or security watch-outs private rather than printing them inside the manuscript.
+  - **Surgical Realignment**: Preserve the user's approved 8-module architecture, voice, and core problem narrative—realign only what drifted instead of rewriting unnecessarily or adding extra modules that break cross-chapter consistency.
+- **Plain-English Readability & Scope Discipline Standard**:
+  - **Zero Deep Words, Developer Jargon, or Brochure Fluff**: Never use dramatic/deep terms (*Citadel, Vault, Steward, Heirloom, lineal/collateral, reciprocal, commemorations*), internal dev jargon (*telemetry, hashed, payloads, modals, scrubber, lossless vector zoom, Doze mode, sandbox*), casual app-store fluff (*confetti, warm candles, pop-ups, flip cards, cropper*), or meta words like *"defense"* inside the manuscript body. Keep **zero body italics** and **zero long em-dashes (`—`)** so every sentence reads naturally aloud.
+  - **Strict Module & Feature Weight Discipline**: Keep every feature strictly inside the module whose actual job it belongs to (no cross-module overlap or duplicate quota recitations). Never elevate small UI controls (like a password meter or card drag-and-reset) into standalone top-level Scope items, and never cram unrelated features into vague multi-comma grab-bag titles. Every Scope item must represent **one clear, substantial capability** explained in **2 crisp, concrete sentences**.
+  - **Exact Manuscript Word Export Parity**: Match the user's uploaded manuscript PDF format 1-to-1 (A4, `1.0"` margins, `Times New Roman 12 pt` pure black, `1.5` line spacing, `12 pt` after / `6 pt` in Limitations, Symbol bullets, exact hanging indents, matching `STI College Marikina` footer), visually verify rendered pages via Word export, and save each revised Word file under a fresh filename so Word never opens a stale cached copy.
 
 ### 2. `Development Mode` Cue:
 - **Core Focus**: Active Android & Kotlin engineering, XML layouts, custom Canvas views, Firestore sync coordinator, and bug fixing.
@@ -142,6 +151,6 @@ Whenever the user signals either mode or cue, immediately shift mental operation
   2. Run all unit tests (`.\gradlew.bat testDebugUnitTest`) and verify there are **0 failures** and **0 secret keys** in tracked files.
   3. Check local git status, commit the version bump and any pending verified changes, and push to `origin` (`main` and `master` on `https://github.com/gltitccch/BTProject2.git`).
   4. Build the signed release APK (`.\gradlew.bat assembleRelease`) to generate `app/build/outputs/apk/release/app-release.apk`.
-  5. Report the new `versionCode`, `versionName`, remote commit hash, and exact clickable link/folder path to `app-release.apk` (so the user can upload it straight to GitHub Releases and Admin Citadel).
+  5. Report the new `versionCode`, `versionName`, remote commit hash, clickable link/folder path to `app-release.apk`, and a ready-to-paste **Admin Citadel** block containing exact values for `Version Name`, `Version Code`, `Direct APK Download URL` (`https://github.com/gltitccch/BTProject2/releases/download/v<versionName>/app-release.apk`), and `What's New in This Version` changelog bullets.
 
 

@@ -212,11 +212,14 @@ class ManageVaultActivity : AppCompatActivity() {
             }
             startActivity(intent)
         }
-        findViewById<View>(R.id.cardVaultTheme).setOnClickListener {
+        findViewById<View>(R.id.cardVaultTheme).setOnClickListener { view ->
             val isDark = ThemePreferences.isDarkTheme(this)
             val nextMode = if (isDark) ThemePreferences.THEME_LIGHT else ThemePreferences.THEME_DARK
-            ThemePreferences.setThemeMode(this, nextMode)
-            overridePendingTransition(0, 0)
+            com.example.btproject2.utils.ThemeTransitionController.switchThemeWithLeafGust(
+                activity = this,
+                anchorView = view,
+                targetMode = nextMode
+            )
         }
         findViewById<View>(R.id.cardVaultAccount).setOnClickListener { openAccountProfile() }
 
@@ -237,6 +240,7 @@ class ManageVaultActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        com.example.btproject2.utils.ThemeTransitionController.consumePendingGustIfAny(this)
         CentralTreeSynchronizer.getInstance().registerListener(syncListener)
         NetworkStateMonitor.startMonitoring(this)
         NetworkStateMonitor.addListener(networkListener)
@@ -307,7 +311,7 @@ class ManageVaultActivity : AppCompatActivity() {
     private fun updateThemeRow() {
         val isDark = ThemePreferences.isDarkTheme(this)
         ivVaultThemeIcon.setImageResource(if (isDark) R.drawable.ic_pillar_sun else R.drawable.ic_pillar_moon)
-        tvVaultThemeSub.text = if (isDark) "Dark Forest · Tap to switch" else "Light Parchment · Tap to switch"
+        tvVaultThemeSub.text = if (isDark) "Warm Obsidian · Tap to switch" else "Light Parchment · Tap to switch"
     }
 
     private fun loadVaultOverview() {

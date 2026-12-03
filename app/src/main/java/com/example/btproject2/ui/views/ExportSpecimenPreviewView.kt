@@ -104,13 +104,13 @@ class ExportSpecimenPreviewView @JvmOverloads constructor(
 
         val dp = resources.displayMetrics.density
         val dark = spec.isDarkPaper
-        val paperBg = if (dark) Color.parseColor("#0D1E15") else Color.parseColor("#FAF6EE")
-        val paperTint = if (dark) Color.parseColor("#142B1E") else Color.parseColor("#EFE6D5")
-        val paperInk = if (dark) Color.parseColor("#F5F1E9") else Color.parseColor("#221B15")
-        val paperMuted = if (dark) Color.parseColor("#8FA899") else Color.parseColor("#75685B")
-        val paperRule = if (dark) Color.parseColor("#D4A359") else Color.parseColor("#A94D0B")
-        val paperLine = if (dark) Color.parseColor("#234231") else Color.parseColor("#DFD4C1")
-        val sage = if (dark) Color.parseColor("#4ECCA3") else Color.parseColor("#35664D")
+        val paperBg = if (dark) Color.parseColor("#11100E") else Color.parseColor("#FAF6EE")
+        val paperTint = if (dark) Color.parseColor("#1A1816") else Color.parseColor("#EFE6D5")
+        val paperInk = if (dark) Color.parseColor("#F2EDE6") else Color.parseColor("#221B15")
+        val paperMuted = if (dark) Color.parseColor("#A89F94") else Color.parseColor("#75685B")
+        val paperRule = if (dark) Color.parseColor("#D98A4E") else Color.parseColor("#A94D0B")
+        val paperLine = if (dark) Color.parseColor("#2E2A25") else Color.parseColor("#DFD4C1")
+        val sage = if (dark) Color.parseColor("#5FA882") else Color.parseColor("#35664D")
 
         val scale = 0.95f + 0.05f * transitionFraction
         val liftY = (1f - transitionFraction) * 8f * dp
@@ -246,7 +246,7 @@ class ExportSpecimenPreviewView @JvmOverloads constructor(
         canvas.drawText(titleFit, rect.left + 12f * dp, rect.top + 16f * dp, pText)
 
         pText.apply { color = paperMuted; textSize = 6.5f * dp; typeface = Typeface.DEFAULT }
-        val themeStr = if (dark) "Dark Forest" else "Light Parchment"
+        val themeStr = if (dark) "Warm Obsidian" else "Light Parchment"
         canvas.drawText("${spec.pngScopeLabel} · $themeStr", rect.left + 12f * dp, rect.top + 26f * dp, pText)
 
         pText.apply { color = paperRule; textSize = 6.5f * dp; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.RIGHT }
@@ -297,12 +297,12 @@ class ExportSpecimenPreviewView @JvmOverloads constructor(
         val cardW = min(w * 0.78f, 240f * dp)
         val cardH = min(h - 12f * dp, 140f * dp)
         val rect = RectF((w - cardW) * 0.5f, (h - cardH) * 0.5f, (w + cardW) * 0.5f, (h + cardH) * 0.5f)
-        drawCardWithShadow(canvas, rect, 10f * dp, dp, Color.parseColor("#0F1A14"), Color.parseColor("#264232"))
+        drawCardWithShadow(canvas, rect, 10f * dp, dp, Color.parseColor("#1A1816"), Color.parseColor("#2E2A25"))
 
-        val gold = Color.parseColor("#D4A359")
-        val mint = Color.parseColor("#4ECCA3")
-        val blue = Color.parseColor("#6BB0F8")
-        val ink = Color.parseColor("#DCE7DF")
+        val gold = Color.parseColor("#D98A4E")
+        val mint = Color.parseColor("#5FA882")
+        val blue = Color.parseColor("#7AB8F5")
+        val ink = Color.parseColor("#F2EDE6")
         val mono = Typeface.MONOSPACE
 
         val x = rect.left + 12f * dp
@@ -376,9 +376,9 @@ class ExportSpecimenPreviewView @JvmOverloads constructor(
         sweepDeg: Float, lens: FanColorLens, accent: Int, bgGap: Int, dark: Boolean
     ) {
         val ringColors = when (lens) {
-            FanColorLens.VITAL_STATUS -> if (dark) intArrayOf(Color.parseColor("#245740"), Color.parseColor("#363E47"), Color.parseColor("#245740")) else intArrayOf(Color.parseColor("#F2E0BF"), Color.parseColor("#DFDAD0"), Color.parseColor("#F2E0BF"))
-            FanColorLens.BLOODLINE -> if (dark) intArrayOf(Color.parseColor("#25543B"), Color.parseColor("#593E23"), Color.parseColor("#25543B")) else intArrayOf(Color.parseColor("#F0DCBA"), Color.parseColor("#ECCFC2"), Color.parseColor("#F0DCBA"))
-            else -> if (dark) intArrayOf(Color.parseColor("#234B35"), Color.parseColor("#20514E"), Color.parseColor("#4D3C25")) else intArrayOf(Color.parseColor("#F2E0BF"), Color.parseColor("#EDD6C0"), Color.parseColor("#E3D5E8"))
+            FanColorLens.VITAL_STATUS -> if (dark) intArrayOf(Color.parseColor("#3B3025"), Color.parseColor("#262B31"), Color.parseColor("#3B3025")) else intArrayOf(Color.parseColor("#F2E0BF"), Color.parseColor("#DFDAD0"), Color.parseColor("#F2E0BF"))
+            FanColorLens.BLOODLINE -> if (dark) intArrayOf(Color.parseColor("#273444"), Color.parseColor("#4A3422"), Color.parseColor("#273444")) else intArrayOf(Color.parseColor("#F0DCBA"), Color.parseColor("#ECCFC2"), Color.parseColor("#F0DCBA"))
+            else -> if (dark) intArrayOf(Color.parseColor("#3B3025"), Color.parseColor("#273444"), Color.parseColor("#3F2A32")) else intArrayOf(Color.parseColor("#F2E0BF"), Color.parseColor("#EDD6C0"), Color.parseColor("#E3D5E8"))
         }
 
         val startDeg = -90f - sweepDeg * 0.5f
@@ -429,7 +429,7 @@ class ExportSpecimenPreviewView @JvmOverloads constructor(
         canvas: Canvas, area: RectF, dp: Float, tiled: Boolean,
         accent: Int, border: Int, dark: Boolean
     ) {
-        val nodeFill = if (dark) Color.parseColor("#163022") else Color.parseColor("#FFFDF8")
+        val nodeFill = if (dark) Color.parseColor("#1A1816") else Color.parseColor("#FFFDF8")
         val adoptCol = if (dark) Color.parseColor("#6BB0F8") else Color.parseColor("#2B5B84")
 
         if (tiled) {

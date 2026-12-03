@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/dialogMilestoneScrimRoot"
@@ -34,15 +34,15 @@
             android:paddingTop="4.5dp"
             android:paddingEnd="14dp"
             android:paddingBottom="4.5dp"
-            android:text="🎂 BIRTHDAY CELEBRATION"
+            android:text="ðŸŽ‚ BIRTHDAY CELEBRATION"
             android:textAllCaps="true"
             android:textColor="#FDA4AF"
             android:textSize="10.5sp"
             android:textStyle="bold" />
 
-        <!-- ═══════════════════════════════════════════════════════ -->
+        <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
         <!-- DYNAMIC HERO CONTAINER (SWAPPABLE PER EVENT VIBE)      -->
-        <!-- ═══════════════════════════════════════════════════════ -->
+        <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
         <FrameLayout
             android:id="@+id/layoutMilestoneHeroContainer"
             android:layout_width="wrap_content"
@@ -83,7 +83,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:gravity="center"
-                        android:text="👩🏻"
+                        android:text="ðŸ‘©ðŸ»"
                         android:textSize="36sp"
                         android:visibility="visible" />
                 </FrameLayout>
@@ -100,7 +100,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:gravity="center"
-                        android:text="🎉"
+                        android:text="ðŸŽ‰"
                         android:textSize="12sp" />
                 </FrameLayout>
             </FrameLayout>
@@ -125,7 +125,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
-                    android:text="🕯️"
+                    android:text="ðŸ•¯ï¸"
                     android:textSize="38sp" />
             </FrameLayout>
 
@@ -153,14 +153,14 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="💍"
+                        android:text="ðŸ’"
                         android:textSize="36sp"
                         android:translationX="10dp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="💍"
+                        android:text="ðŸ’"
                         android:textSize="36sp"
                         android:translationX="-10dp" />
                 </LinearLayout>
@@ -190,28 +190,28 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginHorizontal="2dp"
-                        android:text="🕯️"
+                        android:text="ðŸ•¯ï¸"
                         android:textSize="24sp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginHorizontal="2dp"
-                        android:text="🕯️"
+                        android:text="ðŸ•¯ï¸"
                         android:textSize="28sp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginHorizontal="2dp"
-                        android:text="🕯️"
+                        android:text="ðŸ•¯ï¸"
                         android:textSize="28sp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginHorizontal="2dp"
-                        android:text="🕯️"
+                        android:text="ðŸ•¯ï¸"
                         android:textSize="24sp" />
                 </LinearLayout>
             </FrameLayout>
@@ -235,7 +235,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
-                    android:text="🧩"
+                    android:text="ðŸ§©"
                     android:textSize="38sp" />
             </FrameLayout>
 
@@ -263,7 +263,7 @@
             android:layout_marginTop="2dp"
             android:layout_marginBottom="12dp"
             android:gravity="center"
-            android:text="Your 1st Cousin • Turns 24 Today"
+            android:text="Your 1st Cousin â€¢ Turns 24 Today"
             android:textColor="#C8D6CD"
             android:textSize="12sp" />
 
@@ -304,9 +304,9 @@
                 android:background="@drawable/bg_milestone_btn_gold"
                 app:backgroundTint="@null"
                 android:fontFamily="sans-serif-medium"
-                android:text="💌 Send Greeting Card to Viber/FB"
+                android:text="ðŸ’Œ Send Greeting Card to Viber/FB"
                 android:textAllCaps="false"
-                android:textColor="#060D09"
+                android:textColor="#0C0B0A"
                 android:textSize="12.5sp"
                 android:textStyle="bold" />
 
@@ -319,7 +319,7 @@
                 android:background="@drawable/bg_milestone_btn_ghost"
                 app:backgroundTint="@null"
                 android:fontFamily="sans-serif-medium"
-                android:text="📍 Find Carla on Family Tree"
+                android:text="ðŸ“ Find Carla on Family Tree"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp" />

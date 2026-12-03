@@ -123,7 +123,7 @@ class ActionRestrictedDialog : DialogFragment() {
 
             val ctxForTheme = context
             val isDark = if (ctxForTheme != null) ThemePreferences.isDarkTheme(ctxForTheme) else true
-            val mainTextHex = if (isDark) "#F4F7F4" else "#1C241E"
+            val mainTextHex = if (isDark) "#F2EDE6" else "#1C241E"
             if (ctxForTheme != null) {
                 BotanicalRoleFlashManager.applyThemePalette(ctxForTheme, view)
             }
@@ -156,7 +156,7 @@ class ActionRestrictedDialog : DialogFragment() {
                 val tv = statusViews.getOrNull(idx) ?: return@forEachIndexed
                 tv.text = item.statusText
                 tv.setTextColor(
-                    if (item.isUnlocked) Color.parseColor("#34D399") else Color.parseColor("#D4AF37")
+                    if (item.isUnlocked) Color.parseColor("#5FA882") else Color.parseColor("#D98A4E")
                 )
             }
 

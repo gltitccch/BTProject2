@@ -79,7 +79,7 @@ class KinTraceCropImageView @JvmOverloads constructor(
         alpha = 110 // Soft watermark
     }
     private val emptyTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#8FA899")
+        color = Color.parseColor("#A89F94")
         textSize = context.resources.displayMetrics.density * 13f
         textAlign = Paint.Align.CENTER
         alpha = 180

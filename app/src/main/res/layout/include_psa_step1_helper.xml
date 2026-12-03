@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/btnPsaStep1Helper"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:background="@drawable/bg_forest_card"
+    android:paddingStart="13dp"
+    android:paddingEnd="13dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="12dp"
+    android:layout_marginTop="12dp"
+    android:clickable="true"
+    android:focusable="true">
+
+    <FrameLayout
+        android:id="@+id/framePsaStep1IconBg"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="@drawable/bg_ledger_circle_idle">
+
+        <ImageView
+            android:id="@+id/ivPsaStep1Icon"
+            android:layout_width="17dp"
+            android:layout_height="17dp"
+            android:layout_gravity="center"
+            android:src="@drawable/ic_kt_photo"
+            android:contentDescription="Birth Certificate Helper" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="11dp"
+        android:layout_marginEnd="6dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvPsaStep1Kicker"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="OPTIONAL TIME-SAVER"
+            android:textSize="9.5sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.06"
+            android:textColor="@color/text_secondary" />
+
+        <TextView
+            android:id="@+id/tvPsaStep1Title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Have a birth certificate? Auto-fill (Opt.)"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary"
+            android:layout_marginTop="2dp" />
+
+        <TextView
+            android:id="@+id/tvPsaStep1Sub"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Skip anytime · Reads offline on phone, no copy stored by default"
+            android:textSize="11sp"
+            android:textColor="@color/text_secondary"
+            android:layout_marginTop="1dp" />
+    </LinearLayout>
+
+    <ImageView
+        android:layout_width="15dp"
+        android:layout_height="15dp"
+        android:src="@drawable/ic_kt_chevron_right"
+        android:contentDescription="Open Birth Certificate Helper" />
+</LinearLayout>

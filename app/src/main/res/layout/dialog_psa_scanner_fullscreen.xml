@@ -1,0 +1,438 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/forest_bg"
+    android:fitsSystemWindows="true">
+
+    <!-- Full-Screen Editorial Top Bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="10dp">
+
+        <TextView
+            android:id="@+id/btnPsaFullClose"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:text="← Close"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary"
+            android:background="@drawable/bg_passport_chip_idle"
+            android:paddingStart="13dp"
+            android:paddingEnd="14dp"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:gravity="center"
+            android:text="ML Kit · Local Offline"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:textColor="@color/gold_accent"
+            android:background="@drawable/bg_passport_chip_active"
+            android:paddingStart="11dp"
+            android:paddingEnd="11dp" />
+    </LinearLayout>
+
+    <!-- Title + Status Kicker -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="10dp">
+
+        <TextView
+            android:id="@+id/tvPsaScanKicker"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="READING OFFLINE ON DEVICE"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.09"
+            android:textColor="@color/gold_accent" />
+
+        <TextView
+            android:id="@+id/tvPsaFullTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="PSA Birth Certificate Check"
+            android:textSize="21sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary"
+            android:layout_marginTop="2dp" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/card_border_subtle" />
+
+    <!-- Scrollable Full-Page Scanner Body -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/layoutPsaScanningStage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="28dp">
+
+            <!-- Generous Full-Page Vertical Document Preview Frame (Uncropped fitCenter!) -->
+            <FrameLayout
+                android:id="@+id/framePsaPreviewBox"
+                android:layout_width="match_parent"
+                android:layout_height="330dp"
+                android:background="@drawable/bg_psa_secpa_paper"
+                android:padding="4dp"
+                android:clipChildren="true"
+                android:clipToPadding="true"
+                android:layout_marginBottom="14dp">
+
+                <ImageView
+                    android:id="@+id/ivPsaScanPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitCenter"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="Full Page Birth Certificate Preview" />
+
+                <!-- Fallback SECPA Graphic while bitmap loads -->
+                <LinearLayout
+                    android:id="@+id/layoutSecpaFallback"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="MUNICIPAL FORM NO. 102"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/psa_secpa_ink" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="CERTIFICATE OF LIVE BIRTH"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:fontFamily="serif"
+                        android:textColor="@color/psa_secpa_ink"
+                        android:layout_marginTop="5dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Preparing offline document preview..."
+                        android:textSize="12sp"
+                        android:textColor="@color/psa_secpa_ink"
+                        android:alpha="0.8"
+                        android:layout_marginTop="6dp" />
+                </LinearLayout>
+
+                <!-- Gliding Full-Page Archival Paper Scan Sweep Beam (Animation 1) -->
+                <View
+                    android:id="@+id/viewPsaScanBeam"
+                    android:layout_width="match_parent"
+                    android:layout_height="34dp"
+                    android:background="@drawable/bg_psa_scan_beam" />
+            </FrameLayout>
+
+            <!-- 3-Step Live Offline Verification Pipeline Card -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_forest_card"
+                android:padding="14dp"
+                android:layout_marginBottom="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="OFFLINE VERIFICATION STEPS"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08"
+                    android:textColor="@color/text_secondary"
+                    android:layout_marginBottom="9dp" />
+
+                <!-- Step 1 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="8dp">
+
+                    <TextView
+                        android:id="@+id/tvScanDot1"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:gravity="center"
+                        android:text="1"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_hint"
+                        android:background="@drawable/bg_passport_chip_idle" />
+
+                    <TextView
+                        android:id="@+id/tvScanStep1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="10dp"
+                        android:text="Checking photo clarity &amp; SECPA paper contrast"
+                        android:textSize="12.5sp"
+                        android:textColor="@color/text_hint" />
+                </LinearLayout>
+
+                <!-- Step 2 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="8dp">
+
+                    <TextView
+                        android:id="@+id/tvScanDot2"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:gravity="center"
+                        android:text="2"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_hint"
+                        android:background="@drawable/bg_passport_chip_idle" />
+
+                    <TextView
+                        android:id="@+id/tvScanStep2"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="10dp"
+                        android:text="Detecting Municipal Form No. 102 landmarks"
+                        android:textSize="12.5sp"
+                        android:textColor="@color/text_hint" />
+                </LinearLayout>
+
+                <!-- Step 3 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:id="@+id/tvScanDot3"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:gravity="center"
+                        android:text="3"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_hint"
+                        android:background="@drawable/bg_passport_chip_idle" />
+
+                    <TextView
+                        android:id="@+id/tvScanStep3"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="10dp"
+                        android:text="Extracting &amp; cross-checking child &amp; parent fields offline"
+                        android:textSize="12.5sp"
+                        android:textColor="@color/text_hint" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Dynamic Outcome / Guard / Typo / Partial-Read Card -->
+            <LinearLayout
+                android:id="@+id/cardPsaOutcome"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_psa_guard_warn"
+                android:padding="14dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="6dp">
+
+                    <TextView
+                        android:id="@+id/tvOutcomeTitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Minor Spelling Difference"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary" />
+
+                    <TextView
+                        android:id="@+id/tvOutcomeTag"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="RA 9048 Typo"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/psa_warn"
+                        android:background="@drawable/bg_psa_pill_warn"
+                        android:paddingStart="9dp"
+                        android:paddingEnd="9dp"
+                        android:paddingTop="3dp"
+                        android:paddingBottom="3dp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvOutcomeBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="12.5sp"
+                    android:textColor="@color/text_secondary"
+                    android:lineSpacingExtra="2.5dp" />
+
+                <!-- Side-by-Side Comparison Cells (Tree vs Scanned Form 102) -->
+                <LinearLayout
+                    android:id="@+id/layoutOutcomeDiffPair"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="10dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_psa_diff_cell"
+                        android:padding="9dp"
+                        android:layout_marginEnd="7dp">
+
+                        <TextView
+                            android:id="@+id/tvDiffLeftLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="IN YOUR TREE"
+                            android:textSize="9.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/text_hint" />
+
+                        <TextView
+                            android:id="@+id/tvDiffLeftValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/text_primary"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_psa_diff_cell"
+                        android:padding="9dp">
+
+                        <TextView
+                            android:id="@+id/tvDiffRightLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="ON PSA FORM 102"
+                            android:textSize="9.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/text_hint" />
+
+                        <TextView
+                            android:id="@+id/tvDiffRightValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/text_primary"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Action Buttons Row -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="12dp">
+
+                    <TextView
+                        android:id="@+id/btnOutcomePrimary"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="Scan Real Copy"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/btn_gold_text"
+                        android:background="@drawable/btn_gold_primary"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:layout_marginEnd="8dp"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <TextView
+                        android:id="@+id/btnOutcomeSecondary"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="Skip &amp; Continue"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        android:background="@drawable/bg_passport_chip_idle"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

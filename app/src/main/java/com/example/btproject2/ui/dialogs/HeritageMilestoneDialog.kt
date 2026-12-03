@@ -133,13 +133,13 @@ object HeritageMilestoneDialog {
 
         // Theme-aware palette styling
         if (isDark) {
-            tvMemberName.setTextColor(Color.parseColor("#F5D77F")) // Heritage Gold
-            tvSubtitle.setTextColor(Color.parseColor("#C8D6CD"))   // Mint Slate
+            tvMemberName.setTextColor(Color.parseColor("#E9AE7D")) // Burnished Copper Light
+            tvSubtitle.setTextColor(Color.parseColor("#A89F94"))   // Warm Taupe
             layoutQuoteBox.setBackgroundResource(R.drawable.bg_milestone_quote_box)
-            tvMessage.setTextColor(Color.parseColor("#E2E8F0"))    // Soft White
+            tvMessage.setTextColor(Color.parseColor("#F2EDE6"))    // Soft Warm Ivory
             btnSecondary.setBackgroundResource(R.drawable.bg_milestone_btn_ghost)
-            btnSecondary.setTextColor(Color.WHITE)
-            btnDismiss.setTextColor(Color.parseColor("#8FA396"))
+            btnSecondary.setTextColor(Color.parseColor("#F2EDE6"))
+            btnDismiss.setTextColor(Color.parseColor("#746B62"))
         } else {
             // Direction A: Heritage Ivory & Warm Gold Palette
             tvMemberName.setTextColor(Color.parseColor("#1C1917")) // Deep Stone Charcoal
@@ -176,7 +176,7 @@ object HeritageMilestoneDialog {
                 tvMessage.text = "\"${milestone.eventSubtitle.removeSurrounding("\"")}\""
 
                 btnPrimary.setBackgroundResource(R.drawable.bg_milestone_btn_gold)
-                btnPrimary.setTextColor(Color.parseColor("#060D09"))
+                btnPrimary.setTextColor(Color.parseColor("#14100C"))
                 btnPrimary.text = "💌 Send Greeting Card to Viber/FB"
 
                 btnSecondary.text = "📍 Find ${milestone.personName.split(" ").firstOrNull() ?: "Member"} on Family Tree"
@@ -319,7 +319,7 @@ object HeritageMilestoneDialog {
                 tvMessage.text = "\"${milestone.eventSubtitle.removeSurrounding("\"")}\""
 
                 btnPrimary.setBackgroundResource(R.drawable.bg_milestone_btn_gold)
-                btnPrimary.setTextColor(Color.parseColor("#060D09"))
+                btnPrimary.setTextColor(Color.parseColor("#14100C"))
                 btnPrimary.text = "🥂 Send Anniversary Tribute Card"
 
                 btnSecondary.text = "📍 View Couple on Family Tree"

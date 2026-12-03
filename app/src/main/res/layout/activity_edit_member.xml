@@ -744,6 +744,9 @@
                             android:layout_marginTop="8dp"
                             android:visibility="gone" />
                     </LinearLayout>
+
+                    <!-- Quiet Optional PSA Birth Certificate Verification Helper (Step 1) -->
+                    <include layout="@layout/include_psa_step1_helper" />
                 </LinearLayout>
             </ScrollView>
 
@@ -1487,6 +1490,8 @@
                             android:layout_height="wrap_content"
                             android:visibility="gone" />
 
+                        <include layout="@layout/include_birth_order_section" />
+
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -1770,12 +1775,73 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="BIOGRAPHY &amp; NOTES"
+                            android:text="SUPPORTING RECORD &amp; BIOGRAPHY"
                             android:textSize="10.5sp"
                             android:textStyle="bold"
                             android:letterSpacing="0.08"
                             android:textColor="@color/gold_accent"
                             android:layout_marginBottom="10dp" />
+
+                        <!-- Optional PSA Birth Certificate Reference Row (Step 3) -->
+                        <LinearLayout
+                            android:id="@+id/btnAttachDocument"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:paddingTop="8dp"
+                            android:paddingBottom="10dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <FrameLayout
+                                android:layout_width="36dp"
+                                android:layout_height="36dp"
+                                android:background="@drawable/bg_ledger_circle_idle">
+
+                                <ImageView
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
+                                    android:layout_gravity="center"
+                                    android:src="@drawable/ic_kt_doc"
+                                    android:contentDescription="Check Birth Certificate" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:layout_marginStart="12dp"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="BIRTH CERTIFICATE REFERENCE (OPT.)"
+                                    android:textSize="10sp"
+                                    android:textStyle="bold"
+                                    android:letterSpacing="0.06"
+                                    android:textColor="@color/text_secondary" />
+
+                                <TextView
+                                    android:id="@+id/tvAttachedDocStatus"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Check / Verify Birth Certificate Offline"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:textColor="@color/text_primary"
+                                    android:layout_marginTop="2dp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:src="@drawable/ic_kt_chevron_right"
+                                android:contentDescription="Verify Birth Certificate" />
+                        </LinearLayout>
+
+                        <include layout="@layout/include_psa_live_guard" />
 
                         <EditText
                             android:id="@+id/etBiography"

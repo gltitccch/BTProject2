@@ -810,6 +810,22 @@
                             android:background="@drawable/badge_pill_dark"
                             android:paddingStart="12dp"
                             android:paddingEnd="12dp"
+                            android:layout_marginEnd="6dp"
+                            android:clickable="true"
+                            android:focusable="true" />
+
+                        <TextView
+                            android:id="@+id/chipLensBirthOrder"
+                            android:layout_width="wrap_content"
+                            android:layout_height="30dp"
+                            android:gravity="center"
+                            android:text="Birth Order"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/text_secondary"
+                            android:background="@drawable/badge_pill_dark"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
                             android:clickable="true"
                             android:focusable="true" />
                     </LinearLayout>

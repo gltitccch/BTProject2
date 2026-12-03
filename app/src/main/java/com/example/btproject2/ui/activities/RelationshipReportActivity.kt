@@ -123,11 +123,11 @@ class RelationshipReportActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         (findViewById<View>(R.id.btnViewTraceOnTree) as? MaterialButton)?.let { mb ->
             if (isDark) {
-                mb.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#1B2E24"))
-                mb.strokeColor = ColorStateList.valueOf(Color.parseColor("#D4A359"))
+                mb.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#23201D"))
+                mb.strokeColor = ColorStateList.valueOf(Color.parseColor("#D98A4E"))
                 mb.strokeWidth = (1.5f * density).toInt()
                 mb.cornerRadius = (24 * density).toInt()
-                mb.setTextColor(Color.parseColor("#D4A359"))
+                mb.setTextColor(Color.parseColor("#D98A4E"))
             } else {
                 mb.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FEF3C7"))
                 mb.strokeColor = ColorStateList.valueOf(Color.parseColor("#B45309"))

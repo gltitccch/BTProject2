@@ -144,8 +144,8 @@ class PendingSandHourglassView @JvmOverloads constructor(
         val badgeRadius = maxRadius * 0.72f
 
         if (isApprovedMode) {
-            circleFillPaint.color = Color.parseColor("#0F2E1E")
-            circleStrokePaint.color = Color.parseColor("#2ECC71")
+            circleFillPaint.color = Color.parseColor("#18241D")
+            circleStrokePaint.color = Color.parseColor("#5FA882")
             val pulse = 1f + sin(elapsedSeconds * 4f) * 0.03f
             canvas.drawCircle(cx, cy, badgeRadius * pulse, circleFillPaint)
             canvas.drawCircle(cx, cy, badgeRadius * pulse, circleStrokePaint)

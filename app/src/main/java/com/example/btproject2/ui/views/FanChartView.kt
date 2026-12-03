@@ -804,7 +804,7 @@ class FanChartView @JvmOverloads constructor(
         val headerH = 190f
         val headerRect = RectF(headerPad, 48f, bmpW - headerPad, 48f + headerH)
         val hFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isDarkMode) Color.parseColor("#122A1D") else Color.parseColor("#FFFDF9")
+            color = if (isDarkMode) Color.parseColor("#1A1816") else Color.parseColor("#FFFDF9")
             style = Paint.Style.FILL
         }
         val hStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1196,35 +1196,35 @@ class FanChartView @JvmOverloads constructor(
     private fun buildPalette(dark: Boolean): FanPalette {
         if (dark) {
             return FanPalette(
-                bgColor = Color.parseColor("#0A1B12"),
-                crosshairColor = Color.argb(18, 255, 255, 255),
-                ghostStrokeColor = Color.argb(46, 255, 255, 255),
-                guideTextColor = Color.parseColor("#A3B899"),
-                goldAccentColor = Color.parseColor("#D4AF37"),
+                bgColor = Color.parseColor("#11100E"),
+                crosshairColor = Color.argb(18, 242, 237, 230),
+                ghostStrokeColor = Color.argb(46, 242, 237, 230),
+                guideTextColor = Color.parseColor("#A89F94"),
+                goldAccentColor = Color.parseColor("#D98A4E"),
                 center = SliceColorSpec(
-                    Color.parseColor("#2C2415"), Color.parseColor("#42351C"),
-                    Color.parseColor("#D4AF37"), Color.parseColor("#FAF5E8")
+                    Color.parseColor("#2B2219"), Color.parseColor("#3D2F21"),
+                    Color.parseColor("#D98A4E"), Color.parseColor("#F7F2EA")
                 ),
                 genRings = listOf(
-                    SliceColorSpec(Color.parseColor("#183525"), Color.parseColor("#234B35"), Color.parseColor("#5BA87B"), Color.parseColor("#EFF7F1")),
-                    SliceColorSpec(Color.parseColor("#163735"), Color.parseColor("#20514E"), Color.parseColor("#57ACA6"), Color.parseColor("#EBF7F6")),
-                    SliceColorSpec(Color.parseColor("#1A3343"), Color.parseColor("#24485E"), Color.parseColor("#62A3C9"), Color.parseColor("#ECF5FA")),
-                    SliceColorSpec(Color.parseColor("#282D42"), Color.parseColor("#383F5C"), Color.parseColor("#8998CC"), Color.parseColor("#EFF1FA")),
-                    SliceColorSpec(Color.parseColor("#362B1C"), Color.parseColor("#4D3C25"), Color.parseColor("#CFA35B"), Color.parseColor("#FAF4E8")),
-                    SliceColorSpec(Color.parseColor("#263E28"), Color.parseColor("#355838"), Color.parseColor("#81C784"), Color.parseColor("#F1F8E9"))
+                    SliceColorSpec(Color.parseColor("#2A221B"), Color.parseColor("#3B2F24"), Color.parseColor("#D98A4E"), Color.parseColor("#F5EFE6")),
+                    SliceColorSpec(Color.parseColor("#29211F"), Color.parseColor("#3B2E2B"), Color.parseColor("#C98A72"), Color.parseColor("#F7EFEA")),
+                    SliceColorSpec(Color.parseColor("#1C242E"), Color.parseColor("#273444"), Color.parseColor("#6C9AC4"), Color.parseColor("#EEF5FC")),
+                    SliceColorSpec(Color.parseColor("#25202E"), Color.parseColor("#352E44"), Color.parseColor("#9C8BC2"), Color.parseColor("#F2EFFA")),
+                    SliceColorSpec(Color.parseColor("#2C1E23"), Color.parseColor("#3F2A32"), Color.parseColor("#C97893"), Color.parseColor("#FBF0F4")),
+                    SliceColorSpec(Color.parseColor("#1D2923"), Color.parseColor("#2A3C33"), Color.parseColor("#5FA882"), Color.parseColor("#EFF7F2"))
                 ),
                 branches = listOf(
-                    SliceColorSpec(Color.parseColor("#1B3B2A"), Color.parseColor("#28543D"), Color.parseColor("#66B587"), Color.parseColor("#F2FAF5")),
-                    SliceColorSpec(Color.parseColor("#3B2D19"), Color.parseColor("#574224"), Color.parseColor("#D4AF37"), Color.parseColor("#FCF7EB")),
-                    SliceColorSpec(Color.parseColor("#1B3242"), Color.parseColor("#264860"), Color.parseColor("#6BA9D1"), Color.parseColor("#EEF6FC")),
-                    SliceColorSpec(Color.parseColor("#3B2228"), Color.parseColor("#56313A"), Color.parseColor("#D18294"), Color.parseColor("#FDF1F4")),
-                    SliceColorSpec(Color.parseColor("#2D2842"), Color.parseColor("#413961"), Color.parseColor("#9F91D6"), Color.parseColor("#F4F2FC")),
-                    SliceColorSpec(Color.parseColor("#1B3736"), Color.parseColor("#27514E"), Color.parseColor("#5BB5AA"), Color.parseColor("#EDF8F7"))
+                    SliceColorSpec(Color.parseColor("#2D231A"), Color.parseColor("#423325"), Color.parseColor("#D98A4E"), Color.parseColor("#FAF3EA")),
+                    SliceColorSpec(Color.parseColor("#2C1F23"), Color.parseColor("#402C32"), Color.parseColor("#C97893"), Color.parseColor("#FBF0F4")),
+                    SliceColorSpec(Color.parseColor("#1A242E"), Color.parseColor("#253444"), Color.parseColor("#6C9AC4"), Color.parseColor("#EEF5FC")),
+                    SliceColorSpec(Color.parseColor("#262130"), Color.parseColor("#372F46"), Color.parseColor("#9E8EC4"), Color.parseColor("#F3F0FA")),
+                    SliceColorSpec(Color.parseColor("#26231D"), Color.parseColor("#373228"), Color.parseColor("#B59E7A"), Color.parseColor("#F5F0E6")),
+                    SliceColorSpec(Color.parseColor("#1C2823"), Color.parseColor("#293B33"), Color.parseColor("#5FA882"), Color.parseColor("#EFF7F2"))
                 ),
-                vitalLiving = SliceColorSpec(Color.parseColor("#183B2B"), Color.parseColor("#245740"), Color.parseColor("#5EC28E"), Color.parseColor("#F0FAF4")),
-                vitalDeceased = SliceColorSpec(Color.parseColor("#262B31"), Color.parseColor("#363E47"), Color.parseColor("#8996A6"), Color.parseColor("#ECEFF3")),
-                bioEdge = SliceColorSpec(Color.parseColor("#193A28"), Color.parseColor("#25543B"), Color.parseColor("#64B887"), Color.parseColor("#F0FAF4")),
-                adoptiveEdge = SliceColorSpec(Color.parseColor("#3D2B19"), Color.parseColor("#593E23"), Color.parseColor("#D9A05B"), Color.parseColor("#FCF5EB"))
+                vitalLiving = SliceColorSpec(Color.parseColor("#29221B"), Color.parseColor("#3B3025"), Color.parseColor("#D98A4E"), Color.parseColor("#F5EFE6")),
+                vitalDeceased = SliceColorSpec(Color.parseColor("#201F1E"), Color.parseColor("#2E2C2A"), Color.parseColor("#7D7872"), Color.parseColor("#E6E1DA")),
+                bioEdge = SliceColorSpec(Color.parseColor("#28211B"), Color.parseColor("#3B3025"), Color.parseColor("#D98A4E"), Color.parseColor("#F5EFE6")),
+                adoptiveEdge = SliceColorSpec(Color.parseColor("#2B1F1B"), Color.parseColor("#402D27"), Color.parseColor("#C87A5C"), Color.parseColor("#FAF0EA"))
             )
         }
 

@@ -66,14 +66,17 @@ class VerifyEmailActivity : AppCompatActivity() {
         ivVerifyThemeIcon?.setImageResource(
             if (isDark) R.drawable.ic_pillar_sun else R.drawable.ic_pillar_moon
         )
-        btnVerifyThemeToggle?.setOnClickListener {
+        btnVerifyThemeToggle?.setOnClickListener { view ->
             val nextMode = if (ThemePreferences.isDarkTheme(this)) {
                 ThemePreferences.THEME_LIGHT
             } else {
                 ThemePreferences.THEME_DARK
             }
-            ThemePreferences.setThemeMode(this, nextMode)
-            recreate()
+            com.example.btproject2.utils.ThemeTransitionController.switchThemeWithLeafGust(
+                activity = this,
+                anchorView = view,
+                targetMode = nextMode
+            )
         }
 
         val currentUser = authHelper.getCurrentUser()

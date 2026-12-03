@@ -316,7 +316,7 @@ object KinTraceSpotlightManager {
                     targetViewId = R.id.btnThemeToggle,
                     sectionLabel = "TOP BAR",
                     title = "Switch Light or Dark Look",
-                    description = "Tap this sun or moon button anytime to switch between Warm Parchment by day and Dark Forest at night.",
+                    description = "Tap this sun or moon button anytime to switch between Warm Parchment by day and Warm Obsidian at night.",
                     proTip = "Tip: Both themes keep text and borders crisp and easy to read."
                 ),
                 SpotlightStep(
@@ -402,8 +402,8 @@ object KinTraceSpotlightManager {
                 SpotlightStep(
                     targetViewId = R.id.btnThemeToggle,
                     sectionLabel = "TOP BAR",
-                    title = "Light Parchment & Dark Forest",
-                    description = "Switch anytime between Light Parchment and Dark Forest with one tap while keeping every chart and border crystal clear.",
+                    title = "Light Parchment & Warm Obsidian",
+                    description = "Switch anytime between Light Parchment and Warm Obsidian with one tap while keeping every chart and border crystal clear.",
                     proTip = "Tip: Comfortable for reading both outdoors and at night."
                 ),
                 SpotlightStep(
@@ -704,7 +704,7 @@ object KinTraceSpotlightManager {
                     targetViewId = R.id.cardVaultTheme,
                     sectionLabel = "APPEARANCE & ACCOUNT",
                     title = "Theme Switch & Vault Security",
-                    description = "Switch between Warm Parchment and Dark Forest right here, or set up a 6-digit Vault Security PIN below for sensitive actions.",
+                    description = "Switch between Warm Parchment and Warm Obsidian right here, or set up a 6-digit Vault Security PIN below for sensitive actions.",
                     proTip = "Tip: Your theme choice stays saved across all screens automatically."
                 ),
                 SpotlightStep(

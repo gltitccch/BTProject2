@@ -54,15 +54,15 @@ class SplashBotanicalView @JvmOverloads constructor(
 
     // Theme Colors (Updated dynamically from ThemePreferences.isDarkTheme)
     private var isDark = true
-    private var bgCenterColor = Color.parseColor("#132C1E")
-    private var bgEdgeColor = Color.parseColor("#060D09")
+    private var bgCenterColor = Color.parseColor("#1C1916")
+    private var bgEdgeColor = Color.parseColor("#11100E")
     private var woodMainColor = Color.parseColor("#8F491F")
     private var woodDarkColor = Color.parseColor("#421D08")
-    private var titleColor = Color.parseColor("#F6EFE2")
+    private var titleColor = Color.parseColor("#F2EDE6")
     private var titleBevelColor = Color.argb(115, 255, 255, 255) // rgba(255,255,255,0.45)
     private var titleAmbientShadowColor = Color.argb(36, 107, 45, 6)
-    private var subColor = Color.parseColor("#B4C9BD")
-    private var nodeBgColor = Color.parseColor("#0F2318")
+    private var subColor = Color.parseColor("#A89F94")
+    private var nodeBgColor = Color.parseColor("#1A1816")
     private var goldLeafColor = Color.parseColor("#E8AD3A")
     private var greenLeafColor = Color.parseColor("#26C958")
     private var greenLeafShineColor = Color.parseColor("#97F7A6")
@@ -209,19 +209,19 @@ class SplashBotanicalView @JvmOverloads constructor(
     fun refreshThemePalette() {
         isDark = ThemePreferences.isDarkTheme(context)
         if (isDark) {
-            bgCenterColor = Color.parseColor("#132C1E")
-            bgEdgeColor = Color.parseColor("#060D09")
+            bgCenterColor = Color.parseColor("#1C1916")
+            bgEdgeColor = Color.parseColor("#11100E")
             woodMainColor = Color.parseColor("#8F491F")
             woodDarkColor = Color.parseColor("#421D08")
-            titleColor = Color.parseColor("#F6EFE2")
+            titleColor = Color.parseColor("#F2EDE6")
             titleBevelColor = Color.argb(115, 255, 255, 255)
             titleAmbientShadowColor = Color.argb(45, 0, 0, 0)
-            subColor = Color.parseColor("#B4C9BD")
-            nodeBgColor = Color.parseColor("#0F2318")
-            goldLeafColor = Color.parseColor("#E8AD3A")
-            greenLeafColor = Color.parseColor("#26C958")
-            greenLeafShineColor = Color.parseColor("#97F7A6")
-            trackBgColor = Color.argb(46, 212, 175, 55)
+            subColor = Color.parseColor("#A89F94")
+            nodeBgColor = Color.parseColor("#1A1816")
+            goldLeafColor = Color.parseColor("#D98A4E")
+            greenLeafColor = Color.parseColor("#5FA882")
+            greenLeafShineColor = Color.parseColor("#8FD4AF")
+            trackBgColor = Color.argb(46, 217, 138, 78)
         } else {
             bgCenterColor = Color.parseColor("#FFF9DF")
             bgEdgeColor = Color.parseColor("#F3E2AE")
@@ -512,9 +512,9 @@ class SplashBotanicalView @JvmOverloads constructor(
         emblemFillPaint.shader = RadialGradient(
             -12f, -17f, 56f,
             intArrayOf(
-                Color.parseColor("#1A3A2A"),
-                Color.parseColor("#10241A"),
-                Color.parseColor("#08140E")
+                Color.parseColor("#2A2520"),
+                Color.parseColor("#1B1815"),
+                Color.parseColor("#11100E")
             ),
             floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
@@ -531,11 +531,11 @@ class SplashBotanicalView @JvmOverloads constructor(
         canvas.drawPath(brandStemPath, fillPaint)
         canvas.drawPath(brandLegPath, fillPaint)
 
-        fillPaint.color = Color.parseColor("#D8AA60")
+        fillPaint.color = Color.parseColor("#D98A4E")
         canvas.drawPath(brandUpperArmPath, fillPaint)
         canvas.drawCircle(68.5f, 34.5f, 6.8f, fillPaint)
 
-        fillPaint.color = Color.parseColor("#0D1E15")
+        fillPaint.color = Color.parseColor("#181614")
         canvas.drawCircle(68.5f, 34.5f, 2.6f, fillPaint)
         canvas.restore()
 

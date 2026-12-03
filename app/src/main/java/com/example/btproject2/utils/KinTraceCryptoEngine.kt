@@ -109,7 +109,9 @@ object KinTraceCryptoEngine {
         return person.copy(
             birthPlace = encryptField(person.birthPlace, scopeKey),
             deathPlace = encryptField(person.deathPlace, scopeKey),
-            biography = encryptField(person.biography, scopeKey)
+            biography = encryptField(person.biography, scopeKey),
+            birthCertRegistryNo = encryptField(person.birthCertRegistryNo, scopeKey),
+            birthCertSpellingNote = encryptField(person.birthCertSpellingNote, scopeKey)
         )
     }
 
@@ -121,7 +123,9 @@ object KinTraceCryptoEngine {
         return person.copy(
             birthPlace = decryptField(person.birthPlace, scopeKey),
             deathPlace = decryptField(person.deathPlace, scopeKey),
-            biography = decryptField(person.biography, scopeKey)
+            biography = decryptField(person.biography, scopeKey),
+            birthCertRegistryNo = decryptField(person.birthCertRegistryNo, scopeKey),
+            birthCertSpellingNote = decryptField(person.birthCertSpellingNote, scopeKey)
         )
     }
 }

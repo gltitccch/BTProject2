@@ -173,13 +173,19 @@ class MemberAdapter(
 
         // Proof & Gap Strip (Respects RA 10173 document protection for Viewers)
         val docCount = if (shouldHideDocs) 0 else person.documents.size
+        val isBirthVerified = !shouldHideDocs && person.isBirthCertVerified()
         val voiceCount = person.voiceCapsules.size
         val sageColor = ContextCompat.getColor(ctx, R.color.pillar_sage)
         val mutedColor = ContextCompat.getColor(ctx, R.color.pillar_ink_3)
 
-        holder.tvProofDocs?.text = if (docCount == 1) "1 doc" else "$docCount docs"
-        holder.tvProofDocs?.setTextColor(if (docCount > 0) sageColor else mutedColor)
-        holder.ivProofDoc?.setColorFilter(if (docCount > 0) sageColor else mutedColor)
+        holder.tvProofDocs?.text = when {
+            isBirthVerified && docCount > 0 -> "✓ Verified · $docCount"
+            isBirthVerified -> "✓ Birth Verified"
+            docCount == 1 -> "1 doc"
+            else -> "$docCount docs"
+        }
+        holder.tvProofDocs?.setTextColor(if (isBirthVerified || docCount > 0) sageColor else mutedColor)
+        holder.ivProofDoc?.setColorFilter(if (isBirthVerified || docCount > 0) sageColor else mutedColor)
 
         holder.tvProofVoices?.text = if (voiceCount == 1) "1 voice" else "$voiceCount voices"
         holder.tvProofVoices?.setTextColor(if (voiceCount > 0) sageColor else mutedColor)

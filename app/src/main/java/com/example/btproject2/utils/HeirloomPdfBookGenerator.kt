@@ -80,17 +80,17 @@ object HeirloomPdfBookGenerator {
 
     private fun palette(dark: Boolean): Palette = if (dark) {
         Palette(
-            paperBg = Color.parseColor("#0A1810"),
-            tintBg = Color.parseColor("#11261B"),
-            ink = Color.parseColor("#F5F1E9"),
-            inkMuted = Color.parseColor("#9CB2A5"),
-            accent = Color.parseColor("#D4A359"),
-            sage = Color.parseColor("#4ECCA3"),
-            sageSoft = Color.parseColor("#183728"),
-            memSoft = Color.parseColor("#1E2C24"),
-            hairline = Color.parseColor("#1D3729"),
-            border = Color.parseColor("#2A4B39"),
-            barTrack = Color.parseColor("#163123")
+            paperBg = Color.parseColor("#11100E"),
+            tintBg = Color.parseColor("#1A1816"),
+            ink = Color.parseColor("#F2EDE6"),
+            inkMuted = Color.parseColor("#A89F94"),
+            accent = Color.parseColor("#D98A4E"),
+            sage = Color.parseColor("#5FA882"),
+            sageSoft = Color.parseColor("#18241D"),
+            memSoft = Color.parseColor("#23201D"),
+            hairline = Color.parseColor("#2E2A25"),
+            border = Color.parseColor("#403932"),
+            barTrack = Color.parseColor("#23201D")
         )
     } else {
         Palette(
@@ -600,13 +600,22 @@ object HeirloomPdfBookGenerator {
                 u.partnerB?.let { append("Partner 2: ${it.standardDisplayName} (${ExportPrivacySanitizer.formatLifespan(it, policy)})") }
             }.ifBlank { "Recorded Lineage Unit" }
 
-            val childStr = if (u.children.isEmpty()) {
+            val sortedChildren = u.children.sortedWith { (cA, _), (cB, _) ->
+                com.example.btproject2.engine.BirthOrderEngine.compareSiblings(cA, cB)
+            }
+            val childStr = if (sortedChildren.isEmpty()) {
                 "Children: None recorded"
             } else {
-                "Children (${u.children.size}): " + u.children.take(8).mapIndexed { i, (c, isAdopt) ->
-                    val tag = if (isAdopt) " (Adoptive)" else ""
+                "Children (${sortedChildren.size}): " + sortedChildren.take(8).mapIndexed { i, (c, isAdopt) ->
+                    val tags = mutableListOf<String>()
+                    if (isAdopt) tags.add("Adoptive")
+                    if (c.isMultipleBirth()) {
+                        val seq = c.multipleBirthOrder?.takeIf { it > 0 }
+                        tags.add(if (seq != null) "${c.birthType} $seq" else c.birthType)
+                    }
+                    val tag = if (tags.isNotEmpty()) " (${tags.joinToString(" · ")})" else ""
                     "${i + 1}. ${c.standardDisplayName}$tag"
-                }.joinToString("  ·  ") + if (u.children.size > 8) " … (+${u.children.size - 8} more)" else ""
+                }.joinToString("  ·  ") + if (sortedChildren.size > 8) " … (+${sortedChildren.size - 8} more)" else ""
             }
 
             val partnerLayout = StaticLayout.Builder.obtain(partnersStr, 0, partnersStr.length, tpBody, (contentW - 22f).toInt())

@@ -30,8 +30,8 @@ android {
         applicationId = "com.example.btproject2"
         minSdk = 24
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.6.1"
+        versionCode = 21
+        versionName = "1.6.2"
 
         buildConfigField("String", "XENDIT_SECRET_KEY", "\"$xenditSecretKey\"")
 
@@ -81,6 +81,9 @@ dependencies {
     // RecyclerView and CardView
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.cardview:cardview:1.0.0")
+
+    // Offline On-Device OCR (Google ML Kit Latin Text Recognition — bundled, works 100% offline)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

@@ -1,0 +1,310 @@
+package com.example.btproject2
+
+import com.example.btproject2.engine.PsaBirthCertificateEngine
+import com.example.btproject2.models.Person
+import com.example.btproject2.utils.KinTraceCryptoEngine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PsaBirthCertificateEngineTest {
+
+    private val cleanForm102Text = """
+        REPUBLIC OF THE PHILIPPINES
+        OFFICE OF THE CIVIL REGISTRAR GENERAL
+        MUNICIPAL FORM NO. 102   REGISTRY NO. 1994-04819
+        CERTIFICATE OF LIVE BIRTH
+        1. NAME: BEATRICE BENNETT RUSSELL
+        2. SEX: FEMALE
+        3. DATE OF BIRTH: 14 JUN 1994
+        4. PLACE OF BIRTH: MARIKINA CITY, METRO MANILA
+        5a. TYPE OF BIRTH: SINGLE
+        5c. BIRTH ORDER: 2ND
+        6/7. MOTHER: MARGARET HAYES BENNETT
+        13/16. FATHER: GEORGE VANCE RUSSELL
+    """.trimIndent()
+
+    @Test
+    fun parseOcrText_validForm102_extractsAllCoreOptionalAndBirthOrderFields() {
+        val parsed = PsaBirthCertificateEngine.parseOcrText(cleanForm102Text)
+        assertTrue(parsed.isForm102Document)
+        assertEquals("1994-04819", parsed.registryNumber)
+        assertEquals("Beatrice", parsed.childFirstName)
+        assertEquals("Bennett", parsed.childMiddleName)
+        assertEquals("Russell", parsed.childLastName)
+        assertEquals("Female", parsed.sex)
+        assertEquals("1994-06-14", parsed.birthDateIso)
+        assertTrue(parsed.birthPlace.contains("MARIKINA", ignoreCase = true))
+        assertEquals("Single", parsed.birthType)
+        assertEquals(2, parsed.birthOrder)
+        assertTrue(parsed.motherFullName.contains("Margaret", ignoreCase = true))
+        assertTrue(parsed.fatherFullName.contains("George", ignoreCase = true))
+    }
+
+    @Test
+    fun parseOcrText_randomSelfieOrReunionPhoto_blocksFakeVerification() {
+        val fakeText = """
+            RUSSELL CLAN REUNION 2026
+            HAPPY BIRTHDAY LOLO ARTHUR!
+            MARCH 18 AT MARIKINA PARK
+        """.trimIndent()
+        val parsed = PsaBirthCertificateEngine.parseOcrText(fakeText)
+        assertFalse(parsed.isForm102Document)
+        assertEquals("RUSSELL CLAN REUNION 2026", parsed.rawSnippet)
+
+        val report = PsaBirthCertificateEngine.crossCheck(
+            treeFirstName = "Leo",
+            treeLastName = "Russell",
+            treeSex = "Male",
+            treeBirthDate = "2016-05-10",
+            parsed = parsed
+        )
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.NOT_FORM_102, report.outcome)
+    }
+
+    @Test
+    fun crossCheck_emptyDraft_returnsAutoFillReady() {
+        val parsed = PsaBirthCertificateEngine.parseOcrText(cleanForm102Text)
+        val report = PsaBirthCertificateEngine.crossCheck(
+            treeFirstName = "",
+            treeLastName = "",
+            treeSex = "Male",
+            treeBirthDate = "",
+            parsed = parsed
+        )
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.AUTO_FILL_READY, report.outcome)
+    }
+
+    @Test
+    fun crossCheck_exactCoreMatch_verifiesCleanlyEvenWhenOptionalFieldsBlank() {
+        val parsed = PsaBirthCertificateEngine.parseOcrText(cleanForm102Text)
+        val report = PsaBirthCertificateEngine.crossCheck(
+            treeFirstName = "Beatrice",
+            treeLastName = "Russell",
+            treeSex = "Female",
+            treeBirthDate = "1994-06-14",
+            parsed = parsed
+        )
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.VERIFIED_EXACT, report.outcome)
+    }
+
+    @Test
+    fun crossCheck_kalungsodVsKalungsodd_triggersRa9048MinorTypoReview() {
+        val typoCert = """
+            MUNICIPAL FORM NO. 102   REGISTRY NO. 1996-02104
+            CERTIFICATE OF LIVE BIRTH
+            1. NAME: MARK HAYES KALUNGSODD
+            2. SEX: MALE
+            3. DATE OF BIRTH: 18 MAR 1996
+        """.trimIndent()
+        val parsed = PsaBirthCertificateEngine.parseOcrText(typoCert)
+        val report = PsaBirthCertificateEngine.crossCheck(
+            treeFirstName = "Mark",
+            treeLastName = "Kalungsod",
+            treeSex = "Male",
+            treeBirthDate = "1996-03-18",
+            parsed = parsed
+        )
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.MINOR_TYPO_REVIEW, report.outcome)
+        assertNotNull(report.minorTypoField)
+        assertEquals("lastName", report.minorTypoField!!.fieldKey)
+        assertEquals("Kalungsod", report.minorTypoField!!.treeValue)
+        assertEquals("Kalungsodd", report.minorTypoField!!.certValue)
+        assertEquals(1, report.minorTypoField!!.editDistance)
+
+        val note = PsaBirthCertificateEngine.formatClericalTypoNote(report.minorTypoField!!, parsed.registryNumber)
+        assertTrue(note.contains("Kalungsodd"))
+        assertTrue(note.contains("RA 9048"))
+    }
+
+    @Test
+    fun crossCheck_differentPersonOrBirthYear_blocksAsHardMismatch() {
+        val wrongPersonCert = """
+            MUNICIPAL FORM NO. 102   REGISTRY NO. 1992-00841
+            CERTIFICATE OF LIVE BIRTH
+            1. NAME: JUAN HAYES KALUNGSOD
+            2. SEX: MALE
+            3. DATE OF BIRTH: 04 NOV 1992
+        """.trimIndent()
+        val parsed = PsaBirthCertificateEngine.parseOcrText(wrongPersonCert)
+        val report = PsaBirthCertificateEngine.crossCheck(
+            treeFirstName = "Mark",
+            treeLastName = "Kalungsod",
+            treeSex = "Male",
+            treeBirthDate = "1996-03-18",
+            parsed = parsed
+        )
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.HARD_MISMATCH, report.outcome)
+        assertTrue(report.hardMismatchFields.any { it.fieldKey == "firstName" })
+        assertTrue(report.hardMismatchFields.any { it.fieldKey == "birthDate" })
+    }
+
+    @Test
+    fun matchExistingParents_suggestsMatchingTreeParents() {
+        val parsed = PsaBirthCertificateEngine.parseOcrText(cleanForm102Text)
+        val george = Person(id = "f1", firstName = "George", lastName = "Russell", gender = "Male")
+        val margaret = Person(id = "m1", firstName = "Margaret", lastName = "Bennett", maidenName = "Bennett", gender = "Female")
+        val suggested = PsaBirthCertificateEngine.matchExistingParents(parsed, listOf(george, margaret))
+        assertEquals("f1", suggested.father?.id)
+        assertEquals("m1", suggested.mother?.id)
+    }
+
+    @Test
+    fun cryptoEngine_encryptsAndDecryptsPsaRegistryAndSpellingNote() {
+        val person = Person(
+            id = "p1",
+            treeId = "tree_russell_2026",
+            firstName = "Mark",
+            lastName = "Kalungsod",
+            birthCertVerificationStatus = "VERIFIED_TYPO_KEPT",
+            birthCertRegistryNo = "1996-02104",
+            birthCertSpellingNote = "PSA Form 102 lists last name as \"Kalungsodd\" (RA 9048)"
+        )
+        val encrypted = KinTraceCryptoEngine.encryptPersonForCloud(person)
+        assertTrue(KinTraceCryptoEngine.isEncrypted(encrypted.birthCertRegistryNo))
+        assertTrue(KinTraceCryptoEngine.isEncrypted(encrypted.birthCertSpellingNote))
+        val decrypted = KinTraceCryptoEngine.decryptPersonFromCloud(encrypted)
+        assertEquals("1996-02104", decrypted.birthCertRegistryNo)
+        assertEquals(person.birthCertSpellingNote, decrypted.birthCertSpellingNote)
+        assertTrue(decrypted.isBirthCertVerified())
+    }
+
+    @Test
+    fun parseOcrText_realPsaMarriageCertificateForm97_blockedAsWrongForm() {
+        val marriageText = """
+            Municipal Form No. 97
+            Republic of the Philippines
+            OFFICE OF THE CIVIL REGISTRAR GENERAL
+            CERTIFICATE OF MARRIAGE
+            Province Pangasinan   Registry No. 2018-157
+            City/Municipality San Fabian
+            HUSBAND   WIFE
+            1. Name of Contracting Parties   JEFFRY LEONES PALLAS   ABEGAIL EMPERADOR CORPUZ
+            2a. Date of Birth   29 July 1981   8 December 1986
+            3. Place of Birth   San Fabian, Pangasinan   San Jacinto, Pangasinan
+            10. Maiden Name of Mother   LEONORA JAVIER LEONES   VIOLETA AGSAOAY EMPERADOR
+            15. Place of Marriage   Nibaleo Resort, San Fabian, Pangasinan
+            16. Date of Marriage   4 April 2018
+            Philippine Statistics Authority
+        """.trimIndent()
+
+        val parsed = PsaBirthCertificateEngine.parseOcrText(marriageText)
+        assertFalse(parsed.isForm102Document)
+        assertEquals("MARRIAGE_FORM_97", parsed.wrongFormType)
+
+        val report = PsaBirthCertificateEngine.crossCheck("", "", "Male", "", parsed)
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.WRONG_PSA_FORM, report.outcome)
+        assertTrue(report.headline.contains("Marriage", ignoreCase = true))
+    }
+
+    @Test
+    fun parseOcrText_real1965RedactedSecpaForm102_extractsReadableFieldsButRefusesVerified() {
+        val real1965Secpa = """
+            Municipal Form No. 102 (Revised January 1993)
+            Republic of the Philippines
+            OFFICE OF THE CIVIL REGISTRAR GENERAL
+            CERTIFICATE OF LIVE BIRTH
+            Province BATANGAS   Registry No.
+            City/Municipality BALETE   1965-2397
+            1. NAME   (First)   (Middle)   (Last)
+            XXXXX   XXXX   XXXXX
+            2. SEX   3. DATE OF BIRTH
+            ___ 1 Male   X 2 Female   (day) (month) (year)
+            18   DECEMBER   1965
+            4. PLACE OF BIRTH   (Name of Hospital/Clinic/Institution/House No., Street, Barangay)   (City/Municipality)   (Province)
+            BRGY. PALIGAWAN   BALETE   BATANGAS
+            5a. TYPE OF BIRTH   B. IF MULTIPLE BIRTH, CHILD WAS
+            X Single   ___ Twin   ___ Triplets, etc.   X 1 First   ___ 2 Second
+            C. BIRTH ORDER   (Live Birth and fetal deaths including this delivery) (First, second, third, etc.)
+            1ST   35.00 grams
+            6. MAIDEN NAME   (First)   (Middle)   (Last)
+            XXXXX   XXXXXX   XXX
+            13. NAME   (First)   (Middle)   (Last)
+            XXXXX   XXXXX
+        """.trimIndent()
+
+        val parsed = PsaBirthCertificateEngine.parseOcrText(real1965Secpa)
+        assertTrue(parsed.isForm102Document)
+        assertEquals("1965-2397", parsed.registryNumber)
+        assertEquals("Female", parsed.sex)
+        assertEquals("1965-12-18", parsed.birthDateIso)
+        assertTrue(parsed.birthPlace.contains("Balete", ignoreCase = true))
+        assertEquals("Single", parsed.birthType)
+        assertEquals(1, parsed.birthOrder)
+        assertTrue(parsed.nameAppearsRedacted)
+        assertFalse(parsed.hasReadableCoreName())
+
+        // Must NOT grant AUTO_FILL_READY or VERIFIED_EXACT when name is redacted!
+        val draftReport = PsaBirthCertificateEngine.crossCheck("", "", "Male", "", parsed)
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.PARTIAL_UNREADABLE, draftReport.outcome)
+
+        val profileReport = PsaBirthCertificateEngine.crossCheck("Aria", "Russell", "Female", "2019-11-25", parsed)
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.PARTIAL_UNREADABLE, profileReport.outcome)
+    }
+
+    @Test
+    fun parseOcrText_realUnredactedBoxedSecpaForm102_verifiesCleanly() {
+        val realBoxedSecpa = """
+            Municipal Form No. 102 (Revised January 1993)
+            Republic of the Philippines
+            OFFICE OF THE CIVIL REGISTRAR GENERAL
+            CERTIFICATE OF LIVE BIRTH
+            Province BATANGAS   Registry No.
+            City/Municipality BALETE   1965-2397
+            1. NAME   (First)   (Middle)   (Last)
+            MARIA   SANTOS   REYES
+            2. SEX   3. DATE OF BIRTH
+            ___ 1 Male   X 2 Female   (day) (month) (year)
+            18   DECEMBER   1965
+            4. PLACE OF BIRTH   (Name of Hospital/Clinic/Institution) (City/Municipality) (Province)
+            BRGY. PALIGAWAN   BALETE   BATANGAS
+            5a. TYPE OF BIRTH
+            X Single   ___ Twin   ___ Triplets, etc.
+            C. BIRTH ORDER (First, second, third, etc.)
+            1ST
+            6. MAIDEN NAME   (First)   (Middle)   (Last)
+            ELENA   CRUZ   SANTOS
+            13. NAME   (First)   (Middle)   (Last)
+            ROBERTO   LOPEZ   REYES
+        """.trimIndent()
+
+        val parsed = PsaBirthCertificateEngine.parseOcrText(realBoxedSecpa)
+        assertTrue(parsed.isForm102Document)
+        assertEquals("Maria", parsed.childFirstName)
+        assertEquals("Santos", parsed.childMiddleName)
+        assertEquals("Reyes", parsed.childLastName)
+        assertEquals("Female", parsed.sex)
+        assertEquals("1965-12-18", parsed.birthDateIso)
+        assertEquals("Elena Cruz Santos", parsed.motherFullName)
+        assertEquals("Roberto Lopez Reyes", parsed.fatherFullName)
+
+        val report = PsaBirthCertificateEngine.crossCheck("Maria", "Reyes", "Female", "1965-12-18", parsed)
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.VERIFIED_EXACT, report.outcome)
+    }
+
+    @Test
+    fun parseOcrText_noisy1965ParentLabels_neverLeakedAsParentNames() {
+        val noisy1965 = """
+            Municipal Form No. 102
+            Republic of the Philippines
+            CERTIFICATE OF LIVE BIRTH
+            Registry No.
+            1965-2397
+            1. NAME (First) (Middle) (Last)
+            XXXXX IIII XXXXX
+            6. MAIDEN NAME (First) (Middle) (Last)
+            7.ctzenship D. Relicion
+            13. NAME (First) (Middle) (Last)
+            14.citizenship 15. Relcion Acmae Catsclio
+        """.trimIndent()
+
+        val parsed = PsaBirthCertificateEngine.parseOcrText(noisy1965)
+        assertTrue(parsed.isForm102Document)
+        assertEquals("1965-2397", parsed.registryNumber)
+        assertEquals("", parsed.motherFullName)
+        assertEquals("", parsed.fatherFullName)
+        assertFalse(parsed.hasReadableCoreName())
+    }
+}

@@ -90,6 +90,7 @@ class FamilyRecordsActivity : AppCompatActivity() {
     private var activeDocCategory: String = "ALL"
     private var isFirstLaunch = true
     private var pendingAttachPersonId: String? = null
+    private val psaScanner by lazy { com.example.btproject2.ui.dialogs.PsaBirthCertScannerController(this) }
 
     private lateinit var adapter: MemberAdapter
     private lateinit var upcomingAdapter: UpcomingMilestoneAdapter
@@ -265,6 +266,8 @@ class FamilyRecordsActivity : AppCompatActivity() {
         currentTreeName = TreePreferences.getActiveTreeName(this).ifBlank { "Family Tree" }
 
         bindViews()
+        // Eagerly register PSA offline scanner launchers before lifecycle reaches STARTED
+        psaScanner.hashCode()
         setupAdapters()
         setupListeners()
 
@@ -1067,6 +1070,10 @@ class FamilyRecordsActivity : AppCompatActivity() {
                 sheetDialog.dismiss()
                 launchEditMember(person)
             }
+            view.findViewById<View>(R.id.btnSheetVerifyBirthCert)?.setOnClickListener {
+                sheetDialog.dismiss()
+                launchPsaVerificationForMember(person)
+            }
             view.findViewById<View>(R.id.btnSheetAttachDoc).setOnClickListener {
                 sheetDialog.dismiss()
                 startDocumentPickerFor(person.id)
@@ -1083,6 +1090,49 @@ class FamilyRecordsActivity : AppCompatActivity() {
 
         sheetDialog.setContentView(view)
         sheetDialog.show()
+    }
+
+    private fun launchPsaVerificationForMember(person: Person) {
+        psaScanner.open(
+            com.example.btproject2.ui.dialogs.PsaBirthCertScannerController.ScanRequest(
+                personIdForStorage = person.id,
+                treeFirstName = person.firstName,
+                treeLastName = person.lastName,
+                treeSex = person.gender,
+                treeBirthDate = person.birthDate,
+                allowRegularFileOption = true,
+                onAttachRegularFile = { startDocumentPickerFor(person.id) },
+                onCompleted = { result ->
+                    if (!result.verificationStatus.startsWith("VERIFIED")) return@ScanRequest
+                    firestoreHelper.updateBirthCertVerification(
+                        personId = person.id,
+                        verificationStatus = result.verificationStatus,
+                        registryNo = result.parsed.registryNumber,
+                        spellingNote = result.spellingNote,
+                        photoStored = result.keepPhotoCopy,
+                        adoptedFirstName = result.adoptedFirstName,
+                        adoptedLastName = result.adoptedLastName,
+                        optionalDocument = result.attachedDocument,
+                        onSuccess = {
+                            loadMembers(showLoading = false)
+                            val msg = if (result.keepPhotoCopy) {
+                                "${person.firstName}'s birth record is verified and copy archived."
+                            } else {
+                                "${person.firstName}'s birth record is verified offline (no photo stored)."
+                            }
+                            KinTraceAlert.show(this, msg)
+                        },
+                        onFailure = { err ->
+                            KinTraceAlert.warning(
+                                this,
+                                "Verification Not Saved",
+                                err.localizedMessage ?: "Please try again."
+                            )
+                        }
+                    )
+                }
+            )
+        )
     }
 
     private fun openDocumentLightboxSheet(item: ArchivedDocumentItem) {

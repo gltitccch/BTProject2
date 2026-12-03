@@ -1,304 +1,320 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark Forest & Warm Gold Bespoke Palette (Dark Mode) -->
-    <color name="primary">#D4A359</color>
-    <color name="primary_dark">#B8863E</color>
-    <color name="primary_light">#1B3D2B</color>
-    <color name="primary_light_stroke">#285C41</color>
-    <color name="accent">#D4A359</color>
-    <color name="accent_dark">#9A6F29</color>
-    <color name="background">#0A1B12</color>
-    <color name="card_bg">#122A1D</color>
-    <color name="text_primary">#FFFFFF</color>
-    <color name="text_secondary">#A3B899</color>
-    <color name="text_hint">#5C7A68</color>
-    <color name="border">#1E4530</color>
-    <color name="surface">#122A1D</color>
+    <!-- Warm Obsidian & Linen Ink Palette (Dark Mode — True Sister of Light Linen) -->
+    <color name="primary">#D98A4E</color>
+    <color name="primary_dark">#B56A33</color>
+    <color name="primary_light">#23201D</color>
+    <color name="primary_light_stroke">#403932</color>
+    <color name="accent">#D98A4E</color>
+    <color name="accent_dark">#B56A33</color>
+    <color name="background">#11100E</color>
+    <color name="card_bg">#1A1816</color>
+    <color name="text_primary">#F2EDE6</color>
+    <color name="text_secondary">#A89F94</color>
+    <color name="text_hint">#746B62</color>
+    <color name="text_muted">#746B62</color>
+    <color name="border">#2E2A25</color>
+    <color name="surface">#1A1816</color>
     <color name="white">#FFFFFF</color>
 
     <!-- Semantic Status & Alert Colors (Dark Mode) -->
-    <color name="danger">#EF4444</color>
-    <color name="danger_bg">#2B1214</color>
-    <color name="info_bg">#0C2538</color>
-    <color name="info">#38BDF8</color>
-    <color name="warning_bg">#2E2208</color>
-    <color name="warning">#FBBF24</color>
-    <color name="pink_bg">#2D1322</color>
-    <color name="pink">#F472B6</color>
-    <color name="purple_bg">#1E1533</color>
+    <color name="danger">#E06C6C</color>
+    <color name="danger_bg">#281818</color>
+    <color name="info_bg">#17212B</color>
+    <color name="info">#6C9AC4</color>
+    <color name="warning_bg">#2B2214</color>
+    <color name="warning">#E5B04D</color>
+    <color name="pink_bg">#291B21</color>
+    <color name="pink">#C97893</color>
+    <color name="purple_bg">#211B2B</color>
     <color name="purple">#A78BFA</color>
 
-    <!-- Modern Redesign Palette (Dark Mode) -->
-    <color name="emerald_dark">#07170E</color>
-    <color name="emerald_primary">#1D9E75</color>
-    <color name="emerald_accent">#4ECCA3</color>
-    <color name="emerald_gradient_start">#1D9E75</color>
-    <color name="emerald_gradient_end">#0F6E56</color>
-    <color name="sky_blue">#38BDF8</color>
-    <color name="sky_blue_bg">#0C2538</color>
-    <color name="rose_pink">#FB7185</color>
-    <color name="rose_pink_bg">#2B1218</color>
-    <color name="amber_warm">#D4A359</color>
-    <color name="amber_warm_bg">#2E2208</color>
-    <color name="teal_accent">#1D9E75</color>
-    <color name="teal_accent_bg">#1B3D2B</color>
-    <color name="slate_dark">#0A1B12</color>
-    <color name="slate_card">#122A1D</color>
-    <color name="slate_subtle">#7A9A88</color>
-    <color name="card_border">#1E4530</color>
-    <color name="card_border_subtle">#183626</color>
+    <!-- Modern Redesign Palette (Warm Obsidian Dark Mode) -->
+    <color name="emerald_dark">#0C0B0A</color>
+    <color name="emerald_primary">#D98A4E</color>
+    <color name="emerald_accent">#5FA882</color>
+    <color name="emerald_gradient_start">#D98A4E</color>
+    <color name="emerald_gradient_end">#B56A33</color>
+    <color name="sky_blue">#6C9AC4</color>
+    <color name="sky_blue_bg">#17212B</color>
+    <color name="rose_pink">#C97893</color>
+    <color name="rose_pink_bg">#291B21</color>
+    <color name="amber_warm">#D98A4E</color>
+    <color name="amber_warm_bg">#2B2214</color>
+    <color name="teal_accent">#5FA882</color>
+    <color name="teal_accent_bg">#18241D</color>
+    <color name="slate_dark">#11100E</color>
+    <color name="slate_card">#1A1816</color>
+    <color name="slate_subtle">#746B62</color>
+    <color name="card_border">#2E2A25</color>
+    <color name="card_border_subtle">#24211D</color>
 
-    <!-- Dark Forest Semantic Tokens (Dark Mode) -->
-    <color name="forest_bg">#0A1B12</color>
-    <color name="forest_card">#122A1D</color>
-    <color name="forest_card_border">#2E6345</color>
-    <color name="forest_card_light">#0D2016</color>
-    <color name="gold_accent">#D4A359</color>
-    <color name="gold_accent_light">#F0C36D</color>
-    <color name="gold_accent_dark">#9A6F29</color>
-    <color name="mint_text">#F0C36D</color>
-    <color name="mint_pill_bg">#0D2016</color>
-    <color name="mint_badge_border">#356E4D</color>
-    <color name="dark_subtext">#B8D0C2</color>
-    <color name="dark_nav_active">#F0C36D</color>
-    <color name="dark_nav_inactive">#8CB09C</color>
+    <!-- Core Dark Surface Semantic Tokens (Warm Obsidian & Burnished Copper) -->
+    <color name="forest_bg">#11100E</color>
+    <color name="forest_card">#1A1816</color>
+    <color name="forest_card_border">#2E2A25</color>
+    <color name="forest_card_light">#23201D</color>
+    <color name="gold_accent">#D98A4E</color>
+    <color name="gold_accent_light">#E9AE7D</color>
+    <color name="gold_accent_dark">#B56A33</color>
+    <color name="mint_text">#E9AE7D</color>
+    <color name="mint_pill_bg">#23201D</color>
+    <color name="mint_badge_border">#403932</color>
+    <color name="dark_subtext">#A89F94</color>
+    <color name="dark_nav_active">#E9AE7D</color>
+    <color name="dark_nav_inactive">#746B62</color>
 
-    <!-- Health / Data Quality Card Semantic Tokens (Dark Mode) -->
-    <color name="health_card_bg">#132B1E</color>
-    <color name="health_card_border">#1E4530</color>
+    <!-- Health / Data Quality Card Semantic Tokens -->
+    <color name="health_card_bg">#1A1816</color>
+    <color name="health_card_border">#2E2A25</color>
 
-    <!-- Button & Dialog Shield Semantic Tokens (Dark Mode) -->
-    <color name="btn_gold_text">#0A1B12</color>
-    <color name="dialog_shield_border">#80D4A359</color>
+    <!-- Button & Dialog Shield Semantic Tokens -->
+    <color name="btn_gold_text">#14100C</color>
+    <color name="dialog_shield_border">#80D98A4E</color>
 
-    <!-- Login Redesign Tokens (Dark Mode) -->
-    <color name="login_hero_bg">#07170E</color>
-    <color name="login_hero_border">#D4A359</color>
-    <color name="login_input_bg">#0D2016</color>
-    <color name="login_input_border">#356E4D</color>
-    <color name="login_input_accent">#D4A359</color>
-    <color name="login_card_border">#2E6345</color>
-    <color name="login_label_text">#F4F9F6</color>
-    <color name="login_hint_text">#B8D0C2</color>
-    <color name="login_sub_text">#D5E4DC</color>
+    <!-- Login Redesign Tokens (Warm Obsidian) -->
+    <color name="login_hero_bg">#0C0B0A</color>
+    <color name="login_hero_border">#D98A4E</color>
+    <color name="login_input_bg">#23201D</color>
+    <color name="login_input_border">#403932</color>
+    <color name="login_input_accent">#D98A4E</color>
+    <color name="login_card_border">#2E2A25</color>
+    <color name="login_label_text">#F2EDE6</color>
+    <color name="login_hint_text">#A89F94</color>
+    <color name="login_sub_text">#C7BFB4</color>
     <color name="login_badge_bg">#14FFFFFF</color>
     <color name="login_badge_border">#24FFFFFF</color>
 
-    <!-- Citadel Header Semantic Tokens (Dark Mode) -->
-    <color name="citadel_glass_start">#1B3D2B</color>
-    <color name="citadel_glass_end">#122A1D</color>
-    <color name="citadel_glass_border">#59D4A359</color>
-    <color name="citadel_avatar_start">#B86B18</color>
-    <color name="citadel_avatar_end">#7E3E06</color>
-    <color name="citadel_avatar_border">#D4A359</color>
-    <color name="citadel_avatar_text">#FFFFFF</color>
-    <color name="citadel_dot_border">#0A1B12</color>
-    <color name="citadel_dot_fill">#00E5A3</color>
-    <color name="citadel_date_color">#A3B899</color>
-    <color name="citadel_greeting_color">#FFFFFF</color>
-    <color name="citadel_clock_color">#FFFFFF</color>
-    <color name="citadel_sync_status_color">#5EEAD4</color>
+    <!-- Citadel Header Semantic Tokens (Warm Obsidian) -->
+    <color name="citadel_glass_start">#23201D</color>
+    <color name="citadel_glass_end">#1A1816</color>
+    <color name="citadel_glass_border">#4AD98A4E</color>
+    <color name="citadel_avatar_start">#D98A4E</color>
+    <color name="citadel_avatar_end">#A8602B</color>
+    <color name="citadel_avatar_border">#E9AE7D</color>
+    <color name="citadel_avatar_text">#14100C</color>
+    <color name="citadel_dot_border">#11100E</color>
+    <color name="citadel_dot_fill">#5FA882</color>
+    <color name="citadel_date_color">#A89F94</color>
+    <color name="citadel_greeting_color">#F2EDE6</color>
+    <color name="citadel_clock_color">#F2EDE6</color>
+    <color name="citadel_sync_status_color">#5FA882</color>
 
-    <!-- In-App Toaster Alert Tokens (Dark Mode) -->
-    <color name="alert_card_start">#163022</color>
-    <color name="alert_card_end">#163022</color>
-    <color name="alert_card_border">#57D4A359</color>
-    <color name="alert_title_color">#F5F1E8</color>
-    <color name="alert_message_color">#9EB4A5</color>
-    <color name="alert_icon_circle_bg">#26D4A359</color>
+    <!-- In-App Toaster Alert Tokens (Warm Obsidian) -->
+    <color name="alert_card_start">#23201D</color>
+    <color name="alert_card_end">#23201D</color>
+    <color name="alert_card_border">#52D98A4E</color>
+    <color name="alert_title_color">#F2EDE6</color>
+    <color name="alert_message_color">#A89F94</color>
+    <color name="alert_icon_circle_bg">#24D98A4E</color>
     <color name="alert_icon_circle_border">#00000000</color>
-    <color name="alert_icon_tint">#D4A359</color>
-    <color name="alert_action_bg">#26D4A359</color>
+    <color name="alert_icon_tint">#D98A4E</color>
+    <color name="alert_action_bg">#24D98A4E</color>
     <color name="alert_action_border">#00000000</color>
-    <color name="alert_action_text">#D4A359</color>
-    <color name="alert_badge_bg">#1B3D2B</color>
-    <color name="alert_badge_border">#42D4A359</color>
-    <color name="alert_badge_text">#D4A359</color>
+    <color name="alert_action_text">#D98A4E</color>
+    <color name="alert_badge_bg">#1A1816</color>
+    <color name="alert_badge_border">#42D98A4E</color>
+    <color name="alert_badge_text">#D98A4E</color>
 
-    <!-- UI 1 Semantic Tokens (Dark Mode counterparts) -->
-    <color name="sandbox_banner_bg">#1B3326</color>
-    <color name="sandbox_banner_border">#285C41</color>
-    <color name="sandbox_banner_title">#4ECCA3</color>
-    <color name="sandbox_banner_text">#A3B899</color>
-    <color name="viewer_banner_bg">#261E05</color>
-    <color name="viewer_banner_border">#5C430E</color>
-    <color name="viewer_banner_text">#D4A359</color>
-    <color name="incoming_banner_bg">#2E1F08</color>
-    <color name="incoming_banner_border">#784F14</color>
-    <color name="incoming_banner_text">#FDE68A</color>
-    <color name="audit_critical_bg">#301518</color>
-    <color name="audit_critical_border">#7F1D1D</color>
-    <color name="audit_critical_text">#FCA5A5</color>
-    <color name="audit_warning_bg">#2E2412</color>
-    <color name="audit_warning_border">#78531B</color>
-    <color name="audit_warning_text">#FDE68A</color>
-    <color name="status_mint_text">#4ECCA3</color>
-    <color name="status_mint_bg">#183626</color>
-    <color name="legal_valid_bg">#064E3B</color>
-    <color name="legal_valid_border">#047857</color>
-    <color name="legal_invalid_bg">#7F1D1D</color>
-    <color name="legal_invalid_border">#B91C1C</color>
+    <!-- PSA Municipal Form No. 102 Reference Validation Tokens (Warm Obsidian) -->
+    <color name="psa_sage">#5FA882</color>
+    <color name="psa_sage_bg">#205FA882</color>
+    <color name="psa_sage_border">#525FA882</color>
+    <color name="psa_warn">#E5B04D</color>
+    <color name="psa_warn_bg">#22E5B04D</color>
+    <color name="psa_warn_border">#66E5B04D</color>
+    <color name="psa_danger">#E06C6C</color>
+    <color name="psa_danger_bg">#22E06C6C</color>
+    <color name="psa_danger_border">#66E06C6C</color>
+    <color name="psa_secpa_bg">#221F18</color>
+    <color name="psa_secpa_line">#4C4430</color>
+    <color name="psa_secpa_ink">#EAE2B7</color>
+    <color name="psa_scan_beam_mid">#47D98A4E</color>
 
-    <!-- Dual-Group Tools Dock Semantic Tokens (Dark Mode Forest) -->
-    <color name="tool_gold_bg">#2A2210</color>
-    <color name="tool_gold_tint">#D4A359</color>
-    <color name="tool_mint_bg">#153324</color>
-    <color name="tool_mint_tint">#4ADE80</color>
-    <color name="tool_sky_bg">#11283B</color>
-    <color name="tool_sky_tint">#60A5FA</color>
-    <color name="tool_purple_bg">#211A36</color>
+    <!-- UI 1 Semantic Tokens (Warm Obsidian Counterparts) -->
+    <color name="sandbox_banner_bg">#18241D</color>
+    <color name="sandbox_banner_border">#2F4A3B</color>
+    <color name="sandbox_banner_title">#5FA882</color>
+    <color name="sandbox_banner_text">#A89F94</color>
+    <color name="viewer_banner_bg">#261E14</color>
+    <color name="viewer_banner_border">#543E24</color>
+    <color name="viewer_banner_text">#E9AE7D</color>
+    <color name="incoming_banner_bg">#2A2015</color>
+    <color name="incoming_banner_border">#6B4A24</color>
+    <color name="incoming_banner_text">#F3D5A5</color>
+    <color name="audit_critical_bg">#2A1818</color>
+    <color name="audit_critical_border">#6E2D2D</color>
+    <color name="audit_critical_text">#F2A5A5</color>
+    <color name="audit_warning_bg">#2B2214</color>
+    <color name="audit_warning_border">#6B4F22</color>
+    <color name="audit_warning_text">#F2D399</color>
+    <color name="status_mint_text">#5FA882</color>
+    <color name="status_mint_bg">#18241D</color>
+    <color name="legal_valid_bg">#18241D</color>
+    <color name="legal_valid_border">#2F4A3B</color>
+    <color name="legal_invalid_bg">#3A1B1B</color>
+    <color name="legal_invalid_border">#8A3434</color>
+
+    <!-- Dual-Group Tools Dock Semantic Tokens (Warm Obsidian) -->
+    <color name="tool_gold_bg">#262018</color>
+    <color name="tool_gold_tint">#D98A4E</color>
+    <color name="tool_mint_bg">#18241D</color>
+    <color name="tool_mint_tint">#5FA882</color>
+    <color name="tool_sky_bg">#17212B</color>
+    <color name="tool_sky_tint">#6C9AC4</color>
+    <color name="tool_purple_bg">#211B2B</color>
     <color name="tool_purple_tint">#A78BFA</color>
-    <color name="tool_amber_bg">#2E230E</color>
-    <color name="tool_amber_tint">#FBBF24</color>
-    <color name="tool_rose_bg">#2D151E</color>
-    <color name="tool_rose_tint">#FB7185</color>
-    <color name="tool_tag_bg">#0D2016</color>
-    <color name="tool_tag_border">#6BD4A359</color>
-    <!-- Design 3 Input-Halo Beacon Semantic Tokens (Dark Mode) -->
-    <color name="beacon_chip_bg">#1B3D2B</color>
-    <color name="beacon_chip_border">#D4A359</color>
-    <color name="beacon_chip_text">#F5D280</color>
-    <color name="input_halo_border">#D4A359</color>
+    <color name="tool_amber_bg">#2B2214</color>
+    <color name="tool_amber_tint">#E5B04D</color>
+    <color name="tool_rose_bg">#291B21</color>
+    <color name="tool_rose_tint">#C97893</color>
+    <color name="tool_tag_bg">#23201D</color>
+    <color name="tool_tag_border">#5CD98A4E</color>
 
-    <!-- Theme-Adaptive Tree Legend Tokens (Dark Mode: Emerald Green Edge Standards) -->
-    <color name="tree_bio_line">#1D9E75</color>
-    <color name="tree_bio_line_desc">#A3B899</color>
-    <color name="tree_inlaw_badge_bg">#0A241D</color>
-    <color name="tree_inlaw_badge_border">#1D9E75</color>
-    <color name="tree_inlaw_badge_text">#55E4AD</color>
-    <color name="tree_marital_dash">#D4A359</color>
-    <color name="tree_marital_pill_bg">#1B2E24</color>
-    <color name="tree_marital_pill_border">#D4A359</color>
-    <color name="tree_marital_pill_text">#F5D77F</color>
-    <color name="tree_empty_slot_border">#5A6E60</color>
-    <color name="tree_empty_slot_text">#A3B899</color>
+    <!-- Input-Halo Beacon Semantic Tokens (Warm Obsidian) -->
+    <color name="beacon_chip_bg">#23201D</color>
+    <color name="beacon_chip_border">#D98A4E</color>
+    <color name="beacon_chip_text">#E9AE7D</color>
+    <color name="input_halo_border">#D98A4E</color>
 
-    <!-- Empty-State Top-Left Corner Theme Pill & Celestial Onboarding Tokens (Dark Mode) -->
-    <color name="empty_corner_theme_bg">#173526</color>
-    <color name="empty_corner_theme_border">#D4AF37</color>
-    <color name="empty_corner_theme_text">#F5D77F</color>
-    <color name="theme_flash_badge_bg">#33D4AF37</color>
-    <color name="theme_flash_badge_border">#80D4AF37</color>
-    <color name="theme_flash_badge_text">#F5D77F</color>
+    <!-- Theme-Adaptive Tree Legend Tokens (Warm Obsidian: Archival Stone & Copper) -->
+    <color name="tree_bio_line">#6B6257</color>
+    <color name="tree_bio_line_desc">#A89F94</color>
+    <color name="tree_inlaw_badge_bg">#23201D</color>
+    <color name="tree_inlaw_badge_border">#D98A4E</color>
+    <color name="tree_inlaw_badge_text">#E9AE7D</color>
+    <color name="tree_marital_dash">#D98A4E</color>
+    <color name="tree_marital_pill_bg">#25211D</color>
+    <color name="tree_marital_pill_border">#D98A4E</color>
+    <color name="tree_marital_pill_text">#E9AE7D</color>
+    <color name="tree_empty_slot_border">#403932</color>
+    <color name="tree_empty_slot_text">#A89F94</color>
 
-    <!-- Concept 1 Dual-Mode 3D Flip-Safe & Binder Vault Tokens (Dark Mode: Forest Emerald & Imperial Gold) -->
-    <color name="vault_safe_user_bg_start">#183E2A</color>
-    <color name="vault_safe_user_bg_end">#0A1B12</color>
-    <color name="vault_safe_user_border">#1D9E75</color>
-    <color name="vault_safe_admin_bg_start">#3E2D0B</color>
-    <color name="vault_safe_admin_bg_end">#161004</color>
-    <color name="vault_safe_admin_border">#D4A359</color>
-    <color name="vault_wheel_bg">#1B3D2B</color>
-    <color name="vault_wheel_border">#D4A359</color>
-    <color name="vault_tab_active_bg">#122A1D</color>
-    <color name="vault_tab_active_border">#D4A359</color>
-    <color name="vault_tab_active_text">#D4A359</color>
-    <color name="vault_tab_inactive_bg">#0A1810</color>
-    <color name="vault_tab_inactive_border">#1E4530</color>
-    <color name="vault_tab_inactive_text">#A3B899</color>
-    <color name="vault_dossier_bg_start">#122A1D</color>
-    <color name="vault_dossier_bg_end">#08150E</color>
-    <color name="vault_dossier_border">#D4A359</color>
-    <color name="vault_keycard_bg_start">#183626</color>
-    <color name="vault_keycard_bg_center">#0C1F15</color>
-    <color name="vault_keycard_bg_end">#1F3822</color>
-    <color name="vault_keycard_border">#80D4A359</color>
-    <color name="vault_keycard_email_text">#5EEAD4</color>
-    <color name="vault_btn_add_keycard_bg">#1D9E75</color>
-    <color name="vault_btn_add_keycard_text">#FFFFFF</color>
-    <color name="vault_btn_flip_bg">#D4A359</color>
-    <color name="vault_btn_flip_text">#0A1B12</color>
-    <color name="vault_sim_chip_start">#FDE68A</color>
-    <color name="vault_sim_chip_end">#D97706</color>
+    <!-- Empty-State & Theme Onboarding Tokens (Warm Obsidian) -->
+    <color name="empty_corner_theme_bg">#23201D</color>
+    <color name="empty_corner_theme_border">#D98A4E</color>
+    <color name="empty_corner_theme_text">#E9AE7D</color>
+    <color name="theme_flash_badge_bg">#29D98A4E</color>
+    <color name="theme_flash_badge_border">#78D98A4E</color>
+    <color name="theme_flash_badge_text">#E9AE7D</color>
+
+    <!-- Dual-Mode 3D Flip-Safe & Binder Vault Tokens (Warm Obsidian & Burnished Copper) -->
+    <color name="vault_safe_user_bg_start">#23201D</color>
+    <color name="vault_safe_user_bg_end">#11100E</color>
+    <color name="vault_safe_user_border">#D98A4E</color>
+    <color name="vault_safe_admin_bg_start">#322416</color>
+    <color name="vault_safe_admin_bg_end">#16110C</color>
+    <color name="vault_safe_admin_border">#D98A4E</color>
+    <color name="vault_wheel_bg">#23201D</color>
+    <color name="vault_wheel_border">#D98A4E</color>
+    <color name="vault_tab_active_bg">#1A1816</color>
+    <color name="vault_tab_active_border">#D98A4E</color>
+    <color name="vault_tab_active_text">#D98A4E</color>
+    <color name="vault_tab_inactive_bg">#0C0B0A</color>
+    <color name="vault_tab_inactive_border">#2E2A25</color>
+    <color name="vault_tab_inactive_text">#A89F94</color>
+    <color name="vault_dossier_bg_start">#1A1816</color>
+    <color name="vault_dossier_bg_end">#0C0B0A</color>
+    <color name="vault_dossier_border">#D98A4E</color>
+    <color name="vault_keycard_bg_start">#23201D</color>
+    <color name="vault_keycard_bg_center">#1A1816</color>
+    <color name="vault_keycard_bg_end">#29231C</color>
+    <color name="vault_keycard_border">#70D98A4E</color>
+    <color name="vault_keycard_email_text">#E9AE7D</color>
+    <color name="vault_btn_add_keycard_bg">#D98A4E</color>
+    <color name="vault_btn_add_keycard_text">#14100C</color>
+    <color name="vault_btn_flip_bg">#D98A4E</color>
+    <color name="vault_btn_flip_text">#14100C</color>
+    <color name="vault_sim_chip_start">#F3D5A5</color>
+    <color name="vault_sim_chip_end">#D98A4E</color>
     <color name="vault_sim_chip_border">#FFFFFF</color>
-    <color name="vault_segment_track_bg">#0C1E15</color>
-    <color name="vault_segment_track_border">#1E4530</color>
-    <color name="vault_segment_active_bg">#1B3D2B</color>
-    <color name="vault_segment_active_border">#D4A359</color>
-    <color name="vault_segment_active_text">#F5D77F</color>
-    <color name="vault_segment_inactive_text">#A3B899</color>
-    <color name="vault_dropdown_bg">#11271B</color>
-    <color name="vault_dropdown_border">#1E4530</color>
+    <color name="vault_segment_track_bg">#0C0B0A</color>
+    <color name="vault_segment_track_border">#2E2A25</color>
+    <color name="vault_segment_active_bg">#23201D</color>
+    <color name="vault_segment_active_border">#D98A4E</color>
+    <color name="vault_segment_active_text">#E9AE7D</color>
+    <color name="vault_segment_inactive_text">#A89F94</color>
+    <color name="vault_dropdown_bg">#1A1816</color>
+    <color name="vault_dropdown_border">#2E2A25</color>
 
-    <!-- Heritage Folio Tokens (Merged Clan Space Dark Forest & Antique Gold) -->
-    <color name="folio_bg">#0A1810</color>
-    <color name="folio_surface">#12261B</color>
-    <color name="folio_surface_tonal">#193425</color>
-    <color name="folio_divider">#21D4A359</color>
-    <color name="folio_ink">#F5F1E8</color>
-    <color name="folio_ink_secondary">#9EB4A5</color>
-    <color name="folio_ink_muted">#6C8675</color>
-    <color name="folio_accent">#D4A359</color>
-    <color name="folio_accent_soft">#26D4A359</color>
-    <color name="folio_accent_ink">#0A1810</color>
-    <color name="folio_crest_start">#183827</color>
-    <color name="folio_crest_end">#0E2217</color>
-    <color name="folio_crest_stroke">#42D4A359</color>
-    <color name="folio_crest_ink">#FAF5EB</color>
-    <color name="folio_crest_sub">#BDD6E5DB</color>
-    <color name="folio_crest_pill_bg">#24D4A359</color>
-    <color name="folio_crest_btn_bg">#D4A359</color>
-    <color name="folio_crest_btn_ink">#0A1810</color>
-    <color name="folio_live_dot">#5EEAD4</color>
-    <color name="folio_danger">#F87171</color>
-    <color name="folio_danger_soft">#24F87171</color>
-    <color name="alert_progress_tint">#D4A359</color>
-    <color name="alert_danger_bg">#24F87171</color>
-    <color name="alert_danger_tint">#F87171</color>
+    <!-- Heritage Folio Tokens (Merged Clan Space — Warm Obsidian & Copper) -->
+    <color name="folio_bg">#11100E</color>
+    <color name="folio_surface">#1A1816</color>
+    <color name="folio_surface_tonal">#23201D</color>
+    <color name="folio_divider">#24D98A4E</color>
+    <color name="folio_ink">#F2EDE6</color>
+    <color name="folio_ink_secondary">#A89F94</color>
+    <color name="folio_ink_muted">#746B62</color>
+    <color name="folio_accent">#D98A4E</color>
+    <color name="folio_accent_soft">#24D98A4E</color>
+    <color name="folio_accent_ink">#14100C</color>
+    <color name="folio_crest_start">#26211C</color>
+    <color name="folio_crest_end">#181512</color>
+    <color name="folio_crest_stroke">#42D98A4E</color>
+    <color name="folio_crest_ink">#F7F2EA</color>
+    <color name="folio_crest_sub">#C4F2EDE6</color>
+    <color name="folio_crest_pill_bg">#24D98A4E</color>
+    <color name="folio_crest_btn_bg">#D98A4E</color>
+    <color name="folio_crest_btn_ink">#14100C</color>
+    <color name="folio_live_dot">#5FA882</color>
+    <color name="folio_danger">#E06C6C</color>
+    <color name="folio_danger_soft">#24E06C6C</color>
+    <color name="alert_progress_tint">#D98A4E</color>
+    <color name="alert_danger_bg">#24E06C6C</color>
+    <color name="alert_danger_tint">#E06C6C</color>
     <color name="folio_shadow_spot">#80000000</color>
     <color name="folio_shadow_ambient">#4D000000</color>
     <color name="folio_shadow_accent">#88000000</color>
     <color name="folio_crest_monogram_bg">#2EFFF7E8</color>
     <color name="folio_crest_shimmer_mid">#38FFF0D2</color>
 
-    <!-- Trace & Liquid-Flow Prototype Semantic Tokens (Dark Forest) -->
-    <color name="trace_screen_bg">#070E0A</color>
-    <color name="trace_surface">#102018</color>
-    <color name="trace_surface_soft">#0C1912</color>
-    <color name="trace_border">#1E3529</color>
-    <color name="trace_ink">#F2F5F2</color>
-    <color name="trace_ink_2">#A3B3A9</color>
-    <color name="trace_ink_3">#6E8477</color>
-    <color name="trace_accent">#D4A359</color>
-    <color name="trace_canvas_bg">#0A150F</color>
-    <color name="trace_plate_surface">#0D1B14</color>
-    <color name="trace_border_hair">#1E3529</color>
-    <color name="trace_border_subtle">#172A20</color>
-    <color name="trace_male_ring">#60A5FA</color>
-    <color name="trace_male_fill">#0F2336</color>
-    <color name="trace_male_ink">#BFDBFE</color>
-    <color name="trace_female_ring">#F472B6</color>
-    <color name="trace_female_fill">#2B1322</color>
-    <color name="trace_female_ink">#FBCFE8</color>
-    <color name="trace_marriage_aura">#47F472B6</color>
-    <color name="trace_accent_soft">#24D4A359</color>
-    <color name="trace_accent_deep">#EBC37A</color>
+    <!-- Trace & Liquid-Flow Prototype Semantic Tokens (Warm Obsidian) -->
+    <color name="trace_screen_bg">#11100E</color>
+    <color name="trace_surface">#1A1816</color>
+    <color name="trace_surface_soft">#23201D</color>
+    <color name="trace_border">#2E2A25</color>
+    <color name="trace_ink">#F2EDE6</color>
+    <color name="trace_ink_2">#A89F94</color>
+    <color name="trace_ink_3">#746B62</color>
+    <color name="trace_accent">#D98A4E</color>
+    <color name="trace_canvas_bg">#0C0B0A</color>
+    <color name="trace_plate_surface">#1A1816</color>
+    <color name="trace_border_hair">#24211D</color>
+    <color name="trace_border_subtle">#2E2A25</color>
+    <color name="trace_male_ring">#6C9AC4</color>
+    <color name="trace_male_fill">#17212B</color>
+    <color name="trace_male_ink">#C5DCEF</color>
+    <color name="trace_female_ring">#C97893</color>
+    <color name="trace_female_fill">#291B21</color>
+    <color name="trace_female_ink">#F0C9D6</color>
+    <color name="trace_marriage_aura">#40C97893</color>
+    <color name="trace_accent_soft">#24D98A4E</color>
+    <color name="trace_accent_deep">#E9AE7D</color>
 
-    <!-- Five-Pillar Style C (Flowing Lineage Stream — Dark Forest) -->
-    <color name="pillar_bg">#070F0B</color>
-    <color name="pillar_surface">#102018</color>
-    <color name="pillar_surface_2">#152A20</color>
-    <color name="pillar_surface_tint">#13251C</color>
-    <color name="pillar_border">#213C2D</color>
-    <color name="pillar_border_hair">#193023</color>
-    <color name="pillar_ink">#F5F1E9</color>
-    <color name="pillar_ink_2">#A6B8AD</color>
-    <color name="pillar_ink_3">#6F8679</color>
-    <color name="pillar_accent">#D4A359</color>
-    <color name="pillar_accent_fg">#08130D</color>
-    <color name="pillar_accent_soft">#29D4A359</color>
-    <color name="pillar_sage">#4ECCA3</color>
-    <color name="pillar_sage_soft">#264ECCA3</color>
-    <color name="pillar_slate">#6BB0F8</color>
-    <color name="pillar_slate_soft">#246BB0F8</color>
-    <color name="pillar_rose">#F472B6</color>
-    <color name="pillar_rose_soft">#24F472B6</color>
-    <color name="pillar_med_slate_fill">#142E42</color>
-    <color name="pillar_med_rose_fill">#351A2B</color>
-    <color name="pillar_med_copper_fill">#2E2516</color>
-    <color name="pillar_nav_bg">#F50E1D15</color>
-    <color name="pillar_nav_active">#193426</color>
-    <color name="pillar_mote">#80E8BE78</color>
-    <color name="pillar_accent_glow">#4DD4A359</color>
+    <!-- Five-Pillar Style C (Flowing Lineage Stream — Warm Obsidian & Linen Ink) -->
+    <color name="pillar_bg">#11100E</color>
+    <color name="pillar_surface">#1A1816</color>
+    <color name="pillar_surface_2">#23201D</color>
+    <color name="pillar_surface_tint">#1E1B18</color>
+    <color name="pillar_border">#2E2A25</color>
+    <color name="pillar_border_hair">#24211D</color>
+    <color name="pillar_ink">#F2EDE6</color>
+    <color name="pillar_ink_2">#A89F94</color>
+    <color name="pillar_ink_3">#746B62</color>
+    <color name="pillar_accent">#D98A4E</color>
+    <color name="pillar_accent_fg">#14100C</color>
+    <color name="pillar_accent_soft">#26D98A4E</color>
+    <color name="pillar_sage">#5FA882</color>
+    <color name="pillar_sage_soft">#225FA882</color>
+    <color name="pillar_slate">#6C9AC4</color>
+    <color name="pillar_slate_soft">#226C9AC4</color>
+    <color name="pillar_rose">#C97893</color>
+    <color name="pillar_rose_soft">#22C97893</color>
+    <color name="pillar_med_slate_fill">#17212B</color>
+    <color name="pillar_med_rose_fill">#291B21</color>
+    <color name="pillar_med_copper_fill">#29231C</color>
+    <color name="pillar_nav_bg">#F5171513</color>
+    <color name="pillar_nav_active">#26231F</color>
+    <color name="pillar_mote">#78D98A4E</color>
+    <color name="pillar_accent_glow">#48D98A4E</color>
 </resources>
-

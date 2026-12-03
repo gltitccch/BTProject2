@@ -4,6 +4,7 @@ import android.app.Application
 import com.example.btproject2.services.MilestoneNotificationManager
 import com.example.btproject2.services.SecurityAlertNotificationManager
 import com.example.btproject2.utils.ThemePreferences
+import com.example.btproject2.utils.ThemeTransitionController
 
 /**
  * Custom Application class for KinTrace.
@@ -16,6 +17,7 @@ class KinTraceApplication : Application() {
         super.onCreate()
         val savedTheme = ThemePreferences.getThemeMode(this)
         ThemePreferences.applyTheme(savedTheme)
+        ThemeTransitionController.registerGlobalLifecycleHook(this)
 
         // Initialize Android notification channels and daily 8:00 AM alarm
         MilestoneNotificationManager.createNotificationChannel(this)

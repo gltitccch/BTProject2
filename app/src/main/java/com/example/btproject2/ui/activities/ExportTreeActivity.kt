@@ -1095,7 +1095,7 @@ class ExportTreeActivity : AppCompatActivity() {
                     policy = policy
                 )
                 runOnUiThread { updateCeremonyProgress(3) }
-                val uri = saveFile(fileName, "text/plain") { out ->
+                val uri = saveFile(fileName, "application/octet-stream") { out ->
                     out.write(gedcom.toByteArray(Charsets.UTF_8))
                 }
                 runOnUiThread {
