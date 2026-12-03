@@ -163,15 +163,18 @@ object PsaOfflineOcrScanner {
 
                                 val needsZoomedIdentityPass = pass1Parsed.isForm102Document &&
                                     !pass1Parsed.nameAppearsRedacted &&
-                                    (!pass1Parsed.hasReadableCoreName() || pass1Parsed.birthDateIso.isBlank() || pass1Parsed.sex.isBlank())
+                                    (!pass1Parsed.hasReadableCoreName() || pass1Parsed.birthDateIso.isBlank() || pass1Parsed.sex.isBlank() || pass1Parsed.childMiddleName.isBlank())
 
                                 val needsFullEnhancedFallback = !pass1Parsed.isForm102Document &&
                                     pass1Parsed.wrongFormType.isEmpty()
 
                                 when {
                                     needsZoomedIdentityPass -> {
-                                        // Pass 2A: Automatic 2.4x Zoomed + Adaptive SECPA Ink-Boosted Crop on Item 1-4 Identity Strip
-                                        val zoomedRawStrip = cropAndScaleIdentityStrip(baseBitmap, pass1VisionText)
+                                        // Pass 2A: Automatic 2.8x Zoomed Crop on Item 1-4 Identity Strip
+                                        // On 1993 forms with a right-side OCRG sidebar, crops 0..74% width to exclude sidebar noise;
+                                        // on 2007+ forms, keeps full 0..100% width so right-edge Last Names are never clipped.
+                                        val hasOcrg = detectOcrgSidebar(pass1VisionText)
+                                        val zoomedRawStrip = cropAndScaleIdentityStrip(baseBitmap, pass1VisionText, excludeOcrgSidebar = hasOcrg)
                                         if (!baseBitmap.isRecycled) baseBitmap.recycle()
 
                                         if (zoomedRawStrip == null) {
@@ -179,43 +182,44 @@ object PsaOfflineOcrScanner {
                                             return@execute
                                         }
 
-                                        val enhancedStrip = enhanceForSecpaOcr(zoomedRawStrip)
-                                        val bandW = enhancedStrip.width
-                                        val bandH = enhancedStrip.height
-                                        recognizer.process(InputImage.fromBitmap(enhancedStrip, 0))
-                                            .addOnSuccessListener { bandVisionText ->
-                                                if (!enhancedStrip.isRecycled) enhancedStrip.recycle()
+                                        // Variant 1: Clean unfiltered 2.8x RGB zoom (ML Kit excels on sharp natural color text)
+                                        val rawW = zoomedRawStrip.width
+                                        val rawH = zoomedRawStrip.height
+                                        recognizer.process(InputImage.fromBitmap(zoomedRawStrip, 0))
+                                            .addOnSuccessListener { rawZoomVision ->
                                                 workerExecutor.execute {
-                                                    val bandText = buildBoxedReadingOrderText(bandVisionText, bandW, bandH, isIdentityCrop = true)
-                                                    val merged = PsaBirthCertificateEngine.mergeWithIdentityZoomPass(pass1Parsed, bandText)
-                                                    val combinedRaw = "$pass1Text\n--- ZOOMED ITEM 1-4 (ENHANCED) ---\n$bandText"
+                                                    val rawZoomText = buildBoxedReadingOrderText(rawZoomVision, rawW, rawH, isIdentityCrop = true)
+                                                    val mergedRaw = PsaBirthCertificateEngine.mergeWithIdentityZoomPass(pass1Parsed, rawZoomText)
+                                                    val combinedRaw = "$pass1Text\n--- ZOOMED ITEM 1-4 (RAW 2.8X) ---\n$rawZoomText"
 
-                                                    // If Pass 2A still couldn't read the core name (e.g., uneven lighting shadow across the strip),
-                                                    // try one quick read on the clean unfiltered 2.4x zoomed strip before finishing!
-                                                    if (!merged.hasReadableCoreName() && !merged.nameAppearsRedacted) {
-                                                        val rawW = zoomedRawStrip.width
-                                                        val rawH = zoomedRawStrip.height
-                                                        recognizer.process(InputImage.fromBitmap(zoomedRawStrip, 0))
-                                                            .addOnSuccessListener { rawZoomVision ->
-                                                                if (!zoomedRawStrip.isRecycled) zoomedRawStrip.recycle()
+                                                    // Variant 2: If Name, Birth Date, or Sex is still missing/faint, run Green/Yellow SECPA Ink-Boost
+                                                    val stillNeedsBoost = !mergedRaw.nameAppearsRedacted &&
+                                                        (!mergedRaw.hasReadableCoreName() || mergedRaw.birthDateIso.isBlank() || mergedRaw.sex.isBlank())
+                                                    if (stillNeedsBoost) {
+                                                        val enhancedStrip = enhanceForSecpaOcr(zoomedRawStrip)
+                                                        if (!zoomedRawStrip.isRecycled) zoomedRawStrip.recycle()
+                                                        val enhW = enhancedStrip.width
+                                                        val enhH = enhancedStrip.height
+                                                        recognizer.process(InputImage.fromBitmap(enhancedStrip, 0))
+                                                            .addOnSuccessListener { enhZoomVision ->
+                                                                if (!enhancedStrip.isRecycled) enhancedStrip.recycle()
                                                                 workerExecutor.execute {
-                                                                    val rawZoomText = buildBoxedReadingOrderText(rawZoomVision, rawW, rawH, isIdentityCrop = true)
-                                                                    val merged2 = PsaBirthCertificateEngine.mergeWithIdentityZoomPass(merged, rawZoomText)
-                                                                    finishSuccessfully(merged2, "$combinedRaw\n--- ZOOMED ITEM 1-4 (RAW) ---\n$rawZoomText", quality, previewThumb, onStageChanged, onComplete)
+                                                                    val enhZoomText = buildBoxedReadingOrderText(enhZoomVision, enhW, enhH, isIdentityCrop = true)
+                                                                    val mergedFinal = PsaBirthCertificateEngine.mergeWithIdentityZoomPass(mergedRaw, enhZoomText)
+                                                                    finishSuccessfully(mergedFinal, "$combinedRaw\n--- ZOOMED ITEM 1-4 (SECPA BOOST) ---\n$enhZoomText", quality, previewThumb, onStageChanged, onComplete)
                                                                 }
                                                             }
                                                             .addOnFailureListener {
-                                                                if (!zoomedRawStrip.isRecycled) zoomedRawStrip.recycle()
-                                                                finishSuccessfully(merged, combinedRaw, quality, previewThumb, onStageChanged, onComplete)
+                                                                if (!enhancedStrip.isRecycled) enhancedStrip.recycle()
+                                                                finishSuccessfully(mergedRaw, combinedRaw, quality, previewThumb, onStageChanged, onComplete)
                                                             }
                                                     } else {
                                                         if (!zoomedRawStrip.isRecycled) zoomedRawStrip.recycle()
-                                                        finishSuccessfully(merged, combinedRaw, quality, previewThumb, onStageChanged, onComplete)
+                                                        finishSuccessfully(mergedRaw, combinedRaw, quality, previewThumb, onStageChanged, onComplete)
                                                     }
                                                 }
                                             }
                                             .addOnFailureListener {
-                                                if (!enhancedStrip.isRecycled) enhancedStrip.recycle()
                                                 if (!zoomedRawStrip.isRecycled) zoomedRawStrip.recycle()
                                                 finishSuccessfully(pass1Parsed, pass1Text, quality, previewThumb, onStageChanged, onComplete)
                                             }
@@ -384,7 +388,8 @@ object PsaOfflineOcrScanner {
      */
     private fun cropAndScaleIdentityStrip(
         source: Bitmap,
-        pass1VisionText: com.google.mlkit.vision.text.Text
+        pass1VisionText: com.google.mlkit.vision.text.Text,
+        excludeOcrgSidebar: Boolean = false
     ): Bitmap? {
         return try {
             val w = source.width
@@ -418,11 +423,12 @@ object PsaOfflineOcrScanner {
                 bottomY = (topY + (h * 0.36f).toInt()).coerceAtMost(h)
             }
 
+            val cropW = if (excludeOcrgSidebar) (w * 0.74f).toInt().coerceAtLeast(200) else w
             val cropH = (bottomY - topY).coerceAtLeast(100).coerceAtMost(h - topY)
-            val cropped = Bitmap.createBitmap(source, 0, topY, w, cropH)
+            val cropped = Bitmap.createBitmap(source, 0, topY, cropW, cropH)
 
-            // Upscale to crisp ~2600px width (up to 2.4x) so faint 7-8pt printed names become bold & clear
-            val targetScale = min(2.4f, 2600f / w.coerceAtLeast(1).toFloat()).coerceAtLeast(1.25f)
+            // Upscale to crisp ~2800px width (up to 2.8x) so faint 7-8pt 1993 typewriter print becomes bold & clear
+            val targetScale = min(2.8f, 2800f / cropW.coerceAtLeast(1).toFloat()).coerceAtLeast(1.35f)
             val scaledW = (cropped.width * targetScale).toInt().coerceAtMost(2800)
             val scaledH = (cropped.height * targetScale).toInt().coerceAtMost(2000)
             val scaled = Bitmap.createScaledBitmap(cropped, scaledW, scaledH, true)
@@ -431,6 +437,19 @@ object PsaOfflineOcrScanner {
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun detectOcrgSidebar(visionText: com.google.mlkit.vision.text.Text): Boolean {
+        val fullUpper = visionText.textBlocks.flatMap { it.lines }
+            .joinToString("\n") { it.text }
+            .uppercase(Locale.ROOT)
+        return fullUpper.contains("OCRG") ||
+            fullUpper.contains("OCAG") ||
+            fullUpper.contains("CCRG") ||
+            fullUpper.contains("USE ONLY") ||
+            fullUpper.contains("U8E") ||
+            fullUpper.contains("POPULATION REFERENCE") ||
+            fullUpper.contains("REMARKS/ANNOTATION")
     }
 
     /**
@@ -486,9 +505,9 @@ object PsaOfflineOcrScanner {
 
         val grayMatrix = ColorMatrix(
             floatArrayOf(
-                0.42f, 0.43f, 0.15f, 0f, 0f,
-                0.42f, 0.43f, 0.15f, 0f, 0f,
-                0.42f, 0.43f, 0.15f, 0f, 0f,
+                0.30f, 0.62f, 0.08f, 0f, 0f,
+                0.30f, 0.62f, 0.08f, 0f, 0f,
+                0.30f, 0.62f, 0.08f, 0f, 0f,
                 0f, 0f, 0f, 1f, 0f
             )
         )
@@ -526,7 +545,11 @@ object PsaOfflineOcrScanner {
     ): String {
         val rawLines = visionText.textBlocks.flatMap { it.lines }
         val fullUpper = rawLines.joinToString("\n") { it.text }.uppercase(Locale.ROOT)
-        val hasOcrgSidebar = fullUpper.contains("OCRG USE ONLY") ||
+        val hasOcrgSidebar = fullUpper.contains("OCRG") ||
+            fullUpper.contains("OCAG") ||
+            fullUpper.contains("CCRG") ||
+            fullUpper.contains("USE ONLY") ||
+            fullUpper.contains("U8E") ||
             fullUpper.contains("POPULATION REFERENCE") ||
             fullUpper.contains("REMARKS/ANNOTATION")
 
@@ -579,7 +602,11 @@ object PsaOfflineOcrScanner {
 
     private fun isOcrgSidebarNoise(txt: String): Boolean {
         val u = txt.uppercase(Locale.ROOT).trim()
-        if (u.contains("OCRG") || u.contains("POPULATION") || u.contains("REFERENCE") || u.contains("NEFERENC") || u.contains("REMARKS") || u.contains("ANNOTATION")) {
+        if (u.contains("OCRG") || u.contains("OCAG") || u.contains("CCRG") || u.contains("USE ONLY") ||
+            u.contains("U8E") || u.contains("OLY") || u.contains("ONIY") ||
+            u.contains("POPULATION") || u.contains("REFERENCE") || u.contains("NEFERENC") ||
+            u.contains("REMARKS") || u.contains("ANNOTATION")
+        ) {
             return true
         }
         // Pure numeric coding boxes like "41", "45 50", "62 64" (no real alphabetic surname letters)

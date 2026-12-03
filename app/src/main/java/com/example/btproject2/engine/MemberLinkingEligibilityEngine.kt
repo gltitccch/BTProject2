@@ -272,6 +272,7 @@ object MemberLinkingEligibilityEngine {
                 continue
             }
 
+            var isCloseFamilyReviewCandidate = false
             if (isAdoptiveSlot) {
                 val adoptCheck = FamilyLinkValidator.validateAdoptiveParentSlot(
                     adopter = candidate,
@@ -301,14 +302,40 @@ object MemberLinkingEligibilityEngine {
                     continue
                 }
 
-                // 7. Full parent-child validation (honors incoming relationshipType!)
+                // 7. Co-parent compatibility check BEFORE parent-child overlap checks so confirmed-for-review
+                // close-family co-parents (e.g., Uncle/Grandfather + Niece) stay selectable for Policy 1 confirmation
+                // while chronological impossibilities & non-overrideable conflicts stay Restricted.
+                if (isBioRel && resolvedOtherParent != null && resolvedOtherParent.id.isNotBlank()) {
+                    val f = if (isFatherRole) candidate else resolvedOtherParent
+                    val m = if (isFatherRole) resolvedOtherParent else candidate
+                    val coParentCheck = FamilyLinkValidator.validateCoParents(f, m, virtualList, skipDeepTraces = false)
+                    val overrideAllowed = allowConsanguineousCoParentsForReview &&
+                        FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coParentCheck)
+                    if (!coParentCheck.isValid) {
+                        if (overrideAllowed) {
+                            isCloseFamilyReviewCandidate = true
+                        } else {
+                            val firstErr = coParentCheck.errors.first()
+                            restrictedOut.add(
+                                RestrictedLinkCandidate(
+                                    person = candidate,
+                                    reason = "Cannot co-parent with ${resolvedOtherParent.firstName}: ${firstErr.title}"
+                                )
+                            )
+                            continue
+                        }
+                    }
+                }
+
+                // 8. Full parent-child validation (honors incoming relationshipType & Policy 1 review gate!)
                 val parentCheck = FamilyLinkValidator.validateParentChild(
                     parent = candidate,
                     child = childForValidation,
                     role = roleWord,
                     allPersons = virtualList,
                     checkCoParents = false,
-                    incomingRelationshipType = relationshipType
+                    incomingRelationshipType = relationshipType,
+                    allowConsanguineousParentageReview = isCloseFamilyReviewCandidate
                 )
                 if (!parentCheck.isValid) {
                     val firstErr = parentCheck.errors.first()
@@ -319,25 +346,6 @@ object MemberLinkingEligibilityEngine {
                         )
                     )
                     continue
-                }
-
-                // 8. Co-parent validation when the other parent is already selected
-                if (isBioRel && resolvedOtherParent != null && resolvedOtherParent.id.isNotBlank()) {
-                    val f = if (isFatherRole) candidate else resolvedOtherParent
-                    val m = if (isFatherRole) resolvedOtherParent else candidate
-                    val coParentCheck = FamilyLinkValidator.validateCoParents(f, m, virtualList, skipDeepTraces = false)
-                    val overrideAllowed = allowConsanguineousCoParentsForReview &&
-                        FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coParentCheck)
-                    if (!coParentCheck.isValid && !overrideAllowed) {
-                        val firstErr = coParentCheck.errors.first()
-                        restrictedOut.add(
-                            RestrictedLinkCandidate(
-                                person = candidate,
-                                reason = "Cannot co-parent with ${resolvedOtherParent.firstName}: ${firstErr.title}"
-                            )
-                        )
-                        continue
-                    }
                 }
 
                 // 9. Ancestor cycle sanity check
@@ -368,6 +376,8 @@ object MemberLinkingEligibilityEngine {
             }
 
             val subtitle = when {
+                isCloseFamilyReviewCandidate ->
+                    "Close Family · Needs Confirmation"
                 isActivePartner && otherFirst.isNotEmpty() ->
                     if (isFatherRole) "Husband of $otherFirst" else "Wife of $otherFirst"
                 isFormerPartner && otherFirst.isNotEmpty() ->

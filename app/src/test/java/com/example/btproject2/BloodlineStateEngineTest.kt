@@ -617,4 +617,93 @@ class BloodlineStateEngineTest {
         assertEquals(2, others.count { BloodlineStateEngine.matchesBloodlineLens("PURE_BLOOD", false, scanMap[it]) })
         assertEquals(2, others.count { BloodlineStateEngine.matchesBloodlineLens("FOURTH_DEGREE", false, scanMap[it]) })
     }
+
+    @Test
+    fun `policy1_uncleOrGreatUncleAndNiece_pickerLiveGuardSaveAndBloodlineWorkWhileMarriageStaysBlocked`() {
+        // Great-grandfather (GGF) has two sons: Lolo (great-uncle/uncle) and Brother (father of Parent -> Niece)
+        val ggf = Person(id = "ggf", firstName = "Mateo", lastName = "Santos", gender = "Male", birthDate = "1925-01-01")
+        val loloUncle = Person(id = "lolo", firstName = "Pedro", lastName = "Santos", gender = "Male", birthDate = "1955-03-10", fatherId = "ggf")
+        val brother = Person(id = "bro", firstName = "Juan", lastName = "Santos", gender = "Male", birthDate = "1958-06-15", fatherId = "ggf")
+        val niece = Person(id = "niece", firstName = "Ana", lastName = "Santos", gender = "Female", birthDate = "1986-04-20", fatherId = "bro")
+        val baseTree = listOf(ggf, loloUncle, brother, niece)
+
+        val newChildDraft = Person(
+            id = "baby_new",
+            firstName = "Carlo",
+            lastName = "Santos",
+            gender = "Male",
+            birthDate = "2010-08-12",
+            fatherId = "lolo",
+            fatherRelationshipType = "Biological"
+        )
+
+        // 1. Mother picker with Father = Uncle/Lolo MUST keep Niece selectable in Eligible (with Close Family hint)
+        val motherPartition = com.example.btproject2.engine.MemberLinkingEligibilityEngine.evaluateCandidates(
+            role = com.example.btproject2.engine.MemberLinkingEligibilityEngine.LinkRole.MOTHER,
+            draftPerson = newChildDraft,
+            allMembers = baseTree,
+            otherParent = loloUncle,
+            allowConsanguineousCoParentsForReview = true
+        )
+        val nieceCandidate = motherPartition.eligible.find { it.person.id == "niece" }
+        assertNotNull("Niece must remain selectable for Policy 1 confirmation instead of locked in Restricted", nieceCandidate)
+        assertTrue(nieceCandidate!!.subtitle.contains("Close Family", ignoreCase = true))
+
+        // 2. Live form guard MUST NOT emit a BLOCKING error; it shows a non-blocking Policy Check SOFT_HINT before Save
+        val liveDraft = com.example.btproject2.engine.MemberFormLiveValidator.MemberFormDraft(
+            existingPersonId = "",
+            firstName = "Carlo",
+            lastName = "Santos",
+            gender = "Male",
+            birthDate = "2010-08-12",
+            father = loloUncle,
+            mother = niece
+        )
+        val liveReport = com.example.btproject2.engine.MemberFormLiveValidator.validateMemberFormLive(liveDraft, baseTree)
+        assertFalse("Live form must not hard-block before confirmation dialog", liveReport.hasBlockingErrors)
+        val motherHint = liveReport.issueFor(com.example.btproject2.engine.MemberFormLiveValidator.FIELD_MOTHER)
+        assertNotNull(motherHint)
+        assertEquals(com.example.btproject2.engine.MemberFormLiveValidator.GuardSeverity.SOFT_HINT, motherHint!!.severity)
+
+        // 3. Co-parent check flags Prohibited Co-Parents (Uncle & Niece - Art. 38) and marks it override-eligible
+        val coCheck = com.example.btproject2.engine.FamilyLinkValidator.validateCoParents(loloUncle, niece, baseTree)
+        assertFalse(coCheck.isValid)
+        assertTrue(com.example.btproject2.engine.FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck))
+
+        // 4. Marriage between Uncle/Lolo and Niece stays 100% BLOCKED
+        val service = com.example.btproject2.service.FamilyRelationshipService()
+        val marriageCheck = service.checkProposedRelationship(
+            type = com.example.btproject2.service.FamilyRelationshipService.ProposedRelationshipType.SPOUSE,
+            primaryPersonId = "lolo",
+            secondaryPersonId = "niece",
+            tree = baseTree.associateBy { it.id }
+        )
+        assertFalse("Marriage between Uncle/Lolo and Niece must remain strictly blocked", marriageCheck.isAllowed)
+
+        // 5. After user confirms "Yes, Record Real Child (Not Married)", final comprehensive save validation PASSES
+        val confirmedChild = newChildDraft.copy(
+            motherId = "niece",
+            motherRelationshipType = "Biological",
+            isVerifiedConsanguineousBirth = true,
+            consanguineousParentageNote = "Biological child confirmed without marriage (Uncle & Niece)"
+        )
+        val fullTree = baseTree + confirmedChild
+        val saveValidation = com.example.btproject2.engine.FamilyLinkValidator.validatePersonComprehensive(
+            confirmedChild,
+            fullTree
+        )
+        assertTrue(
+            "Confirmed close-family biological child must pass final save validation; errors=${saveValidation.errors.map { it.title }}",
+            saveValidation.isValid
+        )
+
+        // 6. Biological bloodline tracing computes real multi-path shared blood cleanly
+        val snap = BloodlineStateEngine.BloodlineGraphSnapshot.fromPersons(fullTree)
+        val traceToFather = BloodlineStateEngine.tracePair("baby_new", "lolo", snap)
+        val traceToMother = BloodlineStateEngine.tracePair("baby_new", "niece", snap)
+        assertTrue(traceToFather.isBiologicalBloodRelated)
+        assertTrue(traceToMother.isBiologicalBloodRelated)
+        assertTrue("Child shares >50% biological blood with father via direct + uncle-niece paths", traceToFather.sharedBloodPercentage > 50.0)
+        assertTrue("Child shares >50% biological blood with mother via direct + uncle-niece paths", traceToMother.sharedBloodPercentage > 50.0)
+    }
 }

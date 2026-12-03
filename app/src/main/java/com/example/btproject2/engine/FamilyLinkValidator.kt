@@ -873,7 +873,8 @@ object FamilyLinkValidator {
         role: String = "parent",
         allPersons: List<Person> = emptyList(),
         checkCoParents: Boolean = true,
-        incomingRelationshipType: String? = null
+        incomingRelationshipType: String? = null,
+        allowConsanguineousParentageReview: Boolean = false
     ): ValidationResult {
         val issues = mutableListOf<LinkIssue>()
 
@@ -1099,7 +1100,9 @@ object FamilyLinkValidator {
         val isExistingAncestor2ndDegree = isAncestorOf(parent.id, child.id, personMap) &&
                 !isSameId(parent.id, child.fatherId) && !isSameId(parent.id, child.motherId)
 
-        if (isBiologicalLink && (isParentOfExistingFather || isParentOfExistingMother || isGrandparentThroughAnyChild || isExistingAncestor2ndDegree)) {
+        val skipConsanguineousOverlapChecks = child.isVerifiedConsanguineousBirth || allowConsanguineousParentageReview
+
+        if (isBiologicalLink && !skipConsanguineousOverlapChecks && (isParentOfExistingFather || isParentOfExistingMother || isGrandparentThroughAnyChild || isExistingAncestor2ndDegree)) {
             val gpTerm = if (parent.gender.equals("Female", ignoreCase = true)) "biological grandmother" else if (parent.gender.equals("Male", ignoreCase = true)) "biological grandfather" else "grandparent"
             val relation = when {
                 isParentOfExistingFather -> "the $gpTerm (parent of father ${existingFather?.firstName ?: "their father"})"
@@ -1120,8 +1123,9 @@ object FamilyLinkValidator {
         }
 
         // 5c. Collateral / Uncle-Aunt / Nephew-Niece / Cousin Parent Prohibition Check (Article 38(1))
-        // Applies strictly to biological parentage; relative adoption uses adoptive slots or Adoptive type cleanly.
-        if (isBiologicalLink) {
+        // Applies strictly to biological parentage; relative adoption uses adoptive slots and confirmed
+        // consanguineous births (Policy 1) pass through the explicit "Close Family Parents Detected" confirmation.
+        if (isBiologicalLink && !skipConsanguineousOverlapChecks) {
             val isFatherBrotherOfParent = existingFather != null && isSiblingOf(parent, existingFather, allPersons)
             val isMotherSisterOfParent = existingMother != null && isSiblingOf(parent, existingMother, allPersons)
 

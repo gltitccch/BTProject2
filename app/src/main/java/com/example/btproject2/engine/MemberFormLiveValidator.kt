@@ -307,6 +307,20 @@ object MemberFormLiveValidator {
             )
         }
 
+        val bothBioCoParents = !draft.fatherRelationshipType.equals("Adoptive", ignoreCase = true) &&
+            !draft.fatherRelationshipType.equals("Step", ignoreCase = true) &&
+            !draft.motherRelationshipType.equals("Adoptive", ignoreCase = true) &&
+            !draft.motherRelationshipType.equals("Step", ignoreCase = true)
+        val liveCoParentCheck = if (father != null && mother != null && bothBioCoParents) {
+            FamilyLinkValidator.validateCoParents(father, mother, virtualList, skipDeepTraces = false)
+        } else {
+            null
+        }
+        val isConsanguineousCoParentReview = liveCoParentCheck != null &&
+            !liveCoParentCheck.isValid &&
+            FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(liveCoParentCheck)
+        val allowConsanguineousReview = draft.isVerifiedConsanguineousBirth || isConsanguineousCoParentReview
+
         if (father != null) {
             val fKey = father.id.trim().lowercase(Locale.ROOT)
             val conflictChild = selectedChildById[fKey]?.child
@@ -333,7 +347,8 @@ object MemberFormLiveValidator {
                     role = "father",
                     allPersons = virtualList,
                     checkCoParents = false,
-                    incomingRelationshipType = draft.fatherRelationshipType
+                    incomingRelationshipType = draft.fatherRelationshipType,
+                    allowConsanguineousParentageReview = allowConsanguineousReview
                 )
                 if (!pCheck.isValid) {
                     val err = pCheck.errors.first()
@@ -383,7 +398,8 @@ object MemberFormLiveValidator {
                     role = "mother",
                     allPersons = virtualList,
                     checkCoParents = false,
-                    incomingRelationshipType = draft.motherRelationshipType
+                    incomingRelationshipType = draft.motherRelationshipType,
+                    allowConsanguineousParentageReview = allowConsanguineousReview
                 )
                 if (!pCheck.isValid) {
                     val err = pCheck.errors.first()
@@ -407,12 +423,8 @@ object MemberFormLiveValidator {
             }
         }
 
-        val bothBioCoParents = !draft.fatherRelationshipType.equals("Adoptive", ignoreCase = true) &&
-            !draft.fatherRelationshipType.equals("Step", ignoreCase = true) &&
-            !draft.motherRelationshipType.equals("Adoptive", ignoreCase = true) &&
-            !draft.motherRelationshipType.equals("Step", ignoreCase = true)
         if (father != null && mother != null && bothBioCoParents && FIELD_MOTHER !in issues && !draft.isVerifiedConsanguineousBirth) {
-            val coCheck = FamilyLinkValidator.validateCoParents(father, mother, virtualList, skipDeepTraces = true)
+            val coCheck = liveCoParentCheck ?: FamilyLinkValidator.validateCoParents(father, mother, virtualList, skipDeepTraces = false)
             if (!coCheck.isValid && !FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)) {
                 val err = coCheck.errors.first()
                 issues[FIELD_MOTHER] = FieldValidationIssue(
@@ -422,6 +434,17 @@ object MemberFormLiveValidator {
                     title = err.title,
                     badge = "Blocked",
                     message = err.message,
+                    fixLabel = "Clear Mother",
+                    fixType = FixActionType.CLEAR_MOTHER
+                )
+            } else if (isConsanguineousCoParentReview) {
+                issues[FIELD_MOTHER] = FieldValidationIssue(
+                    fieldKey = FIELD_MOTHER,
+                    stepIndex = 1,
+                    severity = GuardSeverity.SOFT_HINT,
+                    title = "Close Family Parents — Confirmation Required",
+                    badge = "Policy Check",
+                    message = "${father.firstName} and ${mother.firstName} are closely related. Marriage stays blocked under Philippine law; tapping Save will ask you to confirm recording a real biological child without marriage.",
                     fixLabel = "Clear Mother",
                     fixType = FixActionType.CLEAR_MOTHER
                 )

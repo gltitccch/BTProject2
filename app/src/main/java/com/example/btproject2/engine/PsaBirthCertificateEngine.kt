@@ -80,16 +80,13 @@ object PsaBirthCertificateEngine {
             val l = childLastName.trim()
             if (f.length < 2 || l.length < 2) return false
             if (looksRedacted(f) || looksRedacted(l)) return false
-            val fUpper = f.uppercase(Locale.ROOT)
-            val lUpper = l.uppercase(Locale.ROOT)
-            // Guard against stray OCR sidebar noise ("Neferenc", "Reference", "Population", "Ocrg")
-            val blockedNoise = setOf(
-                "REFERENCE", "NEFERENC", "POPULATION", "OCRG", "REMARKS", "ANNOTATION",
-                "NUMBER", "NO", "NA", "PROVINCE", "CITY", "MUNICIPALITY", "REGISTRY",
-                "REPUBLIC", "PHILIPPINES", "BIRTH", "LIVE", "CERTIFICATE", "CHILD",
-                "FIRST", "MIDDLE", "LAST", "NAME", "SEX", "MALE", "FEMALE", "FORM"
-            )
-            if (fUpper in blockedNoise || lUpper in blockedNoise) return false
+            // No real human name contains digits mixed into letters (e.g., OCR noise "U8e", "0nly", "5a")
+            if (f.any { it.isDigit() } || l.any { it.isDigit() }) return false
+            val fTokens = f.split(Regex("\\s+")).filter { it.isNotBlank() }
+            val lTokens = l.split(Regex("\\s+")).filter { it.isNotBlank() }
+            if (fTokens.isEmpty() || lTokens.isEmpty()) return false
+            if (fTokens.all { isLikelyFormOrOcrgNoiseToken(it) } || lTokens.all { isLikelyFormOrOcrgNoiseToken(it) }) return false
+            if (fTokens.any { isLikelyFormOrOcrgNoiseToken(it) } && lTokens.any { isLikelyFormOrOcrgNoiseToken(it) }) return false
             return true
         }
 
@@ -333,7 +330,18 @@ object PsaBirthCertificateEngine {
             nameAppearsRedacted = pass1.nameAppearsRedacted || bandName.appearsRedacted
         )
 
-        val useBandName = !pass1.hasReadableCoreName() && !bandName.appearsRedacted && candidateFromBand.hasReadableCoreName()
+        val pass1WordCount = listOf(pass1.childFirstName, pass1.childMiddleName, pass1.childLastName)
+            .filter { it.isNotBlank() }.sumOf { it.split(Regex("\\s+")).size }
+        val bandWordCount = listOf(bandName.first, bandName.middle, bandName.last)
+            .filter { it.isNotBlank() }.sumOf { it.split(Regex("\\s+")).size }
+
+        // Prefer the sharper zoomed Pass 2 name when Pass 1 failed, or when Pass 2 recovered a fuller
+        // First + Middle + Last name than tiny full-page Pass 1.
+        val useBandName = !bandName.appearsRedacted && candidateFromBand.hasReadableCoreName() && (
+            !pass1.hasReadableCoreName() ||
+            (pass1.childMiddleName.isBlank() && bandName.middle.isNotBlank()) ||
+            bandWordCount > pass1WordCount
+        )
 
         return pass1.copy(
             registryNumber = pass1.registryNumber.ifBlank { bandReg },
@@ -847,24 +855,49 @@ object PsaBirthCertificateEngine {
             .trim()
     }
 
-    private fun extractCleanNameWords(cleaned: String): List<String> {
-        val blocked = setOf(
+    private fun isLikelyFormOrOcrgNoiseToken(rawTok: String): Boolean {
+        val tok = rawTok.trim('.', ',', ';', ':', '-', '_', '|', '/', '(', ')', '[', ']')
+        if (tok.isEmpty()) return true
+        // Mixed letters + digits (e.g., "U8e", "0nly", "5a", "Midd1e") are ALWAYS OCR noise, never human names
+        if (tok.any { it.isDigit() }) return true
+        val u = tok.uppercase(Locale.ROOT)
+        val exactNoise = setOf(
             "FIRST", "MIDDLE", "LAST", "GIVEN", "SURNAME", "NAME", "CHILD", "SEX", "MALE", "FEMALE",
-            "PROVINCE", "CITY", "MUNICIPALITY", "REGISTRY", "NO", "NUMBER", "FORM", "BIRTH", "LIVE",
-            "CERTIFICATE", "REPUBLIC", "PHILIPPINES", "OCRG", "POPULATION", "REFERENCE", "NEFERENC",
-            "REMARKS", "ANNOTATION", "DAY", "MONTH", "YEAR"
+            "PROVINCE", "CITY", "MUNICIPALITY", "REGISTRY", "NO", "NA", "NUMBER", "FORM", "BIRTH", "LIVE",
+            "CERTIFICATE", "REPUBLIC", "PHILIPPINES", "OCRG", "OCAG", "CCRG", "POPULATION", "REFERENCE",
+            "NEFERENC", "REMARKS", "ANNOTATION", "DAY", "MONTH", "YEAR",
+            "FOR", "USE", "ONLY", "OLY", "ONIY", "MIDDIE", "MLDDLE", "FLRST", "FIRSF", "LASF", "LEST",
+            "TO", "BE", "FILLED", "UP", "BY", "THE", "OF", "IN", "AT", "ON", "IF", "IS", "TYPE", "PLACE", "DATE"
         )
+        if (u in exactNoise) return true
+        // Fuzzy 1-letter OCR garble guard against Form 102 header & OCRG sidebar keywords (e.g. "Middie" ~ "MIDDLE", "Ocag" ~ "OCRG")
+        if (u.length >= 4) {
+            val fuzzyHeaders = listOf(
+                "FIRST", "MIDDLE", "OCRG", "ONLY", "POPULATION", "REFERENCE",
+                "REMARKS", "ANNOTATION", "REGISTRY", "PROVINCE", "MUNICIPALITY", "CERTIFICATE"
+            )
+            for (hdr in fuzzyHeaders) {
+                if (kotlin.math.abs(u.length - hdr.length) <= 1 && damerauLevenshtein(u, hdr) <= 1) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun extractCleanNameWords(cleaned: String): List<String> {
         return cleaned.split(Regex("\\s+"))
             .map { it.trim('.', ',', ';', ':', '-', '_', '|', '/', '(', ')', '[', ']') }
             .filter { tok ->
                 if (tok.isEmpty()) return@filter false
                 val u = tok.uppercase(Locale.ROOT)
-                if (u in blocked) return@filter false
-                // Drop pure numeric tokens (stray form item numbers or coding boxes like "1", "41", "2003")
-                if (tok.all { it.isDigit() || it == '-' }) return@filter false
-                // Allow standard suffixes or valid alphabetic words (including 1-letter middle initials like "A" or "C")
+                if (u in KNOWN_SUFFIXES) return@filter true
+                // Drop pure numeric tokens AND mixed letter+digit OCR noise ("U8e", "0nly", "41", "2003")
+                if (tok.any { it.isDigit() }) return@filter false
+                if (isLikelyFormOrOcrgNoiseToken(tok)) return@filter false
+                // Allow valid alphabetic words (including 1-letter middle initials like "A" or "C")
                 val letterCount = tok.count { it.isLetter() }
-                letterCount >= 2 || (tok.length == 1 && tok[0].isLetter()) || u in KNOWN_SUFFIXES
+                letterCount >= 2 || (tok.length == 1 && tok[0].isLetter())
             }
     }
 

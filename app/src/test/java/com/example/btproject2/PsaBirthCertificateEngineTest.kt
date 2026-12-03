@@ -566,4 +566,49 @@ class PsaBirthCertificateEngineTest {
             PsaBirthCertificateEngine.crossCheck("Renzy", "Bugarin", "Male", "2002-11-22", mergedRedacted).outcome
         )
     }
+
+    @Test
+    fun parseOcrText_garbledOcrgSidebarAndMiddieHeader_neverFalselyTriggersHardMismatchAndAllowsZoomRescue() {
+        // Exact real-world failure pattern from a 1993/2003 PSA Form 102 screenshot
+        val garbledPass1Raw = """
+            Municipal Form No. 102 (Revised January 1993)
+            Republic of the Philippines
+            OFFICE OF THE CIVIL REGISTRAR GENERAL
+            CERTIFICATE OF LIVE BIRTH
+            Province METRO MANILA   Registry No. 2003-99102
+            1. NAME (First) Middie (Last) For Ocag U8e Oly
+            Akilky
+            2. SEX   3. DATE OF BIRTH
+        """.trimIndent()
+
+        val pass1 = PsaBirthCertificateEngine.parseOcrText(garbledPass1Raw)
+        assertTrue(pass1.isForm102Document)
+        assertFalse("Garbled header noise 'Middie For Ocag U8e Oly Akilky' must NOT pass as a readable core name", pass1.hasReadableCoreName())
+        // Must report PARTIAL_UNREADABLE (not falsely accuse user of uploading a stranger's certificate!)
+        assertEquals(
+            PsaBirthCertificateEngine.MatchOutcome.PARTIAL_UNREADABLE,
+            PsaBirthCertificateEngine.crossCheck("Ackerley Gabriel", "Doromal", "Male", "2003-12-13", pass1).outcome
+        )
+
+        // When 2.8x zoomed crop cleanly reads the left-side Item 1-3 strip without OCRG sidebar
+        val zoomedCleanBand = """
+            1. NAME (First) Middie (Last)
+            ACKERLEY GABRIEL CREMEN DOROMAL
+            2. SEX   3. DATE OF BIRTH
+            X 1 Male   13 DECEMBER 2003
+        """.trimIndent()
+
+        val rescued = PsaBirthCertificateEngine.mergeWithIdentityZoomPass(pass1, zoomedCleanBand)
+        assertTrue(rescued.hasReadableCoreName())
+        assertEquals("Ackerley Gabriel", rescued.childFirstName)
+        assertEquals("Cremen", rescued.childMiddleName)
+        assertEquals("Doromal", rescued.childLastName)
+        assertEquals("Male", rescued.sex)
+        assertEquals("2003-12-13", rescued.birthDateIso)
+
+        assertEquals(
+            PsaBirthCertificateEngine.MatchOutcome.VERIFIED_EXACT,
+            PsaBirthCertificateEngine.crossCheck("Ackerley Gabriel", "Doromal", "Male", "2003-12-13", rescued).outcome
+        )
+    }
 }

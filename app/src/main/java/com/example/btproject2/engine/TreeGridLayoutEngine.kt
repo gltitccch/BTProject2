@@ -1574,6 +1574,15 @@ object TreeGridLayoutEngine {
     }
 
     private fun resolveMaritalStyle(p1: Person, p2: Person, isFormerSlot: Boolean): String {
+        val mutuallyActiveMarried = !isFormerSlot &&
+            FamilyLinkValidator.isSameId(p1.spouseId, p2.id) &&
+            FamilyLinkValidator.isSameId(p2.spouseId, p1.id) &&
+            p1.maritalStatus.equals("Married", ignoreCase = true) &&
+            p2.maritalStatus.equals("Married", ignoreCase = true) &&
+            p1.isLiving && p1.deathDate.isBlank() &&
+            p2.isLiving && p2.deathDate.isBlank()
+        if (mutuallyActiveMarried) return "ACTIVE"
+
         val rec = p1.marriageRecordFor(p2.id) ?: p2.marriageRecordFor(p1.id)
         if (rec != null && rec.status.isNotBlank()) {
             when (rec.status.trim().lowercase(Locale.ROOT)) {

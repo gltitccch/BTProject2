@@ -1942,7 +1942,16 @@ class MemberDetailActivity : AppCompatActivity() {
                 allMembers.find { it.id.trim().equals(mId, ignoreCase = true) }
             }
             val coParentCheck = FamilyLinkValidator.validateCoParents(selected, existingMother, allMembers)
-            val parentCheck = FamilyLinkValidator.validateParentChild(selected, person, "father", allMembers)
+            val canReviewCloseFamily = existingMother != null &&
+                FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coParentCheck)
+            val parentCheck = FamilyLinkValidator.validateParentChild(
+                parent = selected,
+                child = person,
+                role = "father",
+                allPersons = allMembers,
+                checkCoParents = false,
+                allowConsanguineousParentageReview = canReviewCloseFamily
+            )
 
             if (!parentCheck.isValid) {
                 val firstIssue = parentCheck.errors.first()
@@ -2099,7 +2108,16 @@ class MemberDetailActivity : AppCompatActivity() {
                 allMembers.find { it.id.trim().equals(fId, ignoreCase = true) }
             }
             val coParentCheck = FamilyLinkValidator.validateCoParents(existingFather, selected, allMembers)
-            val parentCheck = FamilyLinkValidator.validateParentChild(selected, person, "mother", allMembers)
+            val canReviewCloseFamily = existingFather != null &&
+                FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coParentCheck)
+            val parentCheck = FamilyLinkValidator.validateParentChild(
+                parent = selected,
+                child = person,
+                role = "mother",
+                allPersons = allMembers,
+                checkCoParents = false,
+                allowConsanguineousParentageReview = canReviewCloseFamily
+            )
 
             if (!parentCheck.isValid) {
                 val firstIssue = parentCheck.errors.first()
