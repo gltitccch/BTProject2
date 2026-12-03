@@ -307,4 +307,263 @@ class PsaBirthCertificateEngineTest {
         assertEquals("", parsed.fatherFullName)
         assertFalse(parsed.hasReadableCoreName())
     }
+
+    @Test
+    fun parseOcrText_modern2007SecpaWithCompoundSurnameAndNewItemNumbers_verifiesCleanly() {
+        val modern2007 = """
+            Municipal Form No. 102 (Revised August 2007)
+            Republic of the Philippines
+            OFFICE OF THE CIVIL REGISTRAR GENERAL
+            CERTIFICATE OF LIVE BIRTH
+            Province METRO MANILA   Registry No. 2003-14821
+            City/Municipality MARIKINA CITY
+            CHILD 1. NAME   (First)   (Middle)   (Last)
+            JUAN   SANTOS   DE LA CRUZ
+            2. SEX (Male/Female)   3. DATE OF BIRTH (Day) (Month) (Year)
+            MALE   15   OCTOBER   2003
+            4. PLACE OF BIRTH (Name of Hospital/Clinic/Institution) (City/Municipality) (Province)
+            AMANG RODRIGUEZ MEDICAL CENTER   MARIKINA CITY   METRO MANILA
+            5a. TYPE OF BIRTH
+            X 1 Single   2 Twin   3 Triplet, etc.
+            5c. BIRTH ORDER (live births and fetal deaths including this delivery)
+            2ND
+            7. MAIDEN NAME   (First)   (Middle)   (Last)
+            TERESITA   REYES   SANTOS
+            8. CITIZENSHIP   9. RELIGION
+            FILIPINO   ROMAN CATHOLIC
+            14. NAME   (First)   (Middle)   (Last)
+            ROBERTO   MENDOZA   DE LA CRUZ
+            15. CITIZENSHIP   16. RELIGION
+            FILIPINO   ROMAN CATHOLIC
+        """.trimIndent()
+
+        val parsed = PsaBirthCertificateEngine.parseOcrText(modern2007)
+        assertTrue(parsed.isForm102Document)
+        assertEquals("2003-14821", parsed.registryNumber)
+        assertEquals("Juan", parsed.childFirstName)
+        assertEquals("Santos", parsed.childMiddleName)
+        assertEquals("De La Cruz", parsed.childLastName)
+        assertEquals("Male", parsed.sex)
+        assertEquals("2003-10-15", parsed.birthDateIso)
+        assertEquals("Teresita Reyes Santos", parsed.motherFullName)
+        assertEquals("Roberto Mendoza De La Cruz", parsed.fatherFullName)
+
+        val report = PsaBirthCertificateEngine.crossCheck("Juan", "De La Cruz", "Male", "2003-10-15", parsed)
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.VERIFIED_EXACT, report.outcome)
+    }
+
+    @Test
+    fun parseOcrText_tiltedPhotoMultiLineTwoWordFirstNameAndMarginArtifact_readsFullName() {
+        val tiltedMultiLine = """
+            Municipal Form No. 102
+            Republic of the Philippines
+            CERTIFICATE OF LIVE BIRTH
+            Province RIZAL   Registry No. 2004-08912
+            City/Municipality ANTIPOLO CITY
+            1. NAME
+            (First) (Middle) (Last)
+            C ACKERLEY GABRIEL
+            CREMEN
+            DOROMAL 41
+            2. SEX (Male/Female)
+            MALE
+            3. DATE OF BIRTH
+            09 MAY 2004
+        """.trimIndent()
+
+        val parsed = PsaBirthCertificateEngine.parseOcrText(tiltedMultiLine)
+        assertTrue(parsed.isForm102Document)
+        assertEquals("Ackerley Gabriel", parsed.childFirstName)
+        assertEquals("Cremen", parsed.childMiddleName)
+        assertEquals("Doromal", parsed.childLastName)
+        assertEquals("Male", parsed.sex)
+        assertEquals("2004-05-09", parsed.birthDateIso)
+        assertTrue(parsed.hasReadableCoreName())
+
+        val report = PsaBirthCertificateEngine.crossCheck("Ackerley Gabriel", "Doromal", "Male", "2004-05-09", parsed)
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.VERIFIED_EXACT, report.outcome)
+    }
+
+    @Test
+    fun parseOcrText_columnByColumnSubLabels_spansPastFiveLinesCleanly() {
+        val columnByColumn = """
+            Municipal Form No. 102 (Revised August 2007)
+            Republic of the Philippines
+            CERTIFICATE OF LIVE BIRTH
+            Province METRO MANILA   Registry No. 2002-55109
+            City/Municipality MARIKINA CITY
+            1. NAME
+            (First)
+            RENZY
+            (Middle)
+            ADRA
+            (Last)
+            BUGARIN
+            2. SEX (Male/Female)
+            MALE
+            3. DATE OF BIRTH
+            22 NOVEMBER 2002
+        """.trimIndent()
+
+        val parsed = PsaBirthCertificateEngine.parseOcrText(columnByColumn)
+        assertTrue(parsed.isForm102Document)
+        assertEquals("Renzy", parsed.childFirstName)
+        assertEquals("Adra", parsed.childMiddleName)
+        assertEquals("Bugarin", parsed.childLastName)
+        assertEquals("Male", parsed.sex)
+        assertEquals("2002-11-22", parsed.birthDateIso)
+        assertTrue(parsed.hasReadableCoreName())
+    }
+
+    @Test
+    fun parseOcrText_inlineWithoutColonAndNameAboveSubLabels_bothExtractCleanly() {
+        val inlineNoColon = """
+            Municipal Form No. 102
+            CERTIFICATE OF LIVE BIRTH
+            1. NAME RENZY ADRA BUGARIN
+            2. SEX (Male/Female)
+            MALE
+            3. DATE OF BIRTH
+            22 NOV 2002
+        """.trimIndent()
+        val parsedInline = PsaBirthCertificateEngine.parseOcrText(inlineNoColon)
+        assertEquals("Renzy", parsedInline.childFirstName)
+        assertEquals("Adra", parsedInline.childMiddleName)
+        assertEquals("Bugarin", parsedInline.childLastName)
+
+        val aboveSubLabels = """
+            Municipal Form No. 102
+            CERTIFICATE OF LIVE BIRTH
+            City/Municipality MARIKINA CITY
+            RENZY ADRA BUGARIN
+            (First) (Middle) (Last)
+            2. SEX (Male/Female)
+            MALE
+        """.trimIndent()
+        val parsedAbove = PsaBirthCertificateEngine.parseOcrText(aboveSubLabels)
+        assertEquals("Renzy", parsedAbove.childFirstName)
+        assertEquals("Adra", parsedAbove.childMiddleName)
+        assertEquals("Bugarin", parsedAbove.childLastName)
+    }
+
+    @Test
+    fun parseOcrText_faintDroppedItem1Labels_recoversViaHeaderToSexStructuralZone() {
+        val droppedItem1Label = """
+            Municipal Form No. 102
+            Republic of the Philippines
+            OFFICE OF THE CIVIL REGISTRAR GENERAL
+            CERTIFICATE OF LIVE BIRTH
+            Province METRO MANILA   Registry No.
+            City/Municipality QUEZON CITY
+            2001-77321
+            MARIA CLARA
+            DEL ROSARIO
+            SANTOS
+            2. SEX (Male/Female)
+            FEMALE
+            3. DATE OF BIRTH
+            12 MARCH 2001
+        """.trimIndent()
+
+        val parsed = PsaBirthCertificateEngine.parseOcrText(droppedItem1Label)
+        assertTrue(parsed.isForm102Document)
+        assertEquals("Maria Clara", parsed.childFirstName)
+        assertEquals("Del Rosario", parsed.childMiddleName)
+        assertEquals("Santos", parsed.childLastName)
+        assertEquals("Female", parsed.sex)
+        assertEquals("2001-03-12", parsed.birthDateIso)
+        assertTrue(parsed.hasReadableCoreName())
+    }
+
+    @Test
+    fun parseOcrText_romanNumeralSuffixIII_neverFalselyFlaggedAsRedacted() {
+        val suffixCert = """
+            Municipal Form No. 102
+            CERTIFICATE OF LIVE BIRTH
+            1. NAME (First) (Middle) (Last)
+            JOSE SANTOS
+            RIZAL III
+            2. SEX (Male/Female)
+            MALE
+            3. DATE OF BIRTH
+            19 JUNE 1998
+        """.trimIndent()
+
+        val parsed = PsaBirthCertificateEngine.parseOcrText(suffixCert)
+        assertFalse(parsed.nameAppearsRedacted)
+        assertTrue(parsed.hasReadableCoreName())
+        assertEquals("Jose", parsed.childFirstName)
+        assertEquals("Santos", parsed.childMiddleName)
+        assertEquals("Rizal", parsed.childLastName)
+        assertEquals("III", parsed.childSuffix)
+    }
+
+    @Test
+    fun mergeWithIdentityZoomPass_rescuesFaintPass1NameWhilePreservingRedactionGuard() {
+        // Pass 1: full-page SECPA detected Form 102 + parents + birth place, but Item 1 Name was too faint
+        val pass1Raw = """
+            Municipal Form No. 102 (Revised August 2007)
+            Republic of the Philippines
+            CERTIFICATE OF LIVE BIRTH
+            Province METRO MANILA   Registry No. 2002-55109
+            City/Municipality MARIKINA CITY
+            1. NAME (First) (Middle) (Last)
+            2. SEX (Male/Female)
+            3. DATE OF BIRTH
+            4. PLACE OF BIRTH
+            MARIKINA VALLEY MEDICAL CENTER MARIKINA CITY
+            7. MAIDEN NAME (First) (Middle) (Last)
+            LOURDES SANTOS ADRA
+            14. NAME (First) (Middle) (Last)
+            RAMON CRUZ BUGARIN
+        """.trimIndent()
+
+        val pass1 = PsaBirthCertificateEngine.parseOcrText(pass1Raw)
+        assertTrue(pass1.isForm102Document)
+        assertFalse(pass1.hasReadableCoreName())
+        assertEquals(
+            PsaBirthCertificateEngine.MatchOutcome.PARTIAL_UNREADABLE,
+            PsaBirthCertificateEngine.crossCheck("Renzy", "Bugarin", "Male", "2002-11-22", pass1).outcome
+        )
+
+        // Pass 2A: 2.4x zoomed & ink-boosted Item 1-4 crop cleanly reads Name, Sex, and Birth Date!
+        val zoomedBandRaw = """
+            1. NAME (First) (Middle) (Last)
+            RENZY ADRA BUGARIN
+            2. SEX (Male/Female)
+            MALE
+            3. DATE OF BIRTH
+            22 NOVEMBER 2002
+        """.trimIndent()
+
+        val merged = PsaBirthCertificateEngine.mergeWithIdentityZoomPass(pass1, zoomedBandRaw)
+        assertTrue(merged.hasReadableCoreName())
+        assertEquals("Renzy", merged.childFirstName)
+        assertEquals("Adra", merged.childMiddleName)
+        assertEquals("Bugarin", merged.childLastName)
+        assertEquals("Male", merged.sex)
+        assertEquals("2002-11-22", merged.birthDateIso)
+        // Full-page Pass 1 details (mother, father, birth place, registry no) are preserved!
+        assertEquals("2002-55109", merged.registryNumber)
+        assertEquals("Lourdes Santos Adra", merged.motherFullName)
+        assertEquals("Ramon Cruz Bugarin", merged.fatherFullName)
+
+        val finalReport = PsaBirthCertificateEngine.crossCheck("Renzy", "Bugarin", "Male", "2002-11-22", merged)
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.VERIFIED_EXACT, finalReport.outcome)
+
+        // Safety check: if Pass 2A zoomed strip reveals XXXXX redaction, it MUST stay PARTIAL_UNREADABLE!
+        val redactedZoomBand = """
+            1. NAME (First) (Middle) (Last)
+            XXXXX XXXX XXXXX
+            2. SEX (Male/Female)
+            MALE
+        """.trimIndent()
+        val mergedRedacted = PsaBirthCertificateEngine.mergeWithIdentityZoomPass(pass1, redactedZoomBand)
+        assertTrue(mergedRedacted.nameAppearsRedacted)
+        assertFalse(mergedRedacted.hasReadableCoreName())
+        assertEquals(
+            PsaBirthCertificateEngine.MatchOutcome.PARTIAL_UNREADABLE,
+            PsaBirthCertificateEngine.crossCheck("Renzy", "Bugarin", "Male", "2002-11-22", mergedRedacted).outcome
+        )
+    }
 }

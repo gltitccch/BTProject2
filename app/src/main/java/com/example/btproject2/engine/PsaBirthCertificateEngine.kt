@@ -83,7 +83,12 @@ object PsaBirthCertificateEngine {
             val fUpper = f.uppercase(Locale.ROOT)
             val lUpper = l.uppercase(Locale.ROOT)
             // Guard against stray OCR sidebar noise ("Neferenc", "Reference", "Population", "Ocrg")
-            val blockedNoise = setOf("REFERENCE", "NEFERENC", "POPULATION", "OCRG", "REMARKS", "ANNOTATION", "NUMBER", "NO", "NA")
+            val blockedNoise = setOf(
+                "REFERENCE", "NEFERENC", "POPULATION", "OCRG", "REMARKS", "ANNOTATION",
+                "NUMBER", "NO", "NA", "PROVINCE", "CITY", "MUNICIPALITY", "REGISTRY",
+                "REPUBLIC", "PHILIPPINES", "BIRTH", "LIVE", "CERTIFICATE", "CHILD",
+                "FIRST", "MIDDLE", "LAST", "NAME", "SEX", "MALE", "FEMALE", "FORM"
+            )
             if (fUpper in blockedNoise || lUpper in blockedNoise) return false
             return true
         }
@@ -293,6 +298,52 @@ object PsaBirthCertificateEngine {
             motherFullName = motherName,
             fatherFullName = fatherName,
             nameAppearsRedacted = childNameResult.appearsRedacted
+        )
+    }
+
+    /**
+     * Merges a verified Pass 1 full-page Form 102 parse with a focused Pass 2 zoomed-in crop of
+     * the Item 1–4 top identity strip. Keeps all Pass 1 full-page details (parents, birth place,
+     * birth order) while upgrading Child Name, Sex, Birth Date, or Registry No. if the zoomed pass
+     * read them more cleanly. Never weakens the redaction/honesty guard.
+     */
+    fun mergeWithIdentityZoomPass(
+        pass1: ParsedBirthCertificate,
+        zoomedIdentityRawText: String
+    ): ParsedBirthCertificate {
+        if (!pass1.isForm102Document) return pass1
+        val bandLines = zoomedIdentityRawText
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+            .split('\n')
+            .map { it.trim().replace(Regex("\\s+"), " ") }
+            .filter { it.isNotEmpty() }
+        if (bandLines.isEmpty()) return pass1
+
+        val bandName = extractChildName(bandLines)
+        val bandSex = extractSex(bandLines)
+        val bandDate = extractBirthDateIso(bandLines)
+        val bandReg = extractRegistryNumber(bandLines)
+
+        val candidateFromBand = pass1.copy(
+            childFirstName = bandName.first,
+            childMiddleName = bandName.middle,
+            childLastName = bandName.last,
+            childSuffix = bandName.suffix,
+            nameAppearsRedacted = pass1.nameAppearsRedacted || bandName.appearsRedacted
+        )
+
+        val useBandName = !pass1.hasReadableCoreName() && !bandName.appearsRedacted && candidateFromBand.hasReadableCoreName()
+
+        return pass1.copy(
+            registryNumber = pass1.registryNumber.ifBlank { bandReg },
+            childFirstName = if (useBandName) bandName.first else pass1.childFirstName,
+            childMiddleName = if (useBandName) bandName.middle else pass1.childMiddleName,
+            childLastName = if (useBandName) bandName.last else pass1.childLastName,
+            childSuffix = if (useBandName) bandName.suffix else pass1.childSuffix,
+            sex = pass1.sex.ifBlank { bandSex },
+            birthDateIso = pass1.birthDateIso.ifBlank { bandDate },
+            nameAppearsRedacted = pass1.nameAppearsRedacted || bandName.appearsRedacted
         )
     }
 
@@ -609,44 +660,212 @@ object PsaBirthCertificateEngine {
     }
 
     private fun extractChildName(lines: List<String>): NameExtractionResult {
-        // Pattern A: Single-line "1. NAME: ARIA HAYES RUSSELL"
+        // Pattern A: Single-line with colon/dash ("1. NAME: ARIA HAYES RUSSELL")
         for (i in lines.indices) {
             val line = lines[i]
-            val inlineMatch = Regex("^(?:1\\.?\\s*)?(?:CHILD'?S?\\s*)?NAME\\s*[:\\-]\\s*(.+)$", RegexOption.IGNORE_CASE)
+            val inlineMatch = Regex("^(?:CHILD\\s+)?(?:[1I]\\.?\\s*)?(?:CHILD'?S?\\s*)?NAME\\s*[:\\-]\\s*(.+)$", RegexOption.IGNORE_CASE)
                 .find(line)
             if (inlineMatch != null) {
                 val rawVal = inlineMatch.groupValues[1]
                 if (looksRedacted(rawVal)) return NameExtractionResult(appearsRedacted = true)
-                val candidate = cleanExtractedNameValue(rawVal)
+                val candidate = cleanExtractedNameValue(stripRightMarginCodes(rawVal))
                 if (candidate.isNotBlank() && !isFormLabelOnly(candidate)) {
-                    return splitFullName(candidate)
+                    val split = splitFullName(candidate)
+                    if (split.first.length >= 2 && split.last.length >= 2) return split
                 }
             }
         }
 
-        // Pattern B: Real PSA SECPA Boxed Row: "1. NAME   (First)   (Middle)   (Last)" -> values on next line!
+        // Pattern B: Real PSA SECPA Boxed Item 1 (1965 / 1993 / 2007 / 2016+ editions):
+        // Handles:
+        //  1) Inline without colon: "1. NAME RENZY ADRA BUGARIN" or "1 NAME (First) RENZY ADRA BUGARIN"
+        //  2) Standard boxed row below header: "1. NAME (First) (Middle) (Last)" -> "MARIA SANTOS REYES"
+        //  3) Tilted phone photo splitting First / Middle / Last onto 2-4 consecutive lines before "2. SEX"
+        //  4) Modern SECPA where "(First) (Middle) (Last)" prints BELOW the typed name!
+        //  5) Tiny "1." dropped by OCR -> only "(First)" or "(First) (Middle)" visible in top half
         for (i in lines.indices) {
             val upper = lines[i].uppercase(Locale.ROOT)
-            val isItem1Header =
-                (upper.contains("1.") && upper.contains("NAME") && !upper.contains("13.")) ||
-                (upper.contains("(FIRST)") && upper.contains("(LAST)") && i < 16)
-            if (isItem1Header) {
-                // Scan the next 1..2 lines right below Item 1 header before "2. SEX"
-                for (offset in 1..2) {
-                    val candLine = lines.getOrNull(i + offset) ?: break
-                    val candUpper = candLine.uppercase(Locale.ROOT)
-                    if (candUpper.contains("2. SEX") || candUpper.contains("DATE OF BIRTH") || candUpper.contains("PLACE OF BIRTH")) break
-                    if (looksRedacted(candLine)) return NameExtractionResult(appearsRedacted = true)
-                    if (candUpper.contains("(FIRST)") || candUpper.contains("(MIDDLE)") || candUpper.contains("(LAST)")) continue
-                    val cleaned = cleanExtractedNameValue(stripRightMarginCodes(candLine))
-                    if (cleaned.isNotBlank() && !isFormLabelOnly(cleaned)) {
-                        return splitFullName(cleaned)
+            if (isParentHeaderLine(upper)) continue
+
+            val isExplicitItem1 =
+                (Regex("(?:^|\\s)(?:CHILD\\s+)?[1I][.)]?\\s*NAME\\b").containsMatchIn(upper) && !upper.contains("13") && !upper.contains("14") && !upper.contains("MAIDEN") && !upper.contains("HOSPITAL")) ||
+                (upper == "NAME" && i < 16)
+            val isSubLabelAnchor = i < 20 && (
+                (upper.contains("(FIRST)") && (upper.contains("(MIDDLE)") || upper.contains("(LAST)"))) ||
+                (upper.contains("FIRST") && upper.contains("MIDDLE") && upper.contains("LAST")) ||
+                (upper.contains("(FIRST)") && !upper.contains("MULTIPLE"))
+            )
+
+            if (isExplicitItem1 || isSubLabelAnchor) {
+                val collectedTokens = mutableListOf<String>()
+
+                // Check inline trailing text on the Item 1 header line itself (e.g., "1. NAME RENZY ADRA BUGARIN")
+                val inlineRest = stripItem1HeaderPrefixes(lines[i])
+                if (looksRedacted(inlineRest)) return NameExtractionResult(appearsRedacted = true)
+                val cleanedInline = cleanExtractedNameValue(stripRightMarginCodes(inlineRest))
+                if (cleanedInline.isNotBlank() && !isFormLabelOnly(cleanedInline)) {
+                    collectedTokens.addAll(extractCleanNameWords(cleanedInline))
+                }
+
+                // If anchor is "(First) (Middle) (Last)", check 1 line ABOVE it in case sub-labels sit under the typed name!
+                if (collectedTokens.size < 2 && isSubLabelAnchor && i > 0) {
+                    val prevLine = lines[i - 1]
+                    if (!isTopHeaderOrBoundary(prevLine.uppercase(Locale.ROOT))) {
+                        if (looksRedacted(prevLine)) return NameExtractionResult(appearsRedacted = true)
+                        val prevClean = cleanExtractedNameValue(stripRightMarginCodes(stripItem1HeaderPrefixes(prevLine)))
+                        if (prevClean.isNotBlank() && !isFormLabelOnly(prevClean)) {
+                            val prevWords = extractCleanNameWords(prevClean)
+                            if (prevWords.size >= 2) {
+                                val splitPrev = splitFullName(prevWords.joinToString(" "))
+                                if (splitPrev.first.length >= 2 && splitPrev.last.length >= 2) return splitPrev
+                            }
+                        }
                     }
                 }
+
+                // Scan up to 9 lines below Item 1 header until Item 2 (SEX) / Item 3 (DATE OF BIRTH) / Item 4.
+                // 9 lines cleanly handles vertical column-by-column OCR ("(First)\nRENZY\n(Middle)\nADRA\n(Last)\nBUGARIN").
+                for (offset in 1..9) {
+                    val candLine = lines.getOrNull(i + offset) ?: break
+                    val candUpper = candLine.uppercase(Locale.ROOT)
+                    if (isItem1StopBoundary(candUpper)) break
+                    if (looksRedacted(candLine)) return NameExtractionResult(appearsRedacted = true)
+                    if (isSubLabelLineOnly(candUpper)) continue
+
+                    val stripped = stripItem1HeaderPrefixes(stripRightMarginCodes(candLine))
+                    val cleaned = cleanExtractedNameValue(stripped)
+                    if (cleaned.isNotBlank() && !isFormLabelOnly(cleaned)) {
+                        val words = extractCleanNameWords(cleaned)
+                        if (words.isNotEmpty()) {
+                            collectedTokens.addAll(words)
+                            if (collectedTokens.size >= 6) break
+                        }
+                    }
+                }
+
+                // Drop any leading 1-letter vertical margin artifact (e.g., sideways "C H I L D" letter "C"/"H"/"I"/"L"/"D")
+                while (collectedTokens.size >= 3 && collectedTokens.first().length == 1) {
+                    collectedTokens.removeAt(0)
+                }
+
+                if (collectedTokens.size >= 2) {
+                    val capped = collectedTokens.take(6).joinToString(" ")
+                    val result = splitFullName(capped)
+                    if (result.first.length >= 2 && result.last.length >= 2) return result
+                }
+            }
+        }
+
+        // Pattern C: Header-to-Sex Structural Zone Fallback
+        // When tiny gray "1. NAME" and "(First) (Middle) (Last)" were BOTH too faint on SECPA paper,
+        // inspect the clean vertical slot strictly between top Form 102 header ("City/Municipality" / "Registry No.")
+        // and "2. SEX" / "3. DATE OF BIRTH".
+        var topHeaderEndIdx = -1
+        for (idx in 0 until min(14, lines.size)) {
+            val u = lines[idx].uppercase(Locale.ROOT)
+            if (u.contains("CITY/MUNICIPALITY") || u.contains("MUNICIPALITY") || u.contains("PROVINCE") || u.contains("REGISTRY NO") || u.contains("CERTIFICATE OF LIVE BIRTH")) {
+                topHeaderEndIdx = idx
+            }
+        }
+        val sexStartIdx = lines.indexOfFirst { line ->
+            isItem1StopBoundary(line.uppercase(Locale.ROOT))
+        }
+        if (topHeaderEndIdx >= 0 && sexStartIdx > topHeaderEndIdx + 1 && sexStartIdx <= topHeaderEndIdx + 10) {
+            val zoneTokens = mutableListOf<String>()
+            for (k in (topHeaderEndIdx + 1) until sexStartIdx) {
+                val candLine = lines[k]
+                val candUpper = candLine.uppercase(Locale.ROOT)
+                if (looksRedacted(candLine)) return NameExtractionResult(appearsRedacted = true)
+                if (isSubLabelLineOnly(candUpper) || isTopHeaderOrBoundary(candUpper)) continue
+                // Skip pure registry numbers like "1965-2397" or "2003-14821"
+                if (Regex("^\\s*(?:19|20)\\d{2}-\\d{2,8}\\s*$").matches(candLine)) continue
+                val cleaned = cleanExtractedNameValue(stripRightMarginCodes(stripItem1HeaderPrefixes(candLine)))
+                if (cleaned.isNotBlank() && !isFormLabelOnly(cleaned)) {
+                    zoneTokens.addAll(extractCleanNameWords(cleaned))
+                    if (zoneTokens.size >= 6) break
+                }
+            }
+            while (zoneTokens.size >= 3 && zoneTokens.first().length == 1) {
+                zoneTokens.removeAt(0)
+            }
+            if (zoneTokens.size >= 2) {
+                val result = splitFullName(zoneTokens.take(6).joinToString(" "))
+                if (result.first.length >= 2 && result.last.length >= 2) return result
             }
         }
 
         return NameExtractionResult()
+    }
+
+    private fun isItem1StopBoundary(upper: String): Boolean {
+        return Regex("(?:^|\\s)2\\.?\\s*SEX\\b").containsMatchIn(upper) ||
+            upper == "SEX" ||
+            upper.startsWith("SEX ") ||
+            Regex("\\b(?:1\\s*MALE|2\\s*FEMALE|MALE\\s*/\\s*FEMALE)\\b").containsMatchIn(upper) ||
+            upper.contains("DATE OF BIRTH") ||
+            upper.contains("PLACE OF BIRTH") ||
+            upper.contains("TYPE OF BIRTH") ||
+            Regex("(?:^|\\s)3\\.?\\s*DATE\\b").containsMatchIn(upper) ||
+            isParentHeaderLine(upper)
+    }
+
+    private fun isTopHeaderOrBoundary(upper: String): Boolean {
+        return upper.contains("REPUBLIC OF THE PHILIPPINES") ||
+            upper.contains("CIVIL REGISTRAR") ||
+            upper.contains("MUNICIPAL FORM") ||
+            upper.contains("CERTIFICATE OF LIVE BIRTH") ||
+            upper.contains("PROVINCE") ||
+            upper.contains("CITY/MUNICIPALITY") ||
+            upper.contains("MUNICIPALITY") ||
+            upper.contains("REGISTRY NO") ||
+            upper.contains("STATISTICS AUTHORITY") ||
+            upper.contains("STATISTICS OFFICE") ||
+            upper.contains("TO BE FILLED UP") ||
+            upper.contains("OCRG USE ONLY") ||
+            upper.contains("POPULATION REFERENCE")
+    }
+
+    private fun isParentHeaderLine(upper: String): Boolean {
+        return (upper.contains("MAIDEN") && upper.contains("NAME")) ||
+            Regex("(?:^|\\s)(?:6|7)\\.?\\s*MAIDEN\\b").containsMatchIn(upper) ||
+            Regex("(?:^|\\s)(?:13|14)\\.?\\s*NAME\\b").containsMatchIn(upper)
+    }
+
+    private fun isSubLabelLineOnly(upper: String): Boolean {
+        val stripped = upper
+            .replace(Regex("\\((?:FIRST|MIDDLE|LAST|GIVEN|SURNAME|FAMILY|NAME|DAY|MONTH|YEAR)[^)]*\\)"), " ")
+            .replace(Regex("\\b(?:FIRST|MIDDLE|LAST|GIVEN|SURNAME|CHILD|NAME|1\\.?|I\\.?)\\b"), " ")
+            .replace(Regex("[^A-Z]"), "")
+        return stripped.length < 2
+    }
+
+    private fun stripItem1HeaderPrefixes(line: String): String {
+        return line
+            .replace(Regex("^(?:CHILD\\s+)?(?:[1I]\\.?\\s*)?(?:CHILD'?S?\\s*)?NAME\\b\\s*[:\\-]?", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("\\bCHILD\\b", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("\\((?:First|Middle|Last|Given|Surname|Family\\s*Name)[^)]*\\)", RegexOption.IGNORE_CASE), " ")
+            .trim()
+    }
+
+    private fun extractCleanNameWords(cleaned: String): List<String> {
+        val blocked = setOf(
+            "FIRST", "MIDDLE", "LAST", "GIVEN", "SURNAME", "NAME", "CHILD", "SEX", "MALE", "FEMALE",
+            "PROVINCE", "CITY", "MUNICIPALITY", "REGISTRY", "NO", "NUMBER", "FORM", "BIRTH", "LIVE",
+            "CERTIFICATE", "REPUBLIC", "PHILIPPINES", "OCRG", "POPULATION", "REFERENCE", "NEFERENC",
+            "REMARKS", "ANNOTATION", "DAY", "MONTH", "YEAR"
+        )
+        return cleaned.split(Regex("\\s+"))
+            .map { it.trim('.', ',', ';', ':', '-', '_', '|', '/', '(', ')', '[', ']') }
+            .filter { tok ->
+                if (tok.isEmpty()) return@filter false
+                val u = tok.uppercase(Locale.ROOT)
+                if (u in blocked) return@filter false
+                // Drop pure numeric tokens (stray form item numbers or coding boxes like "1", "41", "2003")
+                if (tok.all { it.isDigit() || it == '-' }) return@filter false
+                // Allow standard suffixes or valid alphabetic words (including 1-letter middle initials like "A" or "C")
+                val letterCount = tok.count { it.isLetter() }
+                letterCount >= 2 || (tok.length == 1 && tok[0].isLetter()) || u in KNOWN_SUFFIXES
+            }
     }
 
     private fun extractSex(lines: List<String>): String {
@@ -654,19 +873,25 @@ object PsaBirthCertificateEngine {
             val line = lines[i]
             val upper = line.uppercase(Locale.ROOT)
             if (upper.contains("SEX") || upper.startsWith("2.") || upper.startsWith("2 ")) {
-                val window = listOfNotNull(line, lines.getOrNull(i + 1), lines.getOrNull(i + 2))
+                val rawWindow = listOfNotNull(line, lines.getOrNull(i + 1), lines.getOrNull(i + 2))
                     .joinToString(" ")
                     .uppercase(Locale.ROOT)
 
                 // Real PSA SECPA checkbox patterns: "X 2 FEMALE", "X2 FEMALE", "X 1 MALE", "[X] 2 FEMALE"
-                val xFemale = Regex("(?:\\[X\\]|✓|✔|(?:^|[\\s_\\[(])X)[\\s._-]*2?[\\s._-]*FEMALE\\b").containsMatchIn(window)
-                val xMale = Regex("(?:\\[X\\]|✓|✔|(?:^|[\\s_\\[(])X)[\\s._-]*1?[\\s._-]*MALE\\b").containsMatchIn(window)
+                val xFemale = Regex("(?:\\[X\\]|✓|✔|(?:^|[\\s_\\[(])X)[\\s._-]*2?[\\s._-]*FEMALE\\b").containsMatchIn(rawWindow)
+                val xMale = Regex("(?:\\[X\\]|✓|✔|(?:^|[\\s_\\[(])X)[\\s._-]*1?[\\s._-]*MALE\\b").containsMatchIn(rawWindow)
                 if (xFemale && !xMale) return "Female"
                 if (xMale && !xFemale) return "Male"
 
-                // Clean single-value forms: "2. SEX: FEMALE" (only one of Male/Female appears)
-                val hasFemale = Regex("\\bFEMALE\\b").containsMatchIn(window)
-                val hasMale = Regex("\\bMALE\\b").containsMatchIn(window)
+                // Modern 2007/2016 PSA Form 102: "2. SEX (Male/Female)" with standalone "MALE" or "FEMALE" on line i+1 or inline!
+                // Strip parenthetical prompt "(Male/Female)" / "(M/F)" so both words don't cancel each other out.
+                val cleanedWindow = rawWindow
+                    .replace(Regex("\\(\\s*MALE\\s*/\\s*FEMALE\\s*\\)"), " ")
+                    .replace(Regex("\\(\\s*FEMALE\\s*/\\s*MALE\\s*\\)"), " ")
+                    .replace(Regex("\\bMALE\\s*/\\s*FEMALE\\b"), " ")
+
+                val hasFemale = Regex("\\bFEMALE\\b").containsMatchIn(cleanedWindow)
+                val hasMale = Regex("\\bMALE\\b").containsMatchIn(cleanedWindow)
                 if (hasFemale && !hasMale) return "Female"
                 if (hasMale && !hasFemale) return "Male"
             }
@@ -675,14 +900,15 @@ object PsaBirthCertificateEngine {
     }
 
     private fun extractBirthDateIso(lines: List<String>): String {
-        // Priority 1: Next 1..3 lines under "3. DATE OF BIRTH" (handles "(day) (month) (year)" sub-header!)
+        // Priority 1: Next 1..4 lines under "3. DATE OF BIRTH" (handles "(day) (month) (year)" sub-header & slight camera tilt!)
         for (i in lines.indices) {
             val upper = lines[i].uppercase(Locale.ROOT)
             if (upper.contains("DATE OF BIRTH") || upper.contains("3. BIRTH") || upper.contains("3. DATE")) {
                 val window = listOfNotNull(
                     lines[i],
                     lines.getOrNull(i + 1),
-                    lines.getOrNull(i + 2)
+                    lines.getOrNull(i + 2),
+                    lines.getOrNull(i + 3)
                 ).joinToString(" ")
                 val iso = normalizeBirthDateToIso(window)
                 if (iso.isNotEmpty()) return iso
@@ -787,27 +1013,37 @@ object PsaBirthCertificateEngine {
             }
         }
 
-        // Pattern B: Real PSA SECPA Boxed Row: "6. MAIDEN NAME (First) (Middle) (Last)" / "13. NAME (First) (Middle) (Last)"
+        // Pattern B: Real PSA SECPA Boxed Row:
+        //  - 1993 Edition: "6. MAIDEN NAME" (Mother) / "13. NAME" (Father)
+        //  - 2007+ Edition: "7. MAIDEN NAME" (Mother) / "14. NAME" (Father)
         for (i in lines.indices) {
             val upper = lines[i].uppercase(Locale.ROOT)
             val isTargetHeader = if (isMother) {
-                (upper.contains("6.") && upper.contains("MAIDEN")) || upper.startsWith("MAIDEN NAME")
+                (Regex("(?:^|\\s)(?:6|7)\\.?\\s*MAIDEN\\b").containsMatchIn(upper)) || upper.startsWith("MAIDEN NAME")
             } else {
-                upper.contains("13.") && upper.contains("NAME")
+                Regex("(?:^|\\s)(?:13|14)\\.?\\s*NAME\\b").containsMatchIn(upper)
             }
             if (isTargetHeader) {
-                for (offset in 1..2) {
+                val collected = mutableListOf<String>()
+                for (offset in 1..6) {
                     val next = lines.getOrNull(i + offset) ?: break
                     val nextUpper = next.uppercase(Locale.ROOT)
                     if (isParentBoxBoundary(nextUpper)) break
                     if (looksRedacted(next)) return ""
-                    if (nextUpper.contains("(FIRST)") || nextUpper.contains("(LAST)")) continue
+                    if (isSubLabelLineOnly(nextUpper)) continue
                     val stripped = stripRightMarginCodes(next)
                     if (stripped.any { it.isDigit() }) continue
                     val cleaned = cleanExtractedNameValue(stripped)
                     if (cleaned.isNotBlank() && !isFormLabelOnly(cleaned)) {
-                        return titleCaseName(cleaned)
+                        collected.addAll(extractCleanNameWords(cleaned))
+                        if (collected.size >= 6) break
                     }
+                }
+                while (collected.size >= 3 && collected.first().length == 1) {
+                    collected.removeAt(0)
+                }
+                if (collected.size >= 2) {
+                    return titleCaseName(collected.take(6).joinToString(" "))
                 }
             }
         }
@@ -820,8 +1056,9 @@ object PsaBirthCertificateEngine {
             "OCCUP", "RESID", "FILIPINO", "CATHOLIC", "ROMAN",
             "ALIVE", "STILL LIVING", "AGE AT", "DATE AND PLACE OF MARRIAGE"
         )
-        return boundaryHints.any { upperLine.contains(it) } ||
-            Regex("^\\s*(?:7|8|9|10|11|12|14|15|16|17|18)[A-Z]?\\s*[.)]").containsMatchIn(upperLine)
+        return isParentHeaderLine(upperLine) ||
+            boundaryHints.any { upperLine.contains(it) } ||
+            Regex("^\\s*(?:7|8|9|10|11|12|13|14|15|16|17|18)[A-Z]?\\s*[.)]").containsMatchIn(upperLine)
     }
 
     private fun looksRedacted(raw: String): Boolean {
@@ -831,10 +1068,12 @@ object PsaBirthCertificateEngine {
             .filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return false
 
-        // Reject redaction masks like "XXXXX", "IIII", "LLLL", "****", or rows where any token is 3+ identical repeated letters
+        // Reject redaction masks like "XXXXX", "IIII", "LLLL", "****", while NEVER mistaking
+        // legitimate Roman numeral name suffix "III" (e.g., "JOSE RIZAL III") for a redaction bar!
         val repeatedMaskRegex = Regex("^([A-Z0-9*])\\1{2,}$")
         val redactedTokenCount = tokens.count { tok ->
-            repeatedMaskRegex.matches(tok) || Regex("(?:X{3,}|I{3,}|\\*{3,})").containsMatchIn(tok)
+            if (tok == "III") return@count false
+            repeatedMaskRegex.matches(tok) || Regex("(?:X{3,}|I{4,}|\\*{3,})").containsMatchIn(tok)
         }
         return redactedTokenCount > 0 && redactedTokenCount * 2 >= tokens.size
     }
@@ -932,12 +1171,41 @@ object PsaBirthCertificateEngine {
             suffix = parts.removeAt(parts.lastIndex)
         }
 
+        if (parts.size == 1) {
+            return NameExtractionResult(first = titleCaseName(parts[0]), suffix = suffix)
+        }
+
+        // Preserve compound Philippine/Spanish surnames ("DE LA CRUZ", "DE LOS SANTOS", "DEL ROSARIO", "DELA CRUZ", "SAN JOSE", "DE GUZMAN")
+        val compoundSurnameParts = mutableListOf(parts.removeAt(parts.lastIndex))
+        val singleParticles = setOf("DE", "DEL", "DELA", "SAN", "SANTA", "STA", "STA.", "STO", "STO.", "LA", "LAS", "LOS")
+        while (parts.size >= 2) {
+            val prevUpper = parts.last().uppercase(Locale.ROOT)
+            if (prevUpper in singleParticles) {
+                compoundSurnameParts.add(0, parts.removeAt(parts.lastIndex))
+                // Stop after grabbing a leading root particle (keep "DE LA" together, stop before middle name)
+                if (prevUpper in setOf("DE", "DEL", "DELA", "SAN", "SANTA", "STA", "STA.", "STO", "STO.")) break
+            } else {
+                break
+            }
+        }
+        val last = titleCaseName(compoundSurnameParts.joinToString(" "))
+
         return when (parts.size) {
-            1 -> NameExtractionResult(first = titleCaseName(parts[0]), suffix = suffix)
-            2 -> NameExtractionResult(first = titleCaseName(parts[0]), last = titleCaseName(parts[1]), suffix = suffix)
+            0 -> NameExtractionResult(first = last, suffix = suffix)
+            1 -> NameExtractionResult(first = titleCaseName(parts[0]), last = last, suffix = suffix)
             else -> {
-                val last = titleCaseName(parts.removeAt(parts.lastIndex))
-                val middle = titleCaseName(parts.removeAt(parts.lastIndex))
+                // Also preserve compound Filipino middle names (e.g., "MARIA DEL ROSARIO SANTOS" -> first="Maria", middle="Del Rosario", last="Santos")
+                val compoundMiddleParts = mutableListOf(parts.removeAt(parts.lastIndex))
+                while (parts.size >= 2) {
+                    val prevUpper = parts.last().uppercase(Locale.ROOT)
+                    if (prevUpper in singleParticles) {
+                        compoundMiddleParts.add(0, parts.removeAt(parts.lastIndex))
+                        if (prevUpper in setOf("DE", "DEL", "DELA", "SAN", "SANTA", "STA", "STA.", "STO", "STO.")) break
+                    } else {
+                        break
+                    }
+                }
+                val middle = titleCaseName(compoundMiddleParts.joinToString(" "))
                 val first = titleCaseName(parts.joinToString(" "))
                 NameExtractionResult(first = first, middle = middle, last = last, suffix = suffix)
             }
@@ -1000,8 +1268,11 @@ object PsaBirthCertificateEngine {
 
     private fun isFormLabelOnly(text: String): Boolean {
         val u = text.uppercase(Locale.ROOT)
+        val letterCount = u.count { it in 'A'..'Z' }
+        val digitCount = u.count { it in '0'..'9' }
         return u.length < 2 ||
-            u.any { it.isDigit() } ||
+            letterCount < 2 ||
+            (digitCount > 0 && digitCount >= letterCount) ||
             (u.contains("FIRST") && u.contains("LAST")) ||
             (u.contains("CITY") && u.contains("PROVINCE")) ||
             u.contains("TO BE FILLED UP") ||

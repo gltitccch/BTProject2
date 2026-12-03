@@ -30,8 +30,8 @@ android {
         applicationId = "com.example.btproject2"
         minSdk = 24
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.6.2"
+        versionCode = 22
+        versionName = "1.6.3"
 
         buildConfigField("String", "XENDIT_SECRET_KEY", "\"$xenditSecretKey\"")
 

@@ -5,7 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
 import android.media.ExifInterface
 import android.net.Uri
@@ -16,6 +20,7 @@ import com.example.btproject2.engine.PsaBirthCertificateEngine
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
@@ -25,13 +30,15 @@ import kotlin.math.min
  * 100% On-Device / Offline PSA Birth Certificate Scanner powered by Google ML Kit Text Recognition
  * and Android's native [PdfRenderer].
  *
- * Real PSA SECPA Hardening:
- * - Always creates an independent thumbnail copy (never shares the recycled OCR bitmap instance on small <720px photos!).
- * - Gently upscales small PSA SECPA downloads (<1100px wide) 2x before OCR so tiny 1965/2018 typewriter fonts
- *   are dramatically clearer for ML Kit to read.
- * - Reconstructs horizontal boxed rows using ML Kit line bounding boxes (merging columns on the same visual row)
- *   so real multi-column PSA Form 102 tables ("X 2 Female", "18 DECEMBER 1965", "BRGY. PALIGAWAN BALETE BATANGAS")
- *   parse accurately.
+ * Real Philippine PSA SECPA Hardening (1965 / 1993 / 2007 / 2016+ Editions):
+ * - Always creates an independent thumbnail copy (never shares the recycled OCR bitmap instance).
+ * - Upscales small PSA SECPA downloads (<1400px wide) so tiny printed/typewriter fonts read clearly.
+ * - Preserves modern Form 102 full-width Item 1 Last Name boxes (never blindly clips right 35% of page;
+ *   only removes verified OCRG numeric coding noise).
+ * - Automatic Two-Pass Offline OCR: if Pass 1 detects a Form 102 with faint/unreadable Item 1 Name
+ *   (or missing Sex/Birth Date), automatically crops the Item 1–4 top identity strip, upscales 2.4x,
+ *   applies SECPA background-pattern ink-boost contrast enhancement, and runs a focused second ML Kit
+ *   pass to read fine print reliably offline.
  */
 object PsaOfflineOcrScanner {
 
@@ -86,7 +93,7 @@ object PsaOfflineOcrScanner {
                 fullBitmap = if (isPdf) {
                     renderPdfFirstPage(appContext, uri)
                 } else {
-                    decodeScaledImage(appContext, uri, maxDim = 2000)
+                    decodeScaledImage(appContext, uri, maxDim = 2400)
                 }
 
                 if (fullBitmap == null) {
@@ -126,9 +133,13 @@ object PsaOfflineOcrScanner {
 
                 mainHandler.post { onStageChanged(2, previewThumb) }
 
-                // Gently upscale small SECPA scans (< 1100px wide) 2x so tiny typewriter fonts read cleanly in ML Kit
-                ocrBitmap = if (fullBitmap.width in 280..1099 && fullBitmap.height <= 1600) {
-                    Bitmap.createScaledBitmap(fullBitmap, fullBitmap.width * 2, fullBitmap.height * 2, true)
+                // Upscale smaller SECPA photos (<1400px wide) so tiny Form 102 print is sharp for ML Kit
+                val longest = max(fullBitmap.width, fullBitmap.height)
+                ocrBitmap = if (fullBitmap.width in 280..1399 && longest <= 2000) {
+                    val scale = min(2.0f, 2400f / longest.coerceAtLeast(1).toFloat())
+                    val targetW = (fullBitmap.width * scale).toInt().coerceAtLeast(fullBitmap.width)
+                    val targetH = (fullBitmap.height * scale).toInt().coerceAtLeast(fullBitmap.height)
+                    Bitmap.createScaledBitmap(fullBitmap, targetW, targetH, true)
                 } else {
                     fullBitmap
                 }
@@ -137,34 +148,122 @@ object PsaOfflineOcrScanner {
                     fullBitmap = null
                 }
 
-                val inputImage = InputImage.fromBitmap(ocrBitmap, 0)
                 val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                val baseBitmap = ocrBitmap
+                val ocrWidth = baseBitmap.width
+                val ocrHeight = baseBitmap.height
 
-                val bitmapToClean = ocrBitmap
-                val ocrWidth = bitmapToClean.width
-                val ocrHeight = bitmapToClean.height
-                recognizer.process(inputImage)
-                    .addOnSuccessListener { visionText ->
-                        val rawText = buildBoxedReadingOrderText(visionText, ocrWidth, ocrHeight)
-                        if (!bitmapToClean.isRecycled) bitmapToClean.recycle()
-                        mainHandler.post { onStageChanged(3, previewThumb) }
-
+                // Pass 1: Full-page offline ML Kit read
+                recognizer.process(InputImage.fromBitmap(baseBitmap, 0))
+                    .addOnSuccessListener { pass1VisionText ->
                         workerExecutor.execute {
-                            val parsed = PsaBirthCertificateEngine.parseOcrText(rawText)
-                            mainHandler.post {
-                                onComplete(
-                                    ScanExecutionResult.Completed(
-                                        parsed = parsed,
-                                        rawText = rawText,
-                                        quality = quality,
-                                        previewThumbnail = previewThumb
+                            try {
+                                val pass1Text = buildBoxedReadingOrderText(pass1VisionText, ocrWidth, ocrHeight)
+                                val pass1Parsed = PsaBirthCertificateEngine.parseOcrText(pass1Text)
+
+                                val needsZoomedIdentityPass = pass1Parsed.isForm102Document &&
+                                    !pass1Parsed.nameAppearsRedacted &&
+                                    (!pass1Parsed.hasReadableCoreName() || pass1Parsed.birthDateIso.isBlank() || pass1Parsed.sex.isBlank())
+
+                                val needsFullEnhancedFallback = !pass1Parsed.isForm102Document &&
+                                    pass1Parsed.wrongFormType.isEmpty()
+
+                                when {
+                                    needsZoomedIdentityPass -> {
+                                        // Pass 2A: Automatic 2.4x Zoomed + Adaptive SECPA Ink-Boosted Crop on Item 1-4 Identity Strip
+                                        val zoomedRawStrip = cropAndScaleIdentityStrip(baseBitmap, pass1VisionText)
+                                        if (!baseBitmap.isRecycled) baseBitmap.recycle()
+
+                                        if (zoomedRawStrip == null) {
+                                            finishSuccessfully(pass1Parsed, pass1Text, quality, previewThumb, onStageChanged, onComplete)
+                                            return@execute
+                                        }
+
+                                        val enhancedStrip = enhanceForSecpaOcr(zoomedRawStrip)
+                                        val bandW = enhancedStrip.width
+                                        val bandH = enhancedStrip.height
+                                        recognizer.process(InputImage.fromBitmap(enhancedStrip, 0))
+                                            .addOnSuccessListener { bandVisionText ->
+                                                if (!enhancedStrip.isRecycled) enhancedStrip.recycle()
+                                                workerExecutor.execute {
+                                                    val bandText = buildBoxedReadingOrderText(bandVisionText, bandW, bandH, isIdentityCrop = true)
+                                                    val merged = PsaBirthCertificateEngine.mergeWithIdentityZoomPass(pass1Parsed, bandText)
+                                                    val combinedRaw = "$pass1Text\n--- ZOOMED ITEM 1-4 (ENHANCED) ---\n$bandText"
+
+                                                    // If Pass 2A still couldn't read the core name (e.g., uneven lighting shadow across the strip),
+                                                    // try one quick read on the clean unfiltered 2.4x zoomed strip before finishing!
+                                                    if (!merged.hasReadableCoreName() && !merged.nameAppearsRedacted) {
+                                                        val rawW = zoomedRawStrip.width
+                                                        val rawH = zoomedRawStrip.height
+                                                        recognizer.process(InputImage.fromBitmap(zoomedRawStrip, 0))
+                                                            .addOnSuccessListener { rawZoomVision ->
+                                                                if (!zoomedRawStrip.isRecycled) zoomedRawStrip.recycle()
+                                                                workerExecutor.execute {
+                                                                    val rawZoomText = buildBoxedReadingOrderText(rawZoomVision, rawW, rawH, isIdentityCrop = true)
+                                                                    val merged2 = PsaBirthCertificateEngine.mergeWithIdentityZoomPass(merged, rawZoomText)
+                                                                    finishSuccessfully(merged2, "$combinedRaw\n--- ZOOMED ITEM 1-4 (RAW) ---\n$rawZoomText", quality, previewThumb, onStageChanged, onComplete)
+                                                                }
+                                                            }
+                                                            .addOnFailureListener {
+                                                                if (!zoomedRawStrip.isRecycled) zoomedRawStrip.recycle()
+                                                                finishSuccessfully(merged, combinedRaw, quality, previewThumb, onStageChanged, onComplete)
+                                                            }
+                                                    } else {
+                                                        if (!zoomedRawStrip.isRecycled) zoomedRawStrip.recycle()
+                                                        finishSuccessfully(merged, combinedRaw, quality, previewThumb, onStageChanged, onComplete)
+                                                    }
+                                                }
+                                            }
+                                            .addOnFailureListener {
+                                                if (!enhancedStrip.isRecycled) enhancedStrip.recycle()
+                                                if (!zoomedRawStrip.isRecycled) zoomedRawStrip.recycle()
+                                                finishSuccessfully(pass1Parsed, pass1Text, quality, previewThumb, onStageChanged, onComplete)
+                                            }
+                                    }
+
+                                    needsFullEnhancedFallback -> {
+                                        // Pass 2B: Full-page SECPA contrast ink-boost for very faint/yellowed certificates
+                                        val enhancedFull = enhanceForSecpaOcr(baseBitmap)
+                                        if (!baseBitmap.isRecycled) baseBitmap.recycle()
+
+                                        val enhW = enhancedFull.width
+                                        val enhH = enhancedFull.height
+                                        recognizer.process(InputImage.fromBitmap(enhancedFull, 0))
+                                            .addOnSuccessListener { enhVisionText ->
+                                                if (!enhancedFull.isRecycled) enhancedFull.recycle()
+                                                workerExecutor.execute {
+                                                    val enhText = buildBoxedReadingOrderText(enhVisionText, enhW, enhH)
+                                                    val enhParsed = PsaBirthCertificateEngine.parseOcrText(enhText)
+                                                    val chosen = if (enhParsed.isForm102Document || enhParsed.wrongFormType.isNotEmpty()) enhParsed else pass1Parsed
+                                                    val chosenRaw = if (chosen === enhParsed) enhText else pass1Text
+                                                    finishSuccessfully(chosen, chosenRaw, quality, previewThumb, onStageChanged, onComplete)
+                                                }
+                                            }
+                                            .addOnFailureListener {
+                                                if (!enhancedFull.isRecycled) enhancedFull.recycle()
+                                                finishSuccessfully(pass1Parsed, pass1Text, quality, previewThumb, onStageChanged, onComplete)
+                                            }
+                                    }
+
+                                    else -> {
+                                        if (!baseBitmap.isRecycled) baseBitmap.recycle()
+                                        finishSuccessfully(pass1Parsed, pass1Text, quality, previewThumb, onStageChanged, onComplete)
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                if (!baseBitmap.isRecycled) baseBitmap.recycle()
+                                mainHandler.post {
+                                    onComplete(
+                                        ScanExecutionResult.Error(
+                                            e.localizedMessage ?: "Offline text reader could not parse this certificate."
+                                        )
                                     )
-                                )
+                                }
                             }
                         }
                     }
                     .addOnFailureListener { err ->
-                        if (!bitmapToClean.isRecycled) bitmapToClean.recycle()
+                        if (!baseBitmap.isRecycled) baseBitmap.recycle()
                         mainHandler.post {
                             onComplete(
                                 ScanExecutionResult.Error(
@@ -257,52 +356,213 @@ object PsaOfflineOcrScanner {
         )
     }
 
+    private fun finishSuccessfully(
+        parsed: PsaBirthCertificateEngine.ParsedBirthCertificate,
+        rawText: String,
+        quality: PhotoQualityReport,
+        previewThumb: Bitmap?,
+        onStageChanged: (stage: Int, thumbnail: Bitmap?) -> Unit,
+        onComplete: (ScanExecutionResult) -> Unit
+    ) {
+        mainHandler.post {
+            onStageChanged(3, previewThumb)
+            onComplete(
+                ScanExecutionResult.Completed(
+                    parsed = parsed,
+                    rawText = rawText,
+                    quality = quality,
+                    previewThumbnail = previewThumb
+                )
+            )
+        }
+    }
+
+    /**
+     * Locates the Item 1–4 top identity region (Child Name, Sex, Date of Birth) using Pass 1 ML Kit
+     * bounding boxes, crops it at full width (so Last Name is never sliced off), and upscales ~2.4x
+     * so faint 7–8pt printed names become bold and crisp for Pass 2 ML Kit.
+     */
+    private fun cropAndScaleIdentityStrip(
+        source: Bitmap,
+        pass1VisionText: com.google.mlkit.vision.text.Text
+    ): Bitmap? {
+        return try {
+            val w = source.width
+            val h = source.height
+            if (w < 200 || h < 200) return null
+
+            val lines = pass1VisionText.textBlocks.flatMap { it.lines }
+            var topY = (h * 0.10f).toInt()
+            var bottomY = (h * 0.48f).toInt()
+
+            var headerTop: Int? = null
+            var sexOrBirthBottom: Int? = null
+
+            for (line in lines) {
+                val box = line.boundingBox ?: continue
+                val u = line.text.uppercase(Locale.ROOT)
+                if (u.contains("CERTIFICATE OF LIVE BIRTH") || u.contains("PROVINCE") || u.contains("CITY/MUNICIPALITY") || u.contains("REGISTRY NO")) {
+                    headerTop = if (headerTop == null) box.top else min(headerTop, box.top)
+                }
+                if (u.contains("PLACE OF BIRTH") || u.contains("TYPE OF BIRTH") || u.contains("5A")) {
+                    sexOrBirthBottom = if (sexOrBirthBottom == null) box.bottom else max(sexOrBirthBottom, box.bottom)
+                }
+            }
+
+            if (headerTop != null) {
+                topY = (headerTop - (h * 0.02f).toInt()).coerceIn(0, (h * 0.50f).toInt())
+            }
+            if (sexOrBirthBottom != null && sexOrBirthBottom > topY + (h * 0.14f).toInt()) {
+                bottomY = (sexOrBirthBottom + (h * 0.04f).toInt()).coerceIn(topY + (h * 0.16f).toInt(), (h * 0.85f).toInt())
+            } else {
+                bottomY = (topY + (h * 0.36f).toInt()).coerceAtMost(h)
+            }
+
+            val cropH = (bottomY - topY).coerceAtLeast(100).coerceAtMost(h - topY)
+            val cropped = Bitmap.createBitmap(source, 0, topY, w, cropH)
+
+            // Upscale to crisp ~2600px width (up to 2.4x) so faint 7-8pt printed names become bold & clear
+            val targetScale = min(2.4f, 2600f / w.coerceAtLeast(1).toFloat()).coerceAtLeast(1.25f)
+            val scaledW = (cropped.width * targetScale).toInt().coerceAtMost(2800)
+            val scaledH = (cropped.height * targetScale).toInt().coerceAtMost(2000)
+            val scaled = Bitmap.createScaledBitmap(cropped, scaledW, scaledH, true)
+            if (scaled !== cropped) cropped.recycle()
+            scaled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Adaptive SECPA Ink-Boost Contrast Enhancer (100% offline, <10ms):
+     * 1. Measures the real lighting histogram on a tiny 200px probe so both dim indoor photos AND
+     *    brightly lit faded certificates get exact ink-to-paper separation.
+     * 2. Uses weighted grayscale (0.42R + 0.43G + 0.15B) to lighten pale green/yellow PSA SECPA
+     *    background patterns straight to clean white (78th percentile -> 255) while pulling faint
+     *    typewriter/laser ink (2nd percentile) down to crisp dark black.
+     */
+    private fun enhanceForSecpaOcr(source: Bitmap): Bitmap {
+        val probeW = 200
+        val probeH = ((source.height.toFloat() / source.width.coerceAtLeast(1).toFloat()) * probeW)
+            .toInt()
+            .coerceIn(60, 260)
+        val probe = Bitmap.createScaledBitmap(source, probeW, probeH, true)
+        val pixels = IntArray(probeW * probeH)
+        probe.getPixels(pixels, 0, probeW, 0, 0, probeW, probeH)
+        if (probe !== source) probe.recycle()
+
+        val hist = IntArray(256)
+        for (c in pixels) {
+            val luma = (0.42f * Color.red(c) + 0.43f * Color.green(c) + 0.15f * Color.blue(c))
+                .toInt()
+                .coerceIn(0, 255)
+            hist[luma]++
+        }
+        val total = pixels.size.coerceAtLeast(1)
+        val lowTarget = (total * 0.02f).toInt()
+        val highTarget = (total * 0.78f).toInt()
+        var acc = 0
+        var pLow = 40
+        var pHigh = 210
+        var foundLow = false
+        for (lvl in 0..255) {
+            acc += hist[lvl]
+            if (!foundLow && acc >= lowTarget) {
+                pLow = lvl
+                foundLow = true
+            }
+            if (acc >= highTarget) {
+                pHigh = lvl
+                break
+            }
+        }
+        val range = (pHigh - pLow).coerceAtLeast(40).toFloat()
+        val scale = (255f / range).coerceIn(1.25f, 3.0f)
+        val offset = (-pLow * scale).coerceIn(-450f, 50f)
+
+        val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        val grayMatrix = ColorMatrix(
+            floatArrayOf(
+                0.42f, 0.43f, 0.15f, 0f, 0f,
+                0.42f, 0.43f, 0.15f, 0f, 0f,
+                0.42f, 0.43f, 0.15f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        val stretchMatrix = ColorMatrix(
+            floatArrayOf(
+                scale, 0f, 0f, 0f, offset,
+                0f, scale, 0f, 0f, offset,
+                0f, 0f, scale, 0f, offset,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        grayMatrix.postConcat(stretchMatrix)
+        paint.colorFilter = ColorMatrixColorFilter(grayMatrix)
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return out
+    }
+
     /**
      * Groups ML Kit OCR lines sitting on the same visual horizontal row (left-to-right),
      * reconstructing real multi-column PSA Form 102 rows like:
      *   "18   DECEMBER   1965"
      *   "X 2 Female"
      *   "BRGY. PALIGAWAN   BALETE   BATANGAS"
+     *
+     * Smart Right-Edge Protection:
+     * NEVER blindly slices off alphabetic names in the right third of modern PSA Form 102 sheets
+     * (where the child's Last Name sits at 65%–92% width!). Only removes verified OCRG sidebar
+     * coding labels and pure numeric coding boxes.
      */
     private fun buildBoxedReadingOrderText(
         visionText: com.google.mlkit.vision.text.Text,
         imageWidth: Int,
-        imageHeight: Int
+        imageHeight: Int,
+        isIdentityCrop: Boolean = false
     ): String {
         val rawLines = visionText.textBlocks.flatMap { it.lines }
-        val fullUpper = rawLines.joinToString("\n") { it.text }.uppercase()
-        val looksLikeBoxedForm102 = fullUpper.contains("CERTIFICATE OF LIVE BIRTH") ||
-            fullUpper.contains("REMARKS/ANNOTATION") ||
-            fullUpper.contains("OCRG USE ONLY") ||
-            fullUpper.contains("TO BE FILLED UP")
+        val fullUpper = rawLines.joinToString("\n") { it.text }.uppercase(Locale.ROOT)
+        val hasOcrgSidebar = fullUpper.contains("OCRG USE ONLY") ||
+            fullUpper.contains("POPULATION REFERENCE") ||
+            fullUpper.contains("REMARKS/ANNOTATION")
 
         val positioned = rawLines
             .mapNotNull { line ->
                 val box = line.boundingBox ?: return@mapNotNull null
                 val txt = line.text.trim()
                 if (txt.isEmpty()) return@mapNotNull null
-                // On real boxed PSA Form 102 sheets, the right ~30% column below the Registry No. header
-                // contains "For OCRG USE ONLY: Population Reference No." and numeric coding boxes (41, 45, 50...)
-                // which sit horizontally beside Item 1 (NAME) and must never bleed into child/parent name rows!
-                val inOcrgRightSidebar = looksLikeBoxedForm102 &&
-                    imageWidth > 0 && imageHeight > 0 &&
-                    box.left > (imageWidth * 0.65f) &&
-                    box.top > (imageHeight * 0.19f) &&
-                    box.top < (imageHeight * 0.86f)
-                if (inOcrgRightSidebar) return@mapNotNull null
+
+                // Filter stray single vertical letters in the leftmost 8% gutter ("C H I L D" / "M O T H E R" / "F A T H E R" strip)
+                if (imageWidth > 0 && box.right < (imageWidth * 0.09f) && txt.length == 1 && txt[0].isLetter()) {
+                    return@mapNotNull null
+                }
+
+                // Only filter right-edge OCRG coding boxes on older forms that actually have an OCRG sidebar,
+                // and NEVER discard alphabetic surname words (>=3 letters) sitting in the right column!
+                if (hasOcrgSidebar && imageWidth > 0 && imageHeight > 0) {
+                    val isFarRight = box.left > (imageWidth * 0.68f)
+                    val inVerticalBody = isIdentityCrop || (box.top > (imageHeight * 0.19f) && box.top < (imageHeight * 0.86f))
+                    if (isFarRight && inVerticalBody && isOcrgSidebarNoise(txt)) {
+                        return@mapNotNull null
+                    }
+                }
                 Triple(txt, box, box.centerY())
             }
             .sortedBy { it.third }
 
         if (positioned.isEmpty()) return visionText.text
 
-        val rows = mutableListOf<MutableList<Triple<String, android.graphics.Rect, Int>>>()
+        val rows = mutableListOf<MutableList<Triple<String, Rect, Int>>>()
         for (item in positioned) {
             val itemHeight = item.second.height().coerceAtLeast(10)
             val matchingRow = rows.lastOrNull()?.let { lastRow ->
                 val rowAvgY = lastRow.map { it.third }.average()
                 val rowAvgH = lastRow.map { it.second.height().coerceAtLeast(10) }.average()
-                val tolerance = max(itemHeight, rowAvgH.toInt()) * 0.62
+                val tolerance = max(itemHeight, rowAvgH.toInt()) * 0.72
                 if (abs(item.third - rowAvgY) <= tolerance) lastRow else null
             }
             if (matchingRow != null) {
@@ -315,6 +575,17 @@ object PsaOfflineOcrScanner {
         return rows.joinToString("\n") { row ->
             row.sortedBy { it.second.left }.joinToString(" ") { it.first }
         }
+    }
+
+    private fun isOcrgSidebarNoise(txt: String): Boolean {
+        val u = txt.uppercase(Locale.ROOT).trim()
+        if (u.contains("OCRG") || u.contains("POPULATION") || u.contains("REFERENCE") || u.contains("NEFERENC") || u.contains("REMARKS") || u.contains("ANNOTATION")) {
+            return true
+        }
+        // Pure numeric coding boxes like "41", "45 50", "62 64" (no real alphabetic surname letters)
+        val letters = u.count { it in 'A'..'Z' }
+        val digits = u.count { it in '0'..'9' }
+        return digits > 0 && letters <= 1
     }
 
     private fun isPdfUri(context: Context, uri: Uri): Boolean {
@@ -335,7 +606,7 @@ object PsaOfflineOcrScanner {
                 PdfRenderer(fd).use { renderer ->
                     if (renderer.pageCount <= 0) return null
                     renderer.openPage(0).use { page ->
-                        val scale = (1600f / max(page.width, page.height).coerceAtLeast(1)).coerceIn(1.2f, 2.5f)
+                        val scale = (2200f / max(page.width, page.height).coerceAtLeast(1)).coerceIn(1.5f, 3.0f)
                         val w = (page.width * scale).toInt().coerceAtLeast(400)
                         val h = (page.height * scale).toInt().coerceAtLeast(400)
                         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
