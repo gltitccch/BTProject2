@@ -611,4 +611,87 @@ class PsaBirthCertificateEngineTest {
             PsaBirthCertificateEngine.crossCheck("Ackerley Gabriel", "Doromal", "Male", "2003-12-13", rescued).outcome
         )
     }
+
+    @Test
+    fun parseOcrText_modernSecpaBrenSheet_recognizedAsForm102AndNeverBlockedAsUnrelated() {
+        // Exact real-world ML Kit text from Screenshot 1 (full-page PSA SECPA sheet with tiny microfilm header)
+        val brenOnlyFullPage = """
+            DocumentanaSap fax Paid
+            STA TISTIC
+            005805-B05DC02-4 BReN
+            Page 1
+        """.trimIndent()
+
+        val parsed = PsaBirthCertificateEngine.parseOcrText(brenOnlyFullPage)
+        assertTrue("BReN + SECPA stamp MUST be recognized as a genuine PSA Form 102 Birth Certificate", parsed.isForm102Document)
+        assertEquals("BReN 005805-B05DC02-4", parsed.registryNumber)
+        assertFalse("Without readable Item 1 name, must NOT rubber-stamp Verified", parsed.hasReadableCoreName())
+
+        val reportBeforeCrop = PsaBirthCertificateEngine.crossCheck("Ackerley Gabriel", "Doromal", "Male", "2003-12-13", parsed)
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.PARTIAL_UNREADABLE, reportBeforeCrop.outcome)
+
+        // After user crops/zooms onto the inner Form 102 top strip
+        val croppedInnerStrip = """
+            1. NAME (First) (Middle) (Last)
+            ACKERLEY GABRIEL CREMEN DOROMAL
+            2. SEX (Male/Female)   3. DATE OF BIRTH
+            MALE   13 DECEMBER 2003
+        """.trimIndent()
+        val upgraded = PsaBirthCertificateEngine.mergeWithIdentityZoomPass(parsed, croppedInnerStrip, preferZoomedFields = true)
+        assertTrue(upgraded.hasReadableCoreName())
+        assertEquals("Ackerley Gabriel", upgraded.childFirstName)
+        assertEquals("Doromal", upgraded.childLastName)
+        assertEquals(
+            PsaBirthCertificateEngine.MatchOutcome.VERIFIED_EXACT,
+            PsaBirthCertificateEngine.crossCheck("Ackerley Gabriel", "Doromal", "Male", "2003-12-13", upgraded).outcome
+        )
+    }
+
+    @Test
+    fun parseOcrText_faintMicrofilmMiddiaPoputattoNoise_returnsMicrofilmCloseupNeededNotHardMismatch() {
+        // Exact real-world ML Kit output from Screenshot 2 ("Middia Ackilry Gabrist Cremen Doromal Poputatto")
+        val noisyMicrofilm = """
+            Municipal Form No. 102
+            CERTIFICATE OF LIVE BIRTH
+            1. NAME
+            Middia Ackilry Gabrist Cremen Doromal Poputatto
+            2. SEX   3. DATE OF BIRTH
+            X 1 Male   13 DECEMBER 2003
+        """.trimIndent()
+
+        val parsed = PsaBirthCertificateEngine.parseOcrText(noisyMicrofilm)
+        assertTrue(parsed.isForm102Document)
+        assertFalse("Noise token 'Middia' must be stripped", parsed.childFullName.contains("Middia", ignoreCase = true))
+        assertFalse("Noise token 'Poputatto' must be stripped", parsed.childFullName.contains("Poputatto", ignoreCase = true))
+        assertEquals("Doromal", parsed.childLastName)
+
+        // Same person with faint microfilm ink smears -> honest MICROFILM_CLOSEUP_NEEDED (NOT false "another person"!)
+        val report = PsaBirthCertificateEngine.crossCheck("Ackerley Gabriel", "Doromal", "Male", "2003-12-13", parsed)
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.MICROFILM_CLOSEUP_NEEDED, report.outcome)
+
+        // Security invariant 1: A sibling sharing surname "Doromal" MUST still be strictly HARD_MISMATCH!
+        val siblingReport = PsaBirthCertificateEngine.crossCheck("Juan Carlos", "Doromal", "Male", "2003-12-13", parsed)
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.HARD_MISMATCH, siblingReport.outcome)
+
+        // Security invariant 2: Different person MUST stay strictly HARD_MISMATCH!
+        val strangerReport = PsaBirthCertificateEngine.crossCheck("Maria Clara", "Santos", "Female", "1998-05-10", parsed)
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.HARD_MISMATCH, strangerReport.outcome)
+
+        // Security invariant 3: Wrong birth date MUST stay strictly HARD_MISMATCH even if surname matches!
+        val wrongDateReport = PsaBirthCertificateEngine.crossCheck("Ackerley Gabriel", "Doromal", "Male", "1999-01-01", parsed)
+        assertEquals(PsaBirthCertificateEngine.MatchOutcome.HARD_MISMATCH, wrongDateReport.outcome)
+
+        // After user drags Crop Top Half and gets clean enlarged text (preferZoomedFields = true), upgrades to VERIFIED_EXACT!
+        val cleanCrop = """
+            1. NAME
+            ACKERLEY GABRIEL CREMEN DOROMAL
+            2. SEX   3. DATE OF BIRTH
+            MALE   13 DEC 2003
+        """.trimIndent()
+        val rescan = PsaBirthCertificateEngine.mergeWithIdentityZoomPass(parsed, cleanCrop, preferZoomedFields = true)
+        assertEquals(
+            PsaBirthCertificateEngine.MatchOutcome.VERIFIED_EXACT,
+            PsaBirthCertificateEngine.crossCheck("Ackerley Gabriel", "Doromal", "Male", "2003-12-13", rescan).outcome
+        )
+    }
 }

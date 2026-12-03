@@ -849,12 +849,12 @@ class RegisterActivity : AppCompatActivity() {
 
         // Step 2 Create Account submission
         btnCreate.setOnClickListener {
-            val first = etFirstName.text?.toString()?.trim().orEmpty()
-            val mid = etMiddleName.text?.toString()?.trim().orEmpty()
-            val last = etLastName.text?.toString()?.trim().orEmpty()
+            val first = PhilippineNameRules.toTitleCaseName(etFirstName.text?.toString()?.trim().orEmpty())
+            val mid = PhilippineNameRules.toTitleCaseName(etMiddleName.text?.toString()?.trim().orEmpty())
+            val last = PhilippineNameRules.toTitleCaseName(etLastName.text?.toString()?.trim().orEmpty())
             val rawSuf = etSuffix.text?.toString()?.trim().orEmpty()
             val suf = PhilippineNameRules.normalizeSuffix(rawSuf)
-            val fullName = buildStructuredName()
+            val fullName = listOf(first, mid, last, suf).filter { it.isNotBlank() }.joinToString(" ")
             val email = etEmail.text?.toString()?.trim().orEmpty()
             val password = etPassword.text?.toString().orEmpty()
             val confirmPassword = etConfirmPassword.text?.toString().orEmpty()

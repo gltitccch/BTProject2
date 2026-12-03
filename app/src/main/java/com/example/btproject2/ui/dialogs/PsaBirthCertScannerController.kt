@@ -24,6 +24,7 @@ import androidx.core.content.FileProvider
 import com.example.btproject2.R
 import com.example.btproject2.engine.PsaBirthCertificateEngine
 import com.example.btproject2.models.AttachedDocument
+import com.example.btproject2.ui.views.PsaCropOverlayView
 import com.example.btproject2.utils.DocumentHelper
 import com.example.btproject2.utils.KinTraceAlert
 import com.example.btproject2.utils.PsaFormFieldAnimator
@@ -76,6 +77,7 @@ class PsaBirthCertScannerController(
     private var fullScanDialog: Dialog? = null
     private var scanRoot: View? = null
     private var activePreviewBitmap: Bitmap? = null
+    private var fullPagePreviewBitmap: Bitmap? = null
     private var keepPhotoCopy: Boolean = false
     private var pendingCameraFile: File? = null
     private var pendingCameraUri: Uri? = null
@@ -370,11 +372,13 @@ class PsaBirthCertScannerController(
                     }
 
                     PsaBirthCertificateEngine.MatchOutcome.NOT_FORM_102 -> {
-                        if (isTempCameraFile) cleanupTempCameraFile()
                         haltBeam(root, isWarning = false)
                         resetStepRows(root)
                         markStepDone(root, 1)
                         markStepFailed(root, stepNumber = 2, isWarning = false, label = "No Municipal Form No. 102 headers detected")
+                        val upperRaw = execResult.rawText.uppercase()
+                        val hasSecpaClue = listOf("STATISTIC", "STA TISTIC", "STAMP", "PSA", "NSO", "REPUBLIC", "CIVIL", "BREN", "PAGE 1")
+                            .any { upperRaw.contains(it) }
                         showOutcomeCard(
                             root = root,
                             kickerText = "VERIFICATION STOPPED",
@@ -384,11 +388,23 @@ class PsaBirthCertScannerController(
                             tagColorRes = R.color.psa_danger,
                             tagBgRes = R.drawable.bg_psa_pill_danger,
                             title = report.headline,
-                            body = report.plainSummary,
-                            primaryLabel = "Scan Real Copy",
+                            body = if (hasSecpaClue) {
+                                "${report.plainSummary} If this is a full-page PSA sheet photographed from far away, tap \"Crop Top Half\" to zoom directly onto the Form 102 header and name."
+                            } else {
+                                report.plainSummary
+                            },
+                            primaryLabel = if (hasSecpaClue) "Crop Top Half" else "Scan Real Copy",
                             secondaryLabel = "Skip & Continue",
-                            onPrimary = { showSourcePickerSheet() },
+                            onPrimary = {
+                                if (hasSecpaClue) {
+                                    enterInteractiveCropMode(root, req, uri, isTempCameraFile, previousParsed = null)
+                                } else {
+                                    if (isTempCameraFile) cleanupTempCameraFile()
+                                    showSourcePickerSheet()
+                                }
+                            },
                             onSecondary = {
+                                if (isTempCameraFile) cleanupTempCameraFile()
                                 dismissFullScanDialog()
                                 req.onCompleted(
                                     PsaScanResult(
@@ -403,7 +419,6 @@ class PsaBirthCertScannerController(
                     }
 
                     PsaBirthCertificateEngine.MatchOutcome.PARTIAL_UNREADABLE -> {
-                        if (isTempCameraFile) cleanupTempCameraFile()
                         haltBeam(root, isWarning = true)
                         resetStepRows(root)
                         markStepDone(root, 1)
@@ -412,26 +427,89 @@ class PsaBirthCertScannerController(
 
                         val readableSummary = report.parsed.readableFieldsSummaryLines()
                         val hasSomeReadableFields = readableSummary.isNotEmpty()
+                        val canCropTopHalf = !report.parsed.nameAppearsRedacted
                         showOutcomeCard(
                             root = root,
                             kickerText = "PARTIAL READ · NOT VERIFIED",
                             kickerColorRes = R.color.psa_warn,
                             bgRes = R.drawable.bg_psa_guard_warn,
-                            tagText = "Name Unreadable",
+                            tagText = if (canCropTopHalf) "Needs Close-Up" else "Name Redacted",
                             tagColorRes = R.color.psa_warn,
                             tagBgRes = R.drawable.bg_psa_pill_warn,
                             title = report.headline,
-                            body = report.plainSummary,
-                            primaryLabel = "Scan Clearer Copy",
-                            secondaryLabel = if (hasSomeReadableFields) "Use Readable Fields" else "Enter Manually",
-                            onPrimary = { showSourcePickerSheet() },
+                            body = if (canCropTopHalf) {
+                                "${report.plainSummary} Tap \"Crop Top Half\" to zoom directly onto Items 1–3 and re-scan offline."
+                            } else {
+                                report.plainSummary
+                            },
+                            primaryLabel = if (canCropTopHalf) "Crop Top Half" else "Scan Clearer Copy",
+                            secondaryLabel = if (hasSomeReadableFields) "Use Readable Fields" else "Save Self-Entered",
+                            onPrimary = {
+                                if (canCropTopHalf) {
+                                    enterInteractiveCropMode(root, req, uri, isTempCameraFile, previousParsed = report.parsed)
+                                } else {
+                                    if (isTempCameraFile) cleanupTempCameraFile()
+                                    showSourcePickerSheet()
+                                }
+                            },
                             onSecondary = {
+                                if (isTempCameraFile) cleanupTempCameraFile()
                                 dismissFullScanDialog()
                                 req.onCompleted(
                                     PsaScanResult(
                                         verificationStatus = "PARTIAL_UNVERIFIED",
                                         parsed = report.parsed,
                                         isAutoFillMode = req.treeFirstName.isBlank() && req.treeLastName.isBlank(),
+                                        keepPhotoCopy = false
+                                    )
+                                )
+                            }
+                        )
+                    }
+
+                    PsaBirthCertificateEngine.MatchOutcome.MICROFILM_CLOSEUP_NEEDED -> {
+                        haltBeam(root, isWarning = true)
+                        resetStepRows(root)
+                        markStepDone(root, 1)
+                        markStepDone(root, 2)
+                        markStepFailed(root, stepNumber = 3, isWarning = true, label = "Partial match spotted · faint microfilm print")
+
+                        val treeSummary = buildString {
+                            append("${req.treeFirstName} ${req.treeLastName}".trim().ifEmpty { "Profile" })
+                            if (req.treeBirthDate.isNotBlank()) append("\n${req.treeBirthDate}")
+                        }
+                        val certSummary = buildString {
+                            append(report.parsed.childFullName.ifBlank { "Faint Microfilm Read" })
+                            if (report.parsed.birthDateIso.isNotBlank()) append("\n${report.parsed.birthDateIso}")
+                        }
+
+                        showOutcomeCard(
+                            root = root,
+                            kickerText = "REAL FORM 102 · FAINT MICROFILM",
+                            kickerColorRes = R.color.psa_warn,
+                            bgRes = R.drawable.bg_psa_guard_warn,
+                            tagText = "Needs Close-Up",
+                            tagColorRes = R.color.psa_warn,
+                            tagBgRes = R.drawable.bg_psa_pill_warn,
+                            title = report.headline,
+                            body = report.plainSummary,
+                            leftDiffLabel = "PROFILE IN TREE",
+                            leftDiffValue = treeSummary,
+                            rightDiffLabel = "SCANNED MICROFILM",
+                            rightDiffValue = certSummary,
+                            primaryLabel = "Crop Top Half",
+                            secondaryLabel = "Save Self-Entered",
+                            onPrimary = {
+                                enterInteractiveCropMode(root, req, uri, isTempCameraFile, previousParsed = report.parsed)
+                            },
+                            onSecondary = {
+                                if (isTempCameraFile) cleanupTempCameraFile()
+                                dismissFullScanDialog()
+                                req.onCompleted(
+                                    PsaScanResult(
+                                        verificationStatus = "PARTIAL_UNVERIFIED",
+                                        parsed = report.parsed,
+                                        isAutoFillMode = false,
                                         keepPhotoCopy = false
                                     )
                                 )
@@ -587,6 +665,114 @@ class PsaBirthCertScannerController(
         }
     }
 
+    private fun enterInteractiveCropMode(
+        root: View,
+        req: ScanRequest,
+        uri: Uri,
+        isTempCameraFile: Boolean,
+        previousParsed: PsaBirthCertificateEngine.ParsedBirthCertificate?
+    ) {
+        stopBeamAnimation()
+        root.findViewById<View>(R.id.viewPsaScanBeam).visibility = View.GONE
+        val iv = root.findViewById<ImageView>(R.id.ivPsaScanPreview)
+        val cropOverlay = root.findViewById<PsaCropOverlayView>(R.id.psaCropOverlay)
+
+        // Restore the full uncropped page thumbnail so the user can frame any area accurately
+        val fullThumb = fullPagePreviewBitmap
+        if (fullThumb != null && !fullThumb.isRecycled) {
+            iv.setImageBitmap(fullThumb)
+            iv.alpha = 1.0f
+            root.findViewById<View>(R.id.layoutSecpaFallback).visibility = View.GONE
+        }
+
+        cropOverlay.bindToImageView(iv)
+        cropOverlay.visibility = View.VISIBLE
+
+        root.findViewById<TextView>(R.id.tvPsaFullTitle).text = "Line Up Top Half (Items 1–3)"
+        resetStepRows(root)
+        markStepDone(root, 1)
+        updateStepVisuals(root, activeStage = 2)
+        root.findViewById<TextView>(R.id.tvScanStep2).text = "Drag the gold box over Header + Child's Name & Birth Date"
+        root.findViewById<TextView>(R.id.tvScanStep3).text = "Tap Scan Framed Area to zoom & read offline"
+
+        showOutcomeCard(
+            root = root,
+            kickerText = "STEP 1 · FRAME IDENTITY STRIP",
+            kickerColorRes = R.color.gold_accent,
+            bgRes = R.drawable.bg_psa_guard_warn,
+            tagText = "3× Clearer OCR",
+            tagColorRes = R.color.psa_warn,
+            tagBgRes = R.drawable.bg_psa_pill_warn,
+            title = "Frame Header + Child's Name",
+            body = "Drag or resize the gold box over Items 1–3 (Child's Name, Sex, and Date of Birth), then tap Scan Framed Area so ML Kit reads enlarged letters without outer SECPA borders.",
+            primaryLabel = "Scan Framed Area",
+            secondaryLabel = "Take Closer Photo",
+            onPrimary = {
+                val rect = cropOverlay.getNormalizedCropRect()
+                cropOverlay.visibility = View.GONE
+                runCroppedRescan(root, req, uri, isTempCameraFile, rect.left, rect.top, rect.right, rect.bottom, previousParsed)
+            },
+            onSecondary = {
+                cropOverlay.visibility = View.GONE
+                if (isTempCameraFile) cleanupTempCameraFile()
+                showSourcePickerSheet()
+            }
+        )
+    }
+
+    private fun runCroppedRescan(
+        root: View,
+        req: ScanRequest,
+        uri: Uri,
+        isTempCameraFile: Boolean,
+        cropLeft: Float,
+        cropTop: Float,
+        cropRight: Float,
+        cropBottom: Float,
+        previousParsed: PsaBirthCertificateEngine.ParsedBirthCertificate?
+    ) {
+        root.findViewById<View>(R.id.cardPsaOutcome).visibility = View.GONE
+        val tvKicker = root.findViewById<TextView>(R.id.tvPsaScanKicker)
+        tvKicker.text = "RE-SCANNING FRAMED AREA OFFLINE"
+        tvKicker.setTextColor(ContextCompat.getColor(activity, R.color.gold_accent))
+        root.findViewById<TextView>(R.id.tvPsaFullTitle).text = "PSA Birth Certificate Check"
+        resetStepRows(root)
+        markStepDone(root, 1)
+        updateStepVisuals(root, activeStage = 2)
+        root.post { startBeamAnimation(root) }
+
+        val scanStartMs = System.currentTimeMillis()
+        PsaOfflineOcrScanner.scanCroppedUriOffline(
+            context = activity,
+            uri = uri,
+            cropNormLeft = cropLeft,
+            cropNormTop = cropTop,
+            cropNormRight = cropRight,
+            cropNormBottom = cropBottom,
+            previousParsed = previousParsed,
+            onStageChanged = { stage, thumb ->
+                if (fullScanDialog?.isShowing != true) return@scanCroppedUriOffline
+                bindPreviewThumbnail(root, thumb, dimEffect = false, saveAsFullPage = false)
+                updateStepVisuals(root, activeStage = stage)
+            },
+            onComplete = { execResult ->
+                if (fullScanDialog?.isShowing != true) {
+                    if (isTempCameraFile) cleanupTempCameraFile()
+                    return@scanCroppedUriOffline
+                }
+                val elapsed = System.currentTimeMillis() - scanStartMs
+                val minDisplayDelay = (750L - elapsed).coerceAtLeast(0L)
+                mainHandler.postDelayed({
+                    if (fullScanDialog?.isShowing != true) {
+                        if (isTempCameraFile) cleanupTempCameraFile()
+                        return@postDelayed
+                    }
+                    handleScanExecutionResult(root, req, uri, isTempCameraFile, execResult)
+                }, minDisplayDelay)
+            }
+        )
+    }
+
     private fun saveOptionalCopyIfEnabled(uri: Uri, personId: String): AttachedDocument? {
         if (!keepPhotoCopy) return null
         return DocumentHelper.saveDocumentToInternal(
@@ -597,12 +783,17 @@ class PsaBirthCertScannerController(
         )
     }
 
-    private fun bindPreviewThumbnail(root: View, thumb: Bitmap?, dimEffect: Boolean) {
+    private fun bindPreviewThumbnail(root: View, thumb: Bitmap?, dimEffect: Boolean, saveAsFullPage: Boolean = true) {
         val iv = root.findViewById<ImageView>(R.id.ivPsaScanPreview)
         val fallback = root.findViewById<View>(R.id.layoutSecpaFallback)
         if (thumb != null && !thumb.isRecycled) {
+            if (saveAsFullPage && fullPagePreviewBitmap == null) {
+                fullPagePreviewBitmap = thumb
+            }
             if (activePreviewBitmap !== thumb) {
-                recyclePreviewBitmap()
+                if (activePreviewBitmap !== fullPagePreviewBitmap) {
+                    try { activePreviewBitmap?.takeIf { !it.isRecycled }?.recycle() } catch (_: Exception) {}
+                }
                 activePreviewBitmap = thumb
             }
             iv.setImageBitmap(thumb)
@@ -787,10 +978,17 @@ class PsaBirthCertScannerController(
 
     private fun recyclePreviewBitmap() {
         try {
-            activePreviewBitmap?.takeIf { !it.isRecycled }?.recycle()
+            if (activePreviewBitmap != null && activePreviewBitmap !== fullPagePreviewBitmap) {
+                activePreviewBitmap?.takeIf { !it.isRecycled }?.recycle()
+            }
+        } catch (_: Exception) {
+        }
+        try {
+            fullPagePreviewBitmap?.takeIf { !it.isRecycled }?.recycle()
         } catch (_: Exception) {
         }
         activePreviewBitmap = null
+        fullPagePreviewBitmap = null
     }
 
     private fun dismissSourceSheet() {

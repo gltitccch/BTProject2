@@ -166,6 +166,13 @@
                     android:layout_width="match_parent"
                     android:layout_height="34dp"
                     android:background="@drawable/bg_psa_scan_beam" />
+
+                <!-- Interactive Gold Crop Overlay (Direction 1 Fallback for Faint Microfilm / Top-Half Framing) -->
+                <com.example.btproject2.ui.views.PsaCropOverlayView
+                    android:id="@+id/psaCropOverlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
             </FrameLayout>
 
             <!-- 3-Step Live Offline Verification Pipeline Card -->

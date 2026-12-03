@@ -91,6 +91,10 @@ class PhilippineNamingAndIdentityTest {
         assertNull(PhilippineNameRules.validateNameField("", "Middle Name", required = false))
         assertEquals("Reyes y Santos", PhilippineNameRules.toTitleCaseName("  reyes   Y  santos "))
         assertEquals("Juan de la Cruz", PhilippineNameRules.toTitleCaseName("juan de la cruz"))
+        assertEquals("de la Cruz", PhilippineNameRules.toTitleCaseName("de la cruz"))
+        assertEquals("del Rosario", PhilippineNameRules.toTitleCaseName("del rosario"))
+        assertEquals("de los Santos", PhilippineNameRules.toTitleCaseName("DE LOS SANTOS"))
+        assertEquals("Del", PhilippineNameRules.toTitleCaseName("del"))
     }
 
     @Test

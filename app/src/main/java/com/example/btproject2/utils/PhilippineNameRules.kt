@@ -21,6 +21,7 @@ object PhilippineNameRules {
     val STANDARD_SUFFIXES = listOf("None", "Jr.", "Sr.", "II", "III", "IV")
 
     private val LOWERCASE_PARTICLES = setOf("de", "del", "dela", "las", "los", "van", "von", "da", "dos", "la", "y", "ng")
+    private val LEADING_SURNAME_PARTICLES = setOf("de", "del", "dela", "van", "von", "da", "dos")
 
     // Letters (ASCII + Latin accented including Ñ/ñ), spaces, hyphens, apostrophes, periods.
     private val VALID_NAME_REGEX = Regex("^[A-Za-zÀ-ÖØ-öø-ÿ.'\\- ]+$")
@@ -48,17 +49,20 @@ object PhilippineNameRules {
 
     /**
      * Formats personal names to clean Title Case while preserving Spanish/Filipino particles
-     * when they appear after the first token (e.g. "juan de la cruz" -> "Juan de la Cruz").
+     * both inside full names ("juan de la cruz" -> "Juan de la Cruz") and at the start of
+     * standalone compound surnames ("de la cruz" -> "de la Cruz", "del rosario" -> "del Rosario").
      */
     fun toTitleCaseName(raw: String): String {
         val collapsed = raw.trim().replace("\\s+".toRegex(), " ")
         if (collapsed.isEmpty()) return ""
         val tokens = collapsed.split(" ")
+        val lastIdx = tokens.lastIndex
         return tokens.mapIndexed { idx, token ->
+            val lower = token.lowercase()
             if (token.isEmpty()) {
                 token
-            } else if (idx > 0 && token.lowercase() in LOWERCASE_PARTICLES) {
-                token.lowercase()
+            } else if (idx < lastIdx && ((idx > 0 && lower in LOWERCASE_PARTICLES) || (idx == 0 && lower in LEADING_SURNAME_PARTICLES))) {
+                lower
             } else if (token.contains("-")) {
                 token.split("-").joinToString("-") { sub ->
                     capitalizeWordSegment(sub)

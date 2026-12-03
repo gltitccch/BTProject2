@@ -1553,9 +1553,7 @@ class EditMemberActivity : AppCompatActivity() {
             maritalStatus = selectedCivilStatus
         )
         tvPassportFullName.text = draft.standardDisplayName.ifBlank { "Edit Family Member" }
-        val fInit = draft.firstName.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
-        val lInit = draft.lastName.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
-        tvPassportInitials.text = (fInit + lInit).ifBlank { "KT" }
+        tvPassportInitials.text = draft.avatarMonogram.takeIf { it != "?" } ?: "KT"
 
         val vital = if (draft.isLiving) "Living" else "Late"
         val yr = FamilyLinkValidator.extractYear(draft.birthDate)?.toString()

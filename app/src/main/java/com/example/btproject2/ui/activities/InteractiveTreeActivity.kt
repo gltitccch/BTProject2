@@ -5349,7 +5349,7 @@ class FamilyTreeView @JvmOverloads constructor(
                 ).toString()
             } else ""
 
-            val initials = if (hideIdentity) "PR" else "${p.firstName.firstOrNull() ?: ""}${p.lastName.firstOrNull() ?: ""}".uppercase()
+            val initials = if (hideIdentity) "PR" else p.avatarMonogram
             val fullName = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayNameFor(p, treePrivacy, roleForMask)
             val pedigreeFullName = TextUtils.ellipsize(fullName, tempPaintFirst, CARD_W - 6f * dp, TextUtils.TruncateAt.END).toString()
 
@@ -5628,20 +5628,23 @@ class FamilyTreeView @JvmOverloads constructor(
     private fun isNonBiologicalLink(child: Person, parentId1: String?, parentId2: String?): Boolean {
         val fType = child.fatherRelationshipType.trim()
         val mType = child.motherRelationshipType.trim()
-        val isFatherNonBio = fType.equals("Adoptive", ignoreCase = true) || fType.equals("Step", ignoreCase = true)
-        val isMotherNonBio = mType.equals("Adoptive", ignoreCase = true) || mType.equals("Step", ignoreCase = true)
+        val isFatherNonBio = fType.equals("Adoptive", ignoreCase = true) ||
+            fType.equals("Adopted", ignoreCase = true) ||
+            fType.equals("Step", ignoreCase = true)
+        val isMotherNonBio = mType.equals("Adoptive", ignoreCase = true) ||
+            mType.equals("Adopted", ignoreCase = true) ||
+            mType.equals("Step", ignoreCase = true)
 
         if (parentId1 != null && com.example.btproject2.engine.FamilyLinkValidator.isSameId(parentId1, child.fatherId) && isFatherNonBio) return true
         if (parentId1 != null && com.example.btproject2.engine.FamilyLinkValidator.isSameId(parentId1, child.motherId) && isMotherNonBio) return true
+        if (parentId1 != null && com.example.btproject2.engine.FamilyLinkValidator.isSameId(parentId1, child.adoptiveFatherId)) return true
+        if (parentId1 != null && com.example.btproject2.engine.FamilyLinkValidator.isSameId(parentId1, child.adoptiveMotherId)) return true
+
         if (parentId2 != null && com.example.btproject2.engine.FamilyLinkValidator.isSameId(parentId2, child.fatherId) && isFatherNonBio) return true
         if (parentId2 != null && com.example.btproject2.engine.FamilyLinkValidator.isSameId(parentId2, child.motherId) && isMotherNonBio) return true
+        if (parentId2 != null && com.example.btproject2.engine.FamilyLinkValidator.isSameId(parentId2, child.adoptiveFatherId)) return true
+        if (parentId2 != null && com.example.btproject2.engine.FamilyLinkValidator.isSameId(parentId2, child.adoptiveMotherId)) return true
 
-        if (parentId1 != null && (com.example.btproject2.engine.FamilyLinkValidator.isSameId(parentId1, child.fatherId) || com.example.btproject2.engine.FamilyLinkValidator.isSameId(parentId1, child.motherId))) {
-            if (isFatherNonBio || isMotherNonBio) return true
-        }
-        if (parentId2 != null && (com.example.btproject2.engine.FamilyLinkValidator.isSameId(parentId2, child.fatherId) || com.example.btproject2.engine.FamilyLinkValidator.isSameId(parentId2, child.motherId))) {
-            if (isFatherNonBio || isMotherNonBio) return true
-        }
         return false
     }
 
@@ -6795,10 +6798,13 @@ class FamilyTreeView @JvmOverloads constructor(
             if (hairPaint != null) {
                 canvas.drawCircle(cx, avatarCy, r - 3.6f * dp, hairPaint)
             }
-            val initials = cached?.initials ?: if (hideIdentity) "PR" else "${p.firstName.firstOrNull() ?: ""}${p.lastName.firstOrNull() ?: ""}".uppercase()
+            val initials = cached?.initials ?: if (hideIdentity) "PR" else p.avatarMonogram
             val prevAlpha = monoPaint.alpha
+            val prevTextSize = monoPaint.textSize
             if (shouldDim) monoPaint.alpha = 110
-            canvas.drawText(initials, cx, avatarCy + 5f * dp, monoPaint)
+            if (initials.length >= 3) monoPaint.textSize = prevTextSize * 0.86f
+            canvas.drawText(initials, cx, avatarCy + monoPaint.textSize * 0.34f, monoPaint)
+            monoPaint.textSize = prevTextSize
             monoPaint.alpha = prevAlpha
         }
 
@@ -7036,8 +7042,11 @@ class FamilyTreeView @JvmOverloads constructor(
             if (hairPaint != null) {
                 canvas.drawCircle(cx, cy, NODE_RADIUS - 4f * dp, hairPaint)
             }
-            val initials = cardDisplayCache[p.id]?.initials ?: "${p.firstName.firstOrNull() ?: ""}${p.lastName.firstOrNull() ?: ""}".uppercase()
+            val initials = cardDisplayCache[p.id]?.initials ?: p.avatarMonogram
+            val prevTextSize = monoPaint.textSize
+            if (initials.length >= 3) monoPaint.textSize = prevTextSize * 0.86f
             canvas.drawText(initials, cx, cy + monoPaint.textSize / 3f, monoPaint)
+            monoPaint.textSize = prevTextSize
         }
         canvas.drawCircle(cx, cy, NODE_RADIUS, borderPaint)
 

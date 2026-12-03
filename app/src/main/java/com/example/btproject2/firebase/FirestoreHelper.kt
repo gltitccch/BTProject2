@@ -5088,18 +5088,34 @@ class FirestoreHelper {
 
                 docRef.set(finalRequest)
                     .addOnSuccessListener {
-                        // Dispatch notification to target tree owner
-                        if (finalRequest.targetOwnerId.isNotBlank()) {
-                            val notif = NotificationRecord(
+                        // Dispatch notification to target tree owner AND co-owners
+                        val dispatchMergeNotice: (FamilyTree?) -> Unit = { resolvedTargetTree ->
+                            val recipientIds = linkedSetOf<String>().apply {
+                                if (finalRequest.targetOwnerId.isNotBlank()) add(finalRequest.targetOwnerId)
+                                resolvedTargetTree?.ownerId?.takeIf { it.isNotBlank() }?.let { add(it) }
+                                resolvedTargetTree?.coOwnerIds?.filter { it.isNotBlank() }?.forEach { add(it) }
+                            }
+                            recipientIds.forEach { recipientUid ->
+                                val notif = NotificationRecord(
+                                    treeId = finalRequest.targetTreeId,
+                                    userId = recipientUid,
+                                    title = "Clan Merge Request Received",
+                                    message = "${finalRequest.requesterOwnerName} requested to merge '${finalRequest.requesterTreeName}' with your tree '${finalRequest.targetTreeName}'.",
+                                    type = "CLAN_MERGE_REQUEST",
+                                    targetId = finalRequest.id,
+                                    timestamp = System.currentTimeMillis()
+                                )
+                                addNotification(notif)
+                            }
+                        }
+                        if (finalRequest.targetTreeId.isNotBlank()) {
+                            getTree(
                                 treeId = finalRequest.targetTreeId,
-                                userId = finalRequest.targetOwnerId,
-                                title = "Clan Merge Request Received",
-                                message = "${finalRequest.requesterOwnerName} requested to merge '${finalRequest.requesterTreeName}' with your tree '${finalRequest.targetTreeName}'.",
-                                type = "CLAN_MERGE_REQUEST",
-                                targetId = finalRequest.id,
-                                timestamp = System.currentTimeMillis()
+                                onSuccess = { tree -> dispatchMergeNotice(tree) },
+                                onFailure = { dispatchMergeNotice(null) }
                             )
-                            addNotification(notif)
+                        } else {
+                            dispatchMergeNotice(null)
                         }
                         CentralTreeSynchronizer.getInstance().notifyClanMergeRequestUpdated(finalRequest)
                         onSuccess(finalRequest)
@@ -7800,9 +7816,9 @@ class FirestoreHelper {
     ) {
         val batch = db.batch()
 
-        // 1. Update the keeper person document
+        // 1. Update the keeper person document (preserve cloud field-level encryption)
         val keeperRef = db.collection("persons").document(mergedPerson.id)
-        batch.set(keeperRef, mergedPerson)
+        batch.set(keeperRef, com.example.btproject2.utils.KinTraceCryptoEngine.encryptPersonForCloud(mergedPerson))
 
         // 2. Reparent all affected children
         for (child in affectedChildren) {

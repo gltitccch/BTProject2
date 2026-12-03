@@ -24,13 +24,14 @@ import kotlin.math.min
 object PsaBirthCertificateEngine {
 
     enum class MatchOutcome {
-        WRONG_PSA_FORM,      // Genuine PSA form, but Marriage (Form 97), Death (Form 103), or CENOMAR
-        NOT_FORM_102,        // Random photo / non-PSA document
-        PARTIAL_UNREADABLE,  // Genuine Form 102, but core name is redacted (XXXXX) or too faint to verify
-        AUTO_FILL_READY,     // Empty draft + readable Child Name on Form 102
-        VERIFIED_EXACT,      // Core identity read and matched cleanly
-        MINOR_TYPO_REVIEW,   // 1-2 letter clerical typo (RA 9048) while core identity aligns
-        HARD_MISMATCH        // Real Form 102 belonging to a different person / sex / birth date
+        WRONG_PSA_FORM,          // Genuine PSA form, but Marriage (Form 97), Death (Form 103), or CENOMAR
+        NOT_FORM_102,            // Random photo / non-PSA document
+        PARTIAL_UNREADABLE,      // Genuine Form 102, but core name is redacted (XXXXX) or too faint to verify
+        MICROFILM_CLOSEUP_NEEDED,// Genuine Form 102 with matching surname & fuzzy-close first name; needs tighter top-half crop
+        AUTO_FILL_READY,         // Empty draft + readable Child Name on Form 102
+        VERIFIED_EXACT,          // Core identity read and matched cleanly
+        MINOR_TYPO_REVIEW,       // 1-2 letter clerical typo (RA 9048) while core identity aligns
+        HARD_MISMATCH            // Real Form 102 belonging to a different person / sex / birth date
     }
 
     enum class FieldDiffSeverity {
@@ -196,6 +197,21 @@ object PsaBirthCertificateEngine {
         "REGISTRY NO"
     )
 
+    // PSA Birth Reference Number (BReN) is printed exclusively on modern PSA SECPA Certificates of Live Birth.
+    private val BREN_KEYWORD_REGEX = Regex("\\bB\\s*R\\s*[E3]\\s*N\\b")
+    private val BREN_CODE_REGEX = Regex("\\b\\d{5,7}-[A-Z0-9]{4,9}-\\d\\b")
+    private val SECPA_AUTH_CLUES = listOf(
+        "STATISTIC",
+        "STA TISTIC",
+        "DOCUMENTARY STAMP",
+        "DOCUMENTANA",
+        "STAMP TAX",
+        "FAX PAID",
+        "TAX PAID",
+        "CIVIL REGISTRAR",
+        "PAGE 1"
+    )
+
     /**
      * Parses raw on-device OCR text extracted by Google ML Kit into structured Municipal Form No. 102
      * fields, rejecting wrong PSA civil registry forms (Form 97 Marriage, Form 103 Death, CENOMAR)
@@ -250,16 +266,28 @@ object PsaBirthCertificateEngine {
         }
 
         // 2. Strict Birth Certificate Form 102 Gate:
-        // Requires either a primary Live Birth / Form 102 marker OR (at least 1 general PSA header
-        // AND at least 2 birth-certificate-specific landmarks like TYPE OF BIRTH / BIRTH ORDER / WEIGHT AT BIRTH).
+        // Requires either:
+        //  (a) a primary Live Birth / Form 102 marker, OR
+        //  (b) a general PSA header AND >=2 birth-specific landmarks, OR
+        //  (c) an authentic PSA Birth Reference Number ("BReN") paired with a BReN code or SECPA stamp clue.
         val primaryHits = FORM_102_PRIMARY_MARKERS.filter { upperFull.contains(it) }
         val birthSpecificHits = FORM_102_BIRTH_SPECIFIC_MARKERS.filter { upperFull.contains(it) }
         val generalHits = FORM_102_GENERAL_PSA_MARKERS.filter { upperFull.contains(it) }
+        val hasBrenKeyword = BREN_KEYWORD_REGEX.containsMatchIn(upperFull)
+        val hasBrenCode = BREN_CODE_REGEX.containsMatchIn(upperFull)
+        val hasSecpaClue = SECPA_AUTH_CLUES.any { upperFull.contains(it) }
+        val hasBrenBirthMarker = hasBrenKeyword && (hasBrenCode || hasSecpaClue)
+
         detectedMarkers.addAll(primaryHits)
         detectedMarkers.addAll(birthSpecificHits)
         detectedMarkers.addAll(generalHits)
+        if (hasBrenBirthMarker) {
+            detectedMarkers.add("PSA BReN (Birth Reference Number)")
+        }
 
-        val isForm102 = primaryHits.isNotEmpty() || (generalHits.isNotEmpty() && birthSpecificHits.size >= 2)
+        val isForm102 = primaryHits.isNotEmpty() ||
+            (generalHits.isNotEmpty() && birthSpecificHits.size >= 2) ||
+            hasBrenBirthMarker
         if (!isForm102) {
             return ParsedBirthCertificate(
                 isForm102Document = false,
@@ -306,7 +334,8 @@ object PsaBirthCertificateEngine {
      */
     fun mergeWithIdentityZoomPass(
         pass1: ParsedBirthCertificate,
-        zoomedIdentityRawText: String
+        zoomedIdentityRawText: String,
+        preferZoomedFields: Boolean = false
     ): ParsedBirthCertificate {
         if (!pass1.isForm102Document) return pass1
         val bandLines = zoomedIdentityRawText
@@ -335,22 +364,23 @@ object PsaBirthCertificateEngine {
         val bandWordCount = listOf(bandName.first, bandName.middle, bandName.last)
             .filter { it.isNotBlank() }.sumOf { it.split(Regex("\\s+")).size }
 
-        // Prefer the sharper zoomed Pass 2 name when Pass 1 failed, or when Pass 2 recovered a fuller
-        // First + Middle + Last name than tiny full-page Pass 1.
+        // Prefer the sharper zoomed Pass 2 name when explicitly cropped by the user,
+        // when Pass 1 failed, or when Pass 2 recovered a fuller First + Middle + Last name.
         val useBandName = !bandName.appearsRedacted && candidateFromBand.hasReadableCoreName() && (
+            preferZoomedFields ||
             !pass1.hasReadableCoreName() ||
             (pass1.childMiddleName.isBlank() && bandName.middle.isNotBlank()) ||
             bandWordCount > pass1WordCount
         )
 
         return pass1.copy(
-            registryNumber = pass1.registryNumber.ifBlank { bandReg },
+            registryNumber = if (preferZoomedFields && bandReg.isNotBlank()) bandReg else pass1.registryNumber.ifBlank { bandReg },
             childFirstName = if (useBandName) bandName.first else pass1.childFirstName,
             childMiddleName = if (useBandName) bandName.middle else pass1.childMiddleName,
             childLastName = if (useBandName) bandName.last else pass1.childLastName,
             childSuffix = if (useBandName) bandName.suffix else pass1.childSuffix,
-            sex = pass1.sex.ifBlank { bandSex },
-            birthDateIso = pass1.birthDateIso.ifBlank { bandDate },
+            sex = if (preferZoomedFields && bandSex.isNotBlank()) bandSex else pass1.sex.ifBlank { bandSex },
+            birthDateIso = if (preferZoomedFields && bandDate.isNotBlank()) bandDate else pass1.birthDateIso.ifBlank { bandDate },
             nameAppearsRedacted = pass1.nameAppearsRedacted || bandName.appearsRedacted
         )
     }
@@ -508,6 +538,18 @@ object PsaBirthCertificateEngine {
 
         if (hardMismatches.isNotEmpty()) {
             val profileLabel = "$cleanTreeFirst $cleanTreeLast".trim().ifEmpty { "this profile" }
+            if (isMicrofilmNearMatch(cleanTreeFirst, cleanTreeLast, parsed, hardMismatches)) {
+                return CrossCheckReport(
+                    outcome = MatchOutcome.MICROFILM_CLOSEUP_NEEDED,
+                    parsed = parsed,
+                    coreMatchedCount = exactCount,
+                    coreEvaluatedCount = evaluated,
+                    comparisons = comparisons,
+                    hardMismatchFields = hardMismatches,
+                    headline = "Faint Microfilm — Frame Top Half Closer",
+                    plainSummary = "This is a real PSA Birth Certificate and parts of $profileLabel align, but vintage microfilm ink smudged a few letters. Use \"Crop Top Half\" below to zoom tightly onto Items 1–3 and re-scan offline."
+                )
+            }
             return CrossCheckReport(
                 outcome = MatchOutcome.HARD_MISMATCH,
                 parsed = parsed,
@@ -663,6 +705,11 @@ object PsaBirthCertificateEngine {
         // Fallback: look in top 12 lines for PSA YYYY-NNNN pattern
         for (line in lines.take(12)) {
             Regex("\\b((?:19|20)\\d{2}-\\d{3,8})\\b").find(line)?.let { return it.groupValues[1].trim() }
+        }
+        // Fallback: extract modern PSA SECPA Birth Reference Number (BReN) code if visible
+        for (line in lines) {
+            val upper = line.uppercase(Locale.ROOT)
+            BREN_CODE_REGEX.find(upper)?.let { return "BReN ${it.value}" }
         }
         return ""
     }
@@ -865,16 +912,30 @@ object PsaBirthCertificateEngine {
             "FIRST", "MIDDLE", "LAST", "GIVEN", "SURNAME", "NAME", "CHILD", "SEX", "MALE", "FEMALE",
             "PROVINCE", "CITY", "MUNICIPALITY", "REGISTRY", "NO", "NA", "NUMBER", "FORM", "BIRTH", "LIVE",
             "CERTIFICATE", "REPUBLIC", "PHILIPPINES", "OCRG", "OCAG", "CCRG", "POPULATION", "REFERENCE",
-            "NEFERENC", "REMARKS", "ANNOTATION", "DAY", "MONTH", "YEAR",
-            "FOR", "USE", "ONLY", "OLY", "ONIY", "MIDDIE", "MLDDLE", "FLRST", "FIRSF", "LASF", "LEST",
+            "NEFERENC", "REMARKS", "ANNOTATION", "DAY", "MONTH", "YEAR", "BREN", "TISTIC", "STASTIC",
+            "FOR", "USE", "ONLY", "OLY", "ONIY", "MIDDIE", "MIDDIA", "MIDDLA", "MIDDLO", "MLDDLE",
+            "FLRST", "FIRSF", "LASF", "LEST", "POPUTATTO", "POPULATTO", "POPULATN", "DOCUMENTANA",
             "TO", "BE", "FILLED", "UP", "BY", "THE", "OF", "IN", "AT", "ON", "IF", "IS", "TYPE", "PLACE", "DATE"
         )
         if (u in exactNoise) return true
-        // Fuzzy 1-letter OCR garble guard against Form 102 header & OCRG sidebar keywords (e.g. "Middie" ~ "MIDDLE", "Ocag" ~ "OCRG")
+        // Fuzzy OCR garble guard against Form 102 header & OCRG sidebar keywords
         if (u.length >= 4) {
+            // 1) Guard "MIDDLE" garbles like "Middia" / "Middla" (dist <= 2 when anchored on MID/MLD)
+            if ((u.startsWith("MID") || u.startsWith("MLD")) && kotlin.math.abs(u.length - 6) <= 1 && damerauLevenshtein(u, "MIDDLE") <= 2) {
+                return true
+            }
+            // 2) Guard long form words like "POPULATION" -> "Poputatto" (dist <= 3, similarity >= 0.68)
+            val longHeaders = listOf("POPULATION", "REFERENCE", "ANNOTATION", "MUNICIPALITY", "CERTIFICATE", "DOCUMENTARY")
+            for (hdr in longHeaders) {
+                if (kotlin.math.abs(u.length - hdr.length) <= 2) {
+                    val d = damerauLevenshtein(u, hdr)
+                    val sim = 1.0 - (d.toDouble() / max(u.length, hdr.length).toDouble())
+                    if (d <= 3 && sim >= 0.68) return true
+                }
+            }
+            // 3) Standard 1-letter guard for shorter header keywords
             val fuzzyHeaders = listOf(
-                "FIRST", "MIDDLE", "OCRG", "ONLY", "POPULATION", "REFERENCE",
-                "REMARKS", "ANNOTATION", "REGISTRY", "PROVINCE", "MUNICIPALITY", "CERTIFICATE"
+                "FIRST", "MIDDLE", "OCRG", "ONLY", "REMARKS", "REGISTRY", "PROVINCE"
             )
             for (hdr in fuzzyHeaders) {
                 if (kotlin.math.abs(u.length - hdr.length) <= 1 && damerauLevenshtein(u, hdr) <= 1) {
@@ -1151,6 +1212,64 @@ object PsaBirthCertificateEngine {
 
     private fun compareBirthDates(treeIso: String, certIso: String): FieldDiffSeverity {
         return if (treeIso == certIso) FieldDiffSeverity.EXACT else FieldDiffSeverity.HARD_MISMATCH
+    }
+
+    /**
+     * Distinguishes faint/grainy vintage microfilm OCR smears (e.g., "Ackilry Gabrist Doromal"
+     * for "Ackerley Gabriel Doromal") from a genuinely different person or sibling.
+     *
+     * Security invariants (never loosened):
+     * 1. Any hard mismatch on Sex or Birth Date ALWAYS remains HARD_MISMATCH.
+     * 2. Last Name must genuinely align (edit distance <= 1) with a token on the certificate.
+     * 3. At least one core First Name token (length >= 4) must be >= 62% similar AND overall
+     *    First Name token similarity must be >= 60% so a sibling sharing the same surname
+     *    (e.g., "Juan Carlos Doromal") STILL triggers HARD_MISMATCH.
+     */
+    private fun isMicrofilmNearMatch(
+        treeFirstName: String,
+        treeLastName: String,
+        parsed: ParsedBirthCertificate,
+        hardMismatches: List<FieldComparison>
+    ): Boolean {
+        if (hardMismatches.any { it.fieldKey == "sex" || it.fieldKey == "birthDate" }) return false
+        val certTokens = normalizeNameToken(parsed.childFullName)
+            .split(" ")
+            .map { expandFilipinoPrefix(it) }
+            .filter { it.length >= 2 }
+        if (certTokens.size < 2) return false
+
+        val lastTokens = normalizeNameToken(treeLastName)
+            .split(" ")
+            .map { expandFilipinoPrefix(it) }
+            .filter { it.length >= 2 }
+        val firstTokens = normalizeNameToken(treeFirstName)
+            .split(" ")
+            .map { expandFilipinoPrefix(it) }
+            .filter { it.length >= 2 }
+        if (lastTokens.isEmpty() || firstTokens.isEmpty()) return false
+
+        // 1. Every significant Last Name token must match a certificate token cleanly (dist <= 1)
+        val lastAligned = lastTokens.all { lt ->
+            certTokens.any { ct ->
+                val d = damerauLevenshtein(lt, ct)
+                d <= 1 && (1.0 - d.toDouble() / max(lt.length, ct.length).coerceAtLeast(1)) >= 0.75
+            }
+        }
+        if (!lastAligned) return false
+
+        // 2. First Name tokens must show genuine microfilm near-alignment (blocks siblings!)
+        val bestSims = firstTokens.map { ft ->
+            certTokens.maxOf { ct ->
+                val d = damerauLevenshtein(ft, ct)
+                1.0 - (d.toDouble() / max(ft.length, ct.length).coerceAtLeast(1).toDouble())
+            }
+        }
+        val avgSim = bestSims.average()
+        val hasCoreFirstMatch = firstTokens.indices.any { idx ->
+            firstTokens[idx].length >= 4 && bestSims[idx] >= 0.62
+        } || (firstTokens.all { it.length < 4 } && avgSim >= 0.70)
+
+        return hasCoreFirstMatch && avgSim >= 0.60
     }
 
     private fun findBestParentMatch(

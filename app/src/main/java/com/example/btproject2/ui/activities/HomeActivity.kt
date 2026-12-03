@@ -1020,6 +1020,15 @@ class HomeActivity : AppCompatActivity() {
                         userOwnedTrees = sortedTrees
                         TreePreferences.saveUserTreesList(this, currentUserId, sortedTrees)
 
+                        val mergedClans = sortedTrees.filter { it.isMergedClan() }
+                        if (mergedClans.isNotEmpty()) {
+                            val sourceTreesById = sortedTrees
+                                .filter { !it.isMergedClan() && it.id.isNotBlank() }
+                                .associateBy { it.id }
+                            com.example.btproject2.sync.MergedClanAutoSyncCoordinator.getInstance()
+                                .checkAndAutoSyncStaleClans(mergedClans, sourceTreesById)
+                        }
+
                         val currentActivePrefId = TreePreferences.getActiveTreeId(this)
                         val targetTree = sortedTrees.firstOrNull { it.id == currentActivePrefId }
                             ?: sortedTrees.firstOrNull { !it.isMergedClan() && it.isOwnedBy(currentUserId) }

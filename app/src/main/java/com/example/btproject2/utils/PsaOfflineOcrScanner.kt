@@ -172,9 +172,16 @@ object PsaOfflineOcrScanner {
                                     needsZoomedIdentityPass -> {
                                         // Pass 2A: Automatic 2.8x Zoomed Crop on Item 1-4 Identity Strip
                                         // On 1993 forms with a right-side OCRG sidebar, crops 0..74% width to exclude sidebar noise;
+                                        // on BReN SECPA full-page sheets whose inner Form 102 is shrunk inside wide borders, trims outer margins;
                                         // on 2007+ forms, keeps full 0..100% width so right-edge Last Names are never clipped.
                                         val hasOcrg = detectOcrgSidebar(pass1VisionText)
-                                        val zoomedRawStrip = cropAndScaleIdentityStrip(baseBitmap, pass1VisionText, excludeOcrgSidebar = hasOcrg)
+                                        val isBrenFallback = pass1Parsed.detectedMarkers.any { it.contains("BReN", ignoreCase = true) }
+                                        val zoomedRawStrip = cropAndScaleIdentityStrip(
+                                            source = baseBitmap,
+                                            pass1VisionText = pass1VisionText,
+                                            excludeOcrgSidebar = hasOcrg,
+                                            trimOuterSecpaMargins = isBrenFallback
+                                        )
                                         if (!baseBitmap.isRecycled) baseBitmap.recycle()
 
                                         if (zoomedRawStrip == null) {
@@ -228,8 +235,6 @@ object PsaOfflineOcrScanner {
                                     needsFullEnhancedFallback -> {
                                         // Pass 2B: Full-page SECPA contrast ink-boost for very faint/yellowed certificates
                                         val enhancedFull = enhanceForSecpaOcr(baseBitmap)
-                                        if (!baseBitmap.isRecycled) baseBitmap.recycle()
-
                                         val enhW = enhancedFull.width
                                         val enhH = enhancedFull.height
                                         recognizer.process(InputImage.fromBitmap(enhancedFull, 0))
@@ -240,11 +245,46 @@ object PsaOfflineOcrScanner {
                                                     val enhParsed = PsaBirthCertificateEngine.parseOcrText(enhText)
                                                     val chosen = if (enhParsed.isForm102Document || enhParsed.wrongFormType.isNotEmpty()) enhParsed else pass1Parsed
                                                     val chosenRaw = if (chosen === enhParsed) enhText else pass1Text
+
+                                                    // If Pass 2B unlocked a genuine Form 102 / BReN sheet whose name is still faint,
+                                                    // follow up with a zoomed inner identity strip pass on baseBitmap before finishing!
+                                                    if (chosen.isForm102Document && !chosen.nameAppearsRedacted && !chosen.hasReadableCoreName()) {
+                                                        val zoomedInner = cropAndScaleIdentityStrip(
+                                                            source = baseBitmap,
+                                                            pass1VisionText = enhVisionText,
+                                                            excludeOcrgSidebar = detectOcrgSidebar(enhVisionText),
+                                                            trimOuterSecpaMargins = true
+                                                        )
+                                                        if (!baseBitmap.isRecycled) baseBitmap.recycle()
+                                                        if (zoomedInner != null) {
+                                                            val zEnh = enhanceForSecpaOcr(zoomedInner)
+                                                            if (!zoomedInner.isRecycled) zoomedInner.recycle()
+                                                            val zW = zEnh.width
+                                                            val zH = zEnh.height
+                                                            recognizer.process(InputImage.fromBitmap(zEnh, 0))
+                                                                .addOnSuccessListener { zVision ->
+                                                                    if (!zEnh.isRecycled) zEnh.recycle()
+                                                                    workerExecutor.execute {
+                                                                        val zText = buildBoxedReadingOrderText(zVision, zW, zH, isIdentityCrop = true)
+                                                                        val upgraded = PsaBirthCertificateEngine.mergeWithIdentityZoomPass(chosen, zText)
+                                                                        finishSuccessfully(upgraded, "$chosenRaw\n--- INNER ZOOM PASS ---\n$zText", quality, previewThumb, onStageChanged, onComplete)
+                                                                    }
+                                                                }
+                                                                .addOnFailureListener {
+                                                                    if (!zEnh.isRecycled) zEnh.recycle()
+                                                                    finishSuccessfully(chosen, chosenRaw, quality, previewThumb, onStageChanged, onComplete)
+                                                                }
+                                                            return@execute
+                                                        }
+                                                    } else {
+                                                        if (!baseBitmap.isRecycled) baseBitmap.recycle()
+                                                    }
                                                     finishSuccessfully(chosen, chosenRaw, quality, previewThumb, onStageChanged, onComplete)
                                                 }
                                             }
                                             .addOnFailureListener {
                                                 if (!enhancedFull.isRecycled) enhancedFull.recycle()
+                                                if (!baseBitmap.isRecycled) baseBitmap.recycle()
                                                 finishSuccessfully(pass1Parsed, pass1Text, quality, previewThumb, onStageChanged, onComplete)
                                             }
                                     }
@@ -382,14 +422,137 @@ object PsaOfflineOcrScanner {
     }
 
     /**
+     * Re-scans a user-framed normalized rectangle (0f..1f in source image coordinates) at high
+     * resolution (up to 3200px decode + 2.8x crop upscale, clean RGB + SECPA contrast boost)
+     * 100% offline. Preserves prior verified Form 102 / BReN document status when provided while
+     * upgrading Child Name, Sex, Birth Date, and Registry Number from the zoomed crop.
+     */
+    fun scanCroppedUriOffline(
+        context: Context,
+        uri: Uri,
+        cropNormLeft: Float,
+        cropNormTop: Float,
+        cropNormRight: Float,
+        cropNormBottom: Float,
+        previousParsed: PsaBirthCertificateEngine.ParsedBirthCertificate? = null,
+        onStageChanged: (stage: Int, thumbnail: Bitmap?) -> Unit,
+        onComplete: (ScanExecutionResult) -> Unit
+    ) {
+        val appCtx = context.applicationContext
+        workerExecutor.execute {
+            var fullBitmap: Bitmap? = null
+            var previewThumb: Bitmap? = null
+            try {
+                val isPdf = isPdfUri(appCtx, uri)
+                fullBitmap = if (isPdf) {
+                    renderPdfFirstPage(appCtx, uri)
+                } else {
+                    decodeScaledImage(appCtx, uri, maxDim = 3200)
+                }
+                if (fullBitmap == null) {
+                    mainHandler.post {
+                        onComplete(ScanExecutionResult.Error("Could not reload the certificate photo for cropped scanning."))
+                    }
+                    return@execute
+                }
+
+                val srcW = fullBitmap.width
+                val srcH = fullBitmap.height
+                val leftPx = (srcW * cropNormLeft.coerceIn(0f, 0.90f)).toInt()
+                val topPx = (srcH * cropNormTop.coerceIn(0f, 0.90f)).toInt()
+                val rightPx = (srcW * cropNormRight.coerceIn(cropNormLeft + 0.08f, 1f)).toInt().coerceAtMost(srcW)
+                val bottomPx = (srcH * cropNormBottom.coerceIn(cropNormTop + 0.08f, 1f)).toInt().coerceAtMost(srcH)
+                val cropW = (rightPx - leftPx).coerceAtLeast(80).coerceAtMost(srcW - leftPx)
+                val cropH = (bottomPx - topPx).coerceAtLeast(80).coerceAtMost(srcH - topPx)
+
+                val cropped = Bitmap.createBitmap(fullBitmap, leftPx, topPx, cropW, cropH)
+                previewThumb = createIndependentPreviewCopy(cropped, maxDim = 1080)
+                fullBitmap.recycle()
+                fullBitmap = null
+
+                mainHandler.post { onStageChanged(2, previewThumb) }
+
+                val targetScale = min(2.8f, 2800f / cropW.coerceAtLeast(1).toFloat()).coerceAtLeast(1.25f)
+                val scaledW = (cropped.width * targetScale).toInt().coerceAtMost(2800)
+                val scaledH = (cropped.height * targetScale).toInt().coerceAtMost(2200)
+                val zoomedRgb = Bitmap.createScaledBitmap(cropped, scaledW, scaledH, true)
+                if (zoomedRgb !== cropped) cropped.recycle()
+
+                val quality = PhotoQualityReport(isAcceptable = true, sharpnessScore = 100.0, brightnessScore = 180.0)
+                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+
+                recognizer.process(InputImage.fromBitmap(zoomedRgb, 0))
+                    .addOnSuccessListener { rgbVision ->
+                        workerExecutor.execute {
+                            val rgbText = buildBoxedReadingOrderText(rgbVision, zoomedRgb.width, zoomedRgb.height, isIdentityCrop = true)
+                            val parsedRgb = if (previousParsed != null && previousParsed.isForm102Document) {
+                                PsaBirthCertificateEngine.mergeWithIdentityZoomPass(previousParsed, rgbText, preferZoomedFields = true)
+                            } else {
+                                PsaBirthCertificateEngine.parseOcrText(rgbText)
+                            }
+
+                            val needsBoost = !parsedRgb.nameAppearsRedacted && (
+                                !parsedRgb.isForm102Document ||
+                                !parsedRgb.hasReadableCoreName() ||
+                                parsedRgb.birthDateIso.isBlank() ||
+                                parsedRgb.sex.isBlank()
+                            )
+
+                            if (needsBoost) {
+                                val boosted = enhanceForSecpaOcr(zoomedRgb)
+                                if (!zoomedRgb.isRecycled) zoomedRgb.recycle()
+                                val bW = boosted.width
+                                val bH = boosted.height
+                                recognizer.process(InputImage.fromBitmap(boosted, 0))
+                                    .addOnSuccessListener { boostVision ->
+                                        if (!boosted.isRecycled) boosted.recycle()
+                                        workerExecutor.execute {
+                                            val boostText = buildBoxedReadingOrderText(boostVision, bW, bH, isIdentityCrop = true)
+                                            val finalParsed = when {
+                                                parsedRgb.isForm102Document -> PsaBirthCertificateEngine.mergeWithIdentityZoomPass(parsedRgb, boostText, preferZoomedFields = !parsedRgb.hasReadableCoreName())
+                                                previousParsed != null && previousParsed.isForm102Document -> PsaBirthCertificateEngine.mergeWithIdentityZoomPass(previousParsed, boostText, preferZoomedFields = true)
+                                                else -> PsaBirthCertificateEngine.parseOcrText(boostText).let { p ->
+                                                    if (p.isForm102Document || p.wrongFormType.isNotEmpty()) p else parsedRgb
+                                                }
+                                            }
+                                            finishSuccessfully(finalParsed, "$rgbText\n--- CROPPED SECPA BOOST ---\n$boostText", quality, previewThumb, onStageChanged, onComplete)
+                                        }
+                                    }
+                                    .addOnFailureListener {
+                                        if (!boosted.isRecycled) boosted.recycle()
+                                        finishSuccessfully(parsedRgb, rgbText, quality, previewThumb, onStageChanged, onComplete)
+                                    }
+                            } else {
+                                if (!zoomedRgb.isRecycled) zoomedRgb.recycle()
+                                finishSuccessfully(parsedRgb, rgbText, quality, previewThumb, onStageChanged, onComplete)
+                            }
+                        }
+                    }
+                    .addOnFailureListener { err ->
+                        if (!zoomedRgb.isRecycled) zoomedRgb.recycle()
+                        mainHandler.post {
+                            onComplete(ScanExecutionResult.Error(err.localizedMessage ?: "Offline text reader could not read the cropped region."))
+                        }
+                    }
+            } catch (e: Exception) {
+                try { if (fullBitmap != null && !fullBitmap.isRecycled) fullBitmap.recycle() } catch (_: Exception) {}
+                mainHandler.post {
+                    onComplete(ScanExecutionResult.Error(e.localizedMessage ?: "Could not process the cropped certificate area."))
+                }
+            }
+        }
+    }
+
+    /**
      * Locates the Item 1–4 top identity region (Child Name, Sex, Date of Birth) using Pass 1 ML Kit
-     * bounding boxes, crops it at full width (so Last Name is never sliced off), and upscales ~2.4x
-     * so faint 7–8pt printed names become bold and crisp for Pass 2 ML Kit.
+     * bounding boxes, crops it cleanly (trimming outer SECPA margins on full-page BReN sheets), and
+     * upscales up to 2.8x so faint 7–8pt printed names become bold and crisp for Pass 2 ML Kit.
      */
     private fun cropAndScaleIdentityStrip(
         source: Bitmap,
         pass1VisionText: com.google.mlkit.vision.text.Text,
-        excludeOcrgSidebar: Boolean = false
+        excludeOcrgSidebar: Boolean = false,
+        trimOuterSecpaMargins: Boolean = false
     ): Bitmap? {
         return try {
             val w = source.width
@@ -397,7 +560,7 @@ object PsaOfflineOcrScanner {
             if (w < 200 || h < 200) return null
 
             val lines = pass1VisionText.textBlocks.flatMap { it.lines }
-            var topY = (h * 0.10f).toInt()
+            var topY = (h * (if (trimOuterSecpaMargins) 0.06f else 0.10f)).toInt()
             var bottomY = (h * 0.48f).toInt()
 
             var headerTop: Int? = null
@@ -420,12 +583,18 @@ object PsaOfflineOcrScanner {
             if (sexOrBirthBottom != null && sexOrBirthBottom > topY + (h * 0.14f).toInt()) {
                 bottomY = (sexOrBirthBottom + (h * 0.04f).toInt()).coerceIn(topY + (h * 0.16f).toInt(), (h * 0.85f).toInt())
             } else {
-                bottomY = (topY + (h * 0.36f).toInt()).coerceAtMost(h)
+                bottomY = (topY + (h * (if (trimOuterSecpaMargins) 0.42f else 0.36f)).toInt()).coerceAtMost(h)
             }
 
-            val cropW = if (excludeOcrgSidebar) (w * 0.74f).toInt().coerceAtLeast(200) else w
+            val cropLeft = if (trimOuterSecpaMargins && headerTop == null) (w * 0.08f).toInt() else 0
+            val cropRight = when {
+                excludeOcrgSidebar -> (w * 0.74f).toInt()
+                trimOuterSecpaMargins && headerTop == null -> (w * 0.88f).toInt()
+                else -> w
+            }.coerceAtLeast(cropLeft + 200).coerceAtMost(w)
+            val cropW = (cropRight - cropLeft).coerceAtLeast(200).coerceAtMost(w - cropLeft)
             val cropH = (bottomY - topY).coerceAtLeast(100).coerceAtMost(h - topY)
-            val cropped = Bitmap.createBitmap(source, 0, topY, cropW, cropH)
+            val cropped = Bitmap.createBitmap(source, cropLeft, topY, cropW, cropH)
 
             // Upscale to crisp ~2800px width (up to 2.8x) so faint 7-8pt 1993 typewriter print becomes bold & clear
             val targetScale = min(2.8f, 2800f / cropW.coerceAtLeast(1).toFloat()).coerceAtLeast(1.35f)
@@ -604,7 +773,8 @@ object PsaOfflineOcrScanner {
         val u = txt.uppercase(Locale.ROOT).trim()
         if (u.contains("OCRG") || u.contains("OCAG") || u.contains("CCRG") || u.contains("USE ONLY") ||
             u.contains("U8E") || u.contains("OLY") || u.contains("ONIY") ||
-            u.contains("POPULATION") || u.contains("REFERENCE") || u.contains("NEFERENC") ||
+            u.contains("POPULATION") || u.contains("POPUTATTO") || u.contains("POPULATTO") ||
+            u.contains("REFERENCE") || u.contains("NEFERENC") ||
             u.contains("REMARKS") || u.contains("ANNOTATION")
         ) {
             return true

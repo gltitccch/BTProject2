@@ -1017,9 +1017,7 @@ class AddMemberActivity : AppCompatActivity() {
         val fullName = draft.standardDisplayName.ifBlank { "New Family Member" }
         tvPassportFullName.text = fullName
 
-        val fInit = draft.firstName.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
-        val lInit = draft.lastName.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
-        tvPassportInitials.text = (fInit + lInit).ifBlank { "KT" }
+        tvPassportInitials.text = draft.avatarMonogram.takeIf { it != "?" } ?: "KT"
 
         val vitalLabel = if (draft.isLiving) "Living" else "Late"
         val yr = FamilyLinkValidator.extractYear(draft.birthDate)?.toString()
