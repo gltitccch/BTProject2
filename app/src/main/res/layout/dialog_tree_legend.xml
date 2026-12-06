@@ -374,6 +374,56 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- Pedigree Collapse / Prohibited Biological Union (Official NSGC Double Solid Red Line ══) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="10dp">
+
+                <LinearLayout
+                    android:layout_width="32dp"
+                    android:layout_height="14dp"
+                    android:orientation="vertical"
+                    android:gravity="center">
+                    <View
+                        android:layout_width="32dp"
+                        android:layout_height="2.5dp"
+                        android:background="#C62E27" />
+                    <View
+                        android:layout_width="32dp"
+                        android:layout_height="3dp" />
+                    <View
+                        android:layout_width="32dp"
+                        android:layout_height="2.5dp"
+                        android:background="#C62E27" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="12dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Double Solid Red Line (══) · Pedigree Collapse"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="#C62E27" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Real biological bloodline between closely related parents (NSGC standard). Both parents connect without a marriage heart; marriage stays blocked under Family Code Arts. 37–38."
+                        android:textSize="11sp"
+                        android:textColor="@color/text_secondary" />
+                </LinearLayout>
+            </LinearLayout>
+
             <!-- Adoptive / Step Line -->
             <LinearLayout
                 android:layout_width="match_parent"

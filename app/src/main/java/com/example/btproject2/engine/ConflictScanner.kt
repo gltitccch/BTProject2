@@ -12,6 +12,7 @@ class ConflictScanner {
     enum class ResolutionActionType {
         UNLINK,
         SET_ADOPTIVE,
+        CONFIRM_PEDIGREE_COLLAPSE,
         RECIPROCATE_MARRIAGE,
         SYNC_STATUS,
         BREAK_LOOP,
@@ -57,18 +58,20 @@ class ConflictScanner {
         val checkedSpousePairs = mutableSetOf<String>()
 
         fun canMarkAsAdoptive(parent: Person, child: Person, role: String): Boolean {
-            val candidateChild = if (role.equals("father", ignoreCase = true)) {
-                child.copy(fatherRelationshipType = "Adoptive")
+            val adoptRole = if (role.equals("father", ignoreCase = true)) "adoptive father" else "adoptive mother"
+            val strippedChild = if (role.equals("father", ignoreCase = true)) {
+                child.copy(fatherId = null, fatherRelationshipType = "Biological")
             } else {
-                child.copy(motherRelationshipType = "Adoptive")
+                child.copy(motherId = null, motherRelationshipType = "Biological")
             }
-            return FamilyLinkValidator.validateParentChild(
-                parent = parent,
-                child = candidateChild,
-                role = role,
+            return RelativeAdoptionRuleEngine.evaluateAdoption(
+                primaryAdopter = parent,
+                child = strippedChild,
                 allPersons = allPersons,
-                checkCoParents = false
-            ).isValid
+                expectedRole = adoptRole,
+                enforceJointSpouse = false,
+                checkSlotOccupancy = false
+            ).isAllowed
         }
 
         allPersons.forEach { person ->
@@ -965,25 +968,54 @@ class ConflictScanner {
                             ?.map { it.trim() }
                             ?.firstOrNull { it.isNotBlank() }
                             ?: "${father.firstName} and ${mother.firstName} cannot be registered together as co-parents under family tree rules."
-                        val opts = listOf(
-                            ResolutionOption(
-                                id = "unlink_coparent",
-                                title = "Unlink ${mother.firstName} as Mother",
-                                tag = "Enforce Law",
-                                tagType = "safe",
-                                description = "Clears one parent link to restore compliance with family tree rules.",
-                                actionType = ResolutionActionType.UNLINK,
-                                targetField = "motherId"
-                            ),
-                            ResolutionOption(
-                                id = "review_coparents",
-                                title = "Open Profile to Review",
-                                tag = "Inspect",
-                                tagType = "edit",
-                                description = "Opens $first's profile to inspect or fix parent connections.",
-                                actionType = ResolutionActionType.EDIT_PROFILE
+                        val isOverrideEligible = FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coParentCheck)
+                        val relSummary = if (isOverrideEligible) {
+                            FamilyLinkValidator.resolveConsanguineousRelationshipSummary(
+                                father = father,
+                                mother = mother,
+                                allPersons = allPersons,
+                                fallbackTitle = firstErr?.title.orEmpty()
                             )
-                        )
+                        } else ""
+                        val isBloodRel = isOverrideEligible && FamilyLinkValidator.areCoParentsBloodRelated(father, mother, allPersons)
+                        val tagLabel = if (isBloodRel) "Pedigree Collapse" else "Legally Unacceptable"
+                        val opts = buildList {
+                            if (isOverrideEligible) {
+                                add(
+                                    ResolutionOption(
+                                        id = "confirm_pedigree_collapse",
+                                        title = "Confirm Real Child ($tagLabel · Red Lines)",
+                                        tag = tagLabel,
+                                        tagType = "warning",
+                                        description = "Keeps both real biological parents without marriage and tags $first as Legally Unacceptable ($tagLabel) with double solid red lines.",
+                                        actionType = ResolutionActionType.CONFIRM_PEDIGREE_COLLAPSE,
+                                        targetField = "isVerifiedConsanguineousBirth",
+                                        targetValue = "Legally unacceptable biological union confirmed without marriage ($relSummary)"
+                                    )
+                                )
+                            }
+                            add(
+                                ResolutionOption(
+                                    id = "unlink_coparent",
+                                    title = "Unlink ${mother.firstName} as Mother",
+                                    tag = "Enforce Law",
+                                    tagType = "safe",
+                                    description = "Clears one parent link if one of the parents was selected by mistake.",
+                                    actionType = ResolutionActionType.UNLINK,
+                                    targetField = "motherId"
+                                )
+                            )
+                            add(
+                                ResolutionOption(
+                                    id = "review_coparents",
+                                    title = "Open Profile to Review",
+                                    tag = "Inspect",
+                                    tagType = "edit",
+                                    description = "Opens $first's profile to inspect or fix parent connections.",
+                                    actionType = ResolutionActionType.EDIT_PROFILE
+                                )
+                            )
+                        }
                         conflicts.add(
                             Conflict(
                                 type = "prohibited_coparents",
@@ -1103,7 +1135,7 @@ class ConflictScanner {
                                         title = "Mark as Adoptive Father",
                                         tag = "Legal Adoption",
                                         tagType = "legal",
-                                        description = "Preserves ${father.firstName} as father by recording $first as his adopted child (RA 11642 Sec. 21 generally requires adopters to be 25+ and 16 years older, with statutory exceptions for relative/step-parent adoptions).",
+                                        description = "Preserves ${father.firstName} as father by recording $first as his adopted child (RA 11642 Sec. 21(a) requires adopters to be 25+ and at least 16 years older, with the 16-year gap waived only for step-parent adoption).",
                                         actionType = ResolutionActionType.SET_ADOPTIVE,
                                         targetField = "fatherRelationshipType",
                                         targetValue = "Adoptive"
@@ -1184,7 +1216,7 @@ class ConflictScanner {
                                         title = "Mark as Adoptive Mother",
                                         tag = "Legal Adoption",
                                         tagType = "legal",
-                                        description = "Preserves ${mother.firstName} as mother by recording $first as her $adoptedChildNoun (RA 11642 Sec. 21 generally requires adopters to be 25+ and 16 years older, with statutory exceptions for relative/step-parent adoptions).",
+                                        description = "Preserves ${mother.firstName} as mother by recording $first as her $adoptedChildNoun (RA 11642 Sec. 21(a) requires adopters to be 25+ and at least 16 years older, with the 16-year gap waived only for step-parent adoption).",
                                         actionType = ResolutionActionType.SET_ADOPTIVE,
                                         targetField = "motherRelationshipType",
                                         targetValue = "Adoptive"

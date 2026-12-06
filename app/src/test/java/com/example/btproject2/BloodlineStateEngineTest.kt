@@ -464,11 +464,12 @@ class BloodlineStateEngineTest {
         )
         assertFalse(spouseCheck.isAllowed)
 
-        // Audit emits WARNING "Verified Biological · Not Married" (not CRITICAL_ERROR)
+        // Audit emits WARNING "Legally Unacceptable · Pedigree Collapse" (not CRITICAL_ERROR)
         val audit = service.auditFamilyTree(map)
         assertTrue(audit.issues.any {
             it.severity == com.example.btproject2.service.FamilyRelationshipService.AuditSeverity.WARNING &&
-                it.title == "Verified Biological · Not Married"
+                it.title.contains("Legally Unacceptable", ignoreCase = true) &&
+                it.title.contains("Pedigree Collapse", ignoreCase = true)
         })
         assertFalse(audit.issues.any {
             it.severity == com.example.btproject2.service.FamilyRelationshipService.AuditSeverity.CRITICAL_ERROR &&
@@ -647,7 +648,10 @@ class BloodlineStateEngineTest {
         )
         val nieceCandidate = motherPartition.eligible.find { it.person.id == "niece" }
         assertNotNull("Niece must remain selectable for Policy 1 confirmation instead of locked in Restricted", nieceCandidate)
-        assertTrue(nieceCandidate!!.subtitle.contains("Close Family", ignoreCase = true))
+        assertTrue(
+            nieceCandidate!!.subtitle.contains("Legally Unacceptable", ignoreCase = true) &&
+                nieceCandidate.subtitle.contains("PEDIGREE COLLAPSE", ignoreCase = true)
+        )
 
         // 2. Live form guard MUST NOT emit a BLOCKING error; it shows a non-blocking Policy Check SOFT_HINT before Save
         val liveDraft = com.example.btproject2.engine.MemberFormLiveValidator.MemberFormDraft(

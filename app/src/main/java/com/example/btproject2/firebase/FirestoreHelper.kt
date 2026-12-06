@@ -1262,6 +1262,8 @@ class FirestoreHelper {
             val bridgePersonAId = (data["bridgePersonAId"] as? String)?.takeIf { it.isNotBlank() } ?: ""
             val bridgePersonBId = (data["bridgePersonBId"] as? String)?.takeIf { it.isNotBlank() } ?: ""
             val bridgeParentIsTreeB = data["bridgeParentIsTreeB"] as? Boolean ?: false
+            val bridgeParentIsAdoptive = data["bridgeParentIsAdoptive"] as? Boolean ?: false
+            val bridgeAllowPedigreeCollapse = data["bridgeAllowPedigreeCollapse"] as? Boolean ?: false
             val bridgeHistory = (data["bridgeHistory"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
             val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L
             val lastSyncedAt = (data["lastSyncedAt"] as? Number)?.toLong() ?: 0L
@@ -1304,6 +1306,8 @@ class FirestoreHelper {
                 bridgePersonAId = bridgePersonAId,
                 bridgePersonBId = bridgePersonBId,
                 bridgeParentIsTreeB = bridgeParentIsTreeB,
+                bridgeParentIsAdoptive = bridgeParentIsAdoptive,
+                bridgeAllowPedigreeCollapse = bridgeAllowPedigreeCollapse,
                 bridgeHistory = bridgeHistory,
                 updatedAt = updatedAt,
                 lastSyncedAt = lastSyncedAt,
@@ -2048,6 +2052,8 @@ class FirestoreHelper {
         emitAdoptiveDirectly: Boolean = true,
         allowSpouseCoParent: Boolean = false,
         optFillMiddleName: String? = null,
+        isVerifiedConsanguineousBirth: Boolean = false,
+        consanguineousParentageNote: String = "",
         onSuccess: () -> Unit,
         onFailure: (Exception) -> Unit
     ) {
@@ -2061,6 +2067,8 @@ class FirestoreHelper {
                 emitAdoptiveDirectly = emitAdoptiveDirectly,
                 allowSpouseCoParent = allowSpouseCoParent,
                 optFillMiddleName = optFillMiddleName,
+                isVerifiedConsanguineousBirth = isVerifiedConsanguineousBirth,
+                consanguineousParentageNote = consanguineousParentageNote,
                 onSuccess = {
                     done()
                     onSuccess()
@@ -2082,6 +2090,8 @@ class FirestoreHelper {
         emitAdoptiveDirectly: Boolean = true,
         allowSpouseCoParent: Boolean = false,
         optFillMiddleName: String? = null,
+        isVerifiedConsanguineousBirth: Boolean = false,
+        consanguineousParentageNote: String = "",
         onSuccess: () -> Unit,
         onFailure: (Exception) -> Unit
     ) {
@@ -2104,10 +2114,19 @@ class FirestoreHelper {
         val all = getCachedPersons(existing?.treeId?.ifBlank { null }).orEmpty()
 
         if (trimmedParentId != null && existing != null) {
+            val effectiveVerifiedConsang = existing.isVerifiedConsanguineousBirth || isVerifiedConsanguineousBirth
             val existingWithRel = if (isFather) {
-                existing.copy(fatherRelationshipType = normalizedRelType)
+                existing.copy(
+                    fatherRelationshipType = normalizedRelType,
+                    isVerifiedConsanguineousBirth = effectiveVerifiedConsang,
+                    consanguineousParentageNote = consanguineousParentageNote.ifBlank { existing.consanguineousParentageNote }
+                )
             } else {
-                existing.copy(motherRelationshipType = normalizedRelType)
+                existing.copy(
+                    motherRelationshipType = normalizedRelType,
+                    isVerifiedConsanguineousBirth = effectiveVerifiedConsang,
+                    consanguineousParentageNote = consanguineousParentageNote.ifBlank { existing.consanguineousParentageNote }
+                )
             }
             val treeMap = all.associateBy { it.id }.toMutableMap()
             treeMap[existingWithRel.id] = existingWithRel
@@ -2136,7 +2155,7 @@ class FirestoreHelper {
             }
             val otherParentId = if (isFather) existing.motherId else existing.fatherId
             val otherParent = all.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, otherParentId) }
-            if (proposedParent != null && otherParent != null && !existing.isVerifiedConsanguineousBirth) {
+            if (proposedParent != null && otherParent != null && !effectiveVerifiedConsang) {
                 val f = if (isFather) proposedParent else otherParent
                 val m = if (isFather) otherParent else proposedParent
                 val coCheck = com.example.btproject2.engine.FamilyLinkValidator.validateCoParents(f, m, all)
@@ -2147,10 +2166,13 @@ class FirestoreHelper {
             }
             if (proposedParent != null) {
                 val pCheck = com.example.btproject2.engine.FamilyLinkValidator.validateParentChild(
-                    proposedParent,
-                    existingWithRel,
-                    roleStr,
-                    all
+                    parent = proposedParent,
+                    child = existingWithRel,
+                    role = roleStr,
+                    allPersons = all,
+                    checkCoParents = !effectiveVerifiedConsang,
+                    incomingRelationshipType = normalizedRelType,
+                    allowConsanguineousParentageReview = effectiveVerifiedConsang
                 )
                 if (!pCheck.isValid) {
                     onFailure(IllegalArgumentException(pCheck.errors.first().message))
@@ -2172,13 +2194,24 @@ class FirestoreHelper {
         val optimistic = (existing ?: Person(id = trimmedPid)).let { base ->
             val midVal = optimisticMiddle ?: base.middleName
             val clearConsang = trimmedParentId == null && base.isVerifiedConsanguineousBirth
+            val finalConsangFlag = when {
+                clearConsang -> false
+                isVerifiedConsanguineousBirth && trimmedParentId != null -> true
+                else -> base.isVerifiedConsanguineousBirth
+            }
+            val finalConsangNote = when {
+                clearConsang -> ""
+                isVerifiedConsanguineousBirth && trimmedParentId != null ->
+                    consanguineousParentageNote.ifBlank { base.consanguineousParentageNote }
+                else -> base.consanguineousParentageNote
+            }
             if (isFather) {
                 base.copy(
                     fatherId = trimmedParentId,
                     fatherRelationshipType = normalizedRelType,
                     middleName = midVal,
-                    isVerifiedConsanguineousBirth = if (clearConsang) false else base.isVerifiedConsanguineousBirth,
-                    consanguineousParentageNote = if (clearConsang) "" else base.consanguineousParentageNote,
+                    isVerifiedConsanguineousBirth = finalConsangFlag,
+                    consanguineousParentageNote = finalConsangNote,
                     updatedAt = optimisticNow
                 )
             } else {
@@ -2186,8 +2219,8 @@ class FirestoreHelper {
                     motherId = trimmedParentId,
                     motherRelationshipType = normalizedRelType,
                     middleName = midVal,
-                    isVerifiedConsanguineousBirth = if (clearConsang) false else base.isVerifiedConsanguineousBirth,
-                    consanguineousParentageNote = if (clearConsang) "" else base.consanguineousParentageNote,
+                    isVerifiedConsanguineousBirth = finalConsangFlag,
+                    consanguineousParentageNote = finalConsangNote,
                     updatedAt = optimisticNow
                 )
             }
@@ -2229,14 +2262,25 @@ class FirestoreHelper {
             val idField = if (isFather) "fatherId" else "motherId"
             val relField = if (isFather) "fatherRelationshipType" else "motherRelationshipType"
             val clearConsang = trimmedParentId == null && liveChild.isVerifiedConsanguineousBirth
+            val setConsang = trimmedParentId != null && isVerifiedConsanguineousBirth
+            val resolvedConsangFlag = when {
+                clearConsang -> false
+                setConsang -> true
+                else -> liveChild.isVerifiedConsanguineousBirth
+            }
+            val resolvedConsangNote = when {
+                clearConsang -> ""
+                setConsang -> consanguineousParentageNote.ifBlank { liveChild.consanguineousParentageNote }
+                else -> liveChild.consanguineousParentageNote
+            }
             val updates = mutableMapOf<String, Any?>(
                 idField to trimmedParentId,
                 relField to normalizedRelType,
                 "updatedAt" to now
             )
-            if (clearConsang) {
-                updates["isVerifiedConsanguineousBirth"] = false
-                updates["consanguineousParentageNote"] = ""
+            if (clearConsang || setConsang) {
+                updates["isVerifiedConsanguineousBirth"] = resolvedConsangFlag
+                updates["consanguineousParentageNote"] = resolvedConsangNote
             }
             val formattedOptMid = if (
                 trimmedParentId != null &&
@@ -2260,8 +2304,8 @@ class FirestoreHelper {
                     fatherId = trimmedParentId,
                     fatherRelationshipType = normalizedRelType,
                     middleName = finalMiddle,
-                    isVerifiedConsanguineousBirth = if (clearConsang) false else liveChild.isVerifiedConsanguineousBirth,
-                    consanguineousParentageNote = if (clearConsang) "" else liveChild.consanguineousParentageNote,
+                    isVerifiedConsanguineousBirth = resolvedConsangFlag,
+                    consanguineousParentageNote = resolvedConsangNote,
                     updatedAt = now
                 )
             } else {
@@ -2269,8 +2313,8 @@ class FirestoreHelper {
                     motherId = trimmedParentId,
                     motherRelationshipType = normalizedRelType,
                     middleName = finalMiddle,
-                    isVerifiedConsanguineousBirth = if (clearConsang) false else liveChild.isVerifiedConsanguineousBirth,
-                    consanguineousParentageNote = if (clearConsang) "" else liveChild.consanguineousParentageNote,
+                    isVerifiedConsanguineousBirth = resolvedConsangFlag,
+                    consanguineousParentageNote = resolvedConsangNote,
                     updatedAt = now
                 )
             }
@@ -2319,7 +2363,9 @@ class FirestoreHelper {
         fatherId: String?,
         relationshipType: String = "Biological",
         onSuccess: () -> Unit,
-        onFailure: (Exception) -> Unit
+        onFailure: (Exception) -> Unit,
+        isVerifiedConsanguineousBirth: Boolean = false,
+        consanguineousParentageNote: String = ""
     ) {
         updateParentSlot(
             personId = personId,
@@ -2327,6 +2373,8 @@ class FirestoreHelper {
             role = ParentRole.FATHER,
             relationshipType = relationshipType,
             sourceScreen = "updateFather",
+            isVerifiedConsanguineousBirth = isVerifiedConsanguineousBirth,
+            consanguineousParentageNote = consanguineousParentageNote,
             onSuccess = onSuccess,
             onFailure = onFailure
         )
@@ -2337,7 +2385,9 @@ class FirestoreHelper {
         motherId: String?,
         relationshipType: String = "Biological",
         onSuccess: () -> Unit,
-        onFailure: (Exception) -> Unit
+        onFailure: (Exception) -> Unit,
+        isVerifiedConsanguineousBirth: Boolean = false,
+        consanguineousParentageNote: String = ""
     ) {
         updateParentSlot(
             personId = personId,
@@ -2345,6 +2395,8 @@ class FirestoreHelper {
             role = ParentRole.MOTHER,
             relationshipType = relationshipType,
             sourceScreen = "updateMother",
+            isVerifiedConsanguineousBirth = isVerifiedConsanguineousBirth,
+            consanguineousParentageNote = consanguineousParentageNote,
             onSuccess = onSuccess,
             onFailure = onFailure
         )
@@ -3684,10 +3736,222 @@ class FirestoreHelper {
     }
 
     /**
+     * Atomically links or clears one or both dedicated RA 11642 legal adoptive parent slots
+     * (`adoptiveFatherId` / `adoptiveMotherId`) in a single Firestore transaction without ever
+     * overwriting biological `fatherId` / `motherId` slots.
+     */
+    fun linkLegalAdoptiveParents(
+        childId: String,
+        adoptiveFatherId: String? = null,
+        adoptiveMotherId: String? = null,
+        clearAdoptiveFather: Boolean = false,
+        clearAdoptiveMother: Boolean = false,
+        sourceScreen: String = "linkLegalAdoptiveParents",
+        onSuccess: (Person) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        enqueueLinkMutation { done ->
+            linkLegalAdoptiveParentsInternal(
+                childId = childId,
+                adoptiveFatherId = adoptiveFatherId,
+                adoptiveMotherId = adoptiveMotherId,
+                clearAdoptiveFather = clearAdoptiveFather,
+                clearAdoptiveMother = clearAdoptiveMother,
+                sourceScreen = sourceScreen,
+                onSuccess = { updated ->
+                    done()
+                    onSuccess(updated)
+                },
+                onFailure = { err ->
+                    done()
+                    onFailure(err)
+                }
+            )
+        }
+    }
+
+    private fun linkLegalAdoptiveParentsInternal(
+        childId: String,
+        adoptiveFatherId: String?,
+        adoptiveMotherId: String?,
+        clearAdoptiveFather: Boolean,
+        clearAdoptiveMother: Boolean,
+        sourceScreen: String,
+        onSuccess: (Person) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        val trimmedCid = childId.trim()
+        if (trimmedCid.isBlank()) {
+            onFailure(IllegalArgumentException("Member ID cannot be empty"))
+            return
+        }
+        val trimmedAfId = if (clearAdoptiveFather) null else adoptiveFatherId?.trim()?.ifEmpty { null }
+        val trimmedAmId = if (clearAdoptiveMother) null else adoptiveMotherId?.trim()?.ifEmpty { null }
+        val touchFather = clearAdoptiveFather || trimmedAfId != null
+        val touchMother = clearAdoptiveMother || trimmedAmId != null
+        if (!touchFather && !touchMother) {
+            val cached = inMemoryPersonsCache?.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, trimmedCid) }
+            if (cached != null) onSuccess(cached) else onFailure(IllegalArgumentException("No adoptive parent changes specified."))
+            return
+        }
+
+        val existing = inMemoryPersonsCache?.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, trimmedCid) }
+        val all = getCachedPersons(existing?.treeId?.ifBlank { null }).orEmpty()
+
+        if (existing != null) {
+            val proposedChild = existing.copy(
+                adoptiveFatherId = if (touchFather) trimmedAfId else existing.adoptiveFatherId,
+                adoptiveMotherId = if (touchMother) trimmedAmId else existing.adoptiveMotherId
+            )
+            if (trimmedAfId != null) {
+                val af = all.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, trimmedAfId) }
+                if (af != null) {
+                    if (!isSameTreeOrUnscoped(existing.treeId, af.treeId)) {
+                        onFailure(IllegalArgumentException("Cannot link family members from two different trees."))
+                        return
+                    }
+                    val issues = com.example.btproject2.engine.RelativeAdoptionRuleEngine.evaluateSingleAdopterSlot(
+                        adopter = af,
+                        child = existing,
+                        role = "adoptive father",
+                        allPersons = all,
+                        checkSlotOccupancy = false
+                    )
+                    if (issues.isNotEmpty()) {
+                        onFailure(IllegalArgumentException(issues.first().message))
+                        return
+                    }
+                    val mandatorySpouse = com.example.btproject2.engine.RelativeAdoptionRuleEngine.findMandatoryJointSpouse(af, existing, all)
+                    if (mandatorySpouse != null && !com.example.btproject2.engine.FamilyLinkValidator.isSameId(mandatorySpouse.id, proposedChild.adoptiveMotherId)) {
+                        val spIssues = com.example.btproject2.engine.RelativeAdoptionRuleEngine.evaluateSingleAdopterSlot(
+                            adopter = mandatorySpouse,
+                            child = existing,
+                            role = if (mandatorySpouse.gender.equals("Female", ignoreCase = true)) "adoptive mother" else "adoptive father",
+                            allPersons = all,
+                            checkSlotOccupancy = false,
+                            prefix = "Joint spouse ${mandatorySpouse.firstName} (required by RA 11642 Sec. 21): "
+                        )
+                        if (spIssues.isNotEmpty()) {
+                            onFailure(IllegalArgumentException(spIssues.first().message))
+                            return
+                        }
+                    }
+                }
+            }
+            if (trimmedAmId != null) {
+                val am = all.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, trimmedAmId) }
+                if (am != null) {
+                    if (!isSameTreeOrUnscoped(existing.treeId, am.treeId)) {
+                        onFailure(IllegalArgumentException("Cannot link family members from two different trees."))
+                        return
+                    }
+                    val issues = com.example.btproject2.engine.RelativeAdoptionRuleEngine.evaluateSingleAdopterSlot(
+                        adopter = am,
+                        child = existing,
+                        role = "adoptive mother",
+                        allPersons = all,
+                        checkSlotOccupancy = false
+                    )
+                    if (issues.isNotEmpty()) {
+                        onFailure(IllegalArgumentException(issues.first().message))
+                        return
+                    }
+                    val mandatorySpouse = com.example.btproject2.engine.RelativeAdoptionRuleEngine.findMandatoryJointSpouse(am, existing, all)
+                    if (mandatorySpouse != null && !com.example.btproject2.engine.FamilyLinkValidator.isSameId(mandatorySpouse.id, proposedChild.adoptiveFatherId)) {
+                        val spIssues = com.example.btproject2.engine.RelativeAdoptionRuleEngine.evaluateSingleAdopterSlot(
+                            adopter = mandatorySpouse,
+                            child = existing,
+                            role = if (mandatorySpouse.gender.equals("Female", ignoreCase = true)) "adoptive mother" else "adoptive father",
+                            allPersons = all,
+                            checkSlotOccupancy = false,
+                            prefix = "Joint spouse ${mandatorySpouse.firstName} (required by RA 11642 Sec. 21): "
+                        )
+                        if (spIssues.isNotEmpty()) {
+                            onFailure(IllegalArgumentException(spIssues.first().message))
+                            return
+                        }
+                    }
+                }
+            }
+        }
+
+        val childRef = db.collection("persons").document(trimmedCid)
+        val fatherRef = trimmedAfId?.let { db.collection("persons").document(it) }
+        val motherRef = trimmedAmId?.let { db.collection("persons").document(it) }
+
+        db.runTransaction { tx ->
+            val childSnap = tx.get(childRef)
+            val fatherSnap = fatherRef?.let { tx.get(it) }
+            val motherSnap = motherRef?.let { tx.get(it) }
+
+            val liveChild = (if (childSnap.exists()) documentToPerson(childSnap) else null)
+                ?: throw ConcurrentLinkConflictException("Someone else just removed this family member. Refresh your tree and try again.")
+
+            val liveFather = if (fatherSnap != null) {
+                val parsed = (if (fatherSnap.exists()) documentToPerson(fatherSnap) else null)
+                    ?: throw ConcurrentLinkConflictException("Someone else just removed the selected adoptive father. Refresh your tree and try again.")
+                if (!isSameTreeOrUnscoped(liveChild.treeId, parsed.treeId)) {
+                    throw IllegalArgumentException("Cannot link family members from two different trees.")
+                }
+                parsed
+            } else null
+
+            val liveMother = if (motherSnap != null) {
+                val parsed = (if (motherSnap.exists()) documentToPerson(motherSnap) else null)
+                    ?: throw ConcurrentLinkConflictException("Someone else just removed the selected adoptive mother. Refresh your tree and try again.")
+                if (!isSameTreeOrUnscoped(liveChild.treeId, parsed.treeId)) {
+                    throw IllegalArgumentException("Cannot link family members from two different trees.")
+                }
+                parsed
+            } else null
+
+            val now = maxOf(System.currentTimeMillis(), liveChild.updatedAt + 1L)
+            val updates = mutableMapOf<String, Any?>("updatedAt" to now)
+            val nextAfId = if (touchFather) trimmedAfId else liveChild.adoptiveFatherId
+            val nextAmId = if (touchMother) trimmedAmId else liveChild.adoptiveMotherId
+            if (touchFather) updates["adoptiveFatherId"] = nextAfId
+            if (touchMother) updates["adoptiveMotherId"] = nextAmId
+
+            tx.set(childRef, updates, SetOptions.merge())
+
+            val updatedChild = liveChild.copy(
+                adoptiveFatherId = nextAfId,
+                adoptiveMotherId = nextAmId,
+                updatedAt = now
+            )
+            Triple(updatedChild, liveFather, liveMother)
+        }.addOnSuccessListener { (updatedChild, liveFather, liveMother) ->
+            updatePersonInCache(updatedChild, allowBlankOverwrite = true)
+            if (touchFather) {
+                CentralTreeSynchronizer.getInstance().notifyAdoptiveChanged(
+                    child = updatedChild,
+                    parent = liveFather,
+                    role = "adoptive_father",
+                    isRemoval = (trimmedAfId == null),
+                    sourceScreen = sourceScreen
+                )
+            }
+            if (touchMother) {
+                CentralTreeSynchronizer.getInstance().notifyAdoptiveChanged(
+                    child = updatedChild,
+                    parent = liveMother,
+                    role = "adoptive_mother",
+                    isRemoval = (trimmedAmId == null),
+                    sourceScreen = sourceScreen
+                )
+            }
+            onSuccess(updatedChild)
+        }.addOnFailureListener { err ->
+            onFailure(err)
+        }
+    }
+
+    /**
      * NEW: Set a child's parent (add child relationship) transactionally.
-     * Sets the appropriate parent field on the child document. When linking an Adoptive parent
-     * to a child who already has a different biological parent in that slot, preserves birth parentage
-     * by routing to `adoptiveFatherId` / `adoptiveMotherId`.
+     * Sets the appropriate parent field on the child document.
+     * ALL legal adoptive links ALWAYS route to the dedicated `adoptiveFatherId` / `adoptiveMotherId` slots
+     * (never overwriting `fatherId` / `motherId` even when a birth parent slot is blank), and atomically
+     * include an optional [jointSpouseId] under RA 11642 Sec. 21.
      */
     fun setChildParent(
         childId: String,
@@ -3697,7 +3961,10 @@ class FirestoreHelper {
         onFailure: (Exception) -> Unit,
         relationshipType: String = "Biological",
         allowSpouseCoParent: Boolean = false,
-        optFillMiddleName: String? = null
+        optFillMiddleName: String? = null,
+        isVerifiedConsanguineousBirth: Boolean = false,
+        consanguineousParentageNote: String = "",
+        jointSpouseId: String? = null
     ) {
         val trimmedCid = childId.trim()
         val trimmedPid = parentId.trim()
@@ -3711,10 +3978,18 @@ class FirestoreHelper {
             relationshipType.equals("Adopted", ignoreCase = true)
         ) "Adoptive" else "Biological"
 
-        val cachedChild = inMemoryPersonsCache?.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, trimmedCid) }
-        if (normalizedRelType == "Adoptive" && cachedChild != null) {
-            val existingBioSlot = if (isFemaleParent) cachedChild.motherId else cachedChild.fatherId
-            if (!existingBioSlot.isNullOrBlank() && !com.example.btproject2.engine.FamilyLinkValidator.isSameId(existingBioSlot, trimmedPid)) {
+        if (normalizedRelType == "Adoptive") {
+            val trimmedSpouseId = jointSpouseId?.trim()?.ifEmpty { null }
+            if (trimmedSpouseId != null) {
+                linkLegalAdoptiveParents(
+                    childId = trimmedCid,
+                    adoptiveFatherId = if (isFemaleParent) trimmedSpouseId else trimmedPid,
+                    adoptiveMotherId = if (isFemaleParent) trimmedPid else trimmedSpouseId,
+                    sourceScreen = "setChildParent",
+                    onSuccess = { onSuccess() },
+                    onFailure = onFailure
+                )
+            } else {
                 updateAdoptiveParent(
                     personId = trimmedCid,
                     adoptiveParentId = trimmedPid,
@@ -3723,8 +3998,8 @@ class FirestoreHelper {
                     onSuccess = onSuccess,
                     onFailure = onFailure
                 )
-                return
             }
+            return
         }
 
         updateParentSlot(
@@ -3736,6 +4011,8 @@ class FirestoreHelper {
             emitAdoptiveDirectly = false,
             allowSpouseCoParent = allowSpouseCoParent,
             optFillMiddleName = optFillMiddleName,
+            isVerifiedConsanguineousBirth = isVerifiedConsanguineousBirth,
+            consanguineousParentageNote = consanguineousParentageNote,
             onSuccess = onSuccess,
             onFailure = onFailure
         )
@@ -5182,24 +5459,127 @@ class FirestoreHelper {
     }
 
     /**
-     * Real-time listener for pending clan merge requests sent by [requesterOwnerId].
+     * Fetches a single [ClanMergeRequest] document by ID (used for 1-tap notification jumps to Step 2).
+     */
+    fun getClanMergeRequestById(
+        requestId: String,
+        onSuccess: (ClanMergeRequest?) -> Unit,
+        onFailure: (Exception) -> Unit = {}
+    ) {
+        if (requestId.isBlank()) {
+            onSuccess(null)
+            return
+        }
+        db.collection("clan_merge_requests").document(requestId)
+            .get()
+            .addOnSuccessListener { snap ->
+                onSuccess(if (snap.exists()) documentToClanMergeRequest(snap) else null)
+            }
+            .addOnFailureListener { onFailure(it) }
+    }
+
+    /**
+     * Resends a declined merge request safely:
+     * - Checks if the target tree still exists and its Share Code was not rotated.
+     * - Reuses [createClanMergeRequest] (which prevents duplicate pending requests).
+     * - Calls [onCodeRotatedFallback] if the target owner regenerated their code so the UI can open Step 1.
+     */
+    fun resendDeclinedClanMergeRequest(
+        previousRequest: ClanMergeRequest,
+        onSuccess: (ClanMergeRequest) -> Unit,
+        onCodeRotatedFallback: (String) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (previousRequest.targetTreeId.isBlank() || previousRequest.requesterTreeId.isBlank()) {
+            onCodeRotatedFallback("Tree information is incomplete. Enter a fresh Share Code to send a new request.")
+            return
+        }
+        getTree(
+            treeId = previousRequest.targetTreeId,
+            onSuccess = { targetTree ->
+                if (targetTree == null || targetTree.isSoftDeleted) {
+                    onCodeRotatedFallback("That family tree is no longer available. Try another Share Code.")
+                    return@getTree
+                }
+                val liveCode = targetTree.mergeInviteCode.trim().uppercase()
+                val oldCode = previousRequest.code.trim().uppercase()
+                if (oldCode.isNotBlank() && liveCode.isNotBlank() && liveCode != oldCode) {
+                    onCodeRotatedFallback("The owner regenerated their Share Code. Please enter the new 6-character code.")
+                    return@getTree
+                }
+                val freshRequest = previousRequest.copy(
+                    id = "",
+                    code = liveCode.ifBlank { oldCode },
+                    targetTreeName = targetTree.name.ifBlank { previousRequest.targetTreeName },
+                    targetOwnerId = targetTree.ownerId.ifBlank { previousRequest.targetOwnerId },
+                    targetOwnerName = targetTree.ownerName.ifBlank { previousRequest.targetOwnerName },
+                    status = ClanMergeRequest.STATUS_PENDING,
+                    createdAt = System.currentTimeMillis(),
+                    expiresAt = System.currentTimeMillis() + ClanMergeRequest.DEFAULT_EXPIRY_MILLIS,
+                    updatedAt = System.currentTimeMillis(),
+                    createdMasterTreeId = ""
+                )
+                createClanMergeRequest(
+                    request = freshRequest,
+                    onSuccess = onSuccess,
+                    onFailure = onFailure
+                )
+            },
+            onFailure = onFailure
+        )
+    }
+
+    /**
+     * Real-time listener for actionable clan merge requests sent by [requesterOwnerId]:
+     * keeps Pending, Approved (uncompleted & unexpired), and recent Declined (last 7 days) visible.
      */
     fun listenToSentClanMergeRequests(
         requesterOwnerId: String,
         onUpdate: (List<ClanMergeRequest>) -> Unit
     ): ListenerRegistration {
+        val sevenDaysMs = 7L * 24L * 60L * 60L * 1000L
         return db.collection("clan_merge_requests")
             .whereEqualTo("requesterOwnerId", requesterOwnerId)
-            .whereEqualTo("status", ClanMergeRequest.STATUS_PENDING)
             .addSnapshotListener { snap, err ->
                 if (err != null || snap == null) {
                     onUpdate(emptyList())
                     return@addSnapshotListener
                 }
-                val list = snap.documents.mapNotNull { documentToClanMergeRequest(it) }
-                    .filter { !it.isExpired() }
-                    .sortedByDescending { it.createdAt }
-                onUpdate(list)
+                val now = System.currentTimeMillis()
+                val raw = snap.documents.mapNotNull { documentToClanMergeRequest(it) }
+                val active = raw.filter { req ->
+                    when {
+                        req.canUnlockSynthesis() -> true
+                        req.status == ClanMergeRequest.STATUS_PENDING && !req.isExpired() -> true
+                        req.status == ClanMergeRequest.STATUS_REJECTED -> {
+                            val ts = if (req.updatedAt > 0L) req.updatedAt else req.createdAt
+                            (now - ts) <= sevenDaysMs
+                        }
+                        else -> false
+                    }
+                }
+                // Deduplicate per targetTreeId when a newer PENDING/APPROVED request supersedes an older REJECTED one
+                val activePairs = active
+                    .filter { it.canUnlockSynthesis() || it.status == ClanMergeRequest.STATUS_PENDING }
+                    .map { "${it.requesterTreeId.trim()}|${it.targetTreeId.trim()}" }
+                    .toSet()
+                val deduped = active.filter { req ->
+                    if (req.status == ClanMergeRequest.STATUS_REJECTED) {
+                        val key = "${req.requesterTreeId.trim()}|${req.targetTreeId.trim()}"
+                        key !in activePairs
+                    } else {
+                        true
+                    }
+                }.sortedWith(
+                    compareBy<ClanMergeRequest> {
+                        when {
+                            it.canUnlockSynthesis() -> 0
+                            it.status == ClanMergeRequest.STATUS_PENDING -> 1
+                            else -> 2
+                        }
+                    }.thenByDescending { maxOf(it.updatedAt, it.createdAt) }
+                )
+                onUpdate(deduped)
             }
     }
 
@@ -5258,13 +5638,14 @@ class FirestoreHelper {
                             createdMasterTreeId = if (effectiveTreeId.isNotBlank()) effectiveTreeId else req.createdMasterTreeId
                         )
 
-                        // If approved, notify requester
+                        // If approved, notify requester with 1-tap Step 2 jump prompt
                         if (newStatus == ClanMergeRequest.STATUS_APPROVED && req.requesterOwnerId.isNotBlank()) {
+                            val approver = req.targetOwnerName.ifBlank { "The tree owner" }
                             val notif = NotificationRecord(
                                 treeId = req.requesterTreeId,
                                 userId = req.requesterOwnerId,
-                                title = "Clan Merge Request Approved",
-                                message = "Your request to merge '${req.requesterTreeName}' with '${req.targetTreeName}' was approved! You can now complete the synthesis in Merged Clan Space.",
+                                title = "Merge Request Approved!",
+                                message = "$approver approved connecting '${req.requesterTreeName}' with '${req.targetTreeName}'. Tap to jump straight to Step 2 and set the bridge.",
                                 type = "CLAN_MERGE_REQUEST",
                                 targetId = requestId,
                                 timestamp = System.currentTimeMillis()
@@ -5274,8 +5655,8 @@ class FirestoreHelper {
                             val notif = NotificationRecord(
                                 treeId = req.requesterTreeId,
                                 userId = req.requesterOwnerId,
-                                title = "Clan Merge Request Declined",
-                                message = "Your request to merge '${req.requesterTreeName}' with '${req.targetTreeName}' was declined by the tree owner.",
+                                title = "Merge Request Declined",
+                                message = "Your request to connect '${req.requesterTreeName}' with '${req.targetTreeName}' was declined by the tree owner. You can resend or try another Share Code.",
                                 type = "CLAN_MERGE_REQUEST",
                                 targetId = requestId,
                                 timestamp = System.currentTimeMillis()
@@ -6507,7 +6888,9 @@ class FirestoreHelper {
         parentIsNewTree: Boolean,
         currentUserId: String,
         onSuccess: (FamilyTree) -> Unit,
-        onFailure: (Exception) -> Unit
+        onFailure: (Exception) -> Unit,
+        isAdoptiveParent: Boolean = false,
+        allowPedigreeCollapseConfirmed: Boolean = false
     ) {
         if (existingClan.id.isBlank() || newSourceTree.id.isBlank()) {
             onFailure(IllegalArgumentException("Clan ID and new source tree ID are required."))
@@ -6527,7 +6910,9 @@ class FirestoreHelper {
                     personBId = newAnchorId,
                     masterTreeId = existingClan.id,
                     currentUserId = currentUserId,
-                    parentIsTreeB = parentIsNewTree
+                    parentIsTreeB = parentIsNewTree,
+                    isAdoptiveParent = isAdoptiveParent,
+                    allowPedigreeCollapseConfirmed = allowPedigreeCollapseConfirmed
                 )
                 Thread {
                     val simResult = engine.simulate(currentHubMembers, newSourceMembers, cfg)
@@ -6641,7 +7026,9 @@ class FirestoreHelper {
                         personBId = clanTree.bridgePersonBId,
                         masterTreeId = clanTree.id,
                         currentUserId = clanTree.ownerId,
-                        parentIsTreeB = clanTree.bridgeParentIsTreeB
+                        parentIsTreeB = clanTree.bridgeParentIsTreeB,
+                        isAdoptiveParent = clanTree.bridgeParentIsAdoptive,
+                        allowPedigreeCollapseConfirmed = clanTree.bridgeAllowPedigreeCollapse
                     )
                     Thread {
                         val simResult = engine.simulate(src1Members, src2Members, cfg)
@@ -9590,6 +9977,17 @@ class FirestoreHelper {
                 } else {
                     updatedPerson.copy(motherRelationshipType = value)
                 }
+            }
+            com.example.btproject2.engine.ConflictScanner.ResolutionActionType.CONFIRM_PEDIGREE_COLLAPSE -> {
+                val note = option.targetValue.ifBlank {
+                    "Legally unacceptable biological union confirmed without marriage"
+                }
+                updates["isVerifiedConsanguineousBirth"] = true
+                updates["consanguineousParentageNote"] = note
+                updatedPerson = updatedPerson.copy(
+                    isVerifiedConsanguineousBirth = true,
+                    consanguineousParentageNote = note
+                )
             }
             com.example.btproject2.engine.ConflictScanner.ResolutionActionType.RECIPROCATE_MARRIAGE -> {
                 val targetSpouseId = option.targetValue.ifBlank { conflict.relatedPersonId }

@@ -55,8 +55,11 @@ class MemberPickerBottomSheet : BottomSheetDialogFragment() {
     var allTreeMembers: List<Person> = emptyList()
     var draftSubjectPerson: Person? = null
     var skipButtonLabel: String? = null
+    var currentAssignedAdoptiveSummary: String? = null
+    var onClearAllAdoptiveRequested: (() -> Unit)? = null
     var onMemberPicked: ((Person?) -> Unit)? = null
     var onQuickCreated: ((Person) -> Unit)? = null
+    var onRecordBiologicalChildInstead: ((Person) -> Unit)? = null
 
     private var roleKind: RoleKind = RoleKind.FATHER
     private var treeId: String = ""
@@ -157,6 +160,24 @@ class MemberPickerBottomSheet : BottomSheetDialogFragment() {
 
         val layoutListMode = view.findViewById<View>(R.id.layoutPickerListMode)
         val layoutQuickMode = view.findViewById<View>(R.id.layoutPickerQuickCreate)
+        val tvAdoptiveRuleBanner = view.findViewById<TextView?>(R.id.tvPickerAdoptiveRuleBanner)
+        val layoutAssignedAdoptiveBar = view.findViewById<View?>(R.id.layoutPickerAssignedAdoptiveBar)
+        val tvAssignedAdoptiveText = view.findViewById<TextView?>(R.id.tvPickerAssignedAdoptiveText)
+        val btnClearAllAdoptive = view.findViewById<View?>(R.id.btnPickerClearAllAdoptive)
+
+        val isAdoptiveRole = roleKind == RoleKind.ADOPTIVE_FATHER || roleKind == RoleKind.ADOPTIVE_MOTHER
+        tvAdoptiveRuleBanner?.visibility = if (isAdoptiveRole) View.VISIBLE else View.GONE
+        if (isAdoptiveRole && !currentAssignedAdoptiveSummary.isNullOrBlank()) {
+            layoutAssignedAdoptiveBar?.visibility = View.VISIBLE
+            tvAssignedAdoptiveText?.text = "Currently Assigned: $currentAssignedAdoptiveSummary"
+            btnClearAllAdoptive?.visibility = if (onClearAllAdoptiveRequested != null) View.VISIBLE else View.GONE
+            btnClearAllAdoptive?.setOnClickListener {
+                dismiss()
+                onClearAllAdoptiveRequested?.invoke()
+            }
+        } else {
+            layoutAssignedAdoptiveBar?.visibility = View.GONE
+        }
 
         val etSearch = view.findViewById<EditText>(R.id.etPickerSearch)
         val btnQuickCreate = view.findViewById<TextView>(R.id.btnPickerQuickCreate)
@@ -531,7 +552,11 @@ class MemberPickerBottomSheet : BottomSheetDialogFragment() {
                 }
 
                 btnTabEligible?.text = "Eligible (${filteredEligible.size})"
-                btnTabRestricted?.text = "Restricted (${filteredRestricted.size})"
+                btnTabRestricted?.text = if (isAdoptiveRole) {
+                    "Restricted · RA 11642 (${filteredRestricted.size})"
+                } else {
+                    "Restricted (${filteredRestricted.size})"
+                }
 
                 if (!showingRestrictedTab) {
                     if (filteredEligible.isEmpty()) {
@@ -558,16 +583,44 @@ class MemberPickerBottomSheet : BottomSheetDialogFragment() {
                                     add("Maiden: ${person.maidenName}")
                                 }
                                 if (cand.subtitle.isNotBlank()) add(cand.subtitle)
+                                if (isAdoptiveRole && !cand.jointSpouseBadgeLabel.isNullOrBlank() &&
+                                    !cand.subtitle.contains(cand.jointSpouseBadgeLabel, ignoreCase = true)
+                                ) {
+                                    add(cand.jointSpouseBadgeLabel)
+                                }
                             }
                             tvMeta.text = metaParts.joinToString(" · ").ifBlank { person.gender.ifBlank { "Family Member" } }
+                            tvMeta.setTextColor(
+                                ContextCompat.getColor(
+                                    requireContext(),
+                                    if (cand.isLegallyUnacceptableReview) R.color.audit_critical_text else R.color.text_secondary
+                                )
+                            )
 
                             val isCurrent = cand.isCurrentlySelected ||
                                 (!selectedPersonId.isNullOrBlank() && FamilyLinkValidator.isSameId(selectedPersonId, person.id))
-                            tvSelected.visibility = if (isCurrent) View.VISIBLE else View.GONE
-                            tvSelected.text = "Selected"
-                            tvSelected.setTextColor(ContextCompat.getColor(requireContext(), R.color.gold_accent))
-                            tvSelected.setBackgroundResource(R.drawable.bg_passport_banner_soft)
-                            contentWrap.setBackgroundResource(if (isCurrent) R.drawable.bg_passport_banner_soft else 0)
+                            if (isCurrent) {
+                                tvSelected.visibility = View.VISIBLE
+                                tvSelected.text = "Selected"
+                                tvSelected.setTextColor(ContextCompat.getColor(requireContext(), R.color.gold_accent))
+                                tvSelected.setBackgroundResource(R.drawable.bg_passport_banner_soft)
+                                contentWrap.setBackgroundResource(R.drawable.bg_passport_banner_soft)
+                            } else if (cand.isLegallyUnacceptableReview) {
+                                tvSelected.visibility = View.VISIBLE
+                                tvSelected.text = cand.legalWarningBadge ?: "PEDIGREE COLLAPSE"
+                                tvSelected.setTextColor(ContextCompat.getColor(requireContext(), R.color.audit_critical_text))
+                                tvSelected.setBackgroundResource(R.drawable.bg_live_guard_badge_error)
+                                contentWrap.setBackgroundResource(0)
+                            } else if (isAdoptiveRole && !cand.adoptionBadgeLabel.isNullOrBlank()) {
+                                tvSelected.visibility = View.VISIBLE
+                                tvSelected.text = cand.adoptionBadgeLabel
+                                tvSelected.setTextColor(ContextCompat.getColor(requireContext(), R.color.gold_accent))
+                                tvSelected.setBackgroundResource(R.drawable.bg_passport_banner_soft)
+                                contentWrap.setBackgroundResource(0)
+                            } else {
+                                tvSelected.visibility = View.GONE
+                                contentWrap.setBackgroundResource(0)
+                            }
 
                             row.setOnClickListener {
                                 onMemberPicked?.invoke(person)
@@ -610,7 +663,41 @@ class MemberPickerBottomSheet : BottomSheetDialogFragment() {
                             contentWrap.alpha = 0.80f
 
                             row.setOnClickListener {
-                                LiveGuardMotionHelper.playRecoil(row)
+                                val subj = draftSubjectPerson
+                                val canRedirectBioChild = roleKind == RoleKind.SPOUSE &&
+                                    onRecordBiologicalChildInstead != null &&
+                                    subj != null &&
+                                    subj.gender.isNotBlank() &&
+                                    person.gender.isNotBlank() &&
+                                    !subj.gender.equals(person.gender, ignoreCase = true) &&
+                                    run {
+                                        val f = if (subj.gender.equals("Male", ignoreCase = true)) subj else person
+                                        val m = if (subj.gender.equals("Male", ignoreCase = true)) person else subj
+                                        val coCheck = FamilyLinkValidator.validateCoParents(f, m, allTreeMembers, skipDeepTraces = false)
+                                        !coCheck.isValid && FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)
+                                    }
+                                if (canRedirectBioChild && subj != null) {
+                                    val f = if (subj.gender.equals("Male", ignoreCase = true)) subj else person
+                                    val m = if (subj.gender.equals("Male", ignoreCase = true)) person else subj
+                                    val relSummary = FamilyLinkValidator.resolveConsanguineousRelationshipSummary(f, m, allTreeMembers)
+                                    val isBloodRel = FamilyLinkValidator.areCoParentsBloodRelated(f, m, allTreeMembers)
+                                    val tagLabel = if (isBloodRel) "PEDIGREE COLLAPSE" else "UNMARRIED · PROHIBITED"
+                                    com.example.btproject2.utils.KinTraceModalDialog.Builder(requireContext())
+                                        .setTitle("Legal Marriage Blocked (Art. 37 / 38)")
+                                        .setMessage(
+                                            "${subj.standardDisplayName} and ${person.standardDisplayName} cannot be legally married ($relSummary).\n\n" +
+                                                "${locked.reason}\n\n" +
+                                                "Did they have a real biological child together? You can record the biological child without a marriage link — tagged as Legally Unacceptable ($tagLabel) with double solid red lines (══)."
+                                        )
+                                        .setPositiveButton("Record Biological Child Instead") { _, _ ->
+                                            dismiss()
+                                            onRecordBiologicalChildInstead?.invoke(person)
+                                        }
+                                        .setNegativeButton("Keep Blocked", null)
+                                        .show()
+                                } else {
+                                    LiveGuardMotionHelper.playRecoil(row)
+                                }
                             }
                             itemsContainer.addView(row)
                         }

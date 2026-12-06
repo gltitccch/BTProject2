@@ -22,7 +22,9 @@ class MergeSimulationEngine(
         val personBId: String,
         val masterTreeId: String = UUID.randomUUID().toString(),
         val currentUserId: String = "",
-        val parentIsTreeB: Boolean = false
+        val parentIsTreeB: Boolean = false,
+        val isAdoptiveParent: Boolean = false,
+        val allowPedigreeCollapseConfirmed: Boolean = false
     )
 
     data class SimulationResult(
@@ -145,7 +147,13 @@ class MergeSimulationEngine(
             MergeBridgeValidator.BridgeMode.PARENT_CHILD -> {
                 val proposedParent = if (config.parentIsTreeB) clonedAnchorB else clonedAnchorA
                 val proposedChild = if (config.parentIsTreeB) clonedAnchorA else clonedAnchorB
-                bridgeValidator.validateParentChildLink(proposedParent, proposedChild, clonedMap)
+                bridgeValidator.validateParentChildLink(
+                    proposedParent = proposedParent,
+                    proposedChild = proposedChild,
+                    combinedMap = clonedMap,
+                    isAdoptiveParent = config.isAdoptiveParent,
+                    allowPedigreeCollapseConfirmed = config.allowPedigreeCollapseConfirmed
+                )
             }
             MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR ->
                 bridgeValidator.validateSharedAncestor(clonedAnchorA, clonedAnchorB, clonedMap)
@@ -189,13 +197,48 @@ class MergeSimulationEngine(
                 val child = if (config.parentIsTreeB) clonedA else clonedB
                 val childIdx = if (config.parentIsTreeB) idxA else idxB
                 val isFemale = parent.gender.equals("Female", ignoreCase = true)
-                clonedList[childIdx] = if (isFemale) {
-                    child.copy(motherId = parent.id, motherRelationshipType = "Biological")
-                } else {
-                    child.copy(fatherId = parent.id, fatherRelationshipType = "Biological")
-                }
                 val role = if (isFemale) "Mother" else "Father"
-                bridgeDesc = "👶 ${parent.firstName} ${parent.lastName} is $role of ${child.firstName} ${child.lastName}"
+
+                if (config.isAdoptiveParent) {
+                    // Legal Adoptive Bridge (RA 11642): save into dedicated adoptive slot, preserving birth parents 100%
+                    clonedList[childIdx] = if (isFemale) {
+                        child.copy(adoptiveMotherId = parent.id)
+                    } else {
+                        child.copy(adoptiveFatherId = parent.id)
+                    }
+                    bridgeDesc = "${parent.firstName} ${parent.lastName} is Adoptive $role of ${child.firstName} ${child.lastName} (Dashed adoptive line)"
+                } else {
+                    val updatedChild = if (isFemale) {
+                        child.copy(
+                            motherId = parent.id,
+                            motherRelationshipType = "Biological",
+                            isVerifiedConsanguineousBirth = child.isVerifiedConsanguineousBirth || config.allowPedigreeCollapseConfirmed
+                        )
+                    } else {
+                        child.copy(
+                            fatherId = parent.id,
+                            fatherRelationshipType = "Biological",
+                            isVerifiedConsanguineousBirth = child.isVerifiedConsanguineousBirth || config.allowPedigreeCollapseConfirmed
+                        )
+                    }
+                    clonedList[childIdx] = updatedChild
+                    val existingOtherParentId = if (isFemale) child.effectiveBiologicalFatherId() else child.effectiveBiologicalMotherId()
+                    val existingOtherParent = existingOtherParentId?.let { otherId ->
+                        clonedList.firstOrNull { FamilyLinkValidator.isSameId(it.id, otherId) }
+                    }
+                    val isUnmarriedCoParentBridge = existingOtherParent != null &&
+                        !FamilyLinkValidator.isSameId(parent.spouseId, existingOtherParent.id) &&
+                        !FamilyLinkValidator.isSameId(existingOtherParent.spouseId, parent.id)
+                    bridgeDesc = when {
+                        config.allowPedigreeCollapseConfirmed && existingOtherParent != null ->
+                            "${parent.firstName} ${parent.lastName} & ${existingOtherParent.firstName} ${existingOtherParent.lastName} are biological parents of ${child.firstName} ${child.lastName} (Policy 1 confirmed close-family birth — no marriage link)"
+                        isUnmarriedCoParentBridge ->
+                            "${parent.firstName} ${parent.lastName} is biological $role of ${child.firstName} ${child.lastName} " +
+                                "(Unmarried co-parent bridge with ${existingOtherParent!!.firstName} ${existingOtherParent.lastName} — no marriage link)"
+                        else ->
+                            "${parent.firstName} ${parent.lastName} is $role of ${child.firstName} ${child.lastName}"
+                    }
+                }
             }
 
             MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR -> {

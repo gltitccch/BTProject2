@@ -317,6 +317,10 @@ class RelationshipReportActivity : AppCompatActivity() {
         val tvLegalDesc = findViewById<TextView>(R.id.tvLegalDescription)
         val tvLegalArticle = findViewById<TextView>(R.id.tvLegalArticle)
 
+        val naturalSummary = if (result.isBiologicalBloodRelated) {
+            com.example.btproject2.engine.RelationshipExplainer.buildNaturalSummary(result)
+        } else null
+
         val deg = result.degreeOfConsanguinity
         val ord = getOrdinal(deg)
         when {
@@ -324,16 +328,12 @@ class RelationshipReportActivity : AppCompatActivity() {
                 tvLegalBadge.text = "CLOSE BLOOD · MARRIAGE NOT ALLOWED ($deg°)"
                 tvLegalBadge.setBackgroundResource(R.drawable.badge_pill_dark)
                 tvLegalBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.danger))
-                tvLegalTitle.text = "Close Blood Relatives ($deg$ord Degree) — Marriage Not Allowed"
-                tvLegalDesc.text = if (result.relationshipCategory.equals("Lineal", ignoreCase = true)) {
-                    "${pA.firstName} and ${pB.firstName} are connected directly up or down the same bloodline (${maxOf(result.distanceA, result.distanceB)} step(s) apart, $deg$ord degree). Under Philippine law, direct ancestors and descendants can never marry."
-                } else {
-                    "${pA.firstName} and ${pB.firstName} are within the 1st–4th Degree close-blood circle ($deg$ord Civil Degree: ${result.distanceA} step(s) up + ${result.distanceB} step(s) down). Under Philippine law, marriage between relatives within the 4th degree is strictly not allowed."
-                }
+                tvLegalTitle.text = naturalSummary?.lawTitle ?: "Close Blood Relatives ($deg$ord Degree) — Marriage Not Allowed"
+                tvLegalDesc.text = naturalSummary?.lawDescription ?: result.legalDescription
                 tvLegalArticle.text = if (result.secondaryRelationships.isNotEmpty()) {
                     "Civil Code Arts. 963–966 · Family Code Art. 37 & ${result.secondaryRelationships.joinToString(", ") { it.legalArticle }}"
                 } else {
-                    "Family Code Arts. 37–38 · Roman Civil Method (Civil Code Arts. 963–966)"
+                    naturalSummary?.lawReference ?: "Family Code Arts. 37–38 · Civil Code Arts. 963–966"
                 }
             }
             result.isBiologicalBloodRelated && deg > 4 && result.relationshipCategory.equals("Lineal", ignoreCase = true) -> {
@@ -370,7 +370,7 @@ class RelationshipReportActivity : AppCompatActivity() {
                     val secFirst = blockingSec.first()
                     "${pA.firstName} and ${pB.firstName} share a distant ancestor ($deg$ord Civil Degree), AND hold a separate legal status that blocks marriage: ${secFirst.explanation}"
                 } else {
-                    "${pA.firstName} and ${pB.firstName} share a common family ancestor (${result.distanceA} step(s) up + ${result.distanceB} step(s) down = $deg$ord Civil Degree), placing them outside the 4th-degree close-family marriage limit."
+                    naturalSummary?.lawDescription ?: "${pA.firstName} and ${pB.firstName} are $deg$ord civil degree blood relatives, placing them outside the 4th-degree close-family marriage limit."
                 }
                 tvLegalArticle.text = if (result.isMarriageProhibited && blockingSec.isNotEmpty()) {
                     "Civil Code Arts. 963–966 · Family Code ${blockingSec.joinToString(", ") { it.legalArticle }}"
@@ -486,17 +486,23 @@ class RelationshipReportActivity : AppCompatActivity() {
         if (result.isBiologicalBloodRelated && result.commonAncestor != null) {
             tvMrcaSectionTitle?.text = "CLOSEST SHARED ANCESTOR"
             tvMrcaName.text = "★ ${result.commonAncestorDisplayName}"
-            tvMrcaGen.text = "${result.distanceA} generation(s) from ${pA.firstName} • ${result.distanceB} generation(s) from ${pB.firstName} (Sum = ${result.degreeOfConsanguinity}°)"
+            val genWordA = if (result.distanceA == 1) "generation" else "generations"
+            val genWordB = if (result.distanceB == 1) "generation" else "generations"
+            tvMrcaGen.text = "${result.distanceA} $genWordA from ${pA.firstName} • ${result.distanceB} $genWordB from ${pB.firstName} (Sum = ${result.degreeOfConsanguinity}°)"
         } else if (isAffinity && result.commonAncestor != null) {
             val ca = result.commonAncestor
             tvMrcaSectionTitle?.text = "CONNECTING FAMILY MEMBER"
             tvMrcaName.text = "${ca.firstName} ${ca.lastName} (Marriage Link)".trim()
-            tvMrcaGen.text = "${result.distanceA} step(s) from ${pA.firstName} • ${result.distanceB} step(s) from ${pB.firstName} (0% Biological Blood)"
+            val stepWordA = if (result.distanceA == 1) "step" else "steps"
+            val stepWordB = if (result.distanceB == 1) "step" else "steps"
+            tvMrcaGen.text = "${result.distanceA} $stepWordA from ${pA.firstName} • ${result.distanceB} $stepWordB from ${pB.firstName} (0% Biological Blood)"
         } else if (!result.isBiologicalBloodRelated && result.commonAncestor != null) {
             val ca = result.commonAncestor
             tvMrcaSectionTitle?.text = "CONNECTING FAMILY MEMBER"
             tvMrcaName.text = "${ca.firstName} ${ca.lastName}".trim()
-            tvMrcaGen.text = "${result.distanceA} step(s) from ${pA.firstName} • ${result.distanceB} step(s) from ${pB.firstName} (0% Biological Blood)"
+            val stepWordA = if (result.distanceA == 1) "step" else "steps"
+            val stepWordB = if (result.distanceB == 1) "step" else "steps"
+            tvMrcaGen.text = "${result.distanceA} $stepWordA from ${pA.firstName} • ${result.distanceB} $stepWordB from ${pB.firstName} (0% Biological Blood)"
         } else {
             tvMrcaSectionTitle?.text = if (result.isRelated) "FAMILY CONNECTION" else "ANCESTOR CHECK"
             tvMrcaName.text = "No Shared Biological Ancestor"
@@ -507,9 +513,15 @@ class RelationshipReportActivity : AppCompatActivity() {
             }
         }
 
-        // 7. Natural Language Explanation + Metrics Summary
+        // 7. Natural Language Explanation + Metrics Summary (Unified with Generation Explorer)
         val enrichedExplanation = buildString {
-            append(result.explanation)
+            if (naturalSummary != null) {
+                append(naturalSummary.twoWayRole)
+                append("\n\n")
+                append(naturalSummary.plainStory)
+            } else {
+                append(result.explanation)
+            }
             if (result.compoundRoles.isNotEmpty()) {
                 append("\n\nCombined Family Paths: ${result.compoundRoles.joinToString(" + ")}")
             }

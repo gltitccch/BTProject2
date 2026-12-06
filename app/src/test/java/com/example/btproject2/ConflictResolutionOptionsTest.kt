@@ -18,13 +18,26 @@ class ConflictResolutionOptionsTest {
     private val scanner = ConflictScanner()
 
     @Test
-    fun `parent child age gap generates 3 dynamic options including legal adoption`() {
+    fun `parent child age gap generates 3 dynamic options including legal adoption when RA 11642 eligible`() {
+        // Mariana (b. 1987) is married to Camila's biological father Carlos (b. 1974),
+        // making her a step-mother eligible for the RA 11642 Sec. 21(a) 16-year gap waiver.
+        val carlos = Person(
+            id = "p_carlos",
+            firstName = "Carlos",
+            lastName = "Bugarin",
+            gender = "Male",
+            birthDate = "1974-03-10",
+            spouseId = "p_mariana",
+            maritalStatus = "Married"
+        )
         val mariana = Person(
             id = "p_mariana",
             firstName = "Mariana",
             lastName = "Bugarin",
             gender = "Female",
-            birthDate = "1987-05-12"
+            birthDate = "1987-05-12",
+            spouseId = "p_carlos",
+            maritalStatus = "Married"
         )
         val camila = Person(
             id = "p_camila",
@@ -32,18 +45,15 @@ class ConflictResolutionOptionsTest {
             lastName = "Bugarin",
             gender = "Female",
             birthDate = "1998-09-20",
+            fatherId = "p_carlos",
             motherId = "p_mariana"
         )
 
-        val conflicts = scanner.scanAll(listOf(mariana, camila))
-        assertEquals(1, conflicts.size)
-
-        val conflict = conflicts.first()
-        assertEquals("invalid_parent_child", conflict.type)
-        assertEquals("motherId", conflict.field)
+        val conflicts = scanner.scanAll(listOf(carlos, mariana, camila))
+        val conflict = conflicts.first { it.type == "invalid_parent_child" && it.field == "motherId" }
         assertEquals("p_mariana", conflict.relatedPersonId)
 
-        // Verify that 3 dynamic options are generated
+        // Verify that 3 dynamic options are generated (Unlink, Mark as Legal Adoption, Edit Profile)
         assertEquals(3, conflict.options.size)
 
         val unlinkOpt = conflict.options.find { it.actionType == ConflictScanner.ResolutionActionType.UNLINK }
@@ -57,24 +67,45 @@ class ConflictResolutionOptionsTest {
         assertEquals("motherRelationshipType", adoptiveOpt?.targetField)
         assertEquals("Adoptive", adoptiveOpt?.targetValue)
         assertTrue("Option tag should indicate legal adoption", adoptiveOpt?.tag?.contains("Adoption") == true)
+
+        // Non-step-parent 11-year gap must NOT illegally suggest SET_ADOPTIVE under RA 11642 Sec. 21(a)
+        val unmarriedMariana = mariana.copy(spouseId = null, maritalStatus = "Single")
+        val camilaNoDad = camila.copy(fatherId = null)
+        val nonStepConflict = scanner.scanAll(listOf(unmarriedMariana, camilaNoDad)).first()
+        assertFalse(
+            "Non-step-parent 11-yr gap must not offer illegal SET_ADOPTIVE option",
+            nonStepConflict.options.any { it.actionType == ConflictScanner.ResolutionActionType.SET_ADOPTIVE }
+        )
     }
 
     @Test
-    fun `setting adoptive relationship type bypasses biological gestation limit under RA 8552`() {
+    fun `setting adoptive relationship type bypasses biological gestation limit under RA 11642 step-parent waiver`() {
+        val carlos = Person(
+            id = "p_carlos",
+            firstName = "Carlos",
+            lastName = "Bugarin",
+            gender = "Male",
+            birthDate = "1974-03-10",
+            spouseId = "p_mariana",
+            maritalStatus = "Married"
+        )
         val mariana = Person(
             id = "p_mariana",
             firstName = "Mariana",
             lastName = "Bugarin",
             gender = "Female",
-            birthDate = "1987-05-12"
+            birthDate = "1987-05-12",
+            spouseId = "p_carlos",
+            maritalStatus = "Married"
         )
-        // Biological child with 11 year age gap -> fails validation
+        // Biological child with 11 year age gap -> fails biological validation
         val bioCamila = Person(
             id = "p_camila",
             firstName = "Camila",
             lastName = "Bugarin",
             gender = "Female",
             birthDate = "1998-09-20",
+            fatherId = "p_carlos",
             motherId = "p_mariana",
             motherRelationshipType = "Biological"
         )
@@ -83,20 +114,31 @@ class ConflictResolutionOptionsTest {
             parent = mariana,
             child = bioCamila,
             role = "mother",
-            allPersons = listOf(mariana, bioCamila)
+            allPersons = listOf(carlos, mariana, bioCamila)
         )
         assertFalse("Biological 11-yr gap must fail biological validation", bioCheck.isValid)
         assertTrue(bioCheck.errors.any { it.title.contains("Biologically Impossible Age Gap") })
 
-        // Adopted daughter with 11 year gap -> passes under Philippine Adoption Law (RA 8552)
+        // Adopted step-daughter with 11 year gap -> passes under RA 11642 Sec. 21(a) step-parent waiver
         val adoptedCamila = bioCamila.copy(motherRelationshipType = "Adoptive")
         val adoptedCheck = FamilyLinkValidator.validateParentChild(
             parent = mariana,
             child = adoptedCamila,
             role = "mother",
-            allPersons = listOf(mariana, adoptedCamila)
+            allPersons = listOf(carlos, mariana, adoptedCamila)
         )
-        assertTrue("Adoptive daughter must be exempt from natural gestation age limit", adoptedCheck.isValid)
+        assertTrue("Adoptive step-daughter must be exempt from 16-yr gap under RA 11642 Sec. 21(a)", adoptedCheck.isValid)
+
+        // Non-step-parent 11-year adoptive gap -> MUST FAIL under RA 11642 Sec. 21(a)
+        val nonStepMariana = mariana.copy(spouseId = null, maritalStatus = "Single")
+        val nonStepCamila = adoptedCamila.copy(fatherId = null)
+        val nonStepCheck = FamilyLinkValidator.validateParentChild(
+            parent = nonStepMariana,
+            child = nonStepCamila,
+            role = "mother",
+            allPersons = listOf(nonStepMariana, nonStepCamila)
+        )
+        assertFalse("Non-step-parent 11-yr gap must be blocked under RA 11642 Sec. 21(a)", nonStepCheck.isValid)
     }
 
     @Test

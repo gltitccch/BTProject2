@@ -79,7 +79,9 @@ object KinTraceModalDialog {
             tLower.contains("blocked") ||
             tLower.contains("cannot") ||
             tLower.contains("failed") ||
-            tLower.contains("limit")
+            tLower.contains("limit") ||
+            tLower.contains("legally unacceptable") ||
+            tLower.contains("pedigree collapse")
 
         val autoIcon = when {
             tLower.contains("sign out") || pLower.contains("sign out") -> "🚪"
@@ -97,6 +99,7 @@ object KinTraceModalDialog {
         val autoKicker = when {
             tLower.contains("sign out") || pLower.contains("sign out") -> "ACCOUNT SESSION"
             isDestructiveAction -> "CONFIRM ACTION"
+            tLower.contains("legally unacceptable") || tLower.contains("pedigree collapse") -> "LEGALLY UNACCEPTABLE UNION"
             tLower.contains("quota") || tLower.contains("capacity") -> "CLAN CAPACITY UPDATE"
             tLower.contains("invite") || tLower.contains("code") -> "CLAN ACCESS"
             tLower.contains("password") || tLower.contains("email") || tLower.contains("security") -> "ACCOUNT SECURITY"

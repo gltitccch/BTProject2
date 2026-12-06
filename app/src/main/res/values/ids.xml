@@ -7,4 +7,6 @@
     <item name="btnExportTree" type="id" />
     <item name="btnExportTreeShortcut" type="id" />
     <item name="tvTreePillBadge" type="id" />
+    <item name="btnSwapTracePersons" type="id" />
+    <item name="cardSelectPersonB" type="id" />
 </resources>

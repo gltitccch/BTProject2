@@ -56,14 +56,52 @@ object TreeGridLayoutEngine {
         val activeIndex: Int,
         val activeFormerId: String?,
         val activeUnionKey: String?,
-        val collapsedLabel: String
+        val collapsedLabel: String,
+        val actionLabel: String = collapsedLabel
+    )
+
+    data class ExtraCoParentEntry(
+        val otherParent: Person,
+        val otherUnitId: String,
+        val sharedChildCount: Int,
+        val hasFamilyClan: Boolean,
+        val clanSurname: String
+    )
+
+    data class ExtraCoParentWingSpec(
+        val hubPersonId: String,
+        val unitId: String,
+        val side: WingSide,
+        val genRow: Int,
+        val entries: List<ExtraCoParentEntry>,
+        val activeIndex: Int,
+        val activeOtherParentId: String,
+        val pillLabel: String
+    )
+
+    data class ConnectedClanSummary(
+        val clanKey: String,
+        val surname: String,
+        val memberCount: Int,
+        val bridgePersonId: String,
+        val bridgePersonName: String,
+        val isHomeClan: Boolean,
+        val isOpen: Boolean,
+        val attachSide: WingSide,
+        val isUnmarriedCoParentClan: Boolean = false
     )
 
     data class RevealStateResult(
         val unfoldedClans: Set<String>,
         val foldedUnions: Set<String>,
         val expandedFormerWingHubIds: Set<String>,
-        val activeFormerIndexByHub: Map<String, Int>
+        val activeFormerIndexByHub: Map<String, Int>,
+        val clanGenDepthByKey: Map<String, Int> = emptyMap(),
+        val clanSiblingPageByKey: Map<String, Int> = emptyMap(),
+        val unfoldedPaginatedChildUnions: Set<String> = emptySet(),
+        val foldedHomeClans: Set<String> = emptySet(),
+        val activeCoParentIndexByHub: Map<String, Int> = emptyMap(),
+        val fullExpandedClanKeys: Set<String> = emptySet()
     )
 
     data class GridNodePlacement(
@@ -97,7 +135,9 @@ object TreeGridLayoutEngine {
         val surname: String,
         val memberCount: Int,
         val bridgePersonId: String,
-        val isUnfolded: Boolean
+        val isUnfolded: Boolean,
+        val attachSide: WingSide = WingSide.RIGHT,
+        val isHomeClan: Boolean = false
     )
 
     data class ClanHighlightBox(
@@ -106,8 +146,411 @@ object TreeGridLayoutEngine {
         val minGenRow: Int,
         val maxGenRow: Int,
         val minColSlot: Float,
-        val maxColSlot: Float
+        val maxColSlot: Float,
+        val attachSide: WingSide = WingSide.RIGHT
     )
+
+    data class UnmarriedCoParentUnionSpec(
+        val pairKey: String,
+        val fatherId: String,
+        val motherId: String,
+        val leftParentId: String,
+        val rightParentId: String,
+        val parentGenRow: Int,
+        val childIds: List<String>,
+        val midColSlot: Float,
+        val unionKey: String = pairKey,
+        val hasChildren: Boolean = childIds.isNotEmpty(),
+        val isFolded: Boolean = false,
+        val hiddenDescendantCount: Int = 0,
+        val busLaneOffsetIndex: Int = 0
+    )
+
+    data class ClanPaginationControlSpec(
+        val clanKey: String,
+        val surname: String,
+        val attachSide: WingSide,
+        val bridgePersonId: String,
+        val topAncestorUnitId: String?,
+        val topAncestorCenterCol: Float?,
+        val topAncestorGenRow: Int?,
+        val parentAnchorUnitId: String?,
+        val parentAnchorCenterCol: Float?,
+        val parentAnchorGenRow: Int?,
+        val siblingPillCol: Float?,
+        val siblingPillGenRow: Int?,
+        val currentGenDepth: Int,
+        val maxGenDepth: Int,
+        val hasMoreAncestors: Boolean,
+        val totalSiblings: Int,
+        val currentSiblingPage: Int,
+        val totalSiblingPages: Int,
+        val shownMemberCount: Int,
+        val totalMemberCount: Int,
+        val isFullExpanded: Boolean = false,
+        val hiddenSideMemberCount: Int = 0
+    )
+
+    data class ConsanguineousUnionSpec(
+        val childId: String,
+        val closeParentId: String,
+        val farParentId: String,
+        val isSameGenParents: Boolean,
+        val isPedigreeCollapse: Boolean,
+        val badgeLabel: String
+    )
+
+    data class SecondaryBioParentEdge(
+        val parentId: String,
+        val childId: String,
+        val isProhibitedUnmarried: Boolean = false
+    )
+
+    /**
+     * Vertical segment obstacle (e.g., couple heart stem, solo parent drop, or child drop leg)
+     * consumed by [pickObstacleAwareCorridor] to prevent avoidable line crossings.
+     */
+    data class VerticalStemObstacle(
+        val x: Float,
+        val minY: Float,
+        val maxY: Float
+    )
+
+    /**
+     * Horizontal bus bar obstacle consumed by [pickObstacleAwareCorridor] to keep jogs clear
+     * and compute exact schematic bridge cutouts on unavoidable cross-generation overpasses.
+     */
+    data class HorizontalBarObstacle(
+        val minX: Float,
+        val maxX: Float,
+        val y: Float
+    )
+
+    data class CorridorRouteResult(
+        val corridorX: Float,
+        val jogY: Float,
+        val crossedHorizontalBars: List<HorizontalBarObstacle>
+    )
+
+    /**
+     * Single-source safe horizontal turn height (`busY`) for orthogonal parent->child lines.
+     * When one or more intermediate generation rows sit between [startY] and [endY], places the
+     * horizontal turn strictly BELOW the lowest intermediate row's caption bottom ([maxIntermediateBottomY])
+     * and strictly ABOVE the child's top clearance ([endY]), so cross-generation lines never cut
+     * horizontally through intermediate circles or name labels.
+     */
+    fun computeSafeCrossGenBusY(
+        startY: Float,
+        endY: Float,
+        maxIntermediateBottomY: Float?,
+        topMargin: Float = 14f,
+        bottomMargin: Float = 14f
+    ): Float {
+        if (maxIntermediateBottomY == null || maxIntermediateBottomY <= startY) {
+            return (startY + endY) / 2f
+        }
+        val minSafeY = maxIntermediateBottomY + topMargin
+        val maxSafeY = maxOf(minSafeY, endY - bottomMargin)
+        return ((maxIntermediateBottomY + endY) / 2f).coerceIn(minSafeY, maxSafeY)
+    }
+
+    /**
+     * Single-source obstacle-aware orthogonal grid corridor router shared across Interactive Tree
+     * and Bloodline Trace. Scores vertical grid gutters against ALL intermediate nodes, existing
+     * vertical parent/child stems (eliminating heart-stem crossings), and horizontal family buses.
+     */
+    fun pickObstacleAwareCorridor(
+        farX: Float,
+        farStartY: Float,
+        targetX: Float,
+        barY: Float,
+        blockingNodeXs: List<Float>,
+        verticalStems: List<VerticalStemObstacle>,
+        horizontalBars: List<HorizontalBarObstacle>,
+        nodeClearance: Float,
+        stemClearance: Float,
+        outerPad: Float,
+        preferredJogY: Float
+    ): CorridorRouteResult {
+        val minJog = farStartY + 6f
+        val maxJog = maxOf(minJog, barY - 12f)
+        // Keep the horizontal jog strictly ABOVE any parent-row horizontal bus bar right under farStartY
+        val firstBarBelowFar = horizontalBars
+            .filter { it.y > farStartY + 2f && it.y < barY - 6f }
+            .minOfOrNull { it.y }
+        val safeJogY = if (firstBarBelowFar != null && firstBarBelowFar - 10f >= minJog) {
+            minOf(preferredJogY, firstBarBelowFar - 10f).coerceIn(minJog, maxJog)
+        } else {
+            preferredJogY.coerceIn(minJog, maxJog)
+        }
+
+        val sortedNodes = blockingNodeXs.sorted()
+        val relevantStems = verticalStems.filter { s -> s.maxY >= safeJogY - 4f && s.minY <= barY + 4f }
+        val allXForBounds = (sortedNodes + relevantStems.map { it.x } + listOf(farX, targetX)).sorted()
+        val leftOuter = (allXForBounds.firstOrNull() ?: farX) - outerPad
+        val rightOuter = (allXForBounds.lastOrNull() ?: farX) + outerPad
+
+        val candidates = linkedSetOf<Float>()
+        candidates.add(farX)
+        candidates.add(leftOuter)
+        candidates.add(rightOuter)
+
+        // Add open grid gutters between intermediate nodes (midpoint + left/right stem-cleared sub-gutters)
+        if (sortedNodes.isNotEmpty()) {
+            candidates.add(sortedNodes.first() - outerPad)
+            candidates.add(sortedNodes.last() + outerPad)
+            for (i in 0 until sortedNodes.lastIndex) {
+                val leftNode = sortedNodes[i]
+                val rightNode = sortedNodes[i + 1]
+                val gap = rightNode - leftNode
+                if (gap >= nodeClearance * 1.65f) {
+                    val mid = (leftNode + rightNode) / 2f
+                    candidates.add(mid)
+                    if (gap >= nodeClearance * 2f + stemClearance * 2.2f) {
+                        candidates.add(mid - stemClearance - 4f)
+                        candidates.add(mid + stemClearance + 4f)
+                    }
+                    val leftGutter = leftNode + nodeClearance + 6f
+                    val rightGutter = rightNode - nodeClearance - 6f
+                    if (leftGutter < rightGutter) {
+                        candidates.add(leftGutter)
+                        candidates.add(rightGutter)
+                    }
+                }
+            }
+        }
+        // Also test clean flanking lanes just left/right of farX (staying strictly on farX's side of any couple heart stem)
+        candidates.add(farX - stemClearance * 2.2f)
+        candidates.add(farX + stemClearance * 2.2f)
+
+        val eps = 2f
+        val unitScale = outerPad.coerceAtLeast(24f)
+        fun scoreCandidate(candX: Float): Float {
+            var score = 0f
+            // 1. Hard penalty if vertical shaft collides with any intermediate node circle/caption
+            val nodeHits = sortedNodes.count { kotlin.math.abs(it - candX) < nodeClearance }
+            score += nodeHits * (1_000f * unitScale)
+
+            // 2. Huge penalty if the horizontal jog (farX -> candX at safeJogY) crosses ANY vertical parent stem
+            //    (e.g., Rizaldy Sr. ♥ Jocelyn's vertical heart drop stem!)
+            val jogMinX = minOf(farX, candX)
+            val jogMaxX = maxOf(farX, candX)
+            if (jogMaxX - jogMinX > eps) {
+                val jogStemCrosses = verticalStems.count { s ->
+                    s.x > jogMinX + eps && s.x < jogMaxX - eps &&
+                        safeJogY >= s.minY - 2f && safeJogY <= s.maxY + 2f
+                }
+                score += jogStemCrosses * (200f * unitScale)
+
+                // Avoid riding horizontally right on top of an existing horizontal bar
+                val jogBarOverlaps = horizontalBars.count { b ->
+                    kotlin.math.abs(b.y - safeJogY) < 8f &&
+                        !(jogMaxX < b.minX || jogMinX > b.maxX)
+                }
+                score += jogBarOverlaps * (50f * unitScale)
+            }
+
+            // 3. Strong penalty if vertical shaft overlaps an existing vertical stem
+            val shaftStemHits = relevantStems.count { s ->
+                kotlin.math.abs(s.x - candX) < stemClearance
+            }
+            score += shaftStemHits * (80f * unitScale)
+
+            // 4. Mild preference for fewer horizontal family bus bars crossed (equivalent to ~0.9 col detour)
+            //    so nearby 0-crossing edges win while deep-tree cases pick the cleanest local gutter + bridge cutout
+            val crossedBars = horizontalBars.count { b ->
+                b.y > safeJogY + 3f && b.y < barY - 3f &&
+                    candX >= b.minX - 2f && candX <= b.maxX + 2f
+            }
+            score += crossedBars * (1.8f * unitScale)
+
+            // 5. Smooth geometric distance tie-breaker
+            score += kotlin.math.abs(candX - farX) * 0.65f + kotlin.math.abs(candX - targetX) * 0.35f
+            return score
+        }
+
+        val bestX = candidates.minByOrNull { scoreCandidate(it) } ?: leftOuter
+        val crossed = horizontalBars
+            .filter { b ->
+                b.y > safeJogY + 3f && b.y < barY - 3f &&
+                    bestX >= b.minX - 2f && bestX <= b.maxX + 2f
+            }
+            .sortedBy { it.y }
+
+        return CorridorRouteResult(
+            corridorX = bestX,
+            jogY = safeJogY,
+            crossedHorizontalBars = crossed
+        )
+    }
+
+    /**
+     * Deterministic zero-crossing planar bus-lane solver for a single generation row.
+     * Enforces:
+     * 1. Parent-Stem Clearance: If Bus A's horizontal span passes across Bus B's parent stem `dropX`,
+     *    Bus B MUST sit on a strictly higher shelf (`lane(B) < lane(A)`).
+     * 2. Child-Drop Clearance: If Bus A's horizontal span passes across any of Bus B's downward child drops `childX`,
+     *    Bus A MUST sit on a strictly higher shelf (`lane(A) < lane(B)`).
+     * 3. Neighbor Separation: Distinct buses on the same shelf keep >= 0.35 column separation so adjacent
+     *    households never visually fuse into one unbroken bar.
+     */
+    internal fun solvePlanarBusLanesForRow(
+        buses: List<UnionPlacement>,
+        nodeByPersonId: Map<String, GridNodePlacement>,
+        unmarriedBuses: List<UnmarriedCoParentUnionSpec> = emptyList()
+    ): Map<String, Int> {
+        if (buses.isEmpty() && unmarriedBuses.isEmpty()) return emptyMap()
+
+        data class BusGeom(
+            val unionKey: String,
+            val dropXs: List<Float>,
+            val childXs: List<Float>,
+            val spanMin: Float,
+            val spanMax: Float,
+            val padMin: Float,
+            val padMax: Float,
+            val isInnerCoupleHeart: Boolean
+        )
+
+        val geoms = mutableListOf<BusGeom>()
+        buses.forEach { up ->
+            val kXs = up.childIds.mapNotNull { cid ->
+                (nodeByPersonId[cid] ?: nodeByPersonId[canon(cid)])?.colSlot
+            }
+            if (kXs.isEmpty()) return@forEach
+            val sMin = minOf(up.midColSlot, kXs.minOrNull()!!)
+            val sMax = maxOf(up.midColSlot, kXs.maxOrNull()!!)
+            geoms.add(
+                BusGeom(
+                    unionKey = up.unionKey,
+                    dropXs = listOf(up.midColSlot),
+                    childXs = kXs,
+                    spanMin = sMin,
+                    spanMax = sMax,
+                    padMin = sMin - 0.35f,
+                    padMax = sMax + 0.35f,
+                    isInnerCoupleHeart = up.leftPersonId != up.rightPersonId && up.unionKey.endsWith("__main")
+                )
+            )
+        }
+        unmarriedBuses.forEach { uu ->
+            if (uu.isFolded || uu.childIds.isEmpty()) return@forEach
+            val kXs = uu.childIds.mapNotNull { cid ->
+                (nodeByPersonId[cid] ?: nodeByPersonId[canon(cid)])?.colSlot
+            }
+            if (kXs.isEmpty()) return@forEach
+            val lCol = (nodeByPersonId[uu.leftParentId] ?: nodeByPersonId[canon(uu.leftParentId)])?.colSlot ?: uu.midColSlot
+            val rCol = (nodeByPersonId[uu.rightParentId] ?: nodeByPersonId[canon(uu.rightParentId)])?.colSlot ?: uu.midColSlot
+            // Inner-side drop stems sit slightly inside each parent when co-parents also have solo unions/bubbles
+            val lStem = if (rCol > lCol + 0.3f) lCol + 0.16f else lCol
+            val rStem = if (rCol > lCol + 0.3f) rCol - 0.16f else rCol
+            val allDrops = listOf(lStem, rStem)
+            val sMin = minOf(lStem, rStem, kXs.minOrNull()!!)
+            val sMax = maxOf(lStem, rStem, kXs.maxOrNull()!!)
+            geoms.add(
+                BusGeom(
+                    unionKey = uu.unionKey,
+                    dropXs = allDrops,
+                    childXs = kXs,
+                    spanMin = sMin,
+                    spanMax = sMax,
+                    padMin = sMin - 0.35f,
+                    padMax = sMax + 0.35f,
+                    isInnerCoupleHeart = true
+                )
+            )
+        }
+        if (geoms.isEmpty()) return emptyMap()
+
+        val n = geoms.size
+        val adj = Array(n) { mutableSetOf<Int>() } // edge u -> v means lane(u) < lane(v) (u sits ABOVE v)
+        val eps = 0.04f
+
+        for (a in 0 until n) {
+            val gA = geoms[a]
+            for (b in 0 until n) {
+                if (a == b) continue
+                val gB = geoms[b]
+                // Constraint 1: Bus A's horizontal bar spans strictly across any of Bus B's parent drop stems -> B above A
+                if (gB.dropXs.any { dx -> gA.spanMin + eps < dx && dx < gA.spanMax - eps }) {
+                    adj[b].add(a)
+                }
+                // Constraint 2: Bus A's horizontal bar spans strictly across any of Bus B's child drops -> A above B
+                if (gB.childXs.any { cx -> gA.spanMin + eps < cx && cx < gA.spanMax - eps }) {
+                    adj[a].add(b)
+                }
+            }
+        }
+
+        // Break any contradictory 2-cycle (only possible under manual user Organize drags) preferring outer solo/former above heart
+        for (a in 0 until n) {
+            for (b in (a + 1) until n) {
+                if (b in adj[a] && a in adj[b]) {
+                    if (geoms[a].isInnerCoupleHeart && !geoms[b].isInnerCoupleHeart) {
+                        adj[a].remove(b)
+                    } else {
+                        adj[b].remove(a)
+                    }
+                }
+            }
+        }
+
+        val inDeg = IntArray(n)
+        for (u in 0 until n) {
+            for (v in adj[u]) inDeg[v]++
+        }
+
+        val topoOrder = ArrayList<Int>(n)
+        val placed = BooleanArray(n)
+        while (topoOrder.size < n) {
+            val ready = (0 until n).filter { !placed[it] && inDeg[it] == 0 }
+            val pick = if (ready.isNotEmpty()) {
+                ready.minWith(
+                    compareBy<Int> { if (geoms[it].isInnerCoupleHeart) 1 else 0 }
+                        .thenBy { geoms[it].spanMin }
+                )
+            } else {
+                // Cycle fallback: pick unplaced node with smallest in-degree, preferring outer buses above inner heart
+                (0 until n).filter { !placed[it] }.minWith(
+                    compareBy<Int> { inDeg[it] }
+                        .thenBy { if (geoms[it].isInnerCoupleHeart) 1 else 0 }
+                        .thenBy { geoms[it].spanMin }
+                )
+            }
+            placed[pick] = true
+            topoOrder.add(pick)
+            for (v in adj[pick]) {
+                inDeg[v] = (inDeg[v] - 1).coerceAtLeast(0)
+            }
+        }
+
+        val assignedLane = IntArray(n) { 0 }
+        val occupiedByLane = mutableMapOf<Int, MutableList<Pair<Float, Float>>>()
+        val predecessors = Array(n) { mutableListOf<Int>() }
+        for (u in 0 until n) {
+            for (v in adj[u]) predecessors[v].add(u)
+        }
+        val processedSet = BooleanArray(n)
+
+        for (idx in topoOrder) {
+            val g = geoms[idx]
+            var minLane = 0
+            for (pred in predecessors[idx]) {
+                if (processedSet[pred]) {
+                    minLane = maxOf(minLane, assignedLane[pred] + 1)
+                }
+            }
+            var lane = minLane
+            while (occupiedByLane[lane].orEmpty().any { (a, b) -> !(g.padMax < a || g.padMin > b) }) {
+                lane++
+            }
+            assignedLane[idx] = lane
+            occupiedByLane.getOrPut(lane) { mutableListOf() }.add(g.padMin to g.padMax)
+            processedSet[idx] = true
+        }
+
+        return (0 until n).associate { geoms[it].unionKey to assignedLane[it] }
+    }
 
     data class GridLayoutResult(
         val nodes: List<GridNodePlacement>,
@@ -121,7 +564,14 @@ object TreeGridLayoutEngine {
         val activeFoldedUnions: Set<String>,
         val allUnionKeysWithChildren: Set<String>,
         val clanKeysByBridgePerson: Map<String, String>,
-        val formerSpouseWings: List<FormerSpouseWingSpec> = emptyList()
+        val formerSpouseWings: List<FormerSpouseWingSpec> = emptyList(),
+        val consanguineousUnions: List<ConsanguineousUnionSpec> = emptyList(),
+        val secondaryBioParentEdges: List<SecondaryBioParentEdge> = emptyList(),
+        val unmarriedCoParentUnions: List<UnmarriedCoParentUnionSpec> = emptyList(),
+        val clanPaginationControls: List<ClanPaginationControlSpec> = emptyList(),
+        val connectedClans: List<ConnectedClanSummary> = emptyList(),
+        val extraCoParentWings: List<ExtraCoParentWingSpec> = emptyList(),
+        val activeFoldedHomeClans: Set<String> = emptySet()
     )
 
     private data class InternalUnit(
@@ -147,12 +597,13 @@ object TreeGridLayoutEngine {
         focalPersonId: String? = null
     ): Set<String> {
         if (persons.size <= 24) return emptySet()
-        val graph = buildStructuralUnits(persons)
+        val graph = buildStructuralUnits(persons, focalPersonId)
         val focalCanon = canon(focalPersonId).takeIf { it.isNotEmpty() }
             ?: canon(GenerationHierarchyEngine.findBestPedigreeFocalMember(persons)?.id)
             ?: canon(persons.firstOrNull()?.id)
 
-        // Protect focal lineage + top founder backbone so user always sees anchor spine cleanly
+        // Protect focal lineage + top founder backbone + unmarried co-parent shared children
+        // so both unmarried biological parents & their shared child ALWAYS start cleanly visible!
         val protectedUnits = mutableSetOf<String>()
         if (focalCanon.isNotEmpty()) {
             var curUnit = graph.personToUnitId[focalCanon]
@@ -160,6 +611,17 @@ object TreeGridLayoutEngine {
             while (curUnit != null && seen.add(curUnit)) {
                 protectedUnits.add(curUnit)
                 curUnit = graph.parentUnitOf[curUnit]
+            }
+        }
+        graph.unmarriedCoParentBridges.forEach { br ->
+            protectedUnits.add(br.primaryUnitId)
+            protectedUnits.add(br.otherUnitId)
+            protectedUnits.addAll(br.sharedChildUnitIds)
+            var walk = graph.parentUnitOf[br.primaryUnitId]
+            val seen = mutableSetOf<String>()
+            while (walk != null && seen.add(walk)) {
+                protectedUnits.add(walk)
+                walk = graph.parentUnitOf[walk]
             }
         }
         // Protect level 0 & level 1 backbone units down toward focal
@@ -192,16 +654,25 @@ object TreeGridLayoutEngine {
     fun applyFocusFoldToggle(
         persons: List<Person>,
         targetUnionKey: String,
-        currentFoldedUnions: Set<String>
+        currentFoldedUnions: Set<String>,
+        focalPersonId: String? = null
     ): Set<String> {
         val next = currentFoldedUnions.toMutableSet()
         if (targetUnionKey in next) {
             next.remove(targetUnionKey)
-            val graph = buildStructuralUnits(persons)
+            val graph = buildStructuralUnits(persons, focalPersonId)
             val targetUnitId = graph.unionToUnitId[targetUnionKey] ?: return next
             val targetGen = graph.unitsById[targetUnitId]?.genRow ?: return next
+            // Keep both halves of the SAME unmarried co-parent household exempt from folding each other!
+            val siblingProtectedUnits = mutableSetOf(targetUnitId)
+            graph.unmarriedCoParentBridges.forEach { br ->
+                if (br.primaryUnitId == targetUnitId || br.otherUnitId == targetUnitId) {
+                    siblingProtectedUnits.add(br.primaryUnitId)
+                    siblingProtectedUnits.add(br.otherUnitId)
+                }
+            }
             graph.unitsById.values.forEach { u ->
-                if (u.genRow == targetGen) {
+                if (u.genRow == targetGen && u.unitId !in siblingProtectedUnits) {
                     u.childUnitIdsByUnion.forEach { (uKey, kids) ->
                         if (uKey != targetUnionKey && kids.isNotEmpty()) {
                             next.add(uKey)
@@ -234,9 +705,122 @@ object TreeGridLayoutEngine {
         return full.unfoldedClans to full.foldedUnions
     }
 
+    private data class ClanPaginationPlan(
+        val clan: InLawClanSpec,
+        val ancestorsByHop: Map<Int, List<String>>,
+        val maxGenDepth: Int,
+        val requestedDepth: Int,
+        val visibleAncestorUnits: List<String>,
+        val allSiblingUnits: List<String>,
+        val visibleSiblingUnits: List<String>,
+        val currentSiblingPage: Int,
+        val totalSiblingPages: Int,
+        val visibleUnitIds: Set<String>
+    )
+
+    private fun buildClanPaginationPlan(
+        graph: StructuralGraph,
+        clan: InLawClanSpec,
+        requestedDepthRaw: Int,
+        requestedSiblingPageRaw: Int,
+        siblingsPerPage: Int
+    ): ClanPaginationPlan {
+        val bridgeCanon = canon(clan.bridgePersonId)
+        val bridgeObj = graph.byCanonId[bridgeCanon]
+        val memberSet = clan.memberUnitIds
+
+        fun directParentUnitsOfPersonInClan(p: Person): List<String> {
+            val ids = listOfNotNull(
+                p.effectiveBiologicalFatherId(),
+                p.effectiveBiologicalMotherId(),
+                p.effectiveAdoptiveFatherId(),
+                p.effectiveAdoptiveMotherId()
+            ).map { canon(it) }.filter { it.isNotEmpty() }.distinct()
+            val out = linkedSetOf<String>()
+            ids.forEach { pid ->
+                val pUid = graph.personToUnitId[pid]
+                if (pUid != null && pUid in memberSet) out.add(pUid)
+            }
+            return out.toList()
+        }
+
+        val ancestorsByHop = linkedMapOf<Int, List<String>>()
+        val seenAncestors = mutableSetOf<String>()
+        val hop1 = if (bridgeObj != null) directParentUnitsOfPersonInClan(bridgeObj) else emptyList()
+        if (hop1.isNotEmpty()) {
+            ancestorsByHop[1] = hop1
+            seenAncestors.addAll(hop1)
+            var h = 1
+            while (true) {
+                val prevUnits = ancestorsByHop[h].orEmpty()
+                val nextUnits = linkedSetOf<String>()
+                prevUnits.forEach { uId ->
+                    val u = graph.unitsById[uId] ?: return@forEach
+                    listOfNotNull(u.primary, u.spouse).forEach { m ->
+                        directParentUnitsOfPersonInClan(m).forEach { pUid ->
+                            if (pUid !in seenAncestors) nextUnits.add(pUid)
+                        }
+                    }
+                }
+                if (nextUnits.isEmpty()) break
+                h++
+                ancestorsByHop[h] = nextUnits.toList()
+                seenAncestors.addAll(nextUnits)
+            }
+        }
+
+        val maxGenDepth = ancestorsByHop.keys.maxOrNull() ?: 0
+        val requestedDepth = if (maxGenDepth == 0) 0 else requestedDepthRaw.coerceIn(1, maxGenDepth)
+
+        // Direct siblings of the bridge person under hop-1 parent unit(s), sorted by PSA birth order
+        val sibSet = linkedSetOf<String>()
+        hop1.forEach { pUid ->
+            val pu = graph.unitsById[pUid] ?: return@forEach
+            pu.childUnitIdsByUnion.values.flatten().forEach { cUid ->
+                if (cUid in memberSet && cUid != clan.bridgeUnitId && cUid !in seenAncestors) {
+                    sibSet.add(cUid)
+                }
+            }
+        }
+        val allSiblingUnits = sibSet.sortedWith { a, b ->
+            val pA = graph.unitsById[a]?.primary
+            val pB = graph.unitsById[b]?.primary
+            if (pA != null && pB != null) BirthOrderEngine.compareSiblings(pA, pB) else a.compareTo(b)
+        }
+
+        val perPage = siblingsPerPage.coerceAtLeast(1)
+        val totalPages = if (allSiblingUnits.isEmpty()) 0 else (allSiblingUnits.size + perPage - 1) / perPage
+        val activePage = if (totalPages == 0) 0 else requestedSiblingPageRaw.coerceIn(0, totalPages)
+        val visibleSibs = if (activePage <= 0) {
+            emptyList()
+        } else {
+            val fromIdx = (activePage - 1) * perPage
+            val toIdx = minOf(activePage * perPage, allSiblingUnits.size)
+            if (fromIdx < toIdx) allSiblingUnits.subList(fromIdx, toIdx) else emptyList()
+        }
+
+        val visibleAncestors = (1..requestedDepth).flatMap { ancestorsByHop[it].orEmpty() }
+        val visibleSet = linkedSetOf<String>()
+        visibleSet.addAll(visibleAncestors)
+        visibleSet.addAll(visibleSibs)
+
+        return ClanPaginationPlan(
+            clan = clan,
+            ancestorsByHop = ancestorsByHop,
+            maxGenDepth = maxGenDepth,
+            requestedDepth = requestedDepth,
+            visibleAncestorUnits = visibleAncestors,
+            allSiblingUnits = allSiblingUnits,
+            visibleSiblingUnits = visibleSibs,
+            currentSiblingPage = activePage,
+            totalSiblingPages = totalPages,
+            visibleUnitIds = visibleSet
+        )
+    }
+
     /**
-     * Computes complete reveal state (unfolded in-law clans, unfolded downward unions, AND
-     * any collapsed Direction-1 former-spouse outer wing + active index) for [targetPersonId].
+     * Computes complete reveal state (unfolded in-law clans, unfolded downward unions,
+     * paginated clan depth/page, AND any collapsed Direction-1 former-spouse outer wing) for [targetPersonId].
      */
     fun computeFullRevealStateForPerson(
         persons: List<Person>,
@@ -244,21 +828,88 @@ object TreeGridLayoutEngine {
         currentUnfoldedClans: Set<String>,
         currentFoldedUnions: Set<String>,
         currentExpandedFormerWingHubIds: Set<String> = emptySet(),
-        currentActiveFormerIndexByHub: Map<String, Int> = emptyMap()
+        currentActiveFormerIndexByHub: Map<String, Int> = emptyMap(),
+        currentClanGenDepthByKey: Map<String, Int> = emptyMap(),
+        currentClanSiblingPageByKey: Map<String, Int> = emptyMap(),
+        currentUnfoldedPaginatedChildUnions: Set<String> = emptySet(),
+        clanSiblingsPerPage: Int = 2,
+        focalPersonId: String? = null,
+        currentFoldedHomeClans: Set<String> = emptySet(),
+        currentActiveCoParentIndexByHub: Map<String, Int> = emptyMap(),
+        currentFullExpandedClanKeys: Set<String> = emptySet()
     ): RevealStateResult {
-        val graph = buildStructuralUnits(persons)
+        var nextActiveCoParentIdx = currentActiveCoParentIndexByHub.toMutableMap()
+        var graph = buildStructuralUnits(persons, focalPersonId, nextActiveCoParentIdx)
         val nextClans = currentUnfoldedClans.toMutableSet()
         val nextFolded = currentFoldedUnions.toMutableSet()
         val nextExpandedWings = currentExpandedFormerWingHubIds.toMutableSet()
         val nextActiveFormerIdx = currentActiveFormerIndexByHub.toMutableMap()
+        val nextClanDepth = currentClanGenDepthByKey.toMutableMap()
+        val nextClanSibPage = currentClanSiblingPageByKey.toMutableMap()
+        val nextUnfoldedPaginatedKids = currentUnfoldedPaginatedChildUnions.toMutableSet()
+        val nextFoldedHomeClans = currentFoldedHomeClans.toMutableSet()
+        val nextFullExpandedClans = currentFullExpandedClanKeys.toMutableSet()
 
         val targetCanon = canon(targetPersonId)
-        val targetUnitId = graph.personToUnitId[targetCanon]
-            ?: return RevealStateResult(nextClans, nextFolded, nextExpandedWings, nextActiveFormerIdx)
+        var targetUnitId = graph.personToUnitId[targetCanon]
+            ?: return RevealStateResult(
+                nextClans, nextFolded, nextExpandedWings, nextActiveFormerIdx,
+                nextClanDepth, nextClanSibPage, nextUnfoldedPaginatedKids,
+                nextFoldedHomeClans, nextActiveCoParentIdx, nextFullExpandedClans
+            )
 
-        // If target belongs to an in-law clan, unfold that clan automatically
+        // Scenario 5: If target belongs to an inactive extra unmarried co-parent (or their child/clan),
+        // activate that co-parent slot first and recompute the structural graph so we also auto-unfold their clan!
+        graph.unitToExtraCoParentSlot[targetUnitId]?.let { (hubId, slotIdx) ->
+            nextActiveCoParentIdx[hubId] = slotIdx
+            graph = buildStructuralUnits(persons, focalPersonId, nextActiveCoParentIdx)
+            targetUnitId = graph.personToUnitId[targetCanon] ?: targetUnitId
+        }
+
+        // If target sits in the Home family (outside any in-law clan), ensure Home clan is unfolded!
+        graph.homeClanSpec?.let { hc ->
+            if (targetUnitId in graph.primaryUnits && targetUnitId != hc.bridgeUnitId) {
+                nextFoldedHomeClans.remove(hc.clanKey)
+            }
+        }
+
+        // If target belongs to an in-law / parent clan, unfold & page directly to it automatically
         graph.unitClanKey[targetUnitId]?.let { clanKey ->
             nextClans.add(clanKey)
+            val clan = graph.inLawClans.firstOrNull { it.clanKey == clanKey }
+            if (clan != null) {
+                val probe = buildClanPaginationPlan(graph, clan, requestedDepthRaw = Int.MAX_VALUE, requestedSiblingPageRaw = 0, siblingsPerPage = clanSiblingsPerPage)
+                var matchedDirectOrSib = false
+                // 1. Check if target sits on an ancestor hop
+                probe.ancestorsByHop.forEach { (hop, uIds) ->
+                    if (targetUnitId in uIds) {
+                        nextClanDepth[clanKey] = maxOf(nextClanDepth[clanKey] ?: 1, hop)
+                        matchedDirectOrSib = true
+                    }
+                }
+                // 2. Check if target is a sibling or descendant of a sibling of the bridge person
+                var walkUid: String? = targetUnitId
+                val seenWalk = mutableSetOf<String>()
+                val unionsAlongPath = mutableListOf<String>()
+                while (walkUid != null && seenWalk.add(walkUid)) {
+                    val sibIdx = probe.allSiblingUnits.indexOf(walkUid)
+                    if (sibIdx >= 0) {
+                        val reqPage = (sibIdx / clanSiblingsPerPage.coerceAtLeast(1)) + 1
+                        nextClanSibPage[clanKey] = reqPage
+                        nextClanDepth[clanKey] = maxOf(nextClanDepth[clanKey] ?: 1, 1)
+                        nextUnfoldedPaginatedKids.addAll(unionsAlongPath)
+                        matchedDirectOrSib = true
+                        break
+                    }
+                    graph.parentUnionOf[walkUid]?.let { unionsAlongPath.add(it) }
+                    walkUid = graph.parentUnitOf[walkUid]
+                }
+                // 3. If target is a side-branch relative (e.g., grandparent's other children / aunts, uncles, cousins),
+                //    auto-expand the full clan so Search Auto-Reveal ALWAYS finds and displays them cleanly!
+                if (!matchedDirectOrSib) {
+                    nextFullExpandedClans.add(clanKey)
+                }
+            }
         }
 
         fun expandWingForFormer(unit: InternalUnit, formerPerson: Person) {
@@ -306,7 +957,11 @@ object TreeGridLayoutEngine {
             }
             curUnitId = parentUId
         }
-        return RevealStateResult(nextClans, nextFolded, nextExpandedWings, nextActiveFormerIdx)
+        return RevealStateResult(
+            nextClans, nextFolded, nextExpandedWings, nextActiveFormerIdx,
+            nextClanDepth, nextClanSibPage, nextUnfoldedPaginatedKids,
+            nextFoldedHomeClans, nextActiveCoParentIdx, nextFullExpandedClans
+        )
     }
 
     /**
@@ -320,7 +975,16 @@ object TreeGridLayoutEngine {
         autoCollapseUnclaimedInLaws: Boolean = true,
         collapseFormerSpouseWings: Boolean = false,
         expandedFormerWingHubIds: Set<String> = emptySet(),
-        activeFormerIndexByHub: Map<String, Int> = emptyMap()
+        activeFormerIndexByHub: Map<String, Int> = emptyMap(),
+        paginateUnfoldedClans: Boolean = false,
+        clanGenDepthByKey: Map<String, Int> = emptyMap(),
+        clanSiblingPageByKey: Map<String, Int> = emptyMap(),
+        clanSiblingsPerPage: Int = 2,
+        unfoldedPaginatedChildUnions: Set<String> = emptySet(),
+        focalPersonId: String? = null,
+        foldedHomeClanKeys: Set<String> = emptySet(),
+        activeCoParentIndexByHub: Map<String, Int> = emptyMap(),
+        fullExpandedClanKeys: Set<String> = emptySet()
     ): GridLayoutResult {
         if (persons.isEmpty()) {
             return GridLayoutResult(
@@ -339,7 +1003,7 @@ object TreeGridLayoutEngine {
             )
         }
 
-        val graph = buildStructuralUnits(persons)
+        val graph = buildStructuralUnits(persons, focalPersonId, activeCoParentIndexByHub)
         val eraLabels = GenerationHierarchyEngine.computeGenerationEraLabels(persons, graph.gen1Map)
 
         // Identify all union keys that have children in the full graph
@@ -416,6 +1080,12 @@ object TreeGridLayoutEngine {
             } else {
                 "${entries.size} Former Spouses"
             }
+            val actionLabel = if (entries.size == 1) {
+                val e = entries.first()
+                if (e.unionKind == UnionKind.WIDOWED) "View Late Spouse ▸" else "View Former Spouse ▸"
+            } else {
+                "View ${entries.size} Former Spouses ▸"
+            }
 
             val activeEntry = if (isExpanded) entries[activeIdx] else null
             pendingWings.add(
@@ -429,7 +1099,8 @@ object TreeGridLayoutEngine {
                     activeIndex = activeIdx,
                     activeFormerId = activeEntry?.person?.id,
                     activeUnionKey = activeEntry?.unionKey,
-                    collapsedLabel = collapsedLabel
+                    collapsedLabel = collapsedLabel,
+                    actionLabel = actionLabel
                 )
             )
         }
@@ -446,10 +1117,58 @@ object TreeGridLayoutEngine {
             visibleFormerIdsByUnit[u.unitId] = visLeft to visRight
         }
 
-        val effectiveFoldedUnions = foldedUnionIds + hiddenFormerUnionKeys
+        val effectiveFoldedUnionsMutable = (foldedUnionIds + hiddenFormerUnionKeys).toMutableSet()
+        val unmarriedBridgeByPrimaryUnit = graph.unmarriedCoParentBridges.associateBy { it.primaryUnitId }
+        val unmarriedBridgeByOtherUnit = graph.unmarriedCoParentBridges.associateBy { it.otherUnitId }
 
-        // Determine which units are hidden by downward folded unions OR collapsed former-spouse wings
-        val hiddenUnitIds = mutableSetOf<String>()
+        // Precompute progressive pagination plans for unfolded merged/in-law clans when paginateUnfoldedClans is active
+        val paginatedPlanByClanKey = linkedMapOf<String, ClanPaginationPlan>()
+        val paginatedPlanByBridgeUnit = linkedMapOf<String, ClanPaginationPlan>()
+        val paginatedAncestorUnits = mutableSetOf<String>()
+
+        if (paginateUnfoldedClans) {
+            graph.inLawClans.forEach { clan ->
+                val shouldShow = !autoCollapseUnclaimedInLaws || clan.clanKey in unfoldedClanKeys
+                if (!shouldShow) return@forEach
+                if (clan.clanKey in fullExpandedClanKeys) {
+                    // User tapped "Show All (+N More)" — reveal EVERY member & branch of this clan with zero hidden ghosts!
+                    clan.memberUnitIds.forEach { mUid ->
+                        graph.unitsById[mUid]?.childUnitIdsByUnion?.keys?.forEach { uKey ->
+                            effectiveFoldedUnionsMutable.remove(uKey)
+                        }
+                    }
+                    return@forEach
+                }
+                val reqDepth = (clanGenDepthByKey[clan.clanKey] ?: 1).coerceAtLeast(1)
+                val reqPage = (clanSiblingPageByKey[clan.clanKey] ?: 0).coerceAtLeast(0)
+                val plan = buildClanPaginationPlan(
+                    graph = graph,
+                    clan = clan,
+                    requestedDepthRaw = reqDepth,
+                    requestedSiblingPageRaw = reqPage,
+                    siblingsPerPage = clanSiblingsPerPage
+                )
+                if (plan.maxGenDepth > 0) {
+                    paginatedPlanByClanKey[clan.clanKey] = plan
+                    paginatedPlanByBridgeUnit[clan.bridgeUnitId] = plan
+                    paginatedAncestorUnits.addAll(plan.visibleAncestorUnits)
+                    // Keep every paged sibling's own downward children cleanly folded behind +N unless user tapped it open
+                    plan.visibleSiblingUnits.forEach { sibUid ->
+                        val su = graph.unitsById[sibUid] ?: return@forEach
+                        su.childUnitIdsByUnion.forEach { (uKey, kids) ->
+                            if (kids.isNotEmpty() && uKey !in unfoldedPaginatedChildUnions) {
+                                effectiveFoldedUnionsMutable.add(uKey)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val effectiveFoldedUnions: Set<String> = effectiveFoldedUnionsMutable
+
+        // Determine which units are hidden by downward folded unions, collapsed former-spouse wings,
+        // OR inactive Scenario-5 extra unmarried co-parents
+        val hiddenUnitIds = graph.suppressedExtraCoParentUnits.toMutableSet()
         fun markSubtreeHidden(unitId: String) {
             if (!hiddenUnitIds.add(unitId)) return
             val u = graph.unitsById[unitId] ?: return
@@ -465,7 +1184,10 @@ object TreeGridLayoutEngine {
             }
         }
 
-        // Determine visible roots & visible units (filtering folded in-law clans unless unfolded or autoCollapse disabled)
+        // Determine visible roots & visible units (supporting independent Home-Clan folding as well as external clans!)
+        val homeSpec = graph.homeClanSpec
+        val isHomeClanFolded = homeSpec != null && autoCollapseUnclaimedInLaws && homeSpec.clanKey in foldedHomeClanKeys
+
         val visibleUnitSet = mutableSetOf<String>()
         fun collectVisibleSubtree(unitId: String) {
             if (unitId in hiddenUnitIds || !visibleUnitSet.add(unitId)) return
@@ -476,43 +1198,78 @@ object TreeGridLayoutEngine {
                 }
             }
         }
-        graph.primaryRoots.forEach { rid -> collectVisibleSubtree(rid) }
+        if (isHomeClanFolded && homeSpec != null) {
+            collectVisibleSubtree(homeSpec.bridgeUnitId)
+        } else {
+            graph.primaryRoots.forEach { rid -> collectVisibleSubtree(rid) }
+        }
 
-        val activeClanBoxesRaw = mutableListOf<Triple<String, String, Set<String>>>()
+        // ALWAYS make BOTH unmarried biological parents (plus otherUnit's own marital children if unfolded!) visible
+        graph.unmarriedCoParentBridges.forEach { br ->
+            if (br.primaryUnitId in visibleUnitSet) {
+                collectVisibleSubtree(br.otherUnitId)
+            }
+        }
+
+        data class ActiveClanBoxSeed(
+            val clanKey: String,
+            val label: String,
+            val memberUnits: Set<String>,
+            val bridgePersonId: String,
+            val attachSide: WingSide
+        )
+        val activeClanBoxesRaw = mutableListOf<ActiveClanBoxSeed>()
         val attachedInLawSideByPrimaryChild = mutableMapOf<String, Pair<MutableList<String>, MutableList<String>>>()
         graph.inLawClans.forEach { clan ->
             val shouldShow = !autoCollapseUnclaimedInLaws || clan.clanKey in unfoldedClanKeys
             if (shouldShow) {
-                clan.rootUnitIds.forEach { rid -> collectVisibleSubtree(rid) }
-                val clanMemberUnits = clan.memberUnitIds.filter { it in visibleUnitSet }.toMutableSet()
-                clan.bridgeUnitId.takeIf { it in visibleUnitSet }?.let { clanMemberUnits.add(it) }
-                activeClanBoxesRaw.add(Triple(clan.clanKey, "${clan.surname} Clan", clanMemberUnits))
-
-                // Attach this in-law root beside its bridged child subtree so it aligns RIGHT above the bridged spouse!
-                val listPair = attachedInLawSideByPrimaryChild.getOrPut(clan.bridgeUnitId) {
-                    mutableListOf<String>() to mutableListOf()
-                }
-                if (clan.attachSide == AttachSide.RIGHT) {
-                    listPair.second.addAll(clan.rootUnitIds)
+                val plan = paginatedPlanByClanKey[clan.clanKey]
+                if (plan != null) {
+                    // Progressive paginated unfolding: add ONLY requested ancestor hops + active sibling page!
+                    plan.visibleAncestorUnits.forEach { ancUid -> visibleUnitSet.add(ancUid) }
+                    plan.visibleSiblingUnits.forEach { sibUid -> collectVisibleSubtree(sibUid) }
                 } else {
-                    listPair.first.addAll(clan.rootUnitIds)
+                    // Full clan unfolding (default for legacy callers & export)
+                    clan.rootUnitIds.forEach { rid -> collectVisibleSubtree(rid) }
+                    val listPair = attachedInLawSideByPrimaryChild.getOrPut(clan.bridgeUnitId) {
+                        mutableListOf<String>() to mutableListOf()
+                    }
+                    if (clan.attachSide == AttachSide.RIGHT) {
+                        listPair.second.addAll(clan.rootUnitIds)
+                    } else {
+                        listPair.first.addAll(clan.rootUnitIds)
+                    }
                 }
+                val clanMemberUnits = clan.memberUnitIds.filter { it in visibleUnitSet }.toMutableSet()
+                activeClanBoxesRaw.add(
+                    ActiveClanBoxSeed(
+                        clanKey = clan.clanKey,
+                        label = "${clan.surname} Clan",
+                        memberUnits = clanMemberUnits,
+                        bridgePersonId = clan.bridgePersonId,
+                        attachSide = if (clan.attachSide == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT
+                    )
+                )
             }
         }
 
         // Include any floating/orphan components not in primary or in-law clans
         val visibleRootsOrdered = mutableListOf<String>()
-        graph.primaryRoots.forEach { rid ->
-            if (rid in visibleUnitSet) visibleRootsOrdered.add(rid)
+        if (isHomeClanFolded && homeSpec != null) {
+            if (homeSpec.bridgeUnitId in visibleUnitSet) visibleRootsOrdered.add(homeSpec.bridgeUnitId)
+        } else {
+            graph.primaryRoots.forEach { rid ->
+                if (rid in visibleUnitSet) visibleRootsOrdered.add(rid)
+            }
         }
         val alreadyAttachedInLawRoots = attachedInLawSideByPrimaryChild.values.flatMap { it.first + it.second }.toSet()
         graph.disconnectedIslandRoots.forEach { rid ->
             collectVisibleSubtree(rid)
             if (rid in visibleUnitSet) visibleRootsOrdered.add(rid)
         }
-        // Fallback: if an in-law root's bridge wasn't reached via primary (e.g. folded away), render at top level if unfolded
+        // Fallback: if an unpaginated in-law root's bridge wasn't reached via primary (e.g. folded away), render at top level if unfolded
         graph.inLawClans.forEach { clan ->
-            if ((!autoCollapseUnclaimedInLaws || clan.clanKey in unfoldedClanKeys)) {
+            if (clan.clanKey !in paginatedPlanByClanKey && (!autoCollapseUnclaimedInLaws || clan.clanKey in unfoldedClanKeys)) {
                 clan.rootUnitIds.forEach { rid ->
                     if (rid in visibleUnitSet && rid !in alreadyAttachedInLawRoots && rid !in visibleRootsOrdered) {
                         visibleRootsOrdered.add(rid)
@@ -523,99 +1280,596 @@ object TreeGridLayoutEngine {
 
         // Order persons horizontally inside every visible unit cleanly:
         // [Visible former spouses left of hub] + [Left partner] + [Right partner] + [Visible former spouses right of spouse]
+        // For promoted unmarried co-parent units that are married to someone else (e.g. [Angelica ♥ Mark James] on RIGHT,
+        // or [Wife A ♥ Father] on LEFT), orient the biological co-parent on the INNER edge facing their co-parent!
         visibleUnitSet.forEach { uid ->
             val u = graph.unitsById[uid] ?: return@forEach
             val ordered = mutableListOf<String>()
-            val leftPartnerId = canon(u.primary.id)
-            val rightPartnerId = u.spouse?.let { canon(it.id) }
+            val unmarriedOtherBr = unmarriedBridgeByOtherUnit[uid]
+            val flipSpouseOrder = unmarriedOtherBr != null && u.spouse != null && (
+                (unmarriedOtherBr.otherSide == AttachSide.RIGHT && canon(unmarriedOtherBr.otherParent.id) == canon(u.spouse.id)) ||
+                    (unmarriedOtherBr.otherSide == AttachSide.LEFT && canon(unmarriedOtherBr.otherParent.id) == canon(u.primary.id))
+                )
+            val leftPartnerId = if (flipSpouseOrder) canon(u.spouse!!.id) else canon(u.primary.id)
+            val rightPartnerId = if (flipSpouseOrder) canon(u.primary.id) else u.spouse?.let { canon(it.id) }
             val (formerLeft, formerRight) = partitionFormerSpouses(u)
             val (visLeft, visRight) = visibleFormerIdsByUnit[uid]
                 ?: (formerLeft.map { canon(it.id) }.toSet() to formerRight.map { canon(it.id) }.toSet())
 
-            formerLeft.filter { canon(it.id) in visLeft }.forEach { ordered.add(canon(it.id)) }
-            ordered.add(leftPartnerId)
-            if (rightPartnerId != null) ordered.add(rightPartnerId)
-            formerRight.filter { canon(it.id) in visRight }.forEach { ordered.add(canon(it.id)) }
+            if (flipSpouseOrder) {
+                formerRight.filter { canon(it.id) in visRight }.forEach { ordered.add(canon(it.id)) }
+                ordered.add(leftPartnerId)
+                if (rightPartnerId != null) ordered.add(rightPartnerId)
+                formerLeft.filter { canon(it.id) in visLeft }.forEach { ordered.add(canon(it.id)) }
+            } else {
+                formerLeft.filter { canon(it.id) in visLeft }.forEach { ordered.add(canon(it.id)) }
+                ordered.add(leftPartnerId)
+                if (rightPartnerId != null) ordered.add(rightPartnerId)
+                formerRight.filter { canon(it.id) in visRight }.forEach { ordered.add(canon(it.id)) }
+            }
 
             u.orderedPersonIds.clear()
             u.orderedPersonIds.addAll(ordered.distinct())
         }
 
-        // ── Measure logical Grid Column spans cleanly (zero Tier-2 sibling drop!) ──
+        // ── Measure logical Grid Column spans cleanly (zero Tier-2 sibling drop, split-wing unmarried co-parents & paginated clans!) ──
+        val UNMARRIED_PAIR_GAP = 0.55f
         val unitSpanMemo = mutableMapOf<String, Float>()
-        fun measureSubtreeCols(unitId: String, visiting: MutableSet<String>): Float {
-            unitSpanMemo[unitId]?.let { return it }
-            if (unitId !in visibleUnitSet || !visiting.add(unitId)) return 0f
-            val u = graph.unitsById[unitId] ?: return 0f
-            val ownCols = u.orderedPersonIds.size.coerceAtLeast(1).toFloat()
-
-            val visibleChildren = getVisibleChildrenOrdered(u, visibleUnitSet, effectiveFoldedUnions)
-            var childSpanSum = 0f
-            if (visibleChildren.isNotEmpty()) {
-                visibleChildren.forEachIndexed { idx, cid ->
-                    if (idx > 0) childSpanSum += 0.35f
-                    childSpanSum += measureSubtreeCols(cid, visiting)
-                }
-            }
-
-            // Include width of any inline-unfolded in-law clans attached left/right of this unit!
-            val attached = attachedInLawSideByPrimaryChild[unitId]
-            val extraLeft = attached?.first?.sumOf { measureSubtreeCols(it, visiting).toDouble() + 0.45 }?.toFloat() ?: 0f
-            val extraRight = attached?.second?.sumOf { measureSubtreeCols(it, visiting).toDouble() + 0.45 }?.toFloat() ?: 0f
-
-            val core = maxOf(ownCols, childSpanSum)
-            val total = core + extraLeft + extraRight
-            visiting.remove(unitId)
-            u.spanCols = total
-            unitSpanMemo[unitId] = total
-            return total
+        fun unitWingPads(u: InternalUnit): Pair<Float, Float> {
+            val leftPad = if (canon(u.primary.id) in collapsedLeftPillHubCanons) 0.65f else 0f
+            val rightHubCanon = canon((u.spouse ?: u.primary).id)
+            val rightPad = if (rightHubCanon in collapsedRightPillHubCanons) 0.65f else 0f
+            return leftPad to rightPad
         }
 
-        // ── Recursively Assign Logical Grid Columns (GenRow locked strictly, ColSlot centered!) ──
+        // Forward reference wrapper so paginated clan measurement can measure visible sibling subtrees cleanly
+        lateinit var measureSubtreeCols: (String, MutableSet<String>) -> Float
+
+        fun anchorColsToOuterEdge(plan: ClanPaginationPlan): Float {
+            val bUnit = graph.unitsById[plan.clan.bridgeUnitId] ?: return 1.0f
+            val unitSize = bUnit.orderedPersonIds.size.coerceAtLeast(1)
+            val bridgeIdx = bUnit.orderedPersonIds.indexOf(canon(plan.clan.bridgePersonId)).coerceAtLeast(0)
+            return if (plan.clan.attachSide == AttachSide.RIGHT) {
+                (unitSize - bridgeIdx).coerceAtLeast(1).toFloat()
+            } else {
+                (bridgeIdx + 1).coerceAtLeast(1).toFloat()
+            }
+        }
+
+        fun measurePaginatedClanExtraCols(plan: ClanPaginationPlan, bridgeSelfCols: Float, visiting: MutableSet<String>): Float {
+            val visibleSibs = plan.visibleSiblingUnits.filter { it in visibleUnitSet }
+            var sibsSpan = 0f
+            if (visibleSibs.isNotEmpty()) {
+                visibleSibs.forEach { sibUid ->
+                    sibsSpan += 0.35f + measureSubtreeCols(sibUid, visiting)
+                }
+            } else if (plan.allSiblingUnits.isNotEmpty()) {
+                // Clean grid space beside the bridge parent unit for the inline "+N Siblings ▸" pill
+                sibsSpan = 0.95f
+            }
+            var maxHopSpan = 0f
+            (1..plan.requestedDepth).forEach { h ->
+                val hopUnits = plan.ancestorsByHop[h].orEmpty().filter { it in visibleUnitSet }
+                if (hopUnits.isNotEmpty()) {
+                    var rowW = 0f
+                    hopUnits.forEachIndexed { idx, ancUid ->
+                        if (idx > 0) rowW += 0.45f
+                        rowW += (graph.unitsById[ancUid]?.orderedPersonIds?.size ?: 1).coerceAtLeast(1).toFloat()
+                    }
+                    if (rowW > maxHopSpan) maxHopSpan = rowW
+                }
+            }
+            val anchorCols = anchorColsToOuterEdge(plan)
+            val totalFromAnchor = maxOf(anchorCols + sibsSpan, maxHopSpan)
+            return (totalFromAnchor - anchorCols).coerceAtLeast(0f)
+        }
+
+        fun measureExternalWingForUnit(unitId: String, side: AttachSide, visiting: MutableSet<String>): Float {
+            val u = graph.unitsById[unitId] ?: return 0f
+            var extra = 0f
+            val plan = paginatedPlanByBridgeUnit[unitId]
+            if (plan != null && plan.clan.attachSide == side) {
+                extra += measurePaginatedClanExtraCols(plan, u.orderedPersonIds.size.coerceAtLeast(1).toFloat(), visiting)
+            }
+            val attached = attachedInLawSideByPrimaryChild[unitId]
+            val legacyRoots = if (side == AttachSide.LEFT) attached?.first else attached?.second
+            legacyRoots?.forEach { rootId ->
+                extra += measureSubtreeCols(rootId, visiting) + 0.45f
+            }
+            return extra
+        }
+
+        fun buildOrderedUnmarriedChildGroups(
+            primUnit: InternalUnit,
+            otherUnit: InternalUnit,
+            bridge: UnmarriedCoParentBridgeInternal
+        ): List<Pair<String, List<String>>> {
+            val sharedSet = bridge.sharedChildUnitIds.toSet()
+            val primRaw = getVisibleChildrenGroupedByUnion(primUnit, visibleUnitSet, effectiveFoldedUnions)
+            val primOwn = mutableListOf<Pair<String, List<String>>>()
+            val sharedVisible = mutableListOf<String>()
+            primRaw.forEach { (uKey, kids) ->
+                val nonShared = kids.filter { it !in sharedSet }
+                val shared = kids.filter { it in sharedSet }
+                if (nonShared.isNotEmpty()) primOwn.add(uKey to nonShared)
+                shared.forEach { if (it !in sharedVisible) sharedVisible.add(it) }
+            }
+            val otherOwn = getVisibleChildrenGroupedByUnion(otherUnit, visibleUnitSet, effectiveFoldedUnions)
+            val out = mutableListOf<Pair<String, List<String>>>()
+            if (bridge.otherSide == AttachSide.RIGHT) {
+                out.addAll(primOwn)
+                if (sharedVisible.isNotEmpty()) out.add(bridge.pairKey to sharedVisible)
+                out.addAll(otherOwn)
+            } else {
+                out.addAll(otherOwn)
+                if (sharedVisible.isNotEmpty()) out.add(bridge.pairKey to sharedVisible)
+                out.addAll(primOwn)
+            }
+            return out
+        }
+
+        measureSubtreeCols = { unitId, visiting ->
+            unitSpanMemo[unitId] ?: if (unitId !in visibleUnitSet || !visiting.add(unitId)) {
+                0f
+            } else {
+                val u = graph.unitsById[unitId]
+                if (u == null) {
+                    visiting.remove(unitId)
+                    0f
+                } else {
+                    val (wingPadL, wingPadR) = unitWingPads(u)
+                    val ownCols = u.orderedPersonIds.size.coerceAtLeast(1).toFloat() + wingPadL + wingPadR
+
+                    val unmarriedBridge = unmarriedBridgeByPrimaryUnit[unitId]?.takeIf { it.otherUnitId in visibleUnitSet }
+                    val total = if (unmarriedBridge != null) {
+                        val otherUnit = graph.unitsById[unmarriedBridge.otherUnitId]!!
+                        val (oPadL, oPadR) = unitWingPads(otherUnit)
+                        val otherOwnCols = otherUnit.orderedPersonIds.size.coerceAtLeast(1).toFloat() + oPadL + oPadR
+                        val orderedGroups = buildOrderedUnmarriedChildGroups(u, otherUnit, unmarriedBridge)
+                        var childSpanSum = 0f
+                        var hasAnyChild = false
+                        orderedGroups.forEach { (_, groupKids) ->
+                            if (groupKids.isEmpty()) return@forEach
+                            if (hasAnyChild) childSpanSum += 0.55f
+                            groupKids.forEachIndexed { idx, cid ->
+                                if (idx > 0) childSpanSum += 0.35f
+                                childSpanSum += measureSubtreeCols(cid, visiting)
+                            }
+                            hasAnyChild = true
+                        }
+                        val otherClanExtra = measureExternalWingForUnit(unmarriedBridge.otherUnitId, unmarriedBridge.otherSide, visiting)
+                        val primOwnClanExtra = measureExternalWingForUnit(
+                            unitId,
+                            if (unmarriedBridge.otherSide == AttachSide.RIGHT) AttachSide.LEFT else AttachSide.RIGHT,
+                            visiting
+                        )
+                        val pairTopSpan = ownCols + UNMARRIED_PAIR_GAP + otherOwnCols
+                        val corePair = maxOf(pairTopSpan, childSpanSum)
+                        corePair + otherClanExtra + primOwnClanExtra
+                    } else {
+                        val childGroups = getVisibleChildrenGroupedByUnion(u, visibleUnitSet, effectiveFoldedUnions)
+                        var childSpanSum = 0f
+                        var hasAnyChild = false
+                        childGroups.forEach { (_, groupKids) ->
+                            if (groupKids.isEmpty()) return@forEach
+                            if (hasAnyChild) childSpanSum += 0.55f
+                            groupKids.forEachIndexed { idx, cid ->
+                                if (idx > 0) childSpanSum += 0.35f
+                                childSpanSum += measureSubtreeCols(cid, visiting)
+                            }
+                            hasAnyChild = true
+                        }
+                        val extraLeft = measureExternalWingForUnit(unitId, AttachSide.LEFT, visiting)
+                        val extraRight = measureExternalWingForUnit(unitId, AttachSide.RIGHT, visiting)
+                        val core = maxOf(ownCols, childSpanSum)
+                        core + extraLeft + extraRight
+                    }
+                    visiting.remove(unitId)
+                    u.spanCols = total
+                    unitSpanMemo[unitId] = total
+                    total
+                }
+            }
+        }
+
+        // ── Recursively Assign Logical Grid Columns (GenRow locked strictly, split-wing unmarried co-parents & paginated clans!) ──
         val unitLeftCol = mutableMapOf<String, Float>()
         val unitOwnStartCol = mutableMapOf<String, Float>()
         val assignedUnits = mutableSetOf<String>()
+        val clanSiblingPillColByKey = mutableMapOf<String, Pair<Float, Int>>() // clanKey -> (colSlot, rawGenRow)
 
-        fun assignUnitCols(unitId: String, startCol: Float) {
-            if (unitId !in visibleUnitSet || !assignedUnits.add(unitId)) return
-            val u = graph.unitsById[unitId] ?: return
-            val attached = attachedInLawSideByPrimaryChild[unitId]
+        lateinit var assignUnitCols: (String, Float) -> Unit
 
-            var curCol = startCol
-            attached?.first?.forEach { leftClanRoot ->
-                val w = measureSubtreeCols(leftClanRoot, mutableSetOf())
-                assignUnitCols(leftClanRoot, curCol)
-                curCol += w + 0.45f
+        fun assignPaginatedClanWing(plan: ClanPaginationPlan, bridgeAnchorCol: Float) {
+            val side = plan.clan.attachSide
+            val visibleSibs = plan.visibleSiblingUnits.filter { it in visibleUnitSet }
+            val bridgeGenRow = graph.unitsById[plan.clan.bridgeUnitId]?.genRow ?: 0
+            val outerEdgeCols = anchorColsToOuterEdge(plan)
+
+            if (side == AttachSide.RIGHT) {
+                // Strictly RIGHT of bridgeAnchorCol (and siblings strictly RIGHT of bridge unit's outer edge, e.g. Mark James!)
+                val unitOuterRight = bridgeAnchorCol + outerEdgeCols
+                var sibCursor = unitOuterRight + 0.35f
+                var sibSpanRight = unitOuterRight
+                if (visibleSibs.isNotEmpty()) {
+                    visibleSibs.forEachIndexed { idx, sibUid ->
+                        if (idx > 0) sibCursor += 0.35f
+                        val sw = measureSubtreeCols(sibUid, mutableSetOf())
+                        assignUnitCols(sibUid, sibCursor)
+                        sibCursor += sw
+                    }
+                    sibSpanRight = sibCursor
+                    clanSiblingPillColByKey[plan.clan.clanKey] = (sibSpanRight - 0.5f) to bridgeGenRow
+                } else if (plan.allSiblingUnits.isNotEmpty()) {
+                    clanSiblingPillColByKey[plan.clan.clanKey] = (unitOuterRight + 0.15f) to bridgeGenRow
+                }
+
+                // Assign ancestor hops upward, strictly clamped >= bridgeAnchorCol
+                var prevCenter = (bridgeAnchorCol + sibSpanRight) / 2f
+                (1..plan.requestedDepth).forEach { h ->
+                    val hopUnits = plan.ancestorsByHop[h].orEmpty().filter { it in visibleUnitSet && it !in assignedUnits }
+                    if (hopUnits.isEmpty()) return@forEach
+                    var hopW = 0f
+                    hopUnits.forEachIndexed { idx, ancUid ->
+                        if (idx > 0) hopW += 0.45f
+                        hopW += (graph.unitsById[ancUid]?.orderedPersonIds?.size ?: 1).coerceAtLeast(1).toFloat()
+                    }
+                    var cursor = (prevCenter - hopW / 2f).coerceAtLeast(bridgeAnchorCol)
+                    val rowStart = cursor
+                    hopUnits.forEachIndexed { idx, ancUid ->
+                        if (idx > 0) cursor += 0.45f
+                        val uw = (graph.unitsById[ancUid]?.orderedPersonIds?.size ?: 1).coerceAtLeast(1).toFloat()
+                        assignedUnits.add(ancUid)
+                        unitLeftCol[ancUid] = cursor
+                        unitOwnStartCol[ancUid] = cursor
+                        cursor += uw
+                    }
+                    prevCenter = (rowStart + cursor) / 2f
+                }
+            } else {
+                // Strictly LEFT of bridgeAnchorCol + 1.0f (and siblings strictly LEFT of bridge unit's outer left edge!)
+                val anchorRightEdge = bridgeAnchorCol + 1.0f
+                val unitOuterLeft = anchorRightEdge - outerEdgeCols
+                var sibSpanLeft = unitOuterLeft
+                if (visibleSibs.isNotEmpty()) {
+                    var totalSibW = 0f
+                    visibleSibs.forEachIndexed { idx, sibUid ->
+                        if (idx > 0) totalSibW += 0.35f
+                        totalSibW += measureSubtreeCols(sibUid, mutableSetOf())
+                    }
+                    var sibCursor = unitOuterLeft - 0.35f - totalSibW
+                    sibSpanLeft = sibCursor
+                    visibleSibs.forEachIndexed { idx, sibUid ->
+                        if (idx > 0) sibCursor += 0.35f
+                        val sw = measureSubtreeCols(sibUid, mutableSetOf())
+                        assignUnitCols(sibUid, sibCursor)
+                        sibCursor += sw
+                    }
+                    clanSiblingPillColByKey[plan.clan.clanKey] = (sibSpanLeft + 0.5f) to bridgeGenRow
+                } else if (plan.allSiblingUnits.isNotEmpty()) {
+                    clanSiblingPillColByKey[plan.clan.clanKey] = (unitOuterLeft - 1.15f) to bridgeGenRow
+                }
+
+                // Assign ancestor hops upward, strictly clamped so rightEdge <= anchorRightEdge
+                var prevCenter = (sibSpanLeft + anchorRightEdge) / 2f
+                (1..plan.requestedDepth).forEach { h ->
+                    val hopUnits = plan.ancestorsByHop[h].orEmpty().filter { it in visibleUnitSet && it !in assignedUnits }
+                    if (hopUnits.isEmpty()) return@forEach
+                    var hopW = 0f
+                    hopUnits.forEachIndexed { idx, ancUid ->
+                        if (idx > 0) hopW += 0.45f
+                        hopW += (graph.unitsById[ancUid]?.orderedPersonIds?.size ?: 1).coerceAtLeast(1).toFloat()
+                    }
+                    var cursor = (prevCenter - hopW / 2f).coerceAtMost(anchorRightEdge - hopW)
+                    val rowStart = cursor
+                    hopUnits.forEachIndexed { idx, ancUid ->
+                        if (idx > 0) cursor += 0.45f
+                        val uw = (graph.unitsById[ancUid]?.orderedPersonIds?.size ?: 1).coerceAtLeast(1).toFloat()
+                        assignedUnits.add(ancUid)
+                        unitLeftCol[ancUid] = cursor
+                        unitOwnStartCol[ancUid] = cursor
+                        cursor += uw
+                    }
+                    prevCenter = (rowStart + cursor) / 2f
+                }
             }
+        }
 
-            val visibleChildren = getVisibleChildrenOrdered(u, visibleUnitSet, effectiveFoldedUnions)
-            val ownCols = u.orderedPersonIds.size.coerceAtLeast(1).toFloat()
-            var childSpanSum = 0f
-            visibleChildren.forEachIndexed { idx, cid ->
-                if (idx > 0) childSpanSum += 0.35f
-                childSpanSum += measureSubtreeCols(cid, mutableSetOf())
-            }
-            val coreWidth = maxOf(ownCols, childSpanSum)
-            val coreStart = curCol
-            val ownStart = coreStart + (coreWidth - ownCols) / 2f
+        assignUnitCols = { unitId, startCol ->
+            if (unitId in visibleUnitSet && assignedUnits.add(unitId)) {
+                val u = graph.unitsById[unitId]
+                if (u != null) {
+                    val unmarriedBridge = unmarriedBridgeByPrimaryUnit[unitId]?.takeIf { it.otherUnitId in visibleUnitSet }
+                    if (unmarriedBridge != null) {
+                        // Split-wing Unmarried Co-Parent layout (supports single+single, single+married, AND married+married!)
+                        val otherUid = unmarriedBridge.otherUnitId
+                        val otherUnit = graph.unitsById[otherUid]!!
+                        val otherSide = unmarriedBridge.otherSide
+                        val (pPadL, pPadR) = unitWingPads(u)
+                        val (oPadL, oPadR) = unitWingPads(otherUnit)
+                        val primPeopleCols = u.orderedPersonIds.size.coerceAtLeast(1).toFloat()
+                        val otherPeopleCols = otherUnit.orderedPersonIds.size.coerceAtLeast(1).toFloat()
+                        val primCols = primPeopleCols + pPadL + pPadR
+                        val otherCols = otherPeopleCols + oPadL + oPadR
+                        val otherExtra = measureExternalWingForUnit(otherUid, otherSide, mutableSetOf())
+                        val primOppositeSide = if (otherSide == AttachSide.RIGHT) AttachSide.LEFT else AttachSide.RIGHT
+                        val primExtra = measureExternalWingForUnit(unitId, primOppositeSide, mutableSetOf())
 
-            unitLeftCol[unitId] = coreStart
-            unitOwnStartCol[unitId] = ownStart
+                        val orderedChildGroups = buildOrderedUnmarriedChildGroups(u, otherUnit, unmarriedBridge)
+                        var childSpanSum = 0f
+                        var hasAnyChild = false
+                        val groupSpans = mutableListOf<Triple<String, List<String>, Float>>()
+                        orderedChildGroups.forEach { (uKey, groupKids) ->
+                            if (groupKids.isEmpty()) return@forEach
+                            if (hasAnyChild) childSpanSum += 0.55f
+                            var gSpan = 0f
+                            groupKids.forEachIndexed { idx, cid ->
+                                if (idx > 0) gSpan += 0.35f
+                                gSpan += measureSubtreeCols(cid, mutableSetOf())
+                            }
+                            groupSpans.add(Triple(uKey, groupKids, gSpan))
+                            childSpanSum += gSpan
+                            hasAnyChild = true
+                        }
 
-            var childCursor = coreStart + (coreWidth - childSpanSum) / 2f
-            visibleChildren.forEachIndexed { idx, cid ->
-                if (idx > 0) childCursor += 0.35f
-                val cw = measureSubtreeCols(cid, mutableSetOf())
-                assignUnitCols(cid, childCursor)
-                childCursor += cw
-            }
+                        val pairTopSpan = primCols + UNMARRIED_PAIR_GAP + otherCols
+                        val corePairWidth = maxOf(pairTopSpan, childSpanSum)
 
-            curCol = coreStart + coreWidth
-            attached?.second?.forEach { rightClanRoot ->
-                curCol += 0.45f
-                val w = measureSubtreeCols(rightClanRoot, mutableSetOf())
-                assignUnitCols(rightClanRoot, curCol)
-                curCol += w
+                        var curCol = startCol
+                        if (otherSide == AttachSide.RIGHT) {
+                            // [primExtra on Left if any] -> [corePair: primUnit (Left) + gap + otherUnit (Right)] -> [otherExtra on Right]
+                            val primPlanL = paginatedPlanByBridgeUnit[unitId]?.takeIf { it.clan.attachSide == AttachSide.LEFT }
+                            if (primPlanL != null) {
+                                curCol += primExtra
+                            } else {
+                                attachedInLawSideByPrimaryChild[unitId]?.first?.forEach { leftClanRoot ->
+                                    val w = measureSubtreeCols(leftClanRoot, mutableSetOf())
+                                    assignUnitCols(leftClanRoot, curCol)
+                                    curCol += w + 0.45f
+                                }
+                            }
+                            val coreStart = curCol
+                            val defaultPairLeft = coreStart + (corePairWidth - pairTopSpan) / 2f
+                            val minPairLeft = coreStart
+                            val maxPairLeft = (coreStart + corePairWidth - pairTopSpan).coerceAtLeast(minPairLeft)
+                            val gapCenterOffset = primCols + UNMARRIED_PAIR_GAP / 2f
+
+                            // Lay out Left (primUnit own kids) -> Center (shared unmarried kids) -> Right (otherUnit marital kids)
+                            val onlySharedKids = groupSpans.size == 1 && groupSpans.first().first == unmarriedBridge.pairKey
+                            var childCursor = if (onlySharedKids && childSpanSum < pairTopSpan) {
+                                (defaultPairLeft + gapCenterOffset - childSpanSum / 2f)
+                                    .coerceIn(coreStart, (coreStart + corePairWidth - childSpanSum).coerceAtLeast(coreStart))
+                            } else {
+                                coreStart + (corePairWidth - childSpanSum) / 2f
+                            }
+                            var sharedRange: Pair<Float, Float>? = null
+                            groupSpans.forEachIndexed { gIdx, (gKey, groupKids, _) ->
+                                if (gIdx > 0) childCursor += 0.55f
+                                val gStart = childCursor
+                                groupKids.forEachIndexed { idx, cid ->
+                                    if (idx > 0) childCursor += 0.35f
+                                    val cw = measureSubtreeCols(cid, mutableSetOf())
+                                    assignUnitCols(cid, childCursor)
+                                    childCursor += cw
+                                }
+                                if (gKey == unmarriedBridge.pairKey) {
+                                    sharedRange = gStart to childCursor
+                                }
+                            }
+
+                            val pairLeft = if (sharedRange != null && !onlySharedKids) {
+                                val sharedMid = (sharedRange!!.first + sharedRange!!.second) / 2f
+                                (sharedMid - gapCenterOffset).coerceIn(minPairLeft, maxPairLeft)
+                            } else {
+                                defaultPairLeft
+                            }
+                            val primStart = pairLeft + pPadL
+                            val otherStart = pairLeft + primCols + UNMARRIED_PAIR_GAP + oPadL
+
+                            unitLeftCol[unitId] = coreStart
+                            unitOwnStartCol[unitId] = primStart
+                            assignedUnits.add(otherUid)
+                            unitLeftCol[otherUid] = otherStart
+                            unitOwnStartCol[otherUid] = otherStart
+
+                            // Assign Mother's unfolded clan strictly RIGHTWARD from Angelica (otherStart)
+                            val otherPlan = paginatedPlanByBridgeUnit[otherUid]
+                            if (otherPlan != null) {
+                                assignPaginatedClanWing(otherPlan, otherStart)
+                            } else {
+                                var rCur = maxOf(coreStart + corePairWidth, otherStart + otherPeopleCols)
+                                attachedInLawSideByPrimaryChild[otherUid]?.second?.forEach { rightClanRoot ->
+                                    rCur += 0.45f
+                                    val w = measureSubtreeCols(rightClanRoot, mutableSetOf())
+                                    assignUnitCols(rightClanRoot, rCur)
+                                    rCur += w
+                                }
+                            }
+                            primPlanL?.let { pPlan ->
+                                assignPaginatedClanWing(pPlan, primStart)
+                            }
+                        } else {
+                            // [otherExtra on Left] -> [corePair: otherUnit (Left) + gap + primUnit (Right)] -> [primExtra on Right]
+                            val otherPlan = paginatedPlanByBridgeUnit[otherUid]
+                            if (otherPlan == null) {
+                                attachedInLawSideByPrimaryChild[otherUid]?.first?.forEach { leftClanRoot ->
+                                    val w = measureSubtreeCols(leftClanRoot, mutableSetOf())
+                                    assignUnitCols(leftClanRoot, curCol)
+                                    curCol += w + 0.45f
+                                }
+                            } else {
+                                curCol += otherExtra
+                            }
+                            val coreStart = curCol
+                            val defaultPairLeft = coreStart + (corePairWidth - pairTopSpan) / 2f
+                            val minPairLeft = coreStart
+                            val maxPairLeft = (coreStart + corePairWidth - pairTopSpan).coerceAtLeast(minPairLeft)
+                            val gapCenterOffset = otherCols + UNMARRIED_PAIR_GAP / 2f
+
+                            // Lay out Left (otherUnit marital/solo kids) -> Center (shared unmarried kids) -> Right (primUnit own kids)
+                            val onlySharedKids = groupSpans.size == 1 && groupSpans.first().first == unmarriedBridge.pairKey
+                            var childCursor = if (onlySharedKids && childSpanSum < pairTopSpan) {
+                                (defaultPairLeft + gapCenterOffset - childSpanSum / 2f)
+                                    .coerceIn(coreStart, (coreStart + corePairWidth - childSpanSum).coerceAtLeast(coreStart))
+                            } else {
+                                coreStart + (corePairWidth - childSpanSum) / 2f
+                            }
+                            var sharedRange: Pair<Float, Float>? = null
+                            groupSpans.forEachIndexed { gIdx, (gKey, groupKids, _) ->
+                                if (gIdx > 0) childCursor += 0.55f
+                                val gStart = childCursor
+                                groupKids.forEachIndexed { idx, cid ->
+                                    if (idx > 0) childCursor += 0.35f
+                                    val cw = measureSubtreeCols(cid, mutableSetOf())
+                                    assignUnitCols(cid, childCursor)
+                                    childCursor += cw
+                                }
+                                if (gKey == unmarriedBridge.pairKey) {
+                                    sharedRange = gStart to childCursor
+                                }
+                            }
+
+                            val pairLeft = if (sharedRange != null && !onlySharedKids) {
+                                val sharedMid = (sharedRange!!.first + sharedRange!!.second) / 2f
+                                (sharedMid - gapCenterOffset).coerceIn(minPairLeft, maxPairLeft)
+                            } else {
+                                defaultPairLeft
+                            }
+                            val otherStart = pairLeft + oPadL
+                            val primStart = pairLeft + otherCols + UNMARRIED_PAIR_GAP + pPadL
+
+                            assignedUnits.add(otherUid)
+                            unitLeftCol[otherUid] = otherStart
+                            unitOwnStartCol[otherUid] = otherStart
+                            unitLeftCol[unitId] = coreStart
+                            unitOwnStartCol[unitId] = primStart
+
+                            if (otherPlan != null) {
+                                assignPaginatedClanWing(otherPlan, otherStart + otherPeopleCols - 1f)
+                            }
+                            val primPlan = paginatedPlanByBridgeUnit[unitId]?.takeIf { it.clan.attachSide == AttachSide.RIGHT }
+                            if (primPlan != null) {
+                                assignPaginatedClanWing(primPlan, primStart + primPeopleCols - 1f)
+                            } else {
+                                var rCur = coreStart + corePairWidth
+                                attachedInLawSideByPrimaryChild[unitId]?.second?.forEach { rightClanRoot ->
+                                    rCur += 0.45f
+                                    val w = measureSubtreeCols(rightClanRoot, mutableSetOf())
+                                    assignUnitCols(rightClanRoot, rCur)
+                                    rCur += w
+                                }
+                            }
+                        }
+                    } else {
+                        val attached = attachedInLawSideByPrimaryChild[unitId]
+                        val ownPlan = paginatedPlanByBridgeUnit[unitId]
+                        var curCol = startCol
+
+                        if (ownPlan != null && ownPlan.clan.attachSide == AttachSide.LEFT) {
+                            curCol += measurePaginatedClanExtraCols(ownPlan, u.orderedPersonIds.size.coerceAtLeast(1).toFloat(), mutableSetOf())
+                        }
+                        attached?.first?.forEach { leftClanRoot ->
+                            val w = measureSubtreeCols(leftClanRoot, mutableSetOf())
+                            assignUnitCols(leftClanRoot, curCol)
+                            curCol += w + 0.45f
+                        }
+
+                        val childGroups = getVisibleChildrenGroupedByUnion(u, visibleUnitSet, effectiveFoldedUnions)
+                        val (wingPadL, wingPadR) = unitWingPads(u)
+                        val ownPeopleCols = u.orderedPersonIds.size.coerceAtLeast(1).toFloat()
+                        val ownTotalCols = ownPeopleCols + wingPadL + wingPadR
+
+                        var childSpanSum = 0f
+                        var hasAnyChild = false
+                        val groupSpans = mutableListOf<Triple<String, List<String>, Float>>()
+                        childGroups.forEach { (uKey, groupKids) ->
+                            if (groupKids.isEmpty()) return@forEach
+                            if (hasAnyChild) childSpanSum += 0.55f
+                            var gSpan = 0f
+                            groupKids.forEachIndexed { idx, cid ->
+                                if (idx > 0) gSpan += 0.35f
+                                gSpan += measureSubtreeCols(cid, mutableSetOf())
+                            }
+                            groupSpans.add(Triple(uKey, groupKids, gSpan))
+                            childSpanSum += gSpan
+                            hasAnyChild = true
+                        }
+
+                        val coreWidth = maxOf(ownTotalCols, childSpanSum)
+                        val coreStart = curCol
+
+                        var childCursor = coreStart + (coreWidth - childSpanSum) / 2f
+                        val groupRangeByKey = mutableMapOf<String, Pair<Float, Float>>()
+                        val directChildOwnCols = mutableListOf<Float>()
+                        groupSpans.forEachIndexed { gIdx, (uKey, groupKids, _) ->
+                            if (gIdx > 0) childCursor += 0.55f
+                            val gStart = childCursor
+                            groupKids.forEachIndexed { idx, cid ->
+                                if (idx > 0) childCursor += 0.35f
+                                val cw = measureSubtreeCols(cid, mutableSetOf())
+                                assignUnitCols(cid, childCursor)
+                                unitOwnStartCol[cid]?.let { cOwn ->
+                                    directChildOwnCols.add(cOwn)
+                                }
+                                childCursor += cw
+                            }
+                            groupRangeByKey[uKey] = gStart to childCursor
+                        }
+
+                        val defaultOwnStart = coreStart + wingPadL + (coreWidth - ownTotalCols) / 2f
+                        val minAllowedOwnStart = coreStart + wingPadL
+                        val maxAllowedOwnStart = (coreStart + coreWidth - wingPadR - ownPeopleCols).coerceAtLeast(minAllowedOwnStart)
+
+                        // Center parent directly over its ACTUAL own biological children (never drifting sideways over an unfolded external clan!)
+                        val hasBridgedChildWithWing = groupSpans.any { (_, kids, _) ->
+                            kids.any { cid ->
+                                cid in unmarriedBridgeByPrimaryUnit || cid in paginatedPlanByBridgeUnit || cid in attachedInLawSideByPrimaryChild
+                            }
+                        }
+                        val ownStart = when {
+                            u.spouse != null && groupSpans.size >= 2 -> {
+                                val mainRange = groupRangeByKey[mainUnionKey(unitId)]
+                                val leftSoloRange = groupRangeByKey[singleParentUnionKey(unitId, u.primary.id)]
+                                val rightSoloRange = groupRangeByKey[singleParentUnionKey(unitId, u.spouse.id)]
+                                val primaryIdx = u.orderedPersonIds.indexOf(canon(u.primary.id)).coerceAtLeast(0)
+                                val targetHeartOffset = primaryIdx.toFloat() + 0.5f
+                                val targetHeartCol = when {
+                                    mainRange != null -> (mainRange.first + mainRange.second) / 2f - 0.5f
+                                    leftSoloRange != null && rightSoloRange != null -> (leftSoloRange.second + rightSoloRange.first) / 2f - 0.5f
+                                    else -> null
+                                }
+                                if (targetHeartCol != null) {
+                                    (targetHeartCol - targetHeartOffset).coerceIn(minAllowedOwnStart, maxAllowedOwnStart)
+                                } else {
+                                    defaultOwnStart
+                                }
+                            }
+                            hasBridgedChildWithWing && directChildOwnCols.isNotEmpty() -> {
+                                val childMin = directChildOwnCols.minOrNull()!!
+                                val childMax = directChildOwnCols.maxOrNull()!!
+                                val targetCenter = (childMin + childMax) / 2f
+                                (targetCenter - (ownPeopleCols - 1f) / 2f).coerceIn(minAllowedOwnStart, maxAllowedOwnStart)
+                            }
+                            else -> defaultOwnStart
+                        }
+
+                        unitLeftCol[unitId] = coreStart
+                        unitOwnStartCol[unitId] = ownStart
+
+                        if (ownPlan != null) {
+                            val bridgeCol = if (ownPlan.clan.attachSide == AttachSide.LEFT) ownStart else (ownStart + ownPeopleCols - 1f)
+                            assignPaginatedClanWing(ownPlan, bridgeCol)
+                        }
+
+                        curCol = coreStart + coreWidth
+                        attached?.second?.forEach { rightClanRoot ->
+                            curCol += 0.45f
+                            val w = measureSubtreeCols(rightClanRoot, mutableSetOf())
+                            assignUnitCols(rightClanRoot, curCol)
+                            curCol += w
+                        }
+                    }
+                }
             }
         }
 
@@ -676,7 +1930,16 @@ object TreeGridLayoutEngine {
             }
         }
 
-        // Enforce strict collision-free spacing per Generation Row (`minGap >= 1.0f` + collapsed wing pill pad)
+        // Preserve guaranteed clean gap between unmarried co-parent pairs (for the subtle "Unmarried" badge, zero ♥ overlap)
+        val unmarriedPairGapPairs = mutableSetOf<Pair<String, String>>()
+        graph.unmarriedCoParentBridges.forEach { br ->
+            val a = canon(br.primaryParent.id)
+            val b = canon(br.otherParent.id)
+            unmarriedPairGapPairs.add(a to b)
+            unmarriedPairGapPairs.add(b to a)
+        }
+
+        // Enforce strict collision-free spacing per Generation Row (`minGap >= 1.0f` + collapsed wing pill pad + unmarried pair gap)
         val minRowGen = visibleUnitSet.minOfOrNull { graph.unitsById[it]?.genRow ?: 0 } ?: 0
         val unitByCanon = personUnitId
         val byGenRow = personColSlot.keys.groupBy { pCanon ->
@@ -693,7 +1956,8 @@ object TreeGridLayoutEngine {
                 val prevCol = personColSlot[prevId] ?: 0f
                 val curCol = personColSlot[curId] ?: 0f
                 val extraPad = (if (prevId in collapsedRightPillHubCanons) 0.65f else 0f) +
-                    (if (curId in collapsedLeftPillHubCanons) 0.65f else 0f)
+                    (if (curId in collapsedLeftPillHubCanons) 0.65f else 0f) +
+                    (if ((prevId to curId) in unmarriedPairGapPairs) UNMARRIED_PAIR_GAP else 0f)
                 val minReqGap = 1.0f + extraPad
                 if (curCol - prevCol < minReqGap) {
                     val push = (prevCol + minReqGap) - curCol
@@ -707,18 +1971,43 @@ object TreeGridLayoutEngine {
 
         // Shift everything left so minimum colSlot across the whole canvas leaves room for any outer pill
         val leftmostCanon = personColSlot.minByOrNull { it.value }?.key
-        val targetMinCol = if (leftmostCanon != null && leftmostCanon in collapsedLeftPillHubCanons) 1.15f else 0.5f
+        val hasLeftFoldedSibPill = clanSiblingPillColByKey.any { (cKey, colAndGen) ->
+            paginatedPlanByClanKey[cKey]?.clan?.attachSide == AttachSide.LEFT &&
+                colAndGen.first < (personColSlot.values.minOrNull() ?: 0f)
+        }
+        val targetMinCol = when {
+            leftmostCanon != null && leftmostCanon in collapsedLeftPillHubCanons -> 1.15f
+            hasLeftFoldedSibPill -> 1.35f
+            else -> 0.5f
+        }
         val minCol = personColSlot.values.minOrNull() ?: 0f
-        if (minCol < targetMinCol || minCol > targetMinCol) {
-            val shift = targetMinCol - minCol
+        val globalColShift = targetMinCol - minCol
+        if (globalColShift != 0f) {
             personColSlot.keys.forEach { k ->
-                personColSlot[k] = (personColSlot[k] ?: 0f) + shift
+                personColSlot[k] = (personColSlot[k] ?: 0f) + globalColShift
             }
         }
 
-        // Build final Clan Pills & Bridge maps
+        // Build final Clan Pills & Bridge maps (including folded Home Clan pill when Home Clan is folded!)
         val clanPillByPersonCanon = mutableMapOf<String, ClanUnfoldPill>()
         val clanKeysByBridgePerson = mutableMapOf<String, String>()
+        if (isHomeClanFolded && homeSpec != null) {
+            val hCanon = canon(homeSpec.bridgePersonId)
+            val hObj = graph.byCanonId[hCanon]
+            if (hObj != null) {
+                clanKeysByBridgePerson[hObj.id] = homeSpec.clanKey
+                clanKeysByBridgePerson[hCanon] = homeSpec.clanKey
+                clanPillByPersonCanon[hCanon] = ClanUnfoldPill(
+                    clanKey = homeSpec.clanKey,
+                    surname = homeSpec.surname,
+                    memberCount = homeSpec.outerAncestorCount,
+                    bridgePersonId = hObj.id,
+                    isUnfolded = false,
+                    attachSide = homeSpec.attachSide,
+                    isHomeClan = true
+                )
+            }
+        }
         graph.inLawClans.forEach { clan ->
             val bCanon = canon(clan.bridgePersonId)
             val bObj = graph.byCanonId[bCanon]
@@ -730,7 +2019,9 @@ object TreeGridLayoutEngine {
                     surname = clan.surname,
                     memberCount = clan.memberCount,
                     bridgePersonId = bObj.id,
-                    isUnfolded = clan.clanKey in unfoldedClanKeys
+                    isUnfolded = clan.clanKey in unfoldedClanKeys,
+                    attachSide = if (clan.attachSide == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT,
+                    isHomeClan = false
                 )
             }
         }
@@ -739,7 +2030,8 @@ object TreeGridLayoutEngine {
         val mergedCoupleChildUnitIds = graph.unitsById.values.filter { u ->
             u.spouse != null && graph.unitClanKey[u.unitId] == null &&
                 listOfNotNull(canon(u.primary.id), canon(u.spouse.id)).any { graph.bridgePersonToClan.containsKey(it) }
-        }.flatMap { it.childUnitIdsByUnion.values.flatten() }.toHashSet()
+        }.flatMap { it.childUnitIdsByUnion.values.flatten() }.toMutableSet()
+        graph.unmarriedCoParentBridges.forEach { br -> mergedCoupleChildUnitIds.addAll(br.sharedChildUnitIds) }
 
         val nodePlacements = mutableListOf<GridNodePlacement>()
         val nodeByPersonId = linkedMapOf<String, GridNodePlacement>()
@@ -757,7 +2049,7 @@ object TreeGridLayoutEngine {
                 !pObj.isLiving || pObj.deathDate.isNotBlank() -> NodeColorRole.DECEASED
                 isFormerMember -> NodeColorRole.FORMER_UNION
                 uid in mergedCoupleChildUnitIds -> NodeColorRole.MERGED_DESCENDANT
-                clanKey != null || graph.bridgePersonToClan.containsKey(pCanon) -> NodeColorRole.IN_LAW_CLAN
+                clanKey != null || graph.bridgePersonToClan.containsKey(pCanon) || uid in graph.promotedUnmarriedOtherUnits -> NodeColorRole.IN_LAW_CLAN
                 else -> NodeColorRole.PRIMARY_CLAN
             }
 
@@ -775,6 +2067,49 @@ object TreeGridLayoutEngine {
             if (pCanon != pObj.id) nodeByPersonId[pCanon] = placement
         }
 
+        // Precompute Unmarried Co-Parent Union Specs (ALWAYS emitted when BOTH bio parents are visible — even when
+        // shared children are folded — so the "Unmarried" chip + "+N" bubble NEVER disappear or leave parents floating!)
+        val unmarriedCoParentUnions = mutableListOf<UnmarriedCoParentUnionSpec>()
+        val unmarriedSharedChildCanonsByPrimaryUnit = mutableMapOf<String, MutableSet<String>>()
+        graph.unmarriedCoParentBridges.forEach { br ->
+            val primPos = nodeByPersonId[br.primaryParent.id] ?: return@forEach
+            val otherPos = nodeByPersonId[br.otherParent.id] ?: return@forEach
+            val uKey = unmarriedUnionKey(br.primaryUnitId, br.otherUnitId)
+            val isFolded = uKey in effectiveFoldedUnions
+            val visSharedKids = if (isFolded) emptyList() else br.sharedChildIds.filter { cid -> nodeByPersonId.containsKey(cid) }
+            val hiddenCount = if (isFolded) countDescendantPeople(br.sharedChildUnitIds, graph.unitsById) else 0
+
+            val fatherId = if (br.primaryParent.gender.equals("Male", ignoreCase = true) ||
+                br.otherParent.gender.equals("Female", ignoreCase = true)
+            ) br.primaryParent.id else br.otherParent.id
+            val motherId = if (fatherId == br.primaryParent.id) br.otherParent.id else br.primaryParent.id
+            val (leftId, rightId) = if (primPos.colSlot <= otherPos.colSlot) {
+                br.primaryParent.id to br.otherParent.id
+            } else {
+                br.otherParent.id to br.primaryParent.id
+            }
+
+            unmarriedCoParentUnions.add(
+                UnmarriedCoParentUnionSpec(
+                    pairKey = br.pairKey,
+                    fatherId = fatherId,
+                    motherId = motherId,
+                    leftParentId = leftId,
+                    rightParentId = rightId,
+                    parentGenRow = primPos.genRow,
+                    childIds = visSharedKids,
+                    midColSlot = (primPos.colSlot + otherPos.colSlot) / 2f,
+                    unionKey = uKey,
+                    hasChildren = br.sharedChildUnitIds.isNotEmpty(),
+                    isFolded = isFolded,
+                    hiddenDescendantCount = hiddenCount,
+                    busLaneOffsetIndex = 0
+                )
+            )
+            val handledSet = unmarriedSharedChildCanonsByPrimaryUnit.getOrPut(br.primaryUnitId) { mutableSetOf() }
+            br.sharedChildIds.forEach { handledSet.add(canon(it)) }
+        }
+
         // Precompute exact Union placements (Main union + Former Spouse unions inside each visible FamilyUnit)
         val unionPlacements = mutableListOf<UnionPlacement>()
         val busLaneCounterByGen = mutableMapOf<Int, Int>()
@@ -782,6 +2117,8 @@ object TreeGridLayoutEngine {
         visibleUnitSet.forEach { uid ->
             val u = graph.unitsById[uid] ?: return@forEach
             val unitRow = (u.genRow - minRowGen)
+            val handledUnmarriedChildCanons = unmarriedSharedChildCanonsByPrimaryUnit[uid].orEmpty()
+            val isPaginatedAncestorHop = uid in paginatedAncestorUnits
 
             fun buildUnionPlacement(unionKey: String, p1: Person, p2: Person?, isFormerSlot: Boolean) {
                 val p1Pos = nodeByPersonId[p1.id]
@@ -790,11 +2127,11 @@ object TreeGridLayoutEngine {
 
                 val directChildUids = u.childUnitIdsByUnion[unionKey].orEmpty()
                 val directChildPersonIds = u.directChildIdsByUnion[unionKey].orEmpty()
-                val isFolded = unionKey in foldedUnionIds
+                val isFolded = unionKey in effectiveFoldedUnions
                 val hiddenCount = if (isFolded) countDescendantPeople(directChildUids, graph.unitsById) else 0
 
                 val visibleKidIds = if (isFolded) emptyList() else directChildPersonIds.filter { cid ->
-                    nodeByPersonId.containsKey(cid)
+                    nodeByPersonId.containsKey(cid) && canon(cid) !in handledUnmarriedChildCanons
                 }
 
                 // Determine left/right visual order
@@ -832,8 +2169,15 @@ object TreeGridLayoutEngine {
                     c
                 } else 0
 
-                // Emit if couple exists OR single parent has children (single parent without children needs no union heart)
-                if (p2 != null || directChildUids.isNotEmpty()) {
+                // Suppress redundant fold bubble on ancestor hops inside a paginated clan (siblings are paged via pill!)
+                // and suppress single-parent union entirely when ALL its children are rendered by UnmarriedCoParentUnionSpec!
+                val remainingDirectKids = directChildPersonIds.filter { canon(it) !in handledUnmarriedChildCanons }
+                val effectiveHasChildren = if (isPaginatedAncestorHop) false else {
+                    directChildUids.isNotEmpty() && (p2 != null || remainingDirectKids.isNotEmpty())
+                }
+                val shouldEmit = p2 != null || effectiveHasChildren || visibleKidIds.isNotEmpty()
+
+                if (shouldEmit) {
                     unionPlacements.add(
                         UnionPlacement(
                             unionKey = unionKey,
@@ -843,7 +2187,7 @@ object TreeGridLayoutEngine {
                             rightPersonId = rightId,
                             kind = unionKind,
                             midColSlot = midCol,
-                            hasChildren = directChildUids.isNotEmpty(),
+                            hasChildren = effectiveHasChildren,
                             isFolded = isFolded,
                             hiddenDescendantCount = hiddenCount,
                             childIds = visibleKidIds,
@@ -882,42 +2226,258 @@ object TreeGridLayoutEngine {
             }
         }
 
-        // Assign collision-free bus lane offsets ONLY when two parent buses on the same row overlap horizontally
+        // Assign deterministic zero-crossing bus lane shelves per generation row across BOTH regular unions AND
+        // UnmarriedCoParentUnionSpecs together so NO solo bus can EVER cross an unmarried copper/teal drop!
         val busesWithChildrenByGen = unionPlacements.indices
             .filter { unionPlacements[it].childIds.isNotEmpty() }
             .groupBy { unionPlacements[it].genRow }
-        busesWithChildrenByGen.forEach { (_, indices) ->
-            val occupiedIntervals = mutableListOf<Triple<Float, Float, Int>>() // minC, maxC, laneIdx
-            indices.forEach { idx ->
+        val unmarriedWithChildrenByGen = unmarriedCoParentUnions.indices
+            .filter { !unmarriedCoParentUnions[it].isFolded && unmarriedCoParentUnions[it].childIds.isNotEmpty() }
+            .groupBy { unmarriedCoParentUnions[it].parentGenRow }
+        val allBusRows = (busesWithChildrenByGen.keys + unmarriedWithChildrenByGen.keys).toSet()
+        allBusRows.forEach { row ->
+            val uIndices = busesWithChildrenByGen[row].orEmpty()
+            val uuIndices = unmarriedWithChildrenByGen[row].orEmpty()
+            val rowBuses = uIndices.map { unionPlacements[it] }
+            val rowUnmarried = uuIndices.map { unmarriedCoParentUnions[it] }
+            val laneByUnionKey = solvePlanarBusLanesForRow(rowBuses, nodeByPersonId, rowUnmarried)
+            uIndices.forEach { idx ->
                 val up = unionPlacements[idx]
-                val kidCols = up.childIds.mapNotNull { nodeByPersonId[it]?.colSlot }
-                if (kidCols.isEmpty()) return@forEach
-                val minC = minOf(up.midColSlot, kidCols.minOrNull()!!) - 0.1f
-                val maxC = maxOf(up.midColSlot, kidCols.maxOrNull()!!) + 0.1f
-                var lane = 0
-                while (occupiedIntervals.any { (a, b, l) -> l == lane && !(maxC < a || minC > b) }) {
-                    lane++
-                }
-                occupiedIntervals.add(Triple(minC, maxC, lane))
-                unionPlacements[idx] = up.copy(busLaneOffsetIndex = lane)
+                val solvedLane = laneByUnionKey[up.unionKey] ?: 0
+                unionPlacements[idx] = up.copy(busLaneOffsetIndex = solvedLane)
+            }
+            uuIndices.forEach { idx ->
+                val uu = unmarriedCoParentUnions[idx]
+                val solvedLane = laneByUnionKey[uu.unionKey] ?: 0
+                unmarriedCoParentUnions[idx] = uu.copy(busLaneOffsetIndex = solvedLane)
             }
         }
 
-        // Build clean bounding highlight boxes around unfolded merged clans
+        // Build clean, STRICTLY DISJOINT bounding highlight boxes around unfolded merged clans
+        // (NEVER wrapping an unmarried biological co-parent or unrelated primary family spouse!)
         val clanBoxes = mutableListOf<ClanHighlightBox>()
-        activeClanBoxesRaw.forEach { (clanKey, label, memberUnits) ->
-            val clanNodes = nodePlacements.filter { it.unitId in memberUnits }
+        activeClanBoxesRaw.forEach { seed ->
+            val bridgeCanon = canon(seed.bridgePersonId)
+            val clanNodes = nodePlacements.filter {
+                it.unitId in seed.memberUnits || canon(it.person.id) == bridgeCanon
+            }
             if (clanNodes.size >= 2) {
                 clanBoxes.add(
                     ClanHighlightBox(
-                        clanKey = clanKey,
-                        label = label,
+                        clanKey = seed.clanKey,
+                        label = seed.label,
                         minGenRow = clanNodes.minOf { it.genRow },
                         maxGenRow = clanNodes.maxOf { it.genRow },
                         minColSlot = clanNodes.minOf { it.colSlot },
-                        maxColSlot = clanNodes.maxOf { it.colSlot }
+                        maxColSlot = clanNodes.maxOf { it.colSlot },
+                        attachSide = seed.attachSide
                     )
                 )
+            }
+        }
+
+        // Build ClanPaginationControlSpecs for every unfolded paginated clan (Direct Parents -> Paginated Siblings -> ↑ +1 Gen -> Fold)
+        val clanPaginationControls = mutableListOf<ClanPaginationControlSpec>()
+        paginatedPlanByClanKey.values.forEach { plan ->
+            val topUnits = plan.ancestorsByHop[plan.requestedDepth].orEmpty().filter { it in visibleUnitSet }
+            val topUnitId = topUnits.firstOrNull()
+            val topNodes = nodePlacements.filter { it.unitId in topUnits }
+            val topCenterCol = if (topNodes.isNotEmpty()) {
+                (topNodes.minOf { it.colSlot } + topNodes.maxOf { it.colSlot }) / 2f
+            } else null
+            val topGenRow = topNodes.minOfOrNull { it.genRow }
+
+            val hop1Units = plan.ancestorsByHop[1].orEmpty().filter { it in visibleUnitSet }
+            val hop1Nodes = nodePlacements.filter { it.unitId in hop1Units }
+            val hop1CenterCol = if (hop1Nodes.isNotEmpty()) {
+                (hop1Nodes.minOf { it.colSlot } + hop1Nodes.maxOf { it.colSlot }) / 2f
+            } else null
+            val hop1GenRow = hop1Nodes.minOfOrNull { it.genRow }
+
+            val bridgeNode = nodeByPersonId[plan.clan.bridgePersonId] ?: nodeByPersonId[canon(plan.clan.bridgePersonId)]
+            val rawSibColAndGen = clanSiblingPillColByKey[plan.clan.clanKey]
+            val sibPillCol = when {
+                plan.currentSiblingPage > 0 -> {
+                    val visSibNodes = nodePlacements.filter { it.unitId in plan.visibleSiblingUnits }
+                    if (visSibNodes.isNotEmpty()) {
+                        (visSibNodes.minOf { it.colSlot } + visSibNodes.maxOf { it.colSlot }) / 2f
+                    } else rawSibColAndGen?.first?.plus(globalColShift)
+                }
+                plan.allSiblingUnits.isNotEmpty() -> {
+                    val bridgeUnitNodes = nodePlacements.filter { it.unitId == plan.clan.bridgeUnitId }
+                    if (bridgeUnitNodes.isNotEmpty()) {
+                        if (plan.clan.attachSide == AttachSide.RIGHT) {
+                            bridgeUnitNodes.maxOf { it.colSlot } + 1.15f
+                        } else {
+                            bridgeUnitNodes.minOf { it.colSlot } - 1.15f
+                        }
+                    } else {
+                        rawSibColAndGen?.first?.plus(globalColShift)
+                            ?: bridgeNode?.let { if (plan.clan.attachSide == AttachSide.RIGHT) it.colSlot + 1.15f else it.colSlot - 1.15f }
+                    }
+                }
+                else -> null
+            }
+            val sibPillGenRow = bridgeNode?.genRow ?: rawSibColAndGen?.second?.minus(minRowGen)
+
+            val shownInClan = nodePlacements.count { it.unitId in plan.clan.memberUnitIds }
+            // Count how many relatives in this clan sit on side branches beyond direct ancestors + direct siblings
+            val reachableByCompactUnits = (plan.ancestorsByHop.values.flatten() + plan.allSiblingUnits).toSet()
+            val reachableByCompactCount = reachableByCompactUnits.sumOf { uid ->
+                val u = graph.unitsById[uid]
+                if (u != null) listOfNotNull(u.primary, u.spouse).size + u.formerSpouses.size else 0
+            }
+            val hiddenSideMemberCount = (plan.clan.memberCount - reachableByCompactCount).coerceAtLeast(0)
+            clanPaginationControls.add(
+                ClanPaginationControlSpec(
+                    clanKey = plan.clan.clanKey,
+                    surname = plan.clan.surname,
+                    attachSide = if (plan.clan.attachSide == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT,
+                    bridgePersonId = plan.clan.bridgePersonId,
+                    topAncestorUnitId = topUnitId,
+                    topAncestorCenterCol = topCenterCol,
+                    topAncestorGenRow = topGenRow,
+                    parentAnchorUnitId = hop1Units.firstOrNull(),
+                    parentAnchorCenterCol = hop1CenterCol,
+                    parentAnchorGenRow = hop1GenRow,
+                    siblingPillCol = sibPillCol,
+                    siblingPillGenRow = sibPillGenRow,
+                    currentGenDepth = plan.requestedDepth,
+                    maxGenDepth = plan.maxGenDepth,
+                    hasMoreAncestors = plan.requestedDepth < plan.maxGenDepth,
+                    totalSiblings = plan.allSiblingUnits.size,
+                    currentSiblingPage = plan.currentSiblingPage,
+                    totalSiblingPages = plan.totalSiblingPages,
+                    shownMemberCount = shownInClan,
+                    totalMemberCount = plan.clan.memberCount,
+                    isFullExpanded = false,
+                    hiddenSideMemberCount = hiddenSideMemberCount
+                )
+            )
+        }
+        // Emit a Compact toggle control for every unfolded clan currently in Full Expanded mode ("Show All")
+        if (paginateUnfoldedClans) {
+            graph.inLawClans.forEach { clan ->
+                val shouldShow = !autoCollapseUnclaimedInLaws || clan.clanKey in unfoldedClanKeys
+                if (!shouldShow || clan.clanKey !in fullExpandedClanKeys) return@forEach
+                val shownInClan = nodePlacements.count { it.unitId in clan.memberUnitIds }
+                clanPaginationControls.add(
+                    ClanPaginationControlSpec(
+                        clanKey = clan.clanKey,
+                        surname = clan.surname,
+                        attachSide = if (clan.attachSide == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT,
+                        bridgePersonId = clan.bridgePersonId,
+                        topAncestorUnitId = null,
+                        topAncestorCenterCol = null,
+                        topAncestorGenRow = null,
+                        parentAnchorUnitId = null,
+                        parentAnchorCenterCol = null,
+                        parentAnchorGenRow = null,
+                        siblingPillCol = null,
+                        siblingPillGenRow = null,
+                        currentGenDepth = 1,
+                        maxGenDepth = 1,
+                        hasMoreAncestors = false,
+                        totalSiblings = 0,
+                        currentSiblingPage = 0,
+                        totalSiblingPages = 0,
+                        shownMemberCount = shownInClan,
+                        totalMemberCount = clan.memberCount,
+                        isFullExpanded = true,
+                        hiddenSideMemberCount = 0
+                    )
+                )
+            }
+        }
+
+        // Precompute Official NSGC Consanguineous Unions (Double Solid Red Line ══) AND
+        // Secondary Biological Parent Edges (ensures BOTH biological parents are ALWAYS solidly connected!)
+        val fullPersonMap = persons.associateBy { it.id }
+        val bioSnapshot = BloodlineStateEngine.BloodlineGraphSnapshot.fromPersonMap(fullPersonMap)
+        val claimedParentsByChildCanon = mutableMapOf<String, MutableSet<String>>()
+        unionPlacements.forEach { up ->
+            if (up.isFolded) return@forEach
+            val pLeft = canon(up.leftPersonId)
+            val pRight = canon(up.rightPersonId)
+            up.childIds.forEach { cid ->
+                val set = claimedParentsByChildCanon.getOrPut(canon(cid)) { mutableSetOf() }
+                set.add(pLeft)
+                if (pRight != pLeft) set.add(pRight)
+            }
+        }
+        // Mark both parents in UnmarriedCoParentUnionSpecs as already cleanly connected (avoiding duplicate lines!)
+        unmarriedCoParentUnions.forEach { uu ->
+            val fC = canon(uu.fatherId)
+            val mC = canon(uu.motherId)
+            uu.childIds.forEach { cid ->
+                val set = claimedParentsByChildCanon.getOrPut(canon(cid)) { mutableSetOf() }
+                set.add(fC)
+                set.add(mC)
+            }
+        }
+
+        val consanguineousUnions = mutableListOf<ConsanguineousUnionSpec>()
+        val secondaryBioParentEdges = mutableListOf<SecondaryBioParentEdge>()
+        val consangChildCanons = mutableSetOf<String>()
+
+        nodePlacements.forEach { childNode ->
+            val child = childNode.person
+            val cCanon = canon(child.id)
+            val fRaw = child.effectiveBiologicalFatherId()
+            val mRaw = child.effectiveBiologicalMotherId()
+            val fNode = fRaw?.let { nodeByPersonId[it] ?: nodeByPersonId[canon(it)] }
+            val mNode = mRaw?.let { nodeByPersonId[it] ?: nodeByPersonId[canon(it)] }
+
+            if (child.isVerifiedConsanguineousBirth && fNode != null && mNode != null &&
+                !FamilyLinkValidator.isSameId(fNode.person.id, mNode.person.id)
+            ) {
+                val sameGen = fNode.genRow == mNode.genRow
+                val (closeNode, farNode) = when {
+                    fNode.genRow > mNode.genRow -> fNode to mNode
+                    mNode.genRow > fNode.genRow -> mNode to fNode
+                    fNode.colSlot <= mNode.colSlot -> fNode to mNode
+                    else -> mNode to fNode
+                }
+                val isCollapse = FamilyLinkValidator.isPedigreeCollapseBirth(child, fullPersonMap, bioSnapshot)
+                val badge = if (isCollapse) "PEDIGREE COLLAPSE" else "UNMARRIED · PROHIBITED"
+                consanguineousUnions.add(
+                    ConsanguineousUnionSpec(
+                        childId = child.id,
+                        closeParentId = closeNode.person.id,
+                        farParentId = farNode.person.id,
+                        isSameGenParents = sameGen,
+                        isPedigreeCollapse = isCollapse,
+                        badgeLabel = badge
+                    )
+                )
+                consangChildCanons.add(cCanon)
+                val claimed = claimedParentsByChildCanon[cCanon].orEmpty()
+                listOf(fNode.person.id, mNode.person.id).forEach { pid ->
+                    if (canon(pid) !in claimed) {
+                        secondaryBioParentEdges.add(
+                            SecondaryBioParentEdge(
+                                parentId = pid,
+                                childId = child.id,
+                                isProhibitedUnmarried = true
+                            )
+                        )
+                    }
+                }
+            } else {
+                // Non-consanguineous child whose biological second parent is visible in a different household unit
+                // (e.g., unmarried or separated co-parents) — ensure BOTH biological parents still have solid lines!
+                val claimed = claimedParentsByChildCanon[cCanon].orEmpty()
+                listOfNotNull(fNode?.person?.id, mNode?.person?.id).distinctBy { canon(it) }.forEach { pid ->
+                    if (canon(pid) !in claimed) {
+                        secondaryBioParentEdges.add(
+                            SecondaryBioParentEdge(
+                                parentId = pid,
+                                childId = child.id,
+                                isProhibitedUnmarried = child.isVerifiedConsanguineousBirth
+                            )
+                        )
+                    }
+                }
             }
         }
 
@@ -926,12 +2486,82 @@ object TreeGridLayoutEngine {
             w.copy(genRow = hubNode.genRow)
         }
 
+        // Build unified Connected Families list (Home Clan + all merged/unmarried parent clans) — Single Source of Truth!
+        val connectedClans = mutableListOf<ConnectedClanSummary>()
+        if (homeSpec != null && graph.inLawClans.isNotEmpty()) {
+            val hPerson = graph.byCanonId[canon(homeSpec.bridgePersonId)]
+            connectedClans.add(
+                ConnectedClanSummary(
+                    clanKey = homeSpec.clanKey,
+                    surname = homeSpec.surname,
+                    memberCount = homeSpec.totalMemberCount,
+                    bridgePersonId = homeSpec.bridgePersonId,
+                    bridgePersonName = hPerson?.let { "${it.firstName} ${it.lastName}".trim() } ?: homeSpec.surname,
+                    isHomeClan = true,
+                    isOpen = !isHomeClanFolded,
+                    attachSide = homeSpec.attachSide,
+                    isUnmarriedCoParentClan = graph.unmarriedCoParentBridges.any { it.primaryUnitId == homeSpec.bridgeUnitId }
+                )
+            )
+        }
+        graph.inLawClans.forEach { clan ->
+            val bPerson = graph.byCanonId[canon(clan.bridgePersonId)]
+            connectedClans.add(
+                ConnectedClanSummary(
+                    clanKey = clan.clanKey,
+                    surname = clan.surname,
+                    memberCount = clan.memberCount,
+                    bridgePersonId = clan.bridgePersonId,
+                    bridgePersonName = bPerson?.let { "${it.firstName} ${it.lastName}".trim() } ?: clan.surname,
+                    isHomeClan = false,
+                    isOpen = !autoCollapseUnclaimedInLaws || clan.clanKey in unfoldedClanKeys,
+                    attachSide = if (clan.attachSide == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT,
+                    isUnmarriedCoParentClan = clan.isUnmarriedCoParentClan
+                )
+            )
+        }
+
+        // Build Scenario-5 Extra Unmarried Co-Parent Switcher Wings (when 1 person has 2+ unmarried partners / one-night stands)
+        val extraCoParentWings = graph.extraCoParentGroups.mapNotNull { grp ->
+            val hubNode = nodeByPersonId[grp.hubPerson.id] ?: nodeByPersonId[canon(grp.hubPerson.id)] ?: return@mapNotNull null
+            val entries = grp.bridges.map { br ->
+                val matchingClan = graph.inLawClans.firstOrNull { it.bridgeUnitId == br.otherUnitId }
+                ExtraCoParentEntry(
+                    otherParent = br.otherParent,
+                    otherUnitId = br.otherUnitId,
+                    sharedChildCount = br.sharedChildIds.size,
+                    hasFamilyClan = matchingClan != null || br.otherParent.fatherId?.isNotBlank() == true || br.otherParent.motherId?.isNotBlank() == true,
+                    clanSurname = matchingClan?.surname ?: br.otherParent.effectiveBirthSurname.ifBlank { br.otherParent.lastName }
+                )
+            }
+            val total = entries.size
+            val active = entries[grp.activeIndex]
+            val otherCount = total - 1
+            val pillLabel = if (total == 2) {
+                "Co-Parent ${grp.activeIndex + 1}/2 ▸"
+            } else {
+                "Co-Parents ${grp.activeIndex + 1}/$total (+$otherCount) ▸"
+            }
+            ExtraCoParentWingSpec(
+                hubPersonId = grp.hubPerson.id,
+                unitId = grp.primaryUnitId,
+                side = if (grp.side == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT,
+                genRow = hubNode.genRow,
+                entries = entries,
+                activeIndex = grp.activeIndex,
+                activeOtherParentId = active.otherParent.id,
+                pillLabel = pillLabel
+            )
+        }
+
         val maxGen = nodePlacements.maxOfOrNull { it.genRow } ?: 0
+        val maxSibPillCol = clanPaginationControls.mapNotNull { it.siblingPillCol }.maxOrNull()?.plus(0.9f) ?: 0f
         val maxCol = maxOf(
             nodePlacements.maxOfOrNull { node ->
                 val pad = if (canon(node.person.id) in collapsedRightPillHubCanons) 1.1f else 0.6f
                 node.colSlot + pad
             } ?: 1f,
+            maxSibPillCol,
             1f
         )
 
@@ -947,11 +2577,29 @@ object TreeGridLayoutEngine {
             activeFoldedUnions = effectiveFoldedUnions,
             allUnionKeysWithChildren = allUnionKeysWithChildren,
             clanKeysByBridgePerson = clanKeysByBridgePerson,
-            formerSpouseWings = visibleWings
+            formerSpouseWings = visibleWings,
+            consanguineousUnions = consanguineousUnions,
+            secondaryBioParentEdges = secondaryBioParentEdges,
+            unmarriedCoParentUnions = unmarriedCoParentUnions,
+            clanPaginationControls = clanPaginationControls,
+            connectedClans = connectedClans,
+            extraCoParentWings = extraCoParentWings,
+            activeFoldedHomeClans = if (isHomeClanFolded && homeSpec != null) setOf(homeSpec.clanKey) else emptySet()
         )
     }
 
     private enum class AttachSide { LEFT, RIGHT }
+
+    private data class UnmarriedCoParentBridgeInternal(
+        val pairKey: String,
+        val primaryUnitId: String,
+        val primaryParent: Person,
+        val otherUnitId: String,
+        val otherParent: Person,
+        val otherSide: AttachSide,
+        val sharedChildUnitIds: List<String>,
+        val sharedChildIds: List<String>
+    )
 
     private data class InLawClanSpec(
         val clanKey: String,
@@ -961,7 +2609,26 @@ object TreeGridLayoutEngine {
         val rootUnitIds: List<String>,
         val memberUnitIds: Set<String>,
         val memberCount: Int,
-        val attachSide: AttachSide
+        val attachSide: AttachSide,
+        val isUnmarriedCoParentClan: Boolean = false
+    )
+
+    private data class HomeClanSpec(
+        val clanKey: String,
+        val surname: String,
+        val bridgePersonId: String,
+        val bridgeUnitId: String,
+        val attachSide: WingSide,
+        val totalMemberCount: Int,
+        val outerAncestorCount: Int
+    )
+
+    private data class ExtraCoParentGroupInternal(
+        val hubPerson: Person,
+        val primaryUnitId: String,
+        val side: AttachSide,
+        val activeIndex: Int,
+        val bridges: List<UnmarriedCoParentBridgeInternal>
     )
 
     private data class StructuralGraph(
@@ -973,15 +2640,25 @@ object TreeGridLayoutEngine {
         val parentUnionOf: Map<String, String>,
         val unionToUnitId: Map<String, String>,
         val primaryRoots: List<String>,
+        val primaryUnits: Set<String> = emptySet(),
         val inLawClans: List<InLawClanSpec>,
         val disconnectedIslandRoots: List<String>,
         val unitClanKey: Map<String, String>,
-        val bridgePersonToClan: Map<String, String>
+        val bridgePersonToClan: Map<String, String>,
+        val unmarriedCoParentBridges: List<UnmarriedCoParentBridgeInternal> = emptyList(),
+        val promotedUnmarriedOtherUnits: Set<String> = emptySet(),
+        val originalParentUnitOfPromoted: Map<String, String> = emptyMap(),
+        val childrenOfPerson: Map<String, List<Person>> = emptyMap(),
+        val homeClanSpec: HomeClanSpec? = null,
+        val extraCoParentGroups: List<ExtraCoParentGroupInternal> = emptyList(),
+        val suppressedExtraCoParentUnits: Set<String> = emptySet(),
+        val unitToExtraCoParentSlot: Map<String, Pair<String, Int>> = emptyMap()
     )
 
     private fun mainUnionKey(unitId: String): String = "${unitId}__main"
     private fun singleParentUnionKey(unitId: String, parentId: String): String = "${unitId}__single__${canon(parentId)}"
     private fun formerUnionKey(unitId: String, formerId: String): String = "${unitId}__former__${canon(formerId)}"
+    private fun unmarriedUnionKey(primaryUnitId: String, otherUnitId: String): String = "${primaryUnitId}__unmarried__${otherUnitId}"
 
     private fun partitionFormerSpouses(unit: InternalUnit): Pair<List<Person>, List<Person>> {
         val leftPartnerId = canon(unit.primary.id)
@@ -1002,7 +2679,11 @@ object TreeGridLayoutEngine {
         return formerLeft to formerRight
     }
 
-    private fun buildStructuralUnits(persons: List<Person>): StructuralGraph {
+    private fun buildStructuralUnits(
+        persons: List<Person>,
+        focalPersonId: String? = null,
+        activeCoParentIndexByHub: Map<String, Int> = emptyMap()
+    ): StructuralGraph {
         val byCanonId = persons.associateBy { canon(it.id) }.filterKeys { it.isNotEmpty() }
 
         fun isValidPair(a: Person, b: Person): Boolean {
@@ -1020,7 +2701,8 @@ object TreeGridLayoutEngine {
             return !sameFather && !sameMother
         }
 
-        // 1. Resolve active 1-to-1 couples
+        // 1. Resolve ONLY explicitly married active 1-to-1 couples (spouseId or Active/Married marriageRecords).
+        // NEVER auto-infer marriage between unmarried biological co-parents sharing a child!
         val spouseMap = mutableMapOf<String, String>()
         persons.forEach { p ->
             val pC = canon(p.id)
@@ -1037,21 +2719,30 @@ object TreeGridLayoutEngine {
         }
         persons.forEach { p ->
             val pC = canon(p.id)
-            val sC = canon(p.spouseId)
+            if (spouseMap.containsKey(pC)) return@forEach
+            val activeRecordSpouse = p.marriageRecords.firstOrNull { rec ->
+                val st = rec.status.trim()
+                (st.equals("Active", ignoreCase = true) || st.equals("Married", ignoreCase = true)) &&
+                    rec.spouseId.isNotBlank() &&
+                    p.formerSpouseIds.none { canon(it) == canon(rec.spouseId) }
+            }?.spouseId
+            val sC = canon(activeRecordSpouse)
             val sp = if (sC.isNotEmpty()) byCanonId[sC] else null
-            if (sp != null && isValidPair(p, sp) && !spouseMap.containsKey(pC) && !spouseMap.containsKey(sC)) {
+            if (sp != null && isValidPair(p, sp) &&
+                sp.formerSpouseIds.none { canon(it) == pC } &&
+                !spouseMap.containsKey(pC) && !spouseMap.containsKey(sC)
+            ) {
                 spouseMap[pC] = sp.id
                 spouseMap[sC] = p.id
             }
         }
         persons.forEach { p ->
-            val fC = canon(p.fatherId)
-            val mC = canon(p.motherId)
-            val fObj = if (fC.isNotEmpty()) byCanonId[fC] else null
-            val mObj = if (mC.isNotEmpty()) byCanonId[mC] else null
-            if (fObj != null && mObj != null && !spouseMap.containsKey(fC) && !spouseMap.containsKey(mC) && isValidPair(fObj, mObj)) {
-                spouseMap[fC] = mObj.id
-                spouseMap[mC] = fObj.id
+            val pC = canon(p.id)
+            val sC = canon(p.spouseId)
+            val sp = if (sC.isNotEmpty()) byCanonId[sC] else null
+            if (sp != null && isValidPair(p, sp) && !spouseMap.containsKey(pC) && !spouseMap.containsKey(sC)) {
+                spouseMap[pC] = sp.id
+                spouseMap[sC] = p.id
             }
         }
 
@@ -1173,12 +2864,37 @@ object TreeGridLayoutEngine {
             return count
         }
 
+        val focalCanon = canon(focalPersonId)
+        val focalUnitId = if (focalCanon.isNotEmpty()) personToUnitId[focalCanon] else null
+        fun rootReachesUnit(rootUid: String, targetUid: String): Boolean {
+            if (rootUid == targetUid) return true
+            val seen = mutableSetOf<String>()
+            val q = ArrayDeque<String>()
+            q.add(rootUid)
+            while (q.isNotEmpty()) {
+                val cur = q.removeFirst()
+                if (!seen.add(cur)) continue
+                if (cur == targetUid) return true
+                val u = unitsById[cur] ?: continue
+                val members = listOfNotNull(u.primary, u.spouse) + u.formerSpouses
+                members.forEach { m ->
+                    childrenOfPerson[canon(m.id)]?.forEach { ch ->
+                        personToUnitId[canon(ch.id)]?.let { if (it !in seen) q.add(it) }
+                    }
+                }
+            }
+            return false
+        }
+
         val naturalRoots = allUnitIds.filter { uid ->
             val u = unitsById[uid]!!
             val members = listOfNotNull(u.primary, u.spouse) + u.formerSpouses
             members.none { hasParentsInTree(it) }
         }.sortedWith(
-            compareBy<String> { unitsById[it]!!.genRow }
+            compareBy<String> {
+                if (focalUnitId != null && rootReachesUnit(it, focalUnitId)) 0 else 1
+            }
+                .thenBy { unitsById[it]!!.genRow }
                 .thenByDescending { countReachableDescendants(it, mutableSetOf()) }
                 .thenBy { BirthOrderEngine.fullDateSortKey(unitsById[it]!!.primary.birthDate) }
                 .thenBy { it }
@@ -1276,7 +2992,7 @@ object TreeGridLayoutEngine {
             if (!updated) break
         }
 
-        fun claimPass(coupledOnly: Boolean) {
+        fun claimPass(coupledOnly: Boolean, deferToCloserBioParent: Boolean = true) {
             traversalOrder.forEach { uid ->
                 val unit = unitsById[uid] ?: return@forEach
                 val isCoupled = unit.spouse != null || unit.formerSpouses.isNotEmpty()
@@ -1318,10 +3034,33 @@ object TreeGridLayoutEngine {
                     if (cUnit.genRow <= unit.genRow) return@forEach
                     if (wouldCreateCycle(uid, cUid)) return@forEach
 
-                    // Determine exact biological union key (former spouse, single-parent within married unit, or main union)
+                    // Determine exact biological OR legal-adoptive union key (former spouse, single-parent within married unit, or main union)
                     val matchedKid = matchingKids.first()
-                    val kF = canon(matchedKid.fatherId)
-                    val kM = canon(matchedKid.motherId)
+                    val (kF, kM) = effectivePlacementParents(matchedKid)
+
+                    // Closest-Generation Biological Parent Anchor Rule:
+                    // When a child has two biological parents on DIFFERENT generation rows (e.g., Grandfather G1 +
+                    // Granddaughter G3 -> Select G4; Father G1 + Daughter G2 -> Child G3; Uncle G2 + Niece G3 -> Child G4),
+                    // let the closer-generation biological parent claim the child as primary anchor so the child sits
+                    // directly below their closer parent instead of dangling on a 3-row skyscraper shaft!
+                    if (deferToCloserBioParent && kF.isNotEmpty() && kM.isNotEmpty() && kF != kM) {
+                        val fUid = personToUnitId[kF]
+                        val mUid = personToUnitId[kM]
+                        val otherParentUid = when {
+                            fUid == uid && mUid != null && mUid != uid -> mUid
+                            mUid == uid && fUid != null && fUid != uid -> fUid
+                            else -> null
+                        }
+                        val otherUnit = otherParentUid?.let { unitsById[it] }
+                        if (otherUnit != null &&
+                            otherUnit.genRow > unit.genRow &&
+                            otherUnit.genRow < cUnit.genRow &&
+                            !wouldCreateCycle(otherUnit.unitId, cUid)
+                        ) {
+                            return@forEach
+                        }
+                    }
+
                     val matchedFormer = unit.formerSpouses.firstOrNull { f ->
                         val fC = canon(f.id)
                         fC == kF || fC == kM
@@ -1331,6 +3070,12 @@ object TreeGridLayoutEngine {
                     val hasP = pCanon == kF || pCanon == kM
                     val hasSp = spCanon != null && (spCanon == kF || spCanon == kM)
 
+                    // In Pass 1 (coupledOnly), claim ONLY joint-couple / former-couple children so a coupled
+                    // external unit (e.g. Mother married to someone else) NEVER steals a cross-tree unmarried
+                    // shared child away from the focal/Home Tree biological parent!
+                    val isJointCoupleChild = matchedFormer != null || (unit.spouse != null && hasP && hasSp)
+                    if (coupledOnly && !isJointCoupleChild) return@forEach
+
                     val uKey = when {
                         matchedFormer != null -> formerUnionKey(uid, matchedFormer.id)
                         unit.spouse != null && hasP && !hasSp -> singleParentUnionKey(uid, unit.primary.id)
@@ -1338,9 +3083,10 @@ object TreeGridLayoutEngine {
                         else -> mainUnionKey(uid)
                     }
 
-                    // Pick which biological child inside cUnit corresponds to this parent unit
+                    // Pick which child inside cUnit corresponds to this parent unit (supports both biological & adoptive-only children)
                     val bioKidInChildUnit = matchingKids.firstOrNull { k ->
-                        canon(k.fatherId) in unitMemberCanons || canon(k.motherId) in unitMemberCanons
+                        val (ef, em) = effectivePlacementParents(k)
+                        ef in unitMemberCanons || em in unitMemberCanons
                     } ?: matchingKids.first()
 
                     unit.childUnitIdsByUnion.getOrPut(uKey) { mutableListOf() }.add(cUid)
@@ -1353,8 +3099,10 @@ object TreeGridLayoutEngine {
             }
         }
 
-        claimPass(coupledOnly = true)
-        claimPass(coupledOnly = false)
+        claimPass(coupledOnly = true, deferToCloserBioParent = true)
+        claimPass(coupledOnly = false, deferToCloserBioParent = true)
+        // Safety fallback pass in case a deferred child's closer parent couldn't claim due to a cycle
+        claimPass(coupledOnly = false, deferToCloserBioParent = false)
 
         // Ensure every unionKey is mapped back to unitId even if its children are hidden/unclaimed
         unitsById.values.forEach { u ->
@@ -1366,9 +3114,12 @@ object TreeGridLayoutEngine {
             }
         }
 
-        // Partition roots into: Primary Backbone Root(s), Merged In-Law Clan Roots, and Disconnected Islands
+        // Partition roots into: Primary Backbone Root(s), Merged In-Law / Unmarried Parent Clan Roots, and Disconnected Islands
         val allRoots = allUnitIds.filter { it !in claimedChildUnitIds }.sortedWith(
-            compareBy<String> { unitsById[it]!!.genRow }
+            compareBy<String> {
+                if (focalUnitId != null && rootReachesUnit(it, focalUnitId)) 0 else 1
+            }
+                .thenBy { unitsById[it]!!.genRow }
                 .thenByDescending { countReachableDescendants(it, mutableSetOf()) }
                 .thenBy { it }
         )
@@ -1383,8 +3134,203 @@ object TreeGridLayoutEngine {
             collectPrimary(primaryAnchorRoot)
         }
 
-        // Detect which other roots connect (via an unclaimed parent-child link to a spouse in primaryUnits)
-        // vs truly disconnected islands!
+        // 4b. Detect Unmarried Co-Parent Child Bridges across ALL 5 real-world scenarios:
+        //   1. Both parents unmarried/single: [Father] · Unmarried · [Mother]
+        //   2. One single + one married to someone else (e.g., Rizaldy's live Ojeda–Javier):
+        //      [Junnie] · Unmarried · [Angelica ♥ Mark James]  OR  [Wife ♥ Father] · Unmarried · [Mother]
+        //   3. Both married to other people: [Husband B ♥ Mother] · Unmarried · [Father ♥ Wife A]
+        //   4. Standalone / One-Night Stand partner (0 relatives -> clean Unmarried chip, no empty Open Tree button)
+        //   5. Multiple unmarried partners (2+ external co-parents -> active partner side-by-side + collapsible switcher!)
+        val unmarriedCoParentBridges = mutableListOf<UnmarriedCoParentBridgeInternal>()
+        val promotedUnmarriedOtherUnits = mutableSetOf<String>()
+        val originalParentUnitOfPromoted = mutableMapOf<String, String>()
+        val claimedOtherUnitsForBridge = mutableSetOf<String>()
+        val bridgedPrimaryUnits = mutableSetOf<String>()
+        val extraCoParentGroups = mutableListOf<ExtraCoParentGroupInternal>()
+        val suppressedExtraCoParentUnits = mutableSetOf<String>()
+        val unitToExtraCoParentSlot = mutableMapOf<String, Pair<String, Int>>()
+
+        data class CoParentPairKey(
+            val primaryUnitId: String,
+            val primaryParentCanon: String,
+            val otherUnitId: String,
+            val otherParentCanon: String
+        )
+        val coParentChildrenByPair = linkedMapOf<CoParentPairKey, MutableList<Person>>()
+
+        primaryUnits.forEach { childUid ->
+            val cUnit = unitsById[childUid] ?: return@forEach
+            val childCandidates = listOfNotNull(cUnit.primary, cUnit.spouse)
+            childCandidates.forEach { child ->
+                if (child.isVerifiedConsanguineousBirth) return@forEach
+                val fRaw = child.effectiveBiologicalFatherId()
+                val mRaw = child.effectiveBiologicalMotherId()
+                if (fRaw.isNullOrBlank() || mRaw.isNullOrBlank()) return@forEach
+                val fC = canon(fRaw)
+                val mC = canon(mRaw)
+                if (fC == mC) return@forEach
+                val fObj = byCanonId[fC] ?: return@forEach
+                val mObj = byCanonId[mC] ?: return@forEach
+                val fUid = personToUnitId[fC] ?: return@forEach
+                val mUid = personToUnitId[mC] ?: return@forEach
+                if (fUid == mUid) return@forEach // Already in same married or former-spouse unit
+
+                val fInPrimary = fUid in primaryUnits
+                val mInPrimary = mUid in primaryUnits
+                if (fInPrimary == mInPrimary) return@forEach // Only bridge cross-tree/external unmarried co-parent
+
+                val primUid = if (fInPrimary) fUid else mUid
+                val otherUid = if (fInPrimary) mUid else fUid
+                val primBioParent = if (fInPrimary) fObj else mObj
+                val otherBioParent = if (fInPrimary) mObj else fObj
+                val primUnit = unitsById[primUid] ?: return@forEach
+                val otherUnit = unitsById[otherUid] ?: return@forEach
+
+                // Bio parents must be core members (primary or active spouse, NOT former-spouse wings)
+                val primIsCore = canon(primBioParent.id) == canon(primUnit.primary.id) ||
+                    (primUnit.spouse != null && canon(primBioParent.id) == canon(primUnit.spouse.id))
+                val otherIsCore = canon(otherBioParent.id) == canon(otherUnit.primary.id) ||
+                    (otherUnit.spouse != null && canon(otherBioParent.id) == canon(otherUnit.spouse.id))
+                if (!primIsCore || !otherIsCore) return@forEach
+                if (primUnit.genRow != otherUnit.genRow) return@forEach
+                // Verify child was claimed by primUid (and not by some unrelated unit)
+                if (parentUnitOf[childUid] != primUid) return@forEach
+
+                val key = CoParentPairKey(primUid, canon(primBioParent.id), otherUid, canon(otherBioParent.id))
+                val list = coParentChildrenByPair.getOrPut(key) { mutableListOf() }
+                if (list.none { canon(it.id) == canon(child.id) }) {
+                    list.add(child)
+                }
+            }
+        }
+
+        // Group candidate unmarried co-parent bridges per primary unit so Scenario 5 (2+ unmarried partners)
+        // stays 100% clean and collision-free!
+        val candidatesByPrimaryUnit = linkedMapOf<String, MutableList<UnmarriedCoParentBridgeInternal>>()
+        coParentChildrenByPair.forEach { (pairKeyObj, sharedKidsRaw) ->
+            val primUid = pairKeyObj.primaryUnitId
+            val otherUid = pairKeyObj.otherUnitId
+            val primUnit = unitsById[primUid] ?: return@forEach
+            val otherUnit = unitsById[otherUid] ?: return@forEach
+            val primBio = byCanonId[pairKeyObj.primaryParentCanon] ?: return@forEach
+            val otherBio = byCanonId[pairKeyObj.otherParentCanon] ?: return@forEach
+
+            val sortedKids = sharedKidsRaw.sortedWith { a, b -> BirthOrderEngine.compareSiblings(a, b) }
+            val sharedChildUids = sortedKids.mapNotNull { personToUnitId[canon(it.id)] }.distinct()
+            val sharedChildIds = sortedKids.map { it.id }
+
+            // Place otherUnit on the outer edge of primBioParent so primBioParent & otherBioParent
+            // ALWAYS sit immediately side-by-side across the "Unmarried" gap — NEVER split a married couple!
+            val primHasSpouse = primUnit.spouse != null
+            val primBioIsPrimary = canon(primBio.id) == canon(primUnit.primary.id)
+            val otherSide = when {
+                !primHasSpouse -> {
+                    val otherIsMale = otherBio.gender.equals("Male", ignoreCase = true)
+                    val primIsFemale = primBio.gender.equals("Female", ignoreCase = true)
+                    if (otherIsMale || primIsFemale) AttachSide.LEFT else AttachSide.RIGHT
+                }
+                primBioIsPrimary -> AttachSide.LEFT
+                else -> AttachSide.RIGHT
+            }
+
+            candidatesByPrimaryUnit.getOrPut(primUid) { mutableListOf() }.add(
+                UnmarriedCoParentBridgeInternal(
+                    pairKey = "unmarried_${primUid}__${otherUid}",
+                    primaryUnitId = primUid,
+                    primaryParent = primBio,
+                    otherUnitId = otherUid,
+                    otherParent = otherBio,
+                    otherSide = otherSide,
+                    sharedChildUnitIds = sharedChildUids,
+                    sharedChildIds = sharedChildIds
+                )
+            )
+        }
+
+        val inactiveOtherUnitsMap = mutableMapOf<String, Pair<String, Int>>() // otherUid -> (hubPersonId, partnerIndex)
+
+        candidatesByPrimaryUnit.forEach { (primUid, rawList) ->
+            if (primUid in bridgedPrimaryUnits) return@forEach
+            val validList = rawList.filter { it.otherUnitId !in claimedOtherUnitsForBridge }
+                .sortedWith(
+                    compareBy<UnmarriedCoParentBridgeInternal> { br ->
+                        val firstKid = br.sharedChildIds.firstOrNull()?.let { byCanonId[canon(it)] }
+                        BirthOrderEngine.fullDateSortKey(firstKid?.birthDate.orEmpty())
+                    }.thenBy { it.otherUnitId }
+                )
+            if (validList.isEmpty()) return@forEach
+
+            val hubPerson = validList.first().primaryParent
+            val reqIdx = activeCoParentIndexByHub[hubPerson.id]
+                ?: activeCoParentIndexByHub[canon(hubPerson.id)]
+                ?: 0
+            val activeIdx = reqIdx.coerceIn(0, validList.lastIndex)
+            val activeBridge = validList[activeIdx]
+
+            // Detach promoted otherUnit from its parent in the other clan so it is NEVER laid out twice,
+            // while preserving directChildIdsByUnion so its parents still connect straight down when unfolded!
+            val prevParentOfOther = parentUnitOf[activeBridge.otherUnitId]
+            if (prevParentOfOther != null) {
+                originalParentUnitOfPromoted[activeBridge.otherUnitId] = prevParentOfOther
+                unitsById[prevParentOfOther]?.childUnitIdsByUnion?.values?.forEach { kidList ->
+                    kidList.remove(activeBridge.otherUnitId)
+                }
+            }
+
+            // Migrate shared unmarried children out of primUnit's solo union (e.g. rica__main) into their OWN
+            // dedicated union key (rica__unmarried__felvin) so solo children (+3) and shared children (+2 / −)
+            // fold, unfold, and route cleanly without EVER tangling together!
+            val primUnitObj = unitsById[primUid]
+            val dedicatedUnmarriedKey = unmarriedUnionKey(primUid, activeBridge.otherUnitId)
+            if (primUnitObj != null && activeBridge.sharedChildUnitIds.isNotEmpty()) {
+                val sharedUidSet = activeBridge.sharedChildUnitIds.toSet()
+                val sharedCanonSet = activeBridge.sharedChildIds.map { canon(it) }.toSet()
+                primUnitObj.childUnitIdsByUnion.values.forEach { list -> list.removeAll(sharedUidSet) }
+                primUnitObj.directChildIdsByUnion.values.forEach { list -> list.removeAll { canon(it) in sharedCanonSet } }
+                primUnitObj.childUnitIdsByUnion[dedicatedUnmarriedKey] = activeBridge.sharedChildUnitIds.toMutableList()
+                primUnitObj.directChildIdsByUnion[dedicatedUnmarriedKey] = activeBridge.sharedChildIds.toMutableList()
+                activeBridge.sharedChildUnitIds.forEach { cUid ->
+                    parentUnionOf[cUid] = dedicatedUnmarriedKey
+                }
+                unionToUnitId[dedicatedUnmarriedKey] = primUid
+            }
+
+            bridgedPrimaryUnits.add(primUid)
+            claimedOtherUnitsForBridge.add(activeBridge.otherUnitId)
+            promotedUnmarriedOtherUnits.add(activeBridge.otherUnitId)
+            unmarriedCoParentBridges.add(activeBridge)
+
+            if (validList.size >= 2) {
+                extraCoParentGroups.add(
+                    ExtraCoParentGroupInternal(
+                        hubPerson = hubPerson,
+                        primaryUnitId = primUid,
+                        side = activeBridge.otherSide,
+                        activeIndex = activeIdx,
+                        bridges = validList
+                    )
+                )
+                validList.forEachIndexed { idx, br ->
+                    if (idx != activeIdx) {
+                        inactiveOtherUnitsMap[br.otherUnitId] = hubPerson.id to idx
+                        fun suppressTree(uId: String) {
+                            if (!suppressedExtraCoParentUnits.add(uId)) return
+                            unitToExtraCoParentSlot[uId] = hubPerson.id to idx
+                            unitsById[uId]?.childUnitIdsByUnion?.values?.flatten()?.forEach { suppressTree(it) }
+                        }
+                        br.sharedChildUnitIds.forEach { suppressTree(it) }
+                        suppressTree(br.otherUnitId)
+                    }
+                }
+            }
+        }
+
+        val anchorUnits = primaryUnits + promotedUnmarriedOtherUnits
+        val unmarriedBridgeByOtherUnit = unmarriedCoParentBridges.associateBy { it.otherUnitId }
+        val unmarriedBridgeByPrimaryUnit = unmarriedCoParentBridges.associateBy { it.primaryUnitId }
+
+        // Detect which other roots connect (via married spouse in primaryUnits OR promoted unmarried bio parent)
+        // vs inactive extra co-parent clans vs truly disconnected islands!
         val primaryRoots = if (primaryAnchorRoot != null) listOf(primaryAnchorRoot) else emptyList()
         val unitClanKey = mutableMapOf<String, String>()
         val bridgePersonToClan = mutableMapOf<String, String>()
@@ -1395,34 +3341,46 @@ object TreeGridLayoutEngine {
         val visitedInLawUnits = mutableSetOf<String>()
 
         otherRoots.forEach { rid ->
-            if (rid in visitedInLawUnits || rid in primaryUnits) return@forEach
+            if (rid in visitedInLawUnits || rid in anchorUnits || rid in suppressedExtraCoParentUnits) return@forEach
 
-            // Traverse downward from this root across unit links AND biological parent links to primary spouses!
+            // Traverse downward from this root across unit links AND biological parent links to anchorUnits!
             val subUnitIds = linkedSetOf<String>()
             val bridgedLinks = mutableListOf<Pair<String, Person>>() // (bridgeTargetUnitId, bridgeChild)
+            var matchedInactiveSlot: Pair<String, Int>? = null
 
             val q = ArrayDeque<String>()
             q.add(rid)
             while (q.isNotEmpty()) {
                 val uid = q.removeFirst()
-                if (uid in primaryUnits || !subUnitIds.add(uid)) continue
+                if (uid in anchorUnits || uid in suppressedExtraCoParentUnits || !subUnitIds.add(uid)) continue
                 val u = unitsById[uid] ?: continue
                 u.childUnitIdsByUnion.values.flatten().forEach { cid -> q.add(cid) }
 
-                // Check if any member of u has a child currently inside primaryUnits (the marriage bridge!)
+                // Check if any member of u has a child currently inside anchorUnits
+                // (either a married spouse in primaryUnits OR a promoted unmarried bio parent like Angelica / Junnie!)
                 val members = listOfNotNull(u.primary, u.spouse) + u.formerSpouses
                 members.forEach { m ->
                     childrenOfPerson[canon(m.id)]?.forEach { ch ->
                         val chUid = personToUnitId[canon(ch.id)] ?: return@forEach
-                        if (chUid in primaryUnits && bridgedLinks.none { canon(it.second.id) == canon(ch.id) }) {
+                        if (chUid in anchorUnits && bridgedLinks.none { canon(it.second.id) == canon(ch.id) }) {
                             bridgedLinks.add(chUid to ch)
+                        } else if (chUid in inactiveOtherUnitsMap && matchedInactiveSlot == null) {
+                            matchedInactiveSlot = inactiveOtherUnitsMap[chUid]
                         }
                     }
                 }
             }
 
             if (bridgedLinks.isNotEmpty()) {
-                val (bUid, bPerson) = bridgedLinks.first()
+                // Prefer bridging onto the exact promoted unmarried biological co-parent (e.g. Angelica / Junnie)
+                val preferredBridge = bridgedLinks.firstOrNull { (bUid, bPerson) ->
+                    val br = unmarriedBridgeByOtherUnit[bUid]
+                    br != null && canon(br.otherParent.id) == canon(bPerson.id)
+                }
+                    ?: bridgedLinks.firstOrNull { (bUid, _) -> bUid in promotedUnmarriedOtherUnits }
+                    ?: bridgedLinks.first()
+                val (bUid, bPerson) = preferredBridge
+                val isUnmarriedParentClan = bUid in promotedUnmarriedOtherUnits
                 val clanKey = "clan_${rid}"
                 val rootUnit = unitsById[rid]!!
                 val surname = bPerson.effectiveBirthSurname.ifBlank {
@@ -1433,13 +3391,14 @@ object TreeGridLayoutEngine {
                     listOfNotNull(u.primary, u.spouse).size + u.formerSpouses.size
                 }
 
-                // Wire in-law direct child links onto every bridged spouse inside primaryUnits so connectors draw cleanly when unfolded!
+                // Wire clan direct child links onto bridged person(s) so connectors draw cleanly when unfolded!
+                val linksToWire = if (isUnmarriedParentClan) listOf(preferredBridge) else bridgedLinks
                 subUnitIds.forEach { uid ->
                     unitClanKey[uid] = clanKey
                     visitedInLawUnits.add(uid)
                     val u = unitsById[uid] ?: return@forEach
                     val unitMembers = listOfNotNull(u.primary, u.spouse) + u.formerSpouses
-                    bridgedLinks.forEach { (_, targetChild) ->
+                    linksToWire.forEach { (_, targetChild) ->
                         val isDirectParentOfBridge = unitMembers.any { m ->
                             canon(m.id) == canon(targetChild.fatherId) || canon(m.id) == canon(targetChild.motherId)
                         }
@@ -1452,14 +3411,20 @@ object TreeGridLayoutEngine {
                         }
                     }
                 }
-                bridgedLinks.forEach { (_, targetChild) ->
+                linksToWire.forEach { (_, targetChild) ->
                     bridgePersonToClan[canon(targetChild.id)] = clanKey
                 }
 
-                // Attach left if bridged person sits on left side of unit (e.g. husband), right if on right side (wife)
-                val bUnit = unitsById[bUid]
-                val isLeftSide = bUnit != null && canon(bUnit.primary.id) == canon(bPerson.id) && bUnit.spouse != null
-                val attachSide = if (isLeftSide) AttachSide.LEFT else AttachSide.RIGHT
+                // Attach side:
+                // - For unmarried co-parent clan: strictly matches that co-parent's wing side!
+                // - For married in-law clan: LEFT if bridged spouse sits on left side of couple, RIGHT if on right side.
+                val attachSide = if (isUnmarriedParentClan) {
+                    unmarriedBridgeByOtherUnit[bUid]?.otherSide ?: AttachSide.RIGHT
+                } else {
+                    val bUnit = unitsById[bUid]
+                    val isLeftSide = bUnit != null && canon(bUnit.primary.id) == canon(bPerson.id) && bUnit.spouse != null
+                    if (isLeftSide) AttachSide.LEFT else AttachSide.RIGHT
+                }
 
                 inLawClans.add(
                     InLawClanSpec(
@@ -1470,16 +3435,75 @@ object TreeGridLayoutEngine {
                         rootUnitIds = listOf(rid),
                         memberUnitIds = subUnitIds,
                         memberCount = memberCount,
-                        attachSide = attachSide
+                        attachSide = attachSide,
+                        isUnmarriedCoParentClan = isUnmarriedParentClan
                     )
                 )
+            } else if (matchedInactiveSlot != null) {
+                // Keep inactive extra co-parent's extended clan neatly tucked away (never dump as disconnected island!)
+                subUnitIds.forEach { uid ->
+                    suppressedExtraCoParentUnits.add(uid)
+                    unitToExtraCoParentSlot[uid] = matchedInactiveSlot!!
+                }
             } else {
                 disconnectedIslandRoots.add(rid)
             }
         }
 
-        // Reorder each primary parent's children so LEFT-attached in-law bridges sit first and
-        // RIGHT-attached in-law bridges sit last — eliminating cross-sibling intersections when unfolded!
+        // Build foldable Home Clan spec whenever at least 1 connected family clan exists AND the Home family
+        // has ancestors/siblings above the bridge person (so users can independently fold/open BOTH Ojeda & Javier!)
+        val homeClanSpec: HomeClanSpec? = if (primaryAnchorRoot != null && inLawClans.isNotEmpty()) {
+            val primaryUnmarriedBridge = unmarriedCoParentBridges.firstOrNull { br ->
+                inLawClans.any { it.bridgeUnitId == br.otherUnitId }
+            } ?: unmarriedCoParentBridges.firstOrNull()
+            val (hBridgeUid, hBridgePerson, hAttachSide) = if (primaryUnmarriedBridge != null) {
+                val side = if (primaryUnmarriedBridge.otherSide == AttachSide.RIGHT) WingSide.LEFT else WingSide.RIGHT
+                Triple(primaryUnmarriedBridge.primaryUnitId, primaryUnmarriedBridge.primaryParent, side)
+            } else {
+                val firstInLaw = inLawClans.first()
+                val bUnit = unitsById[firstInLaw.bridgeUnitId]
+                val homePartner = if (bUnit != null) {
+                    if (canon(bUnit.primary.id) == canon(firstInLaw.bridgePersonId)) bUnit.spouse ?: bUnit.primary else bUnit.primary
+                } else {
+                    unitsById[primaryAnchorRoot]!!.primary
+                }
+                val side = if (firstInLaw.attachSide == AttachSide.RIGHT) WingSide.LEFT else WingSide.RIGHT
+                Triple(firstInLaw.bridgeUnitId, homePartner, side)
+            }
+            val bridgeDescUnits = mutableSetOf<String>()
+            fun collectBridgeSub(uid: String) {
+                if (!bridgeDescUnits.add(uid)) return
+                unitsById[uid]?.childUnitIdsByUnion?.values?.flatten()?.forEach { collectBridgeSub(it) }
+            }
+            collectBridgeSub(hBridgeUid)
+            val outerHomeUnits = primaryUnits.filter { it !in bridgeDescUnits && it !in suppressedExtraCoParentUnits }
+            val outerCount = outerHomeUnits.sumOf { uid ->
+                val u = unitsById[uid] ?: return@sumOf 0
+                listOfNotNull(u.primary, u.spouse).size + u.formerSpouses.size
+            }
+            val totalHomeCount = primaryUnits.filter { it !in suppressedExtraCoParentUnits }.sumOf { uid ->
+                val u = unitsById[uid] ?: return@sumOf 0
+                listOfNotNull(u.primary, u.spouse).size + u.formerSpouses.size
+            }
+            if (outerCount > 0) {
+                val rootPrimary = unitsById[primaryAnchorRoot]?.primary
+                val homeSurname = hBridgePerson.effectiveBirthSurname.ifBlank {
+                    rootPrimary?.lastName?.ifBlank { "Home" } ?: "Home"
+                }
+                HomeClanSpec(
+                    clanKey = "home_${primaryAnchorRoot}",
+                    surname = homeSurname,
+                    bridgePersonId = hBridgePerson.id,
+                    bridgeUnitId = hBridgeUid,
+                    attachSide = hAttachSide,
+                    totalMemberCount = totalHomeCount,
+                    outerAncestorCount = outerCount
+                )
+            } else null
+        } else null
+
+        // Reorder each primary parent's children so LEFT-attached bridges sit first and
+        // RIGHT-attached bridges sit last — eliminating cross-sibling intersections and wrong-clan swallowing!
         val clanByBridgeCanon = inLawClans.associateBy { canon(it.bridgePersonId) }
         unitsById.values.forEach { u ->
             u.childUnitIdsByUnion.values.forEach { list ->
@@ -1489,9 +3513,10 @@ object TreeGridLayoutEngine {
                     val rightBridged = mutableListOf<String>()
                     list.forEach { cid ->
                         val cu = unitsById[cid]!!
-                        val bridgeClan = listOfNotNull(cu.primary, cu.spouse)
-                            .firstNotNullOfOrNull { clanByBridgeCanon[canon(it.id)] }
-                        when (bridgeClan?.attachSide) {
+                        val bridgeSide = unmarriedBridgeByPrimaryUnit[cid]?.otherSide
+                            ?: listOfNotNull(cu.primary, cu.spouse)
+                                .firstNotNullOfOrNull { clanByBridgeCanon[canon(it.id)] }?.attachSide
+                        when (bridgeSide) {
                             AttachSide.LEFT -> leftBridged.add(cid)
                             AttachSide.RIGHT -> rightBridged.add(cid)
                             null -> regular.add(cid)
@@ -1516,19 +3541,28 @@ object TreeGridLayoutEngine {
             parentUnionOf = parentUnionOf,
             unionToUnitId = unionToUnitId,
             primaryRoots = primaryRoots,
+            primaryUnits = primaryUnits,
             inLawClans = inLawClans,
             disconnectedIslandRoots = disconnectedIslandRoots,
             unitClanKey = unitClanKey,
-            bridgePersonToClan = bridgePersonToClan
+            bridgePersonToClan = bridgePersonToClan,
+            unmarriedCoParentBridges = unmarriedCoParentBridges,
+            promotedUnmarriedOtherUnits = promotedUnmarriedOtherUnits,
+            originalParentUnitOfPromoted = originalParentUnitOfPromoted,
+            childrenOfPerson = childrenOfPerson,
+            homeClanSpec = homeClanSpec,
+            extraCoParentGroups = extraCoParentGroups,
+            suppressedExtraCoParentUnits = suppressedExtraCoParentUnits,
+            unitToExtraCoParentSlot = unitToExtraCoParentSlot
         )
     }
 
-    private fun getVisibleChildrenOrdered(
+    private fun getVisibleChildrenGroupedByUnion(
         unit: InternalUnit,
         visibleUnitSet: Set<String>,
         foldedUnionIds: Set<String>
-    ): List<String> {
-        val result = mutableListOf<String>()
+    ): List<Pair<String, List<String>>> {
+        val result = mutableListOf<Pair<String, List<String>>>()
         val (formerLeft, formerRight) = partitionFormerSpouses(unit)
         val orderedKeys = linkedSetOf<String>().apply {
             formerLeft.forEach { add(formerUnionKey(unit.unitId, it.id)) }
@@ -1540,12 +3574,21 @@ object TreeGridLayoutEngine {
         }
         orderedKeys.forEach { uKey ->
             if (uKey !in foldedUnionIds) {
-                unit.childUnitIdsByUnion[uKey]?.forEach { cid ->
-                    if (cid in visibleUnitSet) result.add(cid)
+                val kids = unit.childUnitIdsByUnion[uKey].orEmpty().filter { it in visibleUnitSet }
+                if (kids.isNotEmpty()) {
+                    result.add(uKey to kids)
                 }
             }
         }
         return result
+    }
+
+    private fun getVisibleChildrenOrdered(
+        unit: InternalUnit,
+        visibleUnitSet: Set<String>,
+        foldedUnionIds: Set<String>
+    ): List<String> {
+        return getVisibleChildrenGroupedByUnion(unit, visibleUnitSet, foldedUnionIds).flatMap { it.second }
     }
 
     private fun countDescendantPeople(

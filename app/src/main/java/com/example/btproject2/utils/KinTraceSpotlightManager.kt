@@ -555,60 +555,43 @@ object KinTraceSpotlightManager {
                 SpotlightStep(
                     targetViewId = R.id.btnQuickAssistTrace,
                     sectionLabel = "TRACE BLOOD",
-                    title = "Trace Help & Quick Map",
-                    description = "Tap Guide anytime to jump straight to Check a Pair, One to Everyone, Swap, or Trace Help.",
-                    proTip = "Tip: Inside Path View and Relationship Report you will also find their own Guide buttons."
+                    title = "Trace Guide & Bloodline Help",
+                    description = "Tap Guide anytime for a quick plain-English refresher on biological generations, shared blood percentages, and Philippine marriage rules.",
+                    proTip = "Tip: Inside Official Reports you will also find a Guide button."
+                ),
+                SpotlightStep(
+                    targetViewId = R.id.cardSelectPersonA,
+                    sectionLabel = "STEP 1",
+                    title = "Choose a Family Member",
+                    description = "Tap here to pick any family member using generation filter pills, household groups, or search by name or parent.",
+                    proTip = "Tip: Pick an elder to trace downward or a younger relative to trace upward through ancestors."
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnModeCompare,
-                    sectionLabel = "TRACE MODES (1 OF 2)",
-                    title = "Mode 1: Check a Pair",
-                    description = "Use Check a Pair when you want to test how two specific people are related—for example, whether two partners are close cousins or in-laws.",
-                    proTip = "Tip: Checks shared blood, shared ancestors, in-law ties, and Philippine marriage rules.",
+                    sectionLabel = "DIRECTION (1 OF 2)",
+                    title = "Descendants ↓",
+                    description = "Trace downward from this family member to light up their children, grandchildren, and great-grandchildren generation by generation.",
+                    proTip = "Tip: Automatically hides 0% blood descendant spouses so only real biological bloodlines glow.",
                     onStepEnter = {
                         activeActivityRef?.get()?.findViewById<View>(R.id.btnModeCompare)?.performClick()
                     }
                 ),
                 SpotlightStep(
                     targetViewId = R.id.btnModeRadar,
-                    sectionLabel = "TRACE MODES (2 OF 2)",
-                    title = "Mode 2: One to Everyone",
-                    description = "Switch to One to Everyone to pick just one person and see their exact connection, degree, and shared blood % with every relative in the tree.",
-                    proTip = "Tip: Great for family reunions when someone asks 'How am I related to everyone here?'.",
+                    sectionLabel = "DIRECTION (2 OF 2)",
+                    title = "Ascendants ↑",
+                    description = "Trace upward to parents and full siblings on 2nd Gen, then climb to grandparents (3rd Gen) and great-grandparents (4th Gen) to unlock aunts, uncles, and cousins.",
+                    proTip = "Tip: Follows Civil Code Arts. 963-966 so every unlocked blood relative connects through a real ancestor.",
                     onStepEnter = {
                         activeActivityRef?.get()?.findViewById<View>(R.id.btnModeRadar)?.performClick()
                     }
                 ),
                 SpotlightStep(
-                    targetViewId = R.id.cardSelectPersonA,
-                    sectionLabel = "CHECK A PAIR",
-                    title = "Choose Person A",
-                    description = "Tap here to search and select the first family member you want to trace.",
-                    proTip = "Tip: Search by first name, surname, or birth year.",
-                    onStepEnter = {
-                        activeActivityRef?.get()?.findViewById<View>(R.id.btnModeCompare)?.performClick()
-                    }
-                ),
-                SpotlightStep(
-                    targetViewId = R.id.btnSwapTracePersons,
-                    sectionLabel = "CHECK A PAIR",
-                    title = "Swap Person A & Person B",
-                    description = "Tap this swap button anytime to flip who you are viewing from—for example, looking from aunt to nephew instead of nephew to aunt.",
-                    proTip = "Tip: Helpful when checking symmetrical relationships like Parent-in-Law vs Child-in-Law."
-                ),
-                SpotlightStep(
-                    targetViewId = R.id.cardSelectPersonB,
-                    sectionLabel = "CHECK A PAIR",
-                    title = "Choose Person B",
-                    description = "Tap here to pick the second relative you want to compare against Person A.",
-                    proTip = "Tip: Works for both blood relatives and relatives through marriage."
-                ),
-                SpotlightStep(
                     targetViewId = R.id.btnTrace,
-                    sectionLabel = "CHECK A PAIR",
-                    title = "Run Relationship Trace",
-                    description = "Tap Trace to calculate their plain-English relationship, shared blood percentage, shared ancestor, and whether Philippine law allows marriage.",
-                    proTip = "Tip: You can also open the step-by-step animated path or save a PDF summary."
+                    sectionLabel = "LIVE ANIMATED MAP",
+                    title = "Trace Bloodline",
+                    description = "Tap Trace Bloodline to launch the live animated generation map with Camera Following, 0.5x / 1x / 2x playback speeds, and tap-to-isolate explanations.",
+                    proTip = "Tip: Tap any circle on the map to dim other branches and read how they are connected."
                 )
             )
 

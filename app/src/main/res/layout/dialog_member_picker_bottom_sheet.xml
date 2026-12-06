@@ -68,6 +68,64 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
+        <!-- Direction 1 RA 11642 Info Banner (shown only for Adoptive Father / Adoptive Mother slots) -->
+        <TextView
+            android:id="@+id/tvPickerAdoptiveRuleBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="RA 11642 · Adopter 25+ &amp; 16+ yrs older (waived only for step-parent). Married spouses jointly adopt. Birth parents &amp; bloodline % stay untouched."
+            android:textSize="11sp"
+            android:textColor="@color/gold_accent"
+            android:lineSpacingMultiplier="1.25"
+            android:background="@drawable/bg_passport_banner_soft"
+            android:paddingStart="11dp"
+            android:paddingEnd="11dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
+            android:layout_marginBottom="10dp"
+            android:visibility="gone" />
+
+        <!-- Currently Assigned Legal Adoptive Parents Bar (with Clear All action) -->
+        <LinearLayout
+            android:id="@+id/layoutPickerAssignedAdoptiveBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/bg_psa_guard_sage"
+            android:paddingStart="11dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
+            android:layout_marginBottom="10dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvPickerAssignedAdoptiveText"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Currently Assigned: None"
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/btnPickerClearAllAdoptive"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Clear All"
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                android:textColor="@color/audit_critical_text"
+                android:paddingStart="10dp"
+                android:paddingEnd="4dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:clickable="true"
+                android:focusable="true" />
+        </LinearLayout>
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="44dp"

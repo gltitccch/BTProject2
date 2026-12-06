@@ -67,9 +67,12 @@ class NotificationsActivity : AppCompatActivity() {
 
         btnBack.setOnClickListener { finish() }
 
-        adapter = NotificationAdapter(emptyList()) { item ->
-            showNotificationDetail(item)
-        }
+        adapter = NotificationAdapter(
+            items = emptyList(),
+            onMergePrimaryAction = { item -> handleMergeNotificationPrimaryAction(item) },
+            onMergeSecondaryAction = { item -> handleMergeNotificationTryAnotherCode(item) },
+            onItemClick = { item -> showNotificationDetail(item) }
+        )
         rvNotifications.layoutManager = LinearLayoutManager(this)
         rvNotifications.adapter = adapter
 
@@ -290,6 +293,31 @@ class NotificationsActivity : AppCompatActivity() {
             return
         }
 
+        if (item.type.equals("CLAN_MERGE_REQUEST", ignoreCase = true)) {
+            val cleanTitle = NotificationHelper.sanitizeNotificationTitle(item.title)
+            if (cleanTitle.contains("Approved", ignoreCase = true) ||
+                cleanTitle.contains("Received", ignoreCase = true)
+            ) {
+                handleMergeNotificationPrimaryAction(item)
+                return
+            }
+            if (cleanTitle.contains("Declined", ignoreCase = true)) {
+                com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
+                    .setTitle(cleanTitle)
+                    .setMessage(item.message)
+                    .setPositiveButton("Send Request Again") { d, _ ->
+                        d.dismiss()
+                        handleMergeNotificationPrimaryAction(item)
+                    }
+                    .setNegativeButton("Try Another Code") { d, _ ->
+                        d.dismiss()
+                        handleMergeNotificationTryAnotherCode(item)
+                    }
+                    .show()
+                return
+            }
+        }
+
         val builder = com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
             .setTitle(com.example.btproject2.utils.NotificationHelper.sanitizeNotificationTitle(item.title))
             .setMessage(item.message)
@@ -360,5 +388,124 @@ class NotificationsActivity : AppCompatActivity() {
         }
         allNotifications = allNotifications.map { it.copy(isRead = true) }
         applyFilter()
+    }
+
+    private fun markSingleNotificationRead(item: NotificationRecord) {
+        if (item.isRead) return
+        if (!item.id.startsWith("SYS_ANN_")) {
+            firestoreHelper.markNotificationAsRead(item.id)
+        }
+        allNotifications = allNotifications.map {
+            if (it.id == item.id) it.copy(isRead = true) else it
+        }
+        applyFilter()
+    }
+
+    private fun handleMergeNotificationPrimaryAction(item: NotificationRecord) {
+        markSingleNotificationRead(item)
+        val cleanTitle = NotificationHelper.sanitizeNotificationTitle(item.title)
+        val targetTreeId = item.treeId.ifBlank { treeId }
+
+        when {
+            cleanTitle.contains("Approved", ignoreCase = true) -> {
+                val jumpIntent = android.content.Intent(this, MergeBranchesActivity::class.java).apply {
+                    if (targetTreeId.isNotBlank()) putExtra("TREE_ID", targetTreeId)
+                    if (item.targetId.isNotBlank()) {
+                        putExtra(MergeBranchesActivity.EXTRA_APPROVED_MERGE_REQUEST_ID, item.targetId)
+                    } else {
+                        putExtra(MergeBranchesActivity.EXTRA_OPEN_REQUESTS_TAB, 1)
+                    }
+                }
+                startActivity(jumpIntent)
+            }
+            cleanTitle.contains("Declined", ignoreCase = true) -> {
+                val requestId = item.targetId.trim()
+                if (requestId.isBlank()) {
+                    handleMergeNotificationTryAnotherCode(item)
+                    return
+                }
+                firestoreHelper.getClanMergeRequestById(
+                    requestId = requestId,
+                    onSuccess = { prevReq ->
+                        if (prevReq == null) {
+                            runOnUiThread {
+                                com.example.btproject2.utils.KinTraceAlert.show(
+                                    this,
+                                    "Previous request expired. Enter the relative's current Share Code."
+                                )
+                                handleMergeNotificationTryAnotherCode(item)
+                            }
+                            return@getClanMergeRequestById
+                        }
+                        firestoreHelper.resendDeclinedClanMergeRequest(
+                            previousRequest = prevReq,
+                            onSuccess = {
+                                runOnUiThread {
+                                    allNotifications = allNotifications.map { n ->
+                                        if (n.id == item.id) {
+                                            n.copy(
+                                                title = "Merge Request Sent Again",
+                                                message = "Fresh invitation sent to ${prevReq.targetTreeName.ifBlank { "the tree owner" }} (${prevReq.code}). Waiting for the tree owner to review.",
+                                                isRead = true
+                                            )
+                                        } else n
+                                    }
+                                    applyFilter()
+                                    com.example.btproject2.utils.KinTraceAlert.mergeUpdate(
+                                        context = this,
+                                        title = "Request Sent Again",
+                                        message = "A fresh merge request was sent to ${prevReq.targetTreeName.ifBlank { "your relative" }}. You will be notified as soon as they respond."
+                                    )
+                                }
+                            },
+                            onCodeRotatedFallback = { reason ->
+                                runOnUiThread {
+                                    com.example.btproject2.utils.KinTraceAlert.warning(
+                                        this,
+                                        "New Share Code Needed",
+                                        reason
+                                    )
+                                    handleMergeNotificationTryAnotherCode(item)
+                                }
+                            },
+                            onFailure = { err ->
+                                runOnUiThread {
+                                    com.example.btproject2.utils.KinTraceAlert.show(
+                                        this,
+                                        "Could not resend request: ${err.message}"
+                                    )
+                                }
+                            }
+                        )
+                    },
+                    onFailure = { err ->
+                        runOnUiThread {
+                            com.example.btproject2.utils.KinTraceAlert.show(
+                                this,
+                                "Could not load request: ${err.message}"
+                            )
+                        }
+                    }
+                )
+            }
+            else -> {
+                // Incoming request for tree owner -> Merge Requests -> Incoming tab
+                val jumpIntent = android.content.Intent(this, MergeBranchesActivity::class.java).apply {
+                    if (targetTreeId.isNotBlank()) putExtra("TREE_ID", targetTreeId)
+                    putExtra(MergeBranchesActivity.EXTRA_OPEN_REQUESTS_TAB, 0)
+                }
+                startActivity(jumpIntent)
+            }
+        }
+    }
+
+    private fun handleMergeNotificationTryAnotherCode(item: NotificationRecord) {
+        markSingleNotificationRead(item)
+        val targetTreeId = item.treeId.ifBlank { treeId }
+        val jumpIntent = android.content.Intent(this, MergeBranchesActivity::class.java).apply {
+            if (targetTreeId.isNotBlank()) putExtra("TREE_ID", targetTreeId)
+            putExtra(MergeBranchesActivity.EXTRA_OPEN_ENTER_CODE, true)
+        }
+        startActivity(jumpIntent)
     }
 }

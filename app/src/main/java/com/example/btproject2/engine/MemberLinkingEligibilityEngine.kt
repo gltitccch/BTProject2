@@ -30,7 +30,12 @@ object MemberLinkingEligibilityEngine {
         val person: Person,
         val isCurrentlySelected: Boolean,
         val subtitle: String,
-        val sortPriority: Int
+        val sortPriority: Int,
+        val isLegallyUnacceptableReview: Boolean = false,
+        val legalWarningBadge: String? = null,
+        val adoptionBadgeLabel: String? = null,
+        val jointSpouseBadgeLabel: String? = null,
+        val requiredJointSpouse: Person? = null
     )
 
     data class RestrictedLinkCandidate(
@@ -273,38 +278,37 @@ object MemberLinkingEligibilityEngine {
             }
 
             var isCloseFamilyReviewCandidate = false
+            var closeFamilyBadge: String? = null
+            var closeFamilyRelSummary = ""
+            var adoptEvalResult: RelativeAdoptionRuleEngine.AdoptionEvaluationResult? = null
             if (isAdoptiveSlot) {
-                val adoptCheck = FamilyLinkValidator.validateAdoptiveParentSlot(
-                    adopter = candidate,
+                val adoptEval = RelativeAdoptionRuleEngine.evaluateAdoption(
+                    primaryAdopter = candidate,
                     child = effectiveDraft,
-                    role = roleWord,
-                    allPersons = virtualList
+                    allPersons = virtualList,
+                    expectedRole = roleWord,
+                    enforceJointSpouse = true,
+                    checkSlotOccupancy = false
                 )
-                if (!adoptCheck.isValid) {
-                    val firstErr = adoptCheck.errors.first()
+                if (!adoptEval.isAllowed) {
+                    val firstErr = adoptEval.blockingIssues.first()
                     restrictedOut.add(
                         RestrictedLinkCandidate(
                             person = candidate,
-                            reason = formatConciseParentReason(firstErr.title, firstErr.message, candidate, effectiveDraft, roleWord)
+                            reason = firstErr.message.ifBlank {
+                                formatConciseParentReason(firstErr.title, firstErr.message, candidate, effectiveDraft, roleWord)
+                            }
                         )
                     )
                     continue
                 }
+                adoptEvalResult = adoptEval
             } else {
-                // 6. Sibling check (biological links only)
-                if (isBioRel && FamilyLinkValidator.isSiblingOf(effectiveDraft, candidate, virtualList)) {
-                    restrictedOut.add(
-                        RestrictedLinkCandidate(
-                            person = candidate,
-                            reason = "Registered as $subjectLabel's sibling — siblings cannot be parents of each other"
-                        )
-                    )
-                    continue
-                }
-
-                // 7. Co-parent compatibility check BEFORE parent-child overlap checks so confirmed-for-review
-                // close-family co-parents (e.g., Uncle/Grandfather + Niece) stay selectable for Policy 1 confirmation
-                // while chronological impossibilities & non-overrideable conflicts stay Restricted.
+                // 6. Co-parent compatibility check BEFORE sibling & parent-child overlap checks so
+                // confirmed-for-review close-family co-parents (including Father + Daughter / Mother + Son
+                // where the child shares a parentId with their own mother/father, plus Grandfather + Granddaughter
+                // and Uncle + Niece) stay selectable with a Legally Unacceptable · Pedigree Collapse warning,
+                // while chronological impossibilities & non-overrideable conflicts stay strictly Restricted.
                 if (isBioRel && resolvedOtherParent != null && resolvedOtherParent.id.isNotBlank()) {
                     val f = if (isFatherRole) candidate else resolvedOtherParent
                     val m = if (isFatherRole) resolvedOtherParent else candidate
@@ -314,6 +318,14 @@ object MemberLinkingEligibilityEngine {
                     if (!coParentCheck.isValid) {
                         if (overrideAllowed) {
                             isCloseFamilyReviewCandidate = true
+                            val isBloodRel = FamilyLinkValidator.areCoParentsBloodRelated(f, m, virtualList)
+                            closeFamilyBadge = if (isBloodRel) "PEDIGREE COLLAPSE" else "LEGALLY UNACCEPTABLE"
+                            closeFamilyRelSummary = FamilyLinkValidator.resolveConsanguineousRelationshipSummary(
+                                father = f,
+                                mother = m,
+                                allPersons = virtualList,
+                                fallbackTitle = coParentCheck.errors.firstOrNull()?.title.orEmpty()
+                            )
                         } else {
                             val firstErr = coParentCheck.errors.first()
                             restrictedOut.add(
@@ -325,6 +337,18 @@ object MemberLinkingEligibilityEngine {
                             continue
                         }
                     }
+                }
+
+                // 7. Sibling check (biological links only — skipped when this candidate is an explicit
+                // Father+Daughter / Mother+Son close-family co-parent under Legally Unacceptable review)
+                if (isBioRel && !isCloseFamilyReviewCandidate && FamilyLinkValidator.isSiblingOf(effectiveDraft, candidate, virtualList)) {
+                    restrictedOut.add(
+                        RestrictedLinkCandidate(
+                            person = candidate,
+                            reason = "Registered as $subjectLabel's sibling — siblings cannot be parents of each other"
+                        )
+                    )
+                    continue
                 }
 
                 // 8. Full parent-child validation (honors incoming relationshipType & Policy 1 review gate!)
@@ -376,8 +400,25 @@ object MemberLinkingEligibilityEngine {
             }
 
             val subtitle = when {
-                isCloseFamilyReviewCandidate ->
-                    "Close Family · Needs Confirmation"
+                isAdoptiveSlot && adoptEvalResult != null -> {
+                    val eval = adoptEvalResult
+                    buildString {
+                        when {
+                            eval.isStepParentWaiver -> append("Step-Parent · 16-Yr Gap Waived")
+                            eval.bioTie.isBloodRelated -> append("${eval.bioTie.adopterRoleLabel} · ${eval.bioTie.formattedBloodPct} Blood")
+                            eval.bioTie.isAffinityRelative -> append("${eval.bioTie.adopterRoleLabel} · 0% Blood")
+                            else -> append("Eligible ${if (isFatherRole) "Adoptive Father" else "Adoptive Mother"}")
+                        }
+                        if (eval.jointSpouseBadge != null) {
+                            append(" · ${eval.jointSpouseBadge}")
+                        }
+                    }
+                }
+                isCloseFamilyReviewCandidate -> {
+                    val relHint = if (closeFamilyRelSummary.isNotBlank()) " ($closeFamilyRelSummary)" else ""
+                    val tagHint = closeFamilyBadge ?: "PEDIGREE COLLAPSE"
+                    "⚠ Legally Unacceptable · $tagHint$relHint"
+                }
                 isActivePartner && otherFirst.isNotEmpty() ->
                     if (isFatherRole) "Husband of $otherFirst" else "Wife of $otherFirst"
                 isFormerPartner && otherFirst.isNotEmpty() ->
@@ -404,7 +445,12 @@ object MemberLinkingEligibilityEngine {
                     person = candidate,
                     isCurrentlySelected = isCurrent,
                     subtitle = subtitle,
-                    sortPriority = priority
+                    sortPriority = priority,
+                    isLegallyUnacceptableReview = isCloseFamilyReviewCandidate,
+                    legalWarningBadge = closeFamilyBadge,
+                    adoptionBadgeLabel = adoptEvalResult?.badgeLabel,
+                    jointSpouseBadgeLabel = adoptEvalResult?.jointSpouseBadge,
+                    requiredJointSpouse = adoptEvalResult?.requiredJointSpouse
                 )
             )
         }

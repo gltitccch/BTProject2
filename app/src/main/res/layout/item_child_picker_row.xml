@@ -67,6 +67,50 @@
                 android:layout_marginTop="3dp"
                 android:visibility="gone" />
 
+            <!-- Direction 1 RA 11642 Relative Degree & Joint-Spouse Badges (stacked vertically so neither pill ever clips) -->
+            <LinearLayout
+                android:id="@+id/layoutRowAdoptiveBadges"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="4dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvRowAdoptiveBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Relative · 3rd Deg · 25% Blood"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/gold_accent"
+                    android:background="@drawable/bg_passport_banner_soft"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+
+                <TextView
+                    android:id="@+id/tvRowJointSpouseBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="Joint w/ Spouse (Sec. 21)"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/psa_sage"
+                    android:background="@drawable/bg_psa_guard_sage"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:visibility="gone" />
+            </LinearLayout>
+
             <!-- Restricted / Locked Reason Row -->
             <LinearLayout
                 android:id="@+id/layoutRowLock"
@@ -130,6 +174,7 @@
             android:layout_marginBottom="10dp" />
 
         <LinearLayout
+            android:id="@+id/layoutRowParentageToggle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"

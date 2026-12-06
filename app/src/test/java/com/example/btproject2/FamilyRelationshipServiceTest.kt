@@ -188,8 +188,9 @@ class FamilyRelationshipServiceTest {
 
         assertTrue("Adoptive parent link must succeed", result.isSuccess)
         val updatedChild = result.data!!["p_adoptee"]
-        assertEquals("p_adopter", updatedChild?.fatherId)
-        assertEquals("Adoptive", updatedChild?.fatherRelationshipType)
+        assertEquals("p_adopter", updatedChild?.adoptiveFatherId)
+        assertEquals(null, updatedChild?.fatherId)
+        assertTrue("Child must recognize dedicated adoptive parent", updatedChild?.hasAdoptiveParent("p_adopter") == true)
 
         // Verify adoptive link does NOT count as biological consanguinity
         val bloodCheck = service.bloodEngine.determineBloodRelationship("p_adopter", "p_adoptee", result.data!!)

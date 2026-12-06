@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -9,614 +8,198 @@
     android:clipToPadding="false"
     android:fitsSystemWindows="true">
 
-    <!-- Unified Clean Top Navigation Bar -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingStart="18dp"
-        android:paddingEnd="18dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="8dp">
-
-        <TextView
-            android:id="@+id/btnBack"
-            android:layout_width="wrap_content"
-            android:layout_height="34dp"
-            android:background="@drawable/bg_nav_back_pill"
-            android:gravity="center_vertical"
-            android:paddingStart="13dp"
-            android:paddingEnd="14dp"
-            android:text="← Back"
-            android:textSize="12sp"
-            android:fontFamily="sans-serif-medium"
-            android:textColor="@color/text_primary"
-            android:clickable="true"
-            android:focusable="true" />
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
-
-        <!-- Compact Result Mode Tool Strip (Tree · Report · Guide) -->
-        <LinearLayout
-            android:id="@+id/layoutResultToolsStrip"
-            android:layout_width="wrap_content"
-            android:layout_height="34dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:background="@drawable/bg_header_tools_group"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/btnHeaderTree"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:text="Tree"
-                android:textSize="11.5sp"
-                android:fontFamily="sans-serif-medium"
-                android:textColor="@color/text_secondary"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true" />
-
-            <View
-                android:layout_width="1dp"
-                android:layout_height="14dp"
-                android:background="@color/trace_border_hair" />
-
-            <TextView
-                android:id="@+id/btnHeaderReport"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:text="Report"
-                android:textSize="11.5sp"
-                android:fontFamily="sans-serif-medium"
-                android:textColor="@color/text_secondary"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true" />
-
-            <View
-                android:layout_width="1dp"
-                android:layout_height="14dp"
-                android:background="@color/trace_border_hair" />
-
-            <TextView
-                android:id="@+id/btnHeaderGuide"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:text="Guide"
-                android:textSize="11.5sp"
-                android:fontFamily="sans-serif-medium"
-                android:textColor="@color/text_secondary"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true" />
-        </LinearLayout>
-
-        <!-- Storybook Mode Tool Strip (Tree · Switch) -->
-        <LinearLayout
-            android:id="@+id/layoutStorybookToolsStrip"
-            android:layout_width="wrap_content"
-            android:layout_height="34dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:background="@drawable/bg_header_tools_group"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/btnStorybookHeaderTree"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:text="Tree"
-                android:textSize="11.5sp"
-                android:fontFamily="sans-serif-medium"
-                android:textColor="@color/trace_ink_2"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true" />
-
-            <View
-                android:layout_width="1dp"
-                android:layout_height="14dp"
-                android:background="@color/trace_border_hair" />
-
-            <TextView
-                android:id="@+id/btnStorybookHeaderSwitch"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:text="Switch"
-                android:textSize="11.5sp"
-                android:fontFamily="sans-serif-medium"
-                android:textColor="@color/trace_ink_2"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/btnQuickAssistTrace"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:background="@drawable/bg_pillar_guide_pill"
-            android:paddingStart="10dp"
-            android:paddingEnd="11dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:contentDescription="Trace Guide">
-
-            <ImageView
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:src="@drawable/ic_pillar_compass"
-                app:tint="@color/pillar_accent"
-                android:layout_marginEnd="5dp"
-                android:contentDescription="@null" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Guide"
-                android:textSize="11.5sp"
-                android:textStyle="bold"
-                android:textColor="@color/pillar_accent"
-                android:singleLine="true" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <!-- Main Stage: Picker State OR Summary-First Result State -->
+    <!-- MAIN CONTENT CONTAINER (Switches smoothly between Screen 1: Start & Screen 2: Animated Map) -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <!-- STATE 1: CLEAN PICKER -->
+        <!-- ================================================================ -->
+        <!-- SCREEN 1: GUIDED START SCREEN (Prototype v6 Direction 1 — 1-to-1) -->
+        <!-- ================================================================ -->
         <ScrollView
-            android:id="@+id/scrollPickerState"
+            android:id="@+id/screenStart"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@color/pillar_bg"
-            android:fillViewport="true">
+            android:fillViewport="true"
+            android:scrollbars="none"
+            android:overScrollMode="never">
 
             <LinearLayout
-                android:id="@+id/layoutPickerState"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingStart="18dp"
                 android:paddingEnd="18dp"
-                android:paddingTop="6dp"
-                android:paddingBottom="32dp">
+                android:paddingTop="12dp"
+                android:paddingBottom="28dp">
 
-                <com.example.btproject2.ui.views.HeritageSerifTextView
-                    android:id="@+id/tvTraceHeaderTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Trace Bloodline"
-                    android:textSize="23sp"
-                    android:typeface="serif"
-                    android:fontFamily="serif"
-                    app:fontFamily="serif"
-                    android:textStyle="bold"
-                    android:textColor="@color/pillar_ink"
-                    android:letterSpacing="-0.02"
-                    android:layout_marginBottom="4dp" />
-
-                <TextView
-                    android:id="@+id/tvTraceHeaderSubtitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Select two family members to see how they are connected."
-                    android:textSize="13sp"
-                    android:textColor="@color/pillar_ink_2"
-                    android:lineSpacingMultiplier="1.3"
-                    android:layout_marginBottom="18dp" />
-
-                <!-- Contextual First-Visit Guide Pill -->
+                <!-- Top Row: Optional Back Pill + KINTRACE · BLOODLINE + Guide Pill -->
                 <LinearLayout
-                    android:id="@+id/layoutTraceGuideBanner"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:background="@drawable/bg_tool_dock_tag"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:layout_marginBottom="16dp"
-                    android:visibility="gone">
+                    android:layout_marginBottom="10dp">
 
-                    <LinearLayout
+                    <TextView
+                        android:id="@+id/btnBack"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_trace_v6_pill_neutral"
+                        android:gravity="center_vertical"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="13dp"
+                        android:layout_marginEnd="10dp"
+                        android:text="← Back"
+                        android:textSize="11.5sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:textColor="@color/pillar_ink"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:visibility="gone" />
+
+                    <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="New to Bloodline Tracing?"
-                            android:textSize="12sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:textStyle="bold"
-                            android:textColor="@color/gold_accent" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="See how shared ancestors &amp; family degrees work"
-                            android:textSize="11sp"
-                            android:textColor="@color/text_secondary"
-                            android:layout_marginTop="1dp" />
-                    </LinearLayout>
+                        android:text="KINTRACE · BLOODLINE"
+                        android:textSize="10.5sp"
+                        android:letterSpacing="0.09"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_3" />
 
                     <TextView
-                        android:id="@+id/btnStartTraceTourPill"
+                        android:id="@+id/btnQuickAssistTrace"
                         android:layout_width="wrap_content"
-                        android:layout_height="28dp"
+                        android:layout_height="30dp"
+                        android:background="@drawable/bg_trace_v6_pill_soft"
                         android:gravity="center"
-                        android:text="Take Tour"
-                        android:textSize="11sp"
-                        android:fontFamily="sans-serif-medium"
-                        android:textColor="@color/btn_gold_text"
-                        android:background="@drawable/badge_pill_gold"
-                        android:paddingStart="10dp"
-                        android:paddingEnd="10dp"
+                        android:paddingStart="13dp"
+                        android:paddingEnd="13dp"
+                        android:text="Guide"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent"
                         android:clickable="true"
-                        android:focusable="true"
-                        android:layout_marginStart="8dp" />
-
-                    <TextView
-                        android:id="@+id/btnDismissTraceGuideBanner"
-                        android:layout_width="26dp"
-                        android:layout_height="26dp"
-                        android:gravity="center"
-                        android:text="✕"
-                        android:textSize="12sp"
-                        android:textColor="@color/text_secondary"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:layout_marginStart="6dp" />
+                        android:focusable="true" />
                 </LinearLayout>
 
-                <!-- Mode Toggle: Check a Pair vs One to Everyone -->
-                <LinearLayout
+                <!-- Serif Hero Heading + Plain Subtitle -->
+                <TextView
+                    android:id="@+id/tvTraceHeaderTitle"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:background="@drawable/bg_segmented_track"
-                    android:padding="3dp"
-                    android:layout_marginBottom="18dp">
+                    android:layout_height="wrap_content"
+                    android:text="Trace Bloodline"
+                    android:fontFamily="serif"
+                    android:textSize="26sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink"
+                    android:layout_marginBottom="4dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Pick any family member to trace their biological bloodline across generations."
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="2dp"
+                    android:textColor="@color/pillar_ink_2"
+                    android:layout_marginBottom="16dp" />
+
+                <!-- Loading / Empty Tree Banner -->
+                <LinearLayout
+                    android:id="@+id/layoutEmptyOrLoading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:background="@drawable/bg_trace_v6_card"
+                    android:padding="22dp"
+                    android:layout_marginBottom="14dp"
+                    android:visibility="gone">
+
+                    <ProgressBar
+                        android:id="@+id/progressTraceLoading"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:indeterminateTint="@color/pillar_accent"
+                        android:layout_marginBottom="10dp" />
 
                     <TextView
-                        android:id="@+id/btnModeCompare"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:text="Check a Pair"
-                        android:textSize="12sp"
-                        android:fontFamily="sans-serif-medium"
-                        android:textColor="@color/btn_gold_text"
-                        android:background="@drawable/bg_segmented_item_active"
-                        android:clickable="true"
-                        android:focusable="true" />
+                        android:id="@+id/tvEmptyTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Loading Family Tree..."
+                        android:fontFamily="serif"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink" />
 
                     <TextView
-                        android:id="@+id/btnModeRadar"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
+                        android:id="@+id/tvEmptySub"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
                         android:gravity="center"
-                        android:text="One to Everyone"
-                        android:textSize="12sp"
-                        android:fontFamily="sans-serif-medium"
-                        android:textColor="@color/text_secondary"
-                        android:background="@android:color/transparent"
-                        android:clickable="true"
-                        android:focusable="true" />
+                        android:layout_marginTop="4dp"
+                        android:text="Fetching family members and verifying generation hierarchy."
+                        android:textSize="12.5sp"
+                        android:textColor="@color/pillar_ink_2" />
                 </LinearLayout>
 
+                <!-- Start Form Container (Hidden while loading/empty) -->
                 <LinearLayout
-                    android:id="@+id/layoutCompareMode"
+                    android:id="@+id/layoutStartForm"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
 
-                    <!-- Unified Pair Selector Card (Matches Prototype Exactly) -->
-                    <FrameLayout
+                    <!-- STEP 1: CHOOSE A FAMILY MEMBER -->
+                    <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_trace_pair_bar">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical">
-
-                            <!-- Person A Row -->
-                            <LinearLayout
-                                android:id="@+id/cardSelectPersonA"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical"
-                                android:paddingStart="14dp"
-                                android:paddingEnd="14dp"
-                                android:paddingTop="14dp"
-                                android:paddingBottom="14dp"
-                                android:background="?attr/selectableItemBackground"
-                                android:clickable="true"
-                                android:focusable="true">
-
-                                <TextView
-                                    android:id="@+id/tvPickerAvatarA"
-                                    android:layout_width="38dp"
-                                    android:layout_height="38dp"
-                                    android:gravity="center"
-                                    android:text="A"
-                                    android:textSize="12sp"
-                                    android:textStyle="bold"
-                                    android:textColor="@color/trace_male_ink"
-                                    android:layout_marginEnd="12dp" />
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="PERSON A · STARTING RELATIVE"
-                                        android:textSize="9.5sp"
-                                        android:fontFamily="sans-serif-medium"
-                                        android:letterSpacing="0.08"
-                                        android:textColor="@color/text_hint" />
-
-                                    <TextView
-                                        android:id="@+id/tvPickerNameA"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:text="Select Family Member"
-                                        android:textSize="14.5sp"
-                                        android:fontFamily="sans-serif-medium"
-                                        android:textColor="@color/text_primary"
-                                        android:maxLines="1"
-                                        android:ellipsize="end"
-                                        android:layout_marginTop="1dp" />
-
-                                    <TextView
-                                        android:id="@+id/tvPickerMetaA"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:text="Tap to choose"
-                                        android:textSize="11.5sp"
-                                        android:textColor="@color/text_secondary"
-                                        android:maxLines="1"
-                                        android:ellipsize="end" />
-                                </LinearLayout>
-
-                                <Spinner
-                                    android:id="@+id/spinnerPersonA"
-                                    android:layout_width="0dp"
-                                    android:layout_height="0dp"
-                                    android:visibility="gone" />
-
-                                <TextView
-                                    android:id="@+id/btnSpotlightPersonA"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="›"
-                                    android:textSize="18sp"
-                                    android:textColor="@color/text_hint"
-                                    android:layout_marginStart="8dp" />
-                            </LinearLayout>
-
-                            <!-- Hairline Divider -->
-                            <View
-                                android:layout_width="match_parent"
-                                android:layout_height="1dp"
-                                android:background="@color/trace_border_hair" />
-
-                            <!-- Person B Row -->
-                            <LinearLayout
-                                android:id="@+id/cardSelectPersonB"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical"
-                                android:paddingStart="14dp"
-                                android:paddingEnd="14dp"
-                                android:paddingTop="14dp"
-                                android:paddingBottom="14dp"
-                                android:background="?attr/selectableItemBackground"
-                                android:clickable="true"
-                                android:focusable="true">
-
-                                <TextView
-                                    android:id="@+id/tvPickerAvatarB"
-                                    android:layout_width="38dp"
-                                    android:layout_height="38dp"
-                                    android:gravity="center"
-                                    android:text="B"
-                                    android:textSize="12sp"
-                                    android:textStyle="bold"
-                                    android:textColor="@color/trace_male_ink"
-                                    android:layout_marginEnd="12dp" />
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="PERSON B · TARGET RELATIVE"
-                                        android:textSize="9.5sp"
-                                        android:fontFamily="sans-serif-medium"
-                                        android:letterSpacing="0.08"
-                                        android:textColor="@color/text_hint" />
-
-                                    <TextView
-                                        android:id="@+id/tvPickerNameB"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:text="Select Family Member"
-                                        android:textSize="14.5sp"
-                                        android:fontFamily="sans-serif-medium"
-                                        android:textColor="@color/text_primary"
-                                        android:maxLines="1"
-                                        android:ellipsize="end"
-                                        android:layout_marginTop="1dp" />
-
-                                    <TextView
-                                        android:id="@+id/tvPickerMetaB"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:text="Tap to choose"
-                                        android:textSize="11.5sp"
-                                        android:textColor="@color/text_secondary"
-                                        android:maxLines="1"
-                                        android:ellipsize="end" />
-                                </LinearLayout>
-
-                                <Spinner
-                                    android:id="@+id/spinnerPersonB"
-                                    android:layout_width="0dp"
-                                    android:layout_height="0dp"
-                                    android:visibility="gone" />
-
-                                <TextView
-                                    android:id="@+id/btnSpotlightPersonB"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="›"
-                                    android:textSize="18sp"
-                                    android:textColor="@color/text_hint"
-                                    android:layout_marginStart="8dp" />
-                            </LinearLayout>
-                        </LinearLayout>
-
-                        <!-- Centered Right Swap Button Resting on Divider Line -->
-                        <FrameLayout
-                            android:id="@+id/btnSwapTracePersons"
-                            android:layout_width="32dp"
-                            android:layout_height="32dp"
-                            android:layout_gravity="end|center_vertical"
-                            android:layout_marginEnd="30dp"
-                            android:background="@drawable/bg_trace_legend_pill"
-                            android:elevation="2dp"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:contentDescription="Swap Person A and Person B">
-
-                            <FrameLayout
-                                android:id="@+id/iconSwapTraceWrap"
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent">
-
-                                <ImageView
-                                    android:id="@+id/ivSwapTraceIcon"
-                                    android:layout_width="15dp"
-                                    android:layout_height="15dp"
-                                    android:layout_gravity="center"
-                                    android:src="@drawable/ic_swap_lineage_gold"
-                                    android:importantForAccessibility="no" />
-                            </FrameLayout>
-                        </FrameLayout>
-                    </FrameLayout>
-
-                    <!-- Tactile Trace Bloodline Button with Wave Progress Overlay -->
-                    <FrameLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="50dp"
-                        android:layout_marginTop="16dp"
-                        android:layout_marginBottom="20dp">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnTrace"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:text="Trace Bloodline  →"
-                            android:textSize="14.5sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:textColor="@color/btn_gold_text"
-                            android:backgroundTint="@color/gold_accent"
-                            android:textAllCaps="false"
-                            app:cornerRadius="12dp" />
-
-                        <View
-                            android:id="@+id/viewTraceWave"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:background="#33FFFFFF"
-                            android:clickable="false"
-                            android:visibility="gone" />
-                    </FrameLayout>
-                </LinearLayout>
-
-                <!-- 1-to-All Bloodline Storybook Picker (Clean Medallion Card + Wave CTA + Quick Preview) -->
-                <LinearLayout
-                    android:id="@+id/layoutRadarMode"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone"
-                    android:layout_marginBottom="16dp">
+                        android:text="1. CHOOSE A FAMILY MEMBER"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.09"
+                        android:textColor="@color/pillar_ink_3"
+                        android:layout_marginBottom="8dp" />
 
                     <LinearLayout
-                        android:id="@+id/cardSelectRadarFocal"
+                        android:id="@+id/cardSelectPersonA"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_trace_pair_bar"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="14dp"
-                        android:paddingTop="13dp"
-                        android:paddingBottom="13dp"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
+                        android:background="@drawable/bg_trace_v6_card"
+                        android:padding="14dp"
+                        android:layout_marginBottom="15dp"
                         android:clickable="true"
                         android:focusable="true">
 
-                        <TextView
-                            android:id="@+id/tvRadarFocalAvatar"
-                            android:layout_width="38dp"
-                            android:layout_height="38dp"
-                            android:gravity="center"
-                            android:text="A"
-                            android:textSize="12sp"
-                            android:textStyle="bold"
-                            android:layout_marginEnd="12dp" />
+                        <FrameLayout
+                            android:layout_width="46dp"
+                            android:layout_height="46dp"
+                            android:layout_marginEnd="13dp">
+
+                            <TextView
+                                android:id="@+id/tvStartMedallion"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:gravity="center"
+                                android:text="RO"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/trace_male_ink" />
+
+                            <ImageView
+                                android:id="@+id/ivStartMedallionPhoto"
+                                android:layout_width="42dp"
+                                android:layout_height="42dp"
+                                android:layout_gravity="center"
+                                android:scaleType="centerCrop"
+                                android:visibility="gone"
+                                android:contentDescription="Member photo" />
+                        </FrameLayout>
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -625,1129 +208,980 @@
                             android:orientation="vertical">
 
                             <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="STORYBOOK FOCUS PERSON"
-                                android:textSize="9sp"
-                                android:fontFamily="sans-serif-medium"
-                                android:letterSpacing="0.08"
-                                android:textColor="@color/trace_ink_3" />
-
-                            <TextView
-                                android:id="@+id/tvRadarFocalName"
+                                android:id="@+id/tvStartMemberName"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="Select Family Member"
-                                android:textSize="14.5sp"
-                                android:fontFamily="sans-serif-medium"
-                                android:textColor="@color/trace_ink"
+                                android:textSize="15.5sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_ink"
                                 android:maxLines="1"
-                                android:ellipsize="end"
-                                android:layout_marginTop="1dp" />
+                                android:ellipsize="end" />
 
                             <TextView
-                                android:id="@+id/tvRadarFocalMeta"
+                                android:id="@+id/tvStartMemberMeta"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="Tap to choose"
-                                android:textSize="11.5sp"
-                                android:textColor="@color/trace_ink_2"
+                                android:layout_marginTop="2dp"
+                                android:text="Tap to browse by generation"
+                                android:textSize="12sp"
+                                android:textColor="@color/pillar_ink_2"
                                 android:maxLines="1"
                                 android:ellipsize="end" />
                         </LinearLayout>
 
-                        <Spinner
-                            android:id="@+id/spinnerRadarFocal"
-                            android:layout_width="0dp"
-                            android:layout_height="0dp"
-                            android:visibility="gone" />
-
                         <TextView
-                            android:id="@+id/btnSpotlightRadarFocal"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="›"
-                            android:textSize="18sp"
-                            android:textColor="@color/trace_ink_3"
-                            android:layout_marginStart="8dp" />
+                            android:textSize="22sp"
+                            android:textColor="@color/pillar_ink_3"
+                            android:paddingStart="6dp" />
                     </LinearLayout>
 
-                    <FrameLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="50dp"
-                        android:layout_marginTop="14dp">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnRunBloodlineRadar"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:text="Open Bloodline Storybook  →"
-                            android:textSize="14sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:textColor="@color/btn_gold_text"
-                            android:backgroundTint="@color/trace_accent"
-                            android:textAllCaps="false"
-                            app:cornerRadius="12dp" />
-
-                        <View
-                            android:id="@+id/viewRadarWave"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:background="#33FFFFFF"
-                            android:clickable="false"
-                            android:visibility="gone" />
-                    </FrameLayout>
-
-                    <FrameLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="56dp"
-                        android:layout_marginTop="12dp"
-                        android:background="@drawable/bg_pillar_stage_14"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="8dp"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp">
-
-                        <com.example.btproject2.ui.views.MiniLiquidFlowPreviewView
-                            android:id="@+id/miniRadarLiquidPreview"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent" />
-                    </FrameLayout>
-
-                    <LinearLayout
-                        android:id="@+id/layoutRadarQuickPreview"
+                    <!-- STEP 2 (Conditional): TRACING DIRECTION (Only shown when member has BOTH Descendants & Ascendants!) -->
+                    <TextView
+                        android:id="@+id/tvStartDirLbl"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:layout_marginTop="20dp"
+                        android:text="2. TRACING DIRECTION"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.09"
+                        android:textColor="@color/pillar_ink_3"
+                        android:layout_marginBottom="8dp"
+                        android:visibility="gone" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutStartDirSeg"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:orientation="horizontal"
+                        android:background="@drawable/bg_trace_v6_track"
+                        android:padding="4dp"
+                        android:layout_marginBottom="15dp"
                         android:visibility="gone">
 
                         <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="QUICK PREVIEW"
-                            android:textSize="9.5sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:letterSpacing="0.09"
-                            android:textColor="@color/trace_ink_3"
-                            android:layout_marginBottom="8dp" />
+                            android:id="@+id/btnModeCompare"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="Descendants ↓"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_accent_fg"
+                            android:background="@drawable/bg_trace_v6_seg_active"
+                            android:clickable="true"
+                            android:focusable="true" />
 
-                        <LinearLayout
-                            android:id="@+id/containerRadarQuickPreview"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical" />
+                        <View
+                            android:layout_width="4dp"
+                            android:layout_height="1dp" />
+
+                        <TextView
+                            android:id="@+id/btnModeRadar"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="Ascendants ↑"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink_2"
+                            android:clickable="true"
+                            android:focusable="true" />
                     </LinearLayout>
 
+                    <!-- GENERATION TO VIEW (Dynamic Preview Tiles: 2nd Gen, 3rd Gen, 4th Gen...) -->
                     <TextView
-                        android:id="@+id/tvRadarSummary"
+                        android:id="@+id/tvStartGenLbl"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:visibility="gone" />
+                        android:text="2. GENERATION TO VIEW"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.09"
+                        android:textColor="@color/pillar_ink_3"
+                        android:layout_marginBottom="8dp" />
 
-                    <LinearLayout
-                        android:id="@+id/containerRadarGroups"
+                    <HorizontalScrollView
+                        android:id="@+id/scrollStartGenTiles"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone" />
+                        android:scrollbars="none"
+                        android:fillViewport="true"
+                        android:layout_marginBottom="16dp">
+
+                        <LinearLayout
+                            android:id="@+id/layoutStartGenGrid"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal" />
+                    </HorizontalScrollView>
+
+                    <!-- PRIMARY CTA -->
+                    <TextView
+                        android:id="@+id/btnTrace"
+                        android:layout_width="match_parent"
+                        android:layout_height="50dp"
+                        android:background="@drawable/bg_trace_v6_cta_primary"
+                        android:gravity="center"
+                        android:text="Trace Bloodline →"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent_fg"
+                        android:layout_marginBottom="18dp"
+                        android:clickable="true"
+                        android:focusable="true" />
                 </LinearLayout>
 
-                <!-- Adaptive >120ms Batch Progress Card -->
+                <!-- INTERACTIVE CIVIL CODE BLOODLINE SCALE CARD -->
                 <LinearLayout
-                    android:id="@+id/layoutTraceBatchProgress"
+                    android:id="@+id/cardTraceDegreeScale"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:background="@drawable/bg_trace_pair_bar"
-                    android:padding="14dp"
-                    android:layout_marginBottom="16dp"
-                    android:visibility="gone">
+                    android:background="@drawable/bg_trace_v6_card"
+                    android:padding="14dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
-                        android:layout_marginBottom="8dp">
+                        android:layout_marginBottom="6dp">
 
                         <TextView
-                            android:id="@+id/tvTraceBatchStatus"
+                            android:id="@+id/tvTraceDegreeScaleTitle"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Tracing family connections..."
-                            android:textSize="12.5sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:textColor="@color/gold_accent" />
+                            android:text="3rd Gen (Grandparents, Aunts/Uncles &amp; 1st Cousins)"
+                            android:fontFamily="serif"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink"
+                            android:layout_marginEnd="8dp" />
 
                         <TextView
-                            android:id="@+id/btnCancelTraceBatch"
+                            android:id="@+id/tvScaleBadge"
                             android:layout_width="wrap_content"
-                            android:layout_height="28dp"
-                            android:gravity="center"
-                            android:text="Stop"
-                            android:textSize="11sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:textColor="@color/danger"
-                            android:background="@drawable/badge_pill_dark"
-                            android:paddingStart="10dp"
-                            android:paddingEnd="10dp"
-                            android:clickable="true"
-                            android:focusable="true" />
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_trace_v6_pill_soft"
+                            android:paddingStart="9dp"
+                            android:paddingEnd="9dp"
+                            android:paddingTop="3dp"
+                            android:paddingBottom="3dp"
+                            android:text="2nd–4th Deg"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_accent" />
                     </LinearLayout>
 
-                    <ProgressBar
-                        android:id="@+id/progressTraceBatch"
-                        style="?android:attr/progressBarStyleHorizontal"
-                        android:layout_width="match_parent"
-                        android:layout_height="5dp"
-                        android:max="100"
-                        android:progress="20"
-                        android:progressTint="@color/gold_accent" />
-                </LinearLayout>
-
-                <!-- Interactive Bloodline & PH Civil Degree Scale (Style C Signature Feature) -->
-                <LinearLayout
-                    android:id="@+id/layoutTraceDegreeScale"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginBottom="18dp">
-
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:id="@+id/tvScaleCopy"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="INTERACTIVE BLOODLINE &amp; PH DEGREE SCALE"
-                        android:textSize="10sp"
-                        android:textStyle="bold"
-                        android:letterSpacing="0.10"
-                        android:textColor="@color/pillar_ink_3"
-                        android:layout_marginStart="2dp"
-                        android:layout_marginBottom="7dp" />
+                        android:text="Under Civil Code Art. 966, climbing to your Grandparents unlocks Aunts, Uncles (3rd Degree, 25%) and First Cousins (4th Degree, 12.5%)."
+                        android:textSize="12sp"
+                        android:lineSpacingExtra="2dp"
+                        android:textColor="@color/pillar_ink_2"
+                        android:layout_marginBottom="10dp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="@drawable/bg_pillar_card_22"
-                        android:padding="14dp"
-                        android:elevation="1dp">
+                        android:orientation="horizontal">
 
                         <LinearLayout
-                            android:layout_width="match_parent"
+                            android:id="@+id/scalePill0"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:gravity="center"
+                            android:paddingTop="7dp"
+                            android:paddingBottom="7dp"
+                            android:layout_marginEnd="5dp"
+                            android:background="@drawable/bg_trace_v6_tile"
+                            android:clickable="true"
+                            android:focusable="true">
 
-                            <com.example.btproject2.ui.views.HeritageSerifTextView
-                                android:id="@+id/tvTraceDegreeScaleTitle"
-                                android:layout_width="0dp"
+                            <TextView
+                                android:id="@+id/tvScalePct0"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="First Cousins (Pinsan Buo)"
-                                android:textSize="15sp"
+                                android:text="50%"
+                                android:textSize="11sp"
                                 android:textStyle="bold"
-                                android:typeface="serif"
-                                android:fontFamily="serif"
-                                app:fontFamily="serif"
                                 android:textColor="@color/pillar_ink" />
 
                             <TextView
-                                android:id="@+id/tvTraceDegreeScaleBadge"
+                                android:id="@+id/tvScaleLbl0"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="4th Deg · 12.5%"
-                                android:textSize="11sp"
+                                android:text="2nd Gen"
+                                android:textSize="9.5sp"
+                                android:textColor="@color/pillar_ink_2" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/scalePill1"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:gravity="center"
+                            android:paddingTop="7dp"
+                            android:paddingBottom="7dp"
+                            android:layout_marginEnd="5dp"
+                            android:background="@drawable/bg_trace_v6_tile_active"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <TextView
+                                android:id="@+id/tvScalePct1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="25%–12.5%"
+                                android:textSize="10.5sp"
                                 android:textStyle="bold"
+                                android:textColor="@color/pillar_accent" />
+
+                            <TextView
+                                android:id="@+id/tvScaleLbl1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="3rd Gen"
+                                android:textSize="9.5sp"
                                 android:textColor="@color/pillar_accent" />
                         </LinearLayout>
 
-                        <TextView
-                            android:id="@+id/tvTraceDegreeScaleRule"
-                            android:layout_width="match_parent"
+                        <LinearLayout
+                            android:id="@+id/scalePill2"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:text="The exact Philippine legal boundary: marriage between 1st cousins (4th degree) is void under the Family Code."
-                            android:textSize="11.5sp"
-                            android:textColor="@color/pillar_ink_2"
-                            android:lineSpacingExtra="2dp"
-                            android:layout_marginTop="4dp"
-                            android:layout_marginBottom="9dp" />
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:gravity="center"
+                            android:paddingTop="7dp"
+                            android:paddingBottom="7dp"
+                            android:layout_marginEnd="5dp"
+                            android:background="@drawable/bg_trace_v6_tile"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <TextView
+                                android:id="@+id/tvScalePct2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="12.5%–3.1%"
+                                android:textSize="10sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_ink" />
+
+                            <TextView
+                                android:id="@+id/tvScaleLbl2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="4th Gen"
+                                android:textSize="9.5sp"
+                                android:textColor="@color/pillar_ink_2" />
+                        </LinearLayout>
 
                         <LinearLayout
-                            android:layout_width="match_parent"
+                            android:id="@+id/scalePill3"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:orientation="horizontal">
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:gravity="center"
+                            android:paddingTop="7dp"
+                            android:paddingBottom="7dp"
+                            android:background="@drawable/bg_trace_v6_tile"
+                            android:clickable="true"
+                            android:focusable="true">
 
-                            <LinearLayout
-                                android:id="@+id/traceDegPill50"
-                                android:layout_width="0dp"
+                            <TextView
+                                android:id="@+id/tvScalePct3"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical"
-                                android:gravity="center"
-                                android:background="@drawable/bg_pillar_deg_pill"
-                                android:paddingTop="7dp"
-                                android:paddingBottom="7dp"
-                                android:layout_marginEnd="4dp"
-                                android:clickable="true"
-                                android:focusable="true">
-                                <TextView android:id="@+id/tvTraceDegP50" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
-                                <TextView android:id="@+id/tvTraceDegL50" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1st-2nd" android:textSize="8.5sp" android:textColor="@color/pillar_ink_2" />
-                            </LinearLayout>
+                                android:text="0%"
+                                android:textSize="11sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/pillar_ink" />
 
-                            <LinearLayout
-                                android:id="@+id/traceDegPill25"
-                                android:layout_width="0dp"
+                            <TextView
+                                android:id="@+id/tvScaleLbl3"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical"
-                                android:gravity="center"
-                                android:background="@drawable/bg_pillar_deg_pill"
-                                android:paddingTop="7dp"
-                                android:paddingBottom="7dp"
-                                android:layout_marginEnd="4dp"
-                                android:clickable="true"
-                                android:focusable="true">
-                                <TextView android:id="@+id/tvTraceDegP25" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="25%" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
-                                <TextView android:id="@+id/tvTraceDegL25" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="2nd-3rd" android:textSize="8.5sp" android:textColor="@color/pillar_ink_2" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:id="@+id/traceDegPill125"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical"
-                                android:gravity="center"
-                                android:background="@drawable/bg_pillar_deg_pill_active"
-                                android:paddingTop="7dp"
-                                android:paddingBottom="7dp"
-                                android:layout_marginEnd="4dp"
-                                android:clickable="true"
-                                android:focusable="true">
-                                <TextView android:id="@+id/tvTraceDegP125" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12.5%" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/pillar_accent_fg" />
-                                <TextView android:id="@+id/tvTraceDegL125" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4th Deg" android:textSize="8.5sp" android:textColor="@color/pillar_accent_fg" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:id="@+id/traceDegPill625"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical"
-                                android:gravity="center"
-                                android:background="@drawable/bg_pillar_deg_pill"
-                                android:paddingTop="7dp"
-                                android:paddingBottom="7dp"
-                                android:layout_marginEnd="4dp"
-                                android:clickable="true"
-                                android:focusable="true">
-                                <TextView android:id="@+id/tvTraceDegP625" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="6.25%" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
-                                <TextView android:id="@+id/tvTraceDegL625" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5th+ Deg" android:textSize="8.5sp" android:textColor="@color/pillar_ink_2" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:id="@+id/traceDegPill0"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical"
-                                android:gravity="center"
-                                android:background="@drawable/bg_pillar_deg_pill"
-                                android:paddingTop="7dp"
-                                android:paddingBottom="7dp"
-                                android:clickable="true"
-                                android:focusable="true">
-                                <TextView android:id="@+id/tvTraceDegP0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0%" android:textSize="11sp" android:textStyle="bold" android:textColor="@color/pillar_ink" />
-                                <TextView android:id="@+id/tvTraceDegL0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Affinity" android:textSize="8.5sp" android:textColor="@color/pillar_ink_2" />
-                            </LinearLayout>
+                                android:text="In-Law"
+                                android:textSize="9.5sp"
+                                android:textColor="@color/pillar_ink_2" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
-
-                <!-- Recent Traces Section -->
-                <LinearLayout
-                    android:id="@+id/layoutRecentTraces"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginTop="6dp"
-                    android:layout_marginBottom="20dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="RECENT TRACES"
-                        android:textSize="10sp"
-                        android:fontFamily="sans-serif-medium"
-                        android:textColor="@color/text_hint"
-                        android:letterSpacing="0.09"
-                        android:layout_marginBottom="8dp" />
-
-                    <LinearLayout
-                        android:id="@+id/containerRecentTraces"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="88dp" />
             </LinearLayout>
         </ScrollView>
 
-        <!-- STATE 2: SUMMARY-FIRST + EXPANDABLE HIERARCHY PLATE -->
+        <!-- ================================================================ -->
+        <!-- SCREEN 2: LIVE ANIMATED GENERATION MAP (Prototype v6 — 1-to-1)   -->
+        <!-- ================================================================ -->
         <LinearLayout
-            android:id="@+id/resultContainer"
+            android:id="@+id/screenMap"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:orientation="vertical"
             android:visibility="gone">
 
-            <!-- Slim Sticky Pair Bar -->
+            <!-- Map Top Bar: ← Back + Anchor Switcher Pill + Tree & Report Chips -->
             <LinearLayout
-                android:id="@+id/layoutStickyPairBar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:background="@drawable/bg_trace_pair_bar"
-                android:layout_marginStart="16dp"
-                android:layout_marginEnd="16dp"
-                android:layout_marginBottom="10dp"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:paddingTop="7dp"
-                android:paddingBottom="7dp">
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="6dp">
 
                 <TextView
-                    android:id="@+id/tvPairAvatarA"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:id="@+id/btnMapBack"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:background="@drawable/bg_trace_v6_hud_pill"
                     android:gravity="center"
-                    android:text="A"
-                    android:textSize="9.5sp"
+                    android:text="←"
+                    android:textSize="15sp"
                     android:textStyle="bold"
-                    android:layout_marginEnd="7dp" />
+                    android:textColor="@color/pillar_ink"
+                    android:layout_marginEnd="7dp"
+                    android:clickable="true"
+                    android:focusable="true" />
 
-                <TextView
-                    android:id="@+id/tvPairNameA"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:maxWidth="96dp"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:text="Person A"
-                    android:textSize="12sp"
-                    android:fontFamily="sans-serif-medium"
-                    android:textColor="@color/text_primary" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text=" ↔ "
-                    android:textSize="11.5sp"
-                    android:textColor="@color/text_hint" />
-
-                <TextView
-                    android:id="@+id/tvPairNameB"
+                <LinearLayout
+                    android:id="@+id/btnMapAnchorPill"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="36dp"
                     android:layout_weight="1"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:text="Person B"
-                    android:textSize="12sp"
-                    android:fontFamily="sans-serif-medium"
-                    android:textColor="@color/text_primary" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/bg_trace_v6_hud_pill"
+                    android:paddingStart="5dp"
+                    android:paddingEnd="10dp"
+                    android:layout_marginEnd="7dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <TextView
+                        android:id="@+id/tvMapAnchorAv"
+                        android:layout_width="25dp"
+                        android:layout_height="25dp"
+                        android:gravity="center"
+                        android:text="RO"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/trace_male_ink"
+                        android:layout_marginEnd="7dp" />
+
+                    <TextView
+                        android:id="@+id/tvMapAnchorName"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Rizaldy Ojeda Sr."
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink"
+                        android:maxLines="1"
+                        android:ellipsize="end" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="▾"
+                        android:textSize="11sp"
+                        android:textColor="@color/pillar_accent"
+                        android:paddingStart="4dp" />
+                </LinearLayout>
 
                 <TextView
-                    android:id="@+id/tvPairAvatarB"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:gravity="center"
-                    android:text="B"
-                    android:textSize="9.5sp"
-                    android:textStyle="bold"
-                    android:layout_marginStart="6dp"
-                    android:layout_marginEnd="8dp" />
-
-                <TextView
-                    android:id="@+id/btnSummarySwap"
+                    android:id="@+id/btnMapTree"
                     android:layout_width="wrap_content"
-                    android:layout_height="25dp"
+                    android:layout_height="32dp"
+                    android:background="@drawable/bg_trace_v6_hud_pill"
                     android:gravity="center"
-                    android:paddingStart="9dp"
-                    android:paddingEnd="9dp"
-                    android:text="Swap"
-                    android:textSize="10.5sp"
-                    android:fontFamily="sans-serif-medium"
-                    android:textColor="@color/trace_ink_2"
-                    android:background="@drawable/bg_trace_pair_act"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
                     android:layout_marginEnd="5dp"
+                    android:text="Tree"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink_2"
                     android:clickable="true"
                     android:focusable="true" />
 
                 <TextView
-                    android:id="@+id/btnSummaryEdit"
+                    android:id="@+id/btnMapReport"
                     android:layout_width="wrap_content"
-                    android:layout_height="25dp"
+                    android:layout_height="32dp"
+                    android:background="@drawable/bg_trace_v6_hud_pill"
                     android:gravity="center"
-                    android:paddingStart="9dp"
-                    android:paddingEnd="9dp"
-                    android:text="Edit"
-                    android:textSize="10.5sp"
-                    android:fontFamily="sans-serif-medium"
-                    android:textColor="@color/trace_ink_2"
-                    android:background="@drawable/bg_trace_pair_act"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="Report"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink_2"
                     android:clickable="true"
                     android:focusable="true" />
             </LinearLayout>
 
-            <!-- Scrollable Editorial Summary Content -->
-            <ScrollView
-                android:id="@+id/scrollSummaryResult"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:fillViewport="true">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="18dp">
-
-                    <!-- Calm Verdict Title Block -->
-                    <LinearLayout
-                        android:id="@+id/resultCard"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:layout_marginBottom="12dp">
-
-                        <TextView
-                            android:id="@+id/tvResultLabel"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="FAMILY CONNECTION"
-                            android:textSize="10sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:letterSpacing="0.09"
-                            android:textColor="@color/trace_accent"
-                            android:layout_marginBottom="3dp" />
-
-                        <TextView
-                            android:id="@+id/tvRelationshipType"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="Relationship"
-                            android:textSize="21.5sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:textStyle="bold"
-                            android:letterSpacing="-0.02"
-                            android:textColor="@color/trace_ink" />
-
-                        <TextView
-                            android:id="@+id/tvVerifiedBioBadge"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Verified Biological · Not Married"
-                            android:textSize="11sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:textColor="@color/danger"
-                            android:background="@drawable/badge_pill_dark"
-                            android:paddingStart="10dp"
-                            android:paddingEnd="10dp"
-                            android:paddingTop="4dp"
-                            android:paddingBottom="4dp"
-                            android:layout_marginTop="8dp"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:visibility="gone" />
-                    </LinearLayout>
-
-                    <!-- Calm Broken-Link Warning Strip -->
-                    <LinearLayout
-                        android:id="@+id/layoutBrokenLinkStrip"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:background="@drawable/bg_broken_link_strip"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:paddingTop="9dp"
-                        android:paddingBottom="9dp"
-                        android:layout_marginBottom="12dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:visibility="gone">
-
-                        <TextView
-                            android:id="@+id/tvBrokenLinkStripText"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Some family links need a quick fix · Tap to repair"
-                            android:textSize="12sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:textColor="@color/warning" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Fix ›"
-                            android:textSize="12sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:textColor="@color/gold_accent"
-                            android:layout_marginStart="8dp" />
-                    </LinearLayout>
-
-                    <!-- Architectural Expandable Hierarchy Plate -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/cardExpandableHierarchyPlate"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="14dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        app:cardCornerRadius="14dp"
-                        app:strokeWidth="1dp"
-                        app:strokeColor="@color/trace_border"
-                        app:cardBackgroundColor="@color/trace_surface"
-                        app:cardElevation="0dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical">
-
-                            <FrameLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="198dp"
-                                android:background="@color/trace_canvas_bg">
-
-                                <com.example.btproject2.ui.views.BloodlineFlowCanvasView
-                                    android:id="@+id/tracePreviewCanvas"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="match_parent" />
-
-                                <!-- Top-right Male / Female Key -->
-                                <LinearLayout
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_gravity="top|end"
-                                    android:layout_marginTop="8dp"
-                                    android:layout_marginEnd="10dp"
-                                    android:orientation="horizontal"
-                                    android:gravity="center_vertical"
-                                    android:background="@drawable/bg_trace_legend_pill"
-                                    android:paddingStart="8dp"
-                                    android:paddingEnd="8dp"
-                                    android:paddingTop="3dp"
-                                    android:paddingBottom="3dp">
-
-                                    <View
-                                        android:id="@+id/viewLegendMaleDot"
-                                        android:layout_width="7dp"
-                                        android:layout_height="7dp"
-                                        android:layout_marginEnd="4dp" />
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="Male"
-                                        android:textSize="9.5sp"
-                                        android:fontFamily="sans-serif-medium"
-                                        android:textColor="@color/trace_ink_2"
-                                        android:layout_marginEnd="8dp" />
-
-                                    <View
-                                        android:id="@+id/viewLegendFemaleDot"
-                                        android:layout_width="7dp"
-                                        android:layout_height="7dp"
-                                        android:layout_marginEnd="4dp" />
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="Female"
-                                        android:textSize="9.5sp"
-                                        android:fontFamily="sans-serif-medium"
-                                        android:textColor="@color/trace_ink_2" />
-                                </LinearLayout>
-                            </FrameLayout>
-
-                            <View
-                                android:layout_width="match_parent"
-                                android:layout_height="1dp"
-                                android:background="@color/trace_border" />
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical"
-                                android:background="@color/trace_surface"
-                                android:paddingStart="13dp"
-                                android:paddingEnd="13dp"
-                                android:paddingTop="10dp"
-                                android:paddingBottom="10dp">
-
-                                <TextView
-                                    android:id="@+id/tvPlateMeta"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="Connected family map"
-                                    android:textSize="11.5sp"
-                                    android:fontFamily="sans-serif-medium"
-                                    android:textColor="@color/trace_ink_2"
-                                    android:maxLines="1"
-                                    android:ellipsize="end" />
-
-                                <TextView
-                                    android:id="@+id/btnExploreMap"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Explore Map ↗"
-                                    android:textSize="11.5sp"
-                                    android:fontFamily="sans-serif-medium"
-                                    android:textStyle="bold"
-                                    android:textColor="@color/trace_accent"
-                                    android:layout_marginStart="8dp" />
-                            </LinearLayout>
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <!-- Flat 3-Column Metrics Strip (Zero Bulky Pills) -->
-                    <LinearLayout
-                        android:id="@+id/layoutBloodlineMetrics"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:background="@color/trace_border_hair" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:paddingTop="11dp"
-                            android:paddingBottom="11dp">
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical"
-                                android:paddingEnd="8dp">
-
-                                <TextView
-                                    android:id="@+id/tvSharedBloodPercent"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="0%"
-                                    android:textSize="15.5sp"
-                                    android:textStyle="bold"
-                                    android:textColor="@color/trace_ink" />
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Shared Blood"
-                                    android:textSize="10.5sp"
-                                    android:textColor="@color/trace_ink_3" />
-                            </LinearLayout>
-
-                            <View
-                                android:layout_width="1dp"
-                                android:layout_height="match_parent"
-                                android:background="@color/trace_border" />
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical"
-                                android:paddingStart="10dp"
-                                android:paddingEnd="8dp">
-
-                                <TextView
-                                    android:id="@+id/tvConfidenceScore"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="100%"
-                                    android:textSize="15.5sp"
-                                    android:textStyle="bold"
-                                    android:textColor="@color/trace_ink" />
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Confidence"
-                                    android:textSize="10.5sp"
-                                    android:textColor="@color/trace_ink_3" />
-                            </LinearLayout>
-
-                            <View
-                                android:layout_width="1dp"
-                                android:layout_height="match_parent"
-                                android:background="@color/trace_border" />
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical"
-                                android:paddingStart="10dp">
-
-                                <TextView
-                                    android:id="@+id/tvRoutesCount"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="5 Steps"
-                                    android:textSize="15.5sp"
-                                    android:textStyle="bold"
-                                    android:textColor="@color/trace_accent"
-                                    android:maxLines="1"
-                                    android:ellipsize="end" />
-
-                                <TextView
-                                    android:id="@+id/tvRoutesSubLabel"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Marriage Bridge"
-                                    android:textSize="10.5sp"
-                                    android:textColor="@color/trace_ink_3"
-                                    android:maxLines="1"
-                                    android:ellipsize="end" />
-                            </LinearLayout>
-                        </LinearLayout>
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:background="@color/trace_border_hair" />
-
-                        <TextView
-                            android:id="@+id/tvCompoundRoles"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:textSize="11.5sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:textColor="@color/gold_accent"
-                            android:layout_marginTop="8dp"
-                            android:visibility="gone" />
-
-                        <TextView
-                            android:id="@+id/tvConfidenceHints"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:textSize="11.5sp"
-                            android:textColor="@color/text_secondary"
-                            android:lineSpacingMultiplier="1.25"
-                            android:layout_marginTop="6dp"
-                            android:visibility="gone" />
-                    </LinearLayout>
-
-                    <!-- Dual Legal / Adoption Notice (Left-bordered callout when present) -->
-                    <LinearLayout
-                        android:id="@+id/layoutSecondaryLegalRoles"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:layout_marginTop="12dp"
-                        android:visibility="gone">
-
-                        <View
-                            android:layout_width="2.5dp"
-                            android:layout_height="match_parent"
-                            android:background="@color/danger" />
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical"
-                            android:paddingStart="11dp">
-
-                            <TextView
-                                android:id="@+id/tvSecondaryMarriageOverride"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="LEGAL ADOPTION BOND RECORDED"
-                                android:textSize="11sp"
-                                android:fontFamily="sans-serif-medium"
-                                android:textStyle="bold"
-                                android:textColor="@color/danger"
-                                android:layout_marginBottom="3dp" />
-
-                            <LinearLayout
-                                android:id="@+id/containerSecondaryLegalRows"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical" />
-                        </LinearLayout>
-                    </LinearLayout>
-
-                    <!-- Editorial Prose 1: How They Are Connected -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:paddingTop="14dp"
-                        android:paddingBottom="14dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="HOW THEY ARE CONNECTED"
-                            android:textSize="10sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:letterSpacing="0.08"
-                            android:textColor="@color/trace_ink_3"
-                            android:layout_marginBottom="5dp" />
-
-                        <TextView
-                            android:id="@+id/tvExplanation"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text=""
-                            android:textSize="13sp"
-                            android:textColor="@color/trace_ink_2"
-                            android:lineSpacingMultiplier="1.45" />
-                    </LinearLayout>
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:background="@color/trace_border" />
-
-                    <!-- Editorial Prose 2: What This Means -->
-                    <LinearLayout
-                        android:id="@+id/legalCard"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:paddingTop="14dp"
-                        android:paddingBottom="14dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="WHAT THIS MEANS"
-                            android:textSize="10sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:letterSpacing="0.08"
-                            android:textColor="@color/trace_ink_3"
-                            android:layout_marginBottom="5dp" />
-
-                        <TextView
-                            android:id="@+id/tvLegalBadge"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:visibility="gone" />
-
-                        <TextView
-                            android:id="@+id/tvLegalTitle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text=""
-                            android:textSize="13.5sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:textColor="@color/trace_ink"
-                            android:layout_marginBottom="4dp" />
-
-                        <TextView
-                            android:id="@+id/tvLegalDescription"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text=""
-                            android:textSize="13sp"
-                            android:textColor="@color/trace_ink_2"
-                            android:lineSpacingMultiplier="1.45"
-                            android:layout_marginBottom="6dp" />
-
-                        <TextView
-                            android:id="@+id/tvLegalArticle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text=""
-                            android:textSize="11.5sp"
-                            android:fontFamily="sans-serif-medium"
-                            android:textColor="@color/trace_accent_deep" />
-                    </LinearLayout>
-
-                    <!-- Quiet Expandable Relative Check List (Zero Clutter When Closed) -->
-                    <LinearLayout
-                        android:id="@+id/layoutNodeInspector"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:layout_marginTop="2dp"
-                        android:visibility="gone">
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:background="@color/trace_border_hair" />
-
-                        <LinearLayout
-                            android:id="@+id/btnToggleNodeInspector"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical"
-                            android:paddingTop="12dp"
-                            android:paddingBottom="10dp"
-                            android:clickable="true"
-                            android:focusable="true">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Inspect Every Traced Relative"
-                                android:textSize="12.5sp"
-                                android:fontFamily="sans-serif-medium"
-                                android:textColor="@color/text_secondary" />
-
-                            <TextView
-                                android:id="@+id/ivNodeInspectorArrow"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Show ›"
-                                android:textSize="11.5sp"
-                                android:fontFamily="sans-serif-medium"
-                                android:textColor="@color/gold_accent" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:id="@+id/containerInspectedNodes"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:visibility="gone" />
-                    </LinearLayout>
-
-                    <!-- Preserved Legacy/Internal Metadata Views (Collapsed cleanly to keep Summary Editorial) -->
-                    <LinearLayout
-                        android:id="@+id/ancestorContainer"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:visibility="gone">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" />
-                        <TextView android:id="@+id/tvCommonAncestor" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/cardInlineRoutePreview"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:visibility="gone">
-                        <TextView android:id="@+id/tvInlineRouteText" android:layout_width="match_parent" android:layout_height="wrap_content" />
-                        <TextView android:id="@+id/tvInlineRouteSteps" android:layout_width="match_parent" android:layout_height="wrap_content" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/detailsCard"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:visibility="gone">
-                        <TextView android:id="@+id/tvCategory" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-                        <TextView android:id="@+id/tvDegree" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-                        <TextView android:id="@+id/tvSteps" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-                    </LinearLayout>
-
-                    <!-- Hidden Action Aliases for Full Backward Compatibility -->
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnViewPath"
-                        android:layout_width="0dp"
-                        android:layout_height="0dp"
-                        android:visibility="gone" />
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnLearnMore"
-                        android:layout_width="0dp"
-                        android:layout_height="0dp"
-                        android:visibility="gone" />
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnTraceAgain"
-                        android:layout_width="0dp"
-                        android:layout_height="0dp"
-                        android:visibility="gone" />
-                </LinearLayout>
-            </ScrollView>
-
-            <!-- Clean 2-Button Pinned Footer -->
+            <!-- Map Controls: Conditional Direction Row + Generation Switcher + Focus Bar -->
             <LinearLayout
-                android:id="@+id/layoutSummaryFooter"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:background="@color/trace_surface">
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp">
 
-                <View
+                <!-- Compact Direction Bar (Auto-hidden when member only has 1 direction!) -->
+                <LinearLayout
+                    android:id="@+id/layoutMapDirRow"
                     android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/trace_border" />
+                    android:layout_height="32dp"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="6dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/btnMapDirDown"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="Descendants ↓"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent"
+                        android:background="@drawable/bg_trace_v6_pill_soft"
+                        android:layout_marginEnd="6dp"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <TextView
+                        android:id="@+id/btnMapDirUp"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="Ascendants ↑"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_2"
+                        android:background="@drawable/bg_trace_v6_hud_pill"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
+
+                <!-- Generation Segment Bar (2nd Gen | 3rd Gen | 4th Gen...) -->
+                <HorizontalScrollView
+                    android:id="@+id/scrollMapGenBar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none"
+                    android:fillViewport="true"
+                    android:layout_marginBottom="4dp">
+
+                    <LinearLayout
+                        android:id="@+id/layoutMapGenBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="34dp"
+                        android:orientation="horizontal"
+                        android:background="@drawable/bg_trace_v6_track"
+                        android:padding="3dp" />
+                </HorizontalScrollView>
+
+                <!-- Focus Relative Selector Bar -->
+                <LinearLayout
+                    android:id="@+id/btnFocusMenu"
+                    android:layout_width="match_parent"
+                    android:layout_height="34dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/bg_trace_v6_track"
+                    android:paddingStart="11dp"
+                    android:paddingEnd="8dp"
+                    android:layout_marginBottom="4dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="FOCUS:"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.06"
+                        android:textColor="@color/pillar_ink_3"
+                        android:layout_marginEnd="6dp" />
+
+                    <TextView
+                        android:id="@+id/tvFocusVal"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="All up to 4th Gen"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink"
+                        android:maxLines="1"
+                        android:ellipsize="end" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_trace_v6_pill_soft"
+                        android:paddingStart="9dp"
+                        android:paddingEnd="9dp"
+                        android:paddingTop="3dp"
+                        android:paddingBottom="3dp"
+                        android:text="Choose ▾"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Amber Broken Links Warning Strip (Auto-shown only when broken links exist — Tap to Repair!) -->
+            <LinearLayout
+                android:id="@+id/layoutBrokenLinkStrip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_broken_link_strip"
+                android:layout_marginStart="14dp"
+                android:layout_marginEnd="14dp"
+                android:layout_marginBottom="4dp"
+                android:paddingStart="11dp"
+                android:paddingEnd="11dp"
+                android:paddingTop="5dp"
+                android:paddingBottom="5dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:gravity="center"
+                    android:text="!"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/warning"
+                    android:layout_marginEnd="6dp" />
+
+                <TextView
+                    android:id="@+id/tvBrokenLinkStripText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Some family links need a quick fix · Tap to repair"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/warning"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Fix ›"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/warning"
+                    android:paddingStart="6dp" />
+            </LinearLayout>
+
+            <!-- Live Step Narration Card (Left Copper Accent Bar!) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_trace_v6_narr_card"
+                android:layout_marginStart="14dp"
+                android:layout_marginEnd="14dp"
+                android:layout_marginBottom="4dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp">
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="2dp">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnViewFullReport"
+                    <TextView
+                        android:id="@+id/tvNarrStep"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
-                        android:layout_weight="1.25"
-                        android:text="Official Report"
-                        android:textSize="13sp"
-                        android:fontFamily="sans-serif-medium"
-                        android:textColor="@color/btn_gold_text"
-                        android:backgroundTint="@color/trace_accent"
-                        android:textAllCaps="false"
-                        app:cornerRadius="10dp"
-                        android:layout_marginEnd="8dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnHighlightOnTree"
-                        android:layout_width="0dp"
-                        android:layout_height="44dp"
+                        android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="On Tree"
-                        android:textSize="13sp"
-                        android:fontFamily="sans-serif-medium"
-                        android:textColor="@color/trace_ink"
-                        app:strokeColor="@color/trace_border"
-                        app:strokeWidth="1dp"
-                        android:backgroundTint="@color/trace_surface"
-                        android:textAllCaps="false"
-                        app:cornerRadius="10dp" />
+                        android:text="GENERATION TRACE"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.07"
+                        android:textColor="@color/pillar_ink_3"
+                        android:maxLines="1"
+                        android:ellipsize="end" />
+
+                    <TextView
+                        android:id="@+id/tvNarrTag"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="BLOODLINE FLOW"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.05"
+                        android:textColor="@color/pillar_accent" />
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvNarrTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Rizaldy Ojeda Sr."
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+
+                <TextView
+                    android:id="@+id/tvNarrBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Flashing all biological bloodlines across this generation."
+                    android:textSize="11.2sp"
+                    android:lineSpacingExtra="1.5dp"
+                    android:textColor="@color/pillar_ink_2"
+                    android:maxLines="2"
+                    android:ellipsize="end" />
+            </LinearLayout>
+
+            <!-- SPACIOUS ANIMATED GENERATION BLOODLINE CANVAS FRAME -->
+            <FrameLayout
+                android:id="@+id/canvasContainer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_trace_v6_canvas_frame"
+                android:padding="1dp"
+                android:clipToOutline="true">
+
+                <com.example.btproject2.ui.views.GenerationBloodlineCanvasView
+                    android:id="@+id/generationBloodlineCanvas"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <!-- TOP HUD OVERLAY: ● Camera Following  |  -  Fit  + -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="9dp">
+
+                    <LinearLayout
+                        android:id="@+id/btnCamFollow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@drawable/bg_trace_v6_hud_pill_active"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="11dp"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                        <View
+                            android:id="@+id/viewCamDot"
+                            android:layout_width="6dp"
+                            android:layout_height="6dp"
+                            android:background="@drawable/bg_trace_v6_cam_dot"
+                            android:layout_marginEnd="6dp" />
+
+                        <TextView
+                            android:id="@+id/tvCamFollow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Camera Following"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_accent" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/btnZoomOut"
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:background="@drawable/bg_trace_v6_zoom_btn"
+                        android:gravity="center"
+                        android:text="−"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink"
+                        android:layout_marginEnd="4dp"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <TextView
+                        android:id="@+id/btnZoomFit"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:background="@drawable/bg_trace_v6_zoom_btn"
+                        android:gravity="center"
+                        android:paddingStart="9dp"
+                        android:paddingEnd="9dp"
+                        android:text="Fit"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink"
+                        android:layout_marginEnd="4dp"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <TextView
+                        android:id="@+id/btnZoomIn"
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:background="@drawable/bg_trace_v6_zoom_btn"
+                        android:gravity="center"
+                        android:text="+"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
+
+                <!-- BOTTOM PLAYBACK BAR: [ Pause/Replay ] [ ═══ Scrubber ═══ ] [ 0.5x | 1x | 2x ] [ Skip ] -->
+                <LinearLayout
+                    android:id="@+id/layoutPlaybackBar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:layout_margin="8dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@drawable/bg_trace_v6_playback_bar"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp">
+
+                    <TextView
+                        android:id="@+id/btnPlayPause"
+                        android:layout_width="wrap_content"
+                        android:layout_height="28dp"
+                        android:minWidth="56dp"
+                        android:background="@drawable/bg_trace_v6_play_btn"
+                        android:gravity="center"
+                        android:paddingStart="9dp"
+                        android:paddingEnd="9dp"
+                        android:text="Pause"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent_fg"
+                        android:layout_marginEnd="7dp"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <SeekBar
+                        android:id="@+id/seekPlayback"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:max="1000"
+                        android:progress="0"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:progressTint="@color/pillar_accent"
+                        android:thumbTint="@color/pillar_accent"
+                        android:progressBackgroundTint="@color/pillar_border" />
+
+                    <!-- Live Speed Selector: 0.5x | 1x | 2x -->
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="28dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@drawable/bg_trace_v6_speed_track"
+                        android:padding="2dp"
+                        android:layout_marginStart="5dp"
+                        android:layout_marginEnd="5dp">
+
+                        <TextView
+                            android:id="@+id/btnSpeed05"
+                            android:layout_width="wrap_content"
+                            android:layout_height="match_parent"
+                            android:gravity="center"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp"
+                            android:text="0.5x"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink_2"
+                            android:clickable="true"
+                            android:focusable="true" />
+
+                        <TextView
+                            android:id="@+id/btnSpeed10"
+                            android:layout_width="wrap_content"
+                            android:layout_height="match_parent"
+                            android:gravity="center"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp"
+                            android:text="1x"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_accent"
+                            android:background="@drawable/bg_trace_v6_speed_active"
+                            android:clickable="true"
+                            android:focusable="true" />
+
+                        <TextView
+                            android:id="@+id/btnSpeed20"
+                            android:layout_width="wrap_content"
+                            android:layout_height="match_parent"
+                            android:gravity="center"
+                            android:paddingStart="6dp"
+                            android:paddingEnd="6dp"
+                            android:text="2x"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink_2"
+                            android:clickable="true"
+                            android:focusable="true" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/btnSkipAnim"
+                        android:layout_width="wrap_content"
+                        android:layout_height="28dp"
+                        android:background="@drawable/bg_trace_v6_speed_track"
+                        android:gravity="center"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="Skip"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_ink_2"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- BOTTOM SUMMARY DOCK CARD (Opens Upgraded "How They Are Connected" Sheet!) -->
+            <LinearLayout
+                android:id="@+id/cardExplainDock"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_trace_v6_card_15"
+                android:layout_marginStart="14dp"
+                android:layout_marginEnd="14dp"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="2dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:layout_marginEnd="8dp">
+
+                        <TextView
+                            android:id="@+id/tvDockTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Rizaldy · All up to 4th Gen"
+                            android:fontFamily="serif"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink"
+                            android:maxLines="1"
+                            android:ellipsize="end" />
+
+                        <TextView
+                            android:id="@+id/tvDockSub"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Tap any relative to isolate their path."
+                            android:textSize="11sp"
+                            android:textColor="@color/pillar_ink_2"
+                            android:maxLines="2"
+                            android:ellipsize="end" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/btnHowConnected"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:background="@drawable/bg_trace_v6_pill_soft"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="How Connected ›"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent" />
+                </LinearLayout>
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none"
+                    android:layout_marginTop="6dp">
+
+                    <LinearLayout
+                        android:id="@+id/layoutDockBadges"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
             </LinearLayout>
         </LinearLayout>
-
-        <!-- STATE 2B: ONE TO EVERYONE · EDITORIAL BLOODLINE STORYBOOK -->
-        <include layout="@layout/layout_bloodline_storybook" />
     </FrameLayout>
 
-    <!-- ── Floating Heritage Island Bottom Navigation ── -->
+    <!-- Five-Pillar Floating Heritage Island Bottom Navigation (100% Preserved!) -->
     <include layout="@layout/layout_floating_nav_island" />
 
 </LinearLayout>

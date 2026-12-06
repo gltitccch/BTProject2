@@ -253,14 +253,27 @@ class ChildLinkingAndMiddleNameTest {
     }
 
     @Test
-    fun `biological gap under 12 locks biological option while keeping adoptive available`() {
-        val youngParent = Person(id = "yp", firstName = "Marco", lastName = "Santos", gender = "Male", birthDate = "2000", treeId = "t1")
-        val adoptee = Person(id = "adp", firstName = "Gino", lastName = "Santos", gender = "Male", birthDate = "2008", treeId = "t1")
+    fun `biological gap under 12 locks biological option and obeys RA 11642 16-year step-parent waiver`() {
+        // Non-step-parent 8-year gap must be blocked from BOTH Biological (<12y) and Adoptive (<16y under RA 11642 Sec. 21(a))
+        val unmarriedAdopter = Person(id = "yp", firstName = "Marco", lastName = "Santos", gender = "Male", birthDate = "2000", treeId = "t1")
+        val unrelatedChild = Person(id = "adp", firstName = "Gino", lastName = "Santos", gender = "Male", birthDate = "2008", treeId = "t1")
 
-        val partition = ChildLinkingEligibilityEngine.evaluateCandidates(youngParent, listOf(youngParent, adoptee))
-        val cand = partition.eligible.firstOrNull { it.person.id == "adp" }
+        val nonStepPartition = ChildLinkingEligibilityEngine.evaluateCandidates(unmarriedAdopter, listOf(unmarriedAdopter, unrelatedChild))
+        assertTrue(
+            "Non-step-parent with 8y gap must be locked under RA 11642 Sec. 21(a)",
+            nonStepPartition.eligible.none { it.person.id == "adp" }
+        )
 
-        assertNotNull("Older parent with 8y gap should still allow Adoptive linking", cand)
+        // Step-parent 8-year gap (adopter is 25+ and married to the child's biological mother) locks Biological (<12y)
+        // while keeping Legal Adoptive available under RA 11642 Sec. 21(a) step-parent waiver!
+        val bioMother = Person(id = "bm", firstName = "Elena", lastName = "Santos", gender = "Female", birthDate = "1988", spouseId = "yp", maritalStatus = "Married", treeId = "t1")
+        val stepFather = unmarriedAdopter.copy(spouseId = "bm", maritalStatus = "Married")
+        val stepChild = unrelatedChild.copy(motherId = "bm")
+
+        val stepPartition = ChildLinkingEligibilityEngine.evaluateCandidates(stepFather, listOf(stepFather, bioMother, stepChild))
+        val cand = stepPartition.eligible.firstOrNull { it.person.id == "adp" }
+
+        assertNotNull("Step-parent with 8y gap (age 25+) must allow Adoptive linking under RA 11642 Sec. 21(a)", cand)
         assertFalse("8y gap must NOT allow Biological parentage", cand!!.canBeBiological)
         assertEquals("Adoptive", cand.defaultRelationshipType)
         assertNotNull(cand.biologicalBlockedNote)

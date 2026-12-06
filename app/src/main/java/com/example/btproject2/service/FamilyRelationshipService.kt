@@ -285,18 +285,11 @@ class FamilyRelationshipService(
             return ServiceResult.failure(validation.reason, validation)
         }
 
-        // Apply mutation: preserve existing biological parent if slot is already filled by routing to dual adoptive slots
+        // Always write legal adoptions into dedicated adoptive slots (`adoptiveFatherId`/`adoptiveMotherId`)
+        // so empty biological parent slots stay 100% pure biological and never collide with relatives.
         val updatedChild = when (effectiveRole) {
-            "father" -> if (!child.fatherId.isNullOrBlank() && !isSameId(child.fatherId, parentId)) {
-                child.copy(adoptiveFatherId = parentId)
-            } else {
-                child.copy(fatherId = parentId, fatherRelationshipType = "Adoptive")
-            }
-            else -> if (!child.motherId.isNullOrBlank() && !isSameId(child.motherId, parentId)) {
-                child.copy(adoptiveMotherId = parentId)
-            } else {
-                child.copy(motherId = parentId, motherRelationshipType = "Adoptive")
-            }
+            "father" -> child.copy(adoptiveFatherId = parentId)
+            else -> child.copy(adoptiveMotherId = parentId)
         }
 
         val updatedMap = tree.toMutableMap()
@@ -722,11 +715,17 @@ class FamilyRelationshipService(
                             if (person.isVerifiedConsanguineousBirth) {
                                 val noteDetail = person.consanguineousParentageNote
                                     .ifBlank { coParentValidation.relationshipType }
+                                val isPedigreeCollapse = linkValidator.isPedigreeCollapseBirth(person, tree)
+                                val collapsePrefix = if (isPedigreeCollapse) "Pedigree Collapse — " else ""
                                 issues.add(
                                     TreeAuditIssue(
                                         severity = AuditSeverity.WARNING,
-                                        title = "Verified Biological · Not Married",
-                                        description = "${person.firstName} ${person.lastName} is documented as a verified biological child of ${father.firstName} and ${mother.firstName} ($noteDetail). No marriage link exists between the parents, and marriage between them remains strictly blocked under Philippine law.",
+                                        title = if (isPedigreeCollapse) {
+                                            "Legally Unacceptable · Pedigree Collapse"
+                                        } else {
+                                            "Legally Unacceptable · Unmarried Biological"
+                                        },
+                                        description = "${collapsePrefix}${person.firstName} ${person.lastName} is documented as a verified biological child of ${father.firstName} and ${mother.firstName} ($noteDetail). Shown with double solid red lines (══); legal marriage between the parents remains strictly blocked under Philippine law.",
                                         legalBasis = coParentValidation.legalBasis,
                                         primaryPerson = father,
                                         secondaryPerson = mother,
@@ -1031,12 +1030,19 @@ class FamilyRelationshipService(
                 )
             }
         } else {
-            // Dual-parentage adoptive check: allow adopting alongside existing biological parents via adoptiveFatherId/adoptiveMotherId,
-            // while enforcing cross-slot duplicates and 1 active Adoptive Father / 1 active Adoptive Mother cap (Guardrail 2).
+            // Unified RA 11642 legal adoption validation (25+ adopter age, 16-year gap waived only for step-parent,
+            // 4-parent max, cross-slot duplicate prevention, combined cycle safety, and 0-day death chronology).
             val targetRoleLabel = if (isFatherSlot) "adoptive father" else "adoptive mother"
-            val adoptSlotResult = linkValidator.validateAdoptiveParentSlot(parent, child, targetRoleLabel, tree.values.toList())
-            if (!adoptSlotResult.isValid) {
-                val err = adoptSlotResult.errors.first()
+            val adoptEval = com.example.btproject2.engine.RelativeAdoptionRuleEngine.evaluateAdoption(
+                primaryAdopter = parent,
+                child = child,
+                allPersons = tree.values.toList(),
+                expectedRole = targetRoleLabel,
+                enforceJointSpouse = false,
+                checkSlotOccupancy = true
+            )
+            if (!adoptEval.isAllowed) {
+                val err = adoptEval.blockingIssues.first()
                 return RelationshipValidationResult(
                     isAllowed = false,
                     reason = err.message,
@@ -1044,19 +1050,6 @@ class FamilyRelationshipService(
                     relationshipType = err.title,
                     degree = 1,
                     familyPath = listOf(parent, child)
-                )
-            }
-            val existingAdoptSlotId = if (isFatherSlot) child.effectiveAdoptiveFatherId() else child.effectiveAdoptiveMotherId()
-            if (!existingAdoptSlotId.isNullOrBlank() && !isSameId(existingAdoptSlotId, parentId)) {
-                val existingAdopter = tree[existingAdoptSlotId]
-                val existingName = existingAdopter?.let { "${it.firstName} ${it.lastName}".trim() } ?: "an existing $targetRoleLabel"
-                return RelationshipValidationResult(
-                    isAllowed = false,
-                    reason = "${child.firstName} already has an active $targetRoleLabel ($existingName). Clear or replace them first.",
-                    legalBasis = "RA 11642 (Single Active Legal Adopter Per Role)",
-                    relationshipType = "Adoptive Slot Occupied",
-                    degree = 1,
-                    familyPath = listOfNotNull(existingAdopter, child)
                 )
             }
         }

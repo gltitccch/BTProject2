@@ -395,6 +395,31 @@
                 android:focusable="true" />
         </LinearLayout>
 
+        <!-- Direction 1 Top "Connected Families" Bar (auto-shown when 2+ families are linked) -->
+        <HorizontalScrollView
+            android:id="@+id/scrollConnectedClansStrip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:layout_marginTop="60dp"
+            android:scrollbars="none"
+            android:overScrollMode="never"
+            android:clipToPadding="false"
+            android:elevation="4dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/layoutConnectedClansStrip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingTop="1dp"
+                android:paddingBottom="2dp" />
+        </HorizontalScrollView>
+
         <!-- Floating Search Match Dropdown -->
         <LinearLayout
             android:id="@+id/cardSearchMatches"
@@ -407,7 +432,7 @@
             android:orientation="vertical"
             android:background="@drawable/card_forest_elevated"
             android:padding="8dp"
-            android:elevation="6dp"
+            android:elevation="8dp"
             android:visibility="gone">
 
             <LinearLayout

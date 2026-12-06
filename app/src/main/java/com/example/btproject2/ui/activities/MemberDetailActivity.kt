@@ -540,6 +540,34 @@ class MemberDetailActivity : AppCompatActivity() {
         // ── Relationship row clicks ───────────────────────────────
         rowFather.setOnClickListener       { currentPerson?.let { showFatherPicker(it) } }
         rowMother.setOnClickListener       { currentPerson?.let { showMotherPicker(it) } }
+        findViewById<View?>(R.id.rowAdoptiveFather)?.setOnClickListener {
+            if (!isViewer) {
+                currentPerson?.let { p ->
+                    com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.openLinkAdoptiveParentForChildSheet(
+                        activity = this,
+                        child = p,
+                        allMembers = allMembers,
+                        treeId = treeId,
+                        preferMotherSlot = false,
+                        firestoreHelper = firestoreHelper
+                    ) { reloadAndDisplay() }
+                }
+            }
+        }
+        findViewById<View?>(R.id.rowAdoptiveMother)?.setOnClickListener {
+            if (!isViewer) {
+                currentPerson?.let { p ->
+                    com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.openLinkAdoptiveParentForChildSheet(
+                        activity = this,
+                        child = p,
+                        allMembers = allMembers,
+                        treeId = treeId,
+                        preferMotherSlot = true,
+                        firestoreHelper = firestoreHelper
+                    ) { reloadAndDisplay() }
+                }
+            }
+        }
         rowSpouse.setOnClickListener       { currentPerson?.let { showSpousePicker(it) } }
         rowChildren.setOnClickListener     { currentPerson?.let { showChildrenPicker(it) } }
         rowMarriageDate.setOnClickListener { currentPerson?.let { showMarriageDatePicker(it) } }
@@ -921,26 +949,34 @@ class MemberDetailActivity : AppCompatActivity() {
         }
 
         val tvTimelineConflictBadge = findViewById<TextView?>(R.id.tvTimelineConflictBadge)
+        val prohibitedBadgeLabel = if (person.isVerifiedConsanguineousBirth) {
+            com.example.btproject2.engine.FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(
+                person,
+                allMembers.associateBy { it.id }
+            ) ?: "PEDIGREE COLLAPSE"
+        } else null
         if (person.hasTimelineConflict || person.isVerifiedConsanguineousBirth) {
             tvTimelineConflictBadge?.visibility = View.VISIBLE
             tvTimelineConflictBadge?.text = when {
                 person.hasTimelineConflict && person.isVerifiedConsanguineousBirth ->
-                    "⚠️ Timeline Conflict · Verified Biological (Not Married)"
+                    "⚠ Timeline Conflict · Legally Unacceptable ($prohibitedBadgeLabel)"
                 person.isVerifiedConsanguineousBirth ->
-                    "⚠️ Verified Biological · Not Married"
+                    "⚠ Legally Unacceptable · $prohibitedBadgeLabel"
                 else ->
                     "⚠️ Timeline Conflict (> 10 mos after father's death)"
             }
             if (person.isVerifiedConsanguineousBirth) {
+                tvTimelineConflictBadge?.setBackgroundResource(R.drawable.bg_live_guard_badge_error)
+                tvTimelineConflictBadge?.setTextColor(ContextCompat.getColor(this, R.color.audit_critical_text))
                 tvTimelineConflictBadge?.isClickable = true
                 tvTimelineConflictBadge?.isFocusable = true
                 tvTimelineConflictBadge?.setOnClickListener {
                     val note = person.consanguineousParentageNote.ifBlank {
-                        "Parents share a close family tie without any marriage link."
+                        "Parents share a close family tie without any legal marriage link."
                     }
                     com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                        .setTitle("⚠️ Verified Biological · Not Married")
-                        .setMessage("${person.firstName} ${person.lastName} is documented as a verified biological child ($note).\n\nMarriage between closely related parents remains 100% blocked under Philippine law, while biological bloodlines and percentages stay accurate.")
+                        .setTitle("⚠ Legally Unacceptable · $prohibitedBadgeLabel")
+                        .setMessage("${person.firstName} ${person.lastName} is documented as a verified biological child from a legally unacceptable union ($note).\n\nIn the Family Tree and Bloodline Trace, this connection is drawn with double solid red lines (══) and tagged \"$prohibitedBadgeLabel\". Legal marriage between the parents remains strictly blocked under Articles 37 & 38 of the Family Code of the Philippines.")
                         .setPositiveButton("Understood", null)
                         .show()
                 }
@@ -1016,10 +1052,18 @@ class MemberDetailActivity : AppCompatActivity() {
             ?.takeIf { mother == null || !com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, mother.id) }
         findViewById<View?>(R.id.rowAdoptiveFather)?.visibility = if (adoptFather != null) View.VISIBLE else View.GONE
         findViewById<View?>(R.id.dividerAdoptiveFather)?.visibility = if (adoptFather != null) View.VISIBLE else View.GONE
-        findViewById<TextView?>(R.id.tvAdoptiveFatherName)?.text = adoptFather?.standardDisplayName?.ifBlank { "${adoptFather.firstName} ${adoptFather.lastName}" } ?: ""
+        findViewById<TextView?>(R.id.tvAdoptiveFatherName)?.text = adoptFather?.let { ap ->
+            val nameStr = ap.standardDisplayName.ifBlank { "${ap.firstName} ${ap.lastName}".trim() }
+            val desc = com.example.btproject2.engine.RelativeAdoptionRuleEngine.describeExistingAdoptiveLink(ap, person, allMembers)
+            "$nameStr\n${desc.badgeLabel} · RA 11642"
+        } ?: ""
         findViewById<View?>(R.id.rowAdoptiveMother)?.visibility = if (adoptMother != null) View.VISIBLE else View.GONE
         findViewById<View?>(R.id.dividerAdoptiveMother)?.visibility = if (adoptMother != null) View.VISIBLE else View.GONE
-        findViewById<TextView?>(R.id.tvAdoptiveMotherName)?.text = adoptMother?.standardDisplayName?.ifBlank { "${adoptMother.firstName} ${adoptMother.lastName}" } ?: ""
+        findViewById<TextView?>(R.id.tvAdoptiveMotherName)?.text = adoptMother?.let { ap ->
+            val nameStr = ap.standardDisplayName.ifBlank { "${ap.firstName} ${ap.lastName}".trim() }
+            val desc = com.example.btproject2.engine.RelativeAdoptionRuleEngine.describeExistingAdoptiveLink(ap, person, allMembers)
+            "$nameStr\n${desc.badgeLabel} · RA 11642"
+        } ?: ""
 
         rowFather.visibility = View.VISIBLE
         if (father != null) {
@@ -1042,15 +1086,18 @@ class MemberDetailActivity : AppCompatActivity() {
             val fatherDisp = father.standardDisplayName.ifBlank { "${father.firstName} ${father.lastName}" }
             val motherDisp = mother.standardDisplayName.ifBlank { "${mother.firstName} ${mother.lastName}" }
             if (!coParentCheck.isValid && person.isVerifiedConsanguineousBirth) {
-                tvFatherName.text = "$fatherDisp (Blood · Not Married)"
-                tvFatherName.setTextColor(Color.parseColor("#F59E0B"))
-                tvMotherName.text = "$motherDisp (Blood · Not Married)"
-                tvMotherName.setTextColor(Color.parseColor("#F59E0B"))
+                val badge = prohibitedBadgeLabel ?: "PEDIGREE COLLAPSE"
+                val crimsonColor = ContextCompat.getColor(this, R.color.audit_critical_text)
+                tvFatherName.text = "$fatherDisp ($badge · Not Married)"
+                tvFatherName.setTextColor(crimsonColor)
+                tvMotherName.text = "$motherDisp ($badge · Not Married)"
+                tvMotherName.setTextColor(crimsonColor)
             } else if (!coParentCheck.isValid) {
-                tvFatherName.text = "$fatherDisp ⚠️ (Prohibited Link)"
-                tvFatherName.setTextColor(Color.parseColor("#EF4444"))
-                tvMotherName.text = "$motherDisp ⚠️ (Prohibited Link)"
-                tvMotherName.setTextColor(Color.parseColor("#EF4444"))
+                val crimsonColor = ContextCompat.getColor(this, R.color.audit_critical_text)
+                tvFatherName.text = "$fatherDisp ⚠ (Legally Unacceptable)"
+                tvFatherName.setTextColor(crimsonColor)
+                tvMotherName.text = "$motherDisp ⚠ (Legally Unacceptable)"
+                tvMotherName.setTextColor(crimsonColor)
             } else {
                 tvFatherName.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
                 tvMotherName.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
@@ -1241,7 +1288,16 @@ class MemberDetailActivity : AppCompatActivity() {
             else actualKids.joinToString(", ") { kid ->
                 val base = kid.standardDisplayName.ifBlank { "${kid.firstName} ${kid.lastName}" }
                 val tags = mutableListOf<String>()
-                if (kid.hasAdoptiveParent(person.id)) tags.add("Adoptive")
+                if (kid.hasAdoptiveParent(person.id)) {
+                    val desc = com.example.btproject2.engine.RelativeAdoptionRuleEngine.describeExistingAdoptiveLink(person, kid, allMembers)
+                    val adoptLabel = when (desc.classification) {
+                        com.example.btproject2.engine.RelativeAdoptionRuleEngine.AdoptionClassification.STEP_PARENT -> "Step-Adopted"
+                        com.example.btproject2.engine.RelativeAdoptionRuleEngine.AdoptionClassification.RELATIVE_4TH_DEGREE,
+                        com.example.btproject2.engine.RelativeAdoptionRuleEngine.AdoptionClassification.EXTENDED_RELATIVE_5TH_PLUS -> "Relative Adopt"
+                        com.example.btproject2.engine.RelativeAdoptionRuleEngine.AdoptionClassification.GENERAL_NON_RELATIVE -> "Adoptive"
+                    }
+                    tags.add(adoptLabel)
+                }
                 if (kid.isMultipleBirth()) {
                     val seq = kid.multipleBirthOrder?.takeIf { it > 0 }
                     tags.add(if (seq != null) "${kid.birthType} $seq" else kid.birthType)
@@ -1990,7 +2046,7 @@ class MemberDetailActivity : AppCompatActivity() {
                 if (verifiedConsanguineous) {
                     firestoreHelper.updatePerson(personForCheck,
                         onSuccess = {
-                            KinTraceAlert.show(this, "Verified biological father linked (not married)")
+                            KinTraceAlert.show(this, "Legally unacceptable biological link saved (double solid red lines)")
                             reloadAndDisplay()
                         },
                         onFailure = { err -> handleMutationFailure(err, "Failed to link father") }
@@ -2019,13 +2075,25 @@ class MemberDetailActivity : AppCompatActivity() {
 
             if (!coParentCheck.isValid && existingMother != null) {
                 if (FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coParentCheck)) {
-                    val relSummary = coParentCheck.errors.first().title.removePrefix("Prohibited Co-Parents").trim(' ', '(', ')')
-                    val msg = FamilyLinkValidator.buildPlainEnglishConsanguineousParentagePrompt(selected, existingMother, relSummary)
+                    val relSummary = FamilyLinkValidator.resolveConsanguineousRelationshipSummary(
+                        selected,
+                        existingMother,
+                        allMembers,
+                        coParentCheck.errors.firstOrNull()?.title.orEmpty()
+                    )
+                    val isBloodRel = FamilyLinkValidator.areCoParentsBloodRelated(selected, existingMother, allMembers)
+                    val tagTitle = if (isBloodRel) "Pedigree Collapse" else "Unmarried · Prohibited"
+                    val msg = FamilyLinkValidator.buildPlainEnglishConsanguineousParentagePrompt(
+                        father = selected,
+                        mother = existingMother,
+                        relationshipSummary = relSummary,
+                        isBloodRelated = isBloodRel
+                    )
                     KinTraceModalDialog.Builder(this)
-                        .setTitle("Close Family Parents Detected")
+                        .setTitle("Legally Unacceptable Union · $tagTitle")
                         .setMessage(msg)
-                        .setPositiveButton("Yes, Record Real Child (Not Married)") { _, _ ->
-                            commitFather(true, "Biological child confirmed without marriage ($relSummary)")
+                        .setPositiveButton("Yes, Record Real Child ($tagTitle)") { _, _ ->
+                            commitFather(true, "Legally unacceptable union ($relSummary) — biological child confirmed without marriage")
                         }
                         .setNegativeButton("Go Back & Fix Names", null)
                         .show()
@@ -2156,7 +2224,7 @@ class MemberDetailActivity : AppCompatActivity() {
                 if (verifiedConsanguineous) {
                     firestoreHelper.updatePerson(personForCheck,
                         onSuccess = {
-                            KinTraceAlert.show(this, "Verified biological mother linked (not married)")
+                            KinTraceAlert.show(this, "Legally unacceptable biological link saved (double solid red lines)")
                             reloadAndDisplay()
                         },
                         onFailure = { err -> handleMutationFailure(err, "Failed to link mother") }
@@ -2185,13 +2253,25 @@ class MemberDetailActivity : AppCompatActivity() {
 
             if (!coParentCheck.isValid && existingFather != null) {
                 if (FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coParentCheck)) {
-                    val relSummary = coParentCheck.errors.first().title.removePrefix("Prohibited Co-Parents").trim(' ', '(', ')')
-                    val msg = FamilyLinkValidator.buildPlainEnglishConsanguineousParentagePrompt(existingFather, selected, relSummary)
+                    val relSummary = FamilyLinkValidator.resolveConsanguineousRelationshipSummary(
+                        existingFather,
+                        selected,
+                        allMembers,
+                        coParentCheck.errors.firstOrNull()?.title.orEmpty()
+                    )
+                    val isBloodRel = FamilyLinkValidator.areCoParentsBloodRelated(existingFather, selected, allMembers)
+                    val tagTitle = if (isBloodRel) "Pedigree Collapse" else "Unmarried · Prohibited"
+                    val msg = FamilyLinkValidator.buildPlainEnglishConsanguineousParentagePrompt(
+                        father = existingFather,
+                        mother = selected,
+                        relationshipSummary = relSummary,
+                        isBloodRelated = isBloodRel
+                    )
                     KinTraceModalDialog.Builder(this)
-                        .setTitle("Close Family Parents Detected")
+                        .setTitle("Legally Unacceptable Union · $tagTitle")
                         .setMessage(msg)
-                        .setPositiveButton("Yes, Record Real Child (Not Married)") { _, _ ->
-                            commitMother(true, "Biological child confirmed without marriage ($relSummary)")
+                        .setPositiveButton("Yes, Record Real Child ($tagTitle)") { _, _ ->
+                            commitMother(true, "Legally unacceptable union ($relSummary) — biological child confirmed without marriage")
                         }
                         .setNegativeButton("Go Back & Fix Names", null)
                         .show()
@@ -2278,11 +2358,38 @@ class MemberDetailActivity : AppCompatActivity() {
             )
             if (!serviceCheck.isAllowed) {
                 val formattedError = com.example.btproject2.utils.SpouseValidationMessageHelper.formatErrorMessage(person, selected, serviceCheck)
-                KinTraceModalDialog.Builder(this)
-                    .setTitle("Cannot Link Spouse")
+                val isOppositeSex = person.gender.isNotBlank() && selected.gender.isNotBlank() &&
+                    !person.gender.equals(selected.gender, ignoreCase = true)
+                val coCheck = if (isOppositeSex) {
+                    val f = if (person.gender.equals("Male", ignoreCase = true)) person else selected
+                    val m = if (person.gender.equals("Female", ignoreCase = true)) person else selected
+                    FamilyLinkValidator.validateCoParents(f, m, allMembers)
+                } else null
+                val canRecordBioChild = coCheck != null &&
+                    !coCheck.isValid &&
+                    FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)
+                val builder = KinTraceModalDialog.Builder(this)
+                    .setTitle(if (canRecordBioChild) "Legal Marriage Blocked (Art. 37 / 38)" else "Cannot Link Spouse")
                     .setMessage(formattedError)
-                    .setPositiveButton("Understood", null)
-                    .show()
+                if (canRecordBioChild) {
+                    builder.setPositiveButton("Record Biological Child Instead") { _, _ ->
+                        com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.startAddMemberActivity(
+                            context = this,
+                            result = com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.BiologicalParentSelectionResult(
+                                choice = com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.CoParentChoice.ANOTHER_PERSON,
+                                primaryParent = person,
+                                otherParent = selected,
+                                isAdoptive = false
+                            ),
+                            treeId = person.treeId.ifBlank { treeId },
+                            launcher = addChildLauncher
+                        )
+                    }
+                    builder.setNegativeButton("Understood", null)
+                } else {
+                    builder.setPositiveButton("Understood", null)
+                }
+                builder.show()
                 return
             }
 
@@ -2327,8 +2434,22 @@ class MemberDetailActivity : AppCompatActivity() {
         )
         sheet.eligibilityPartition = partition
         sheet.allTreeMembers = allMembers
+        sheet.draftSubjectPerson = person
         sheet.candidates = partition.eligible.map { it.person }
         sheet.skipButtonLabel = if (!person.spouseId.isNullOrBlank()) "Remove Spouse" else "Cancel"
+        sheet.onRecordBiologicalChildInstead = { otherPartner ->
+            com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.startAddMemberActivity(
+                context = this,
+                result = com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.BiologicalParentSelectionResult(
+                    choice = com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.CoParentChoice.ANOTHER_PERSON,
+                    primaryParent = person,
+                    otherParent = otherPartner,
+                    isAdoptive = false
+                ),
+                treeId = person.treeId.ifBlank { treeId },
+                launcher = addChildLauncher
+            )
+        }
         sheet.onMemberPicked = { picked ->
             if (picked == null) {
                 if (!person.spouseId.isNullOrBlank()) {
@@ -2588,7 +2709,16 @@ class MemberDetailActivity : AppCompatActivity() {
             val role = if (isFemaleParent) "mother" else "father"
 
             for (sel in toUpsert) {
-                val child = allMembers.find { FamilyLinkValidator.isSameId(it.id, sel.child.id) } ?: sel.child
+                val baseChild = allMembers.find { FamilyLinkValidator.isSameId(it.id, sel.child.id) } ?: sel.child
+                val child = if (sel.isVerifiedConsanguineousBirth) {
+                    baseChild.copy(
+                        isVerifiedConsanguineousBirth = true,
+                        consanguineousParentageNote = sel.consanguineousParentageNote.ifBlank { baseChild.consanguineousParentageNote }
+                    )
+                } else {
+                    baseChild
+                }
+                treeMap[child.id] = child
                 val proposedType = if (sel.relationshipType.equals("Adoptive", ignoreCase = true)) {
                     ProposedRelationshipType.ADOPTIVE_CHILD
                 } else {
@@ -2619,20 +2749,44 @@ class MemberDetailActivity : AppCompatActivity() {
                     return@confirm
                 }
 
-                val childWithRel = if (isFemaleParent) {
-                    child.copy(motherRelationshipType = sel.relationshipType)
+                val isAdoptiveLink = sel.relationshipType.equals("Adoptive", ignoreCase = true)
+                val parentCheck = if (isAdoptiveLink) {
+                    val eval = com.example.btproject2.engine.RelativeAdoptionRuleEngine.evaluateAdoption(
+                        primaryAdopter = person,
+                        child = child,
+                        allPersons = allMembers,
+                        expectedRole = if (isFemaleParent) "adoptive mother" else "adoptive father",
+                        enforceJointSpouse = true,
+                        checkSlotOccupancy = false
+                    )
+                    FamilyLinkValidator.ValidationResult(eval.blockingIssues)
                 } else {
-                    child.copy(fatherRelationshipType = sel.relationshipType)
+                    val childWithRel = if (isFemaleParent) {
+                        child.copy(motherRelationshipType = sel.relationshipType)
+                    } else {
+                        child.copy(fatherRelationshipType = sel.relationshipType)
+                    }
+                    FamilyLinkValidator.validateParentChild(
+                        parent = person,
+                        child = childWithRel,
+                        role = role,
+                        allPersons = allMembers,
+                        checkCoParents = !childWithRel.isVerifiedConsanguineousBirth,
+                        allowConsanguineousParentageReview = childWithRel.isVerifiedConsanguineousBirth
+                    )
                 }
-                val parentCheck = FamilyLinkValidator.validateParentChild(person, childWithRel, role, allMembers)
-                val existingOtherParentId = (if (isFemaleParent) child.fatherId else child.motherId)?.trim()
-                val existingOtherParent = if (!existingOtherParentId.isNullOrEmpty()) {
-                    allMembers.find { FamilyLinkValidator.isSameId(it.id, existingOtherParentId) }
-                } else null
-                val f = if (isFemaleParent) existingOtherParent else person
-                val m = if (isFemaleParent) person else existingOtherParent
-                val coParentCheck = FamilyLinkValidator.validateCoParents(f, m, allMembers)
-                val ignoreVerifiedCoParents = child.isVerifiedConsanguineousBirth || coParentCheck.isValid
+                val coParentCheck = if (isAdoptiveLink) {
+                    FamilyLinkValidator.ValidationResult(emptyList())
+                } else {
+                    val existingOtherParentId = (if (isFemaleParent) child.fatherId else child.motherId)?.trim()
+                    val existingOtherParent = if (!existingOtherParentId.isNullOrEmpty()) {
+                        allMembers.find { FamilyLinkValidator.isSameId(it.id, existingOtherParentId) }
+                    } else null
+                    val f = if (isFemaleParent) existingOtherParent else person
+                    val m = if (isFemaleParent) person else existingOtherParent
+                    FamilyLinkValidator.validateCoParents(f, m, allMembers)
+                }
+                val ignoreVerifiedCoParents = isAdoptiveLink || child.isVerifiedConsanguineousBirth || coParentCheck.isValid
 
                 if (!parentCheck.isValid || !ignoreVerifiedCoParents) {
                     val firstIssue = parentCheck.errors.firstOrNull() ?: coParentCheck.errors.first()
@@ -2657,7 +2811,9 @@ class MemberDetailActivity : AppCompatActivity() {
             var operationsPending = toUpsert.size + toRemove.sumOf { child ->
                 val matchesF = FamilyLinkValidator.isSameId(child.fatherId, person.id)
                 val matchesM = FamilyLinkValidator.isSameId(child.motherId, person.id)
-                ((if (matchesF) 1 else 0) + (if (matchesM) 1 else 0)).coerceAtLeast(1)
+                val matchesAF = FamilyLinkValidator.isSameId(child.adoptiveFatherId, person.id)
+                val matchesAM = FamilyLinkValidator.isSameId(child.adoptiveMotherId, person.id)
+                ((if (matchesF) 1 else 0) + (if (matchesM) 1 else 0) + (if (matchesAF) 1 else 0) + (if (matchesAM) 1 else 0)).coerceAtLeast(1)
             }
             var concurrentConflictMsg: String? = null
             var generalErrorMsg: String? = null
@@ -2748,6 +2904,9 @@ class MemberDetailActivity : AppCompatActivity() {
                     relationshipType = sel.relationshipType,
                     allowSpouseCoParent = sel.allowSpouseCoParent,
                     optFillMiddleName = optFill,
+                    isVerifiedConsanguineousBirth = sel.isVerifiedConsanguineousBirth,
+                    consanguineousParentageNote = sel.consanguineousParentageNote,
+                    jointSpouseId = sel.jointSpouseId,
                     onSuccess = { checkComplete() },
                     onFailure = { err -> checkComplete(err) }
                 )
@@ -3173,64 +3332,56 @@ class MemberDetailActivity : AppCompatActivity() {
     }
 
     /**
-     * Clear choices when adding a child to a family member:
-     * 1. Add a biological or adoptive child
-     * 2. Add the spouse of an existing child (In-Law: son-in-law or daughter-in-law)
+     * Clear Direction 1 choices when adding a child to a family member:
+     * 1. Add a biological child (zero adoptive clutter)
+     * 2. Add a legal adoptive child (RA 11642 legal parentage)
+     * 3. Add the spouse of an existing child (In-Law: son-in-law or daughter-in-law)
      */
     private fun promptAddChildChoices(parentId: String) {
         val parent = currentPerson ?: allMembers.find { it.id == parentId }
         val parentName = parent?.standardDisplayName?.takeIf { it.isNotBlank() } ?: "this member"
 
-        val choices = arrayOf(
-            "Add a biological or adoptive child",
-            "Add the spouse of an existing child"
-        )
-
-        com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-            .setTitle("Add Child Connection ($parentName)")
-            .setItems(choices) { _, which ->
-                when (which) {
-                    0 -> {
-                        // Choice 1: Add a biological or adoptive child
-                        val parent = allMembers.find { it.id == parentId }
-                        if (parent != null && (parent.allSpouseIds().isNotEmpty() || com.example.btproject2.engine.FamilyLinkValidator.findLinkedSpouses(parent, allMembers).isNotEmpty())) {
-                            com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.showIdentifyOtherParentDialog(
-                                context = this,
-                                parent = parent,
-                                allMembers = allMembers,
-                                onResult = { result ->
-                                    com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.startAddMemberActivity(
-                                        context = this,
-                                        result = result,
-                                        treeId = treeId,
-                                        launcher = addChildLauncher
-                                    )
-                                }
-                            )
-                        } else {
-                            val intent = Intent(this, AddMemberActivity::class.java).apply {
-                                putExtra("presetParentId", parentId)
-                                putExtra("parentId", parentId)
-                                putExtra("TREE_ID", treeId)
-                                putExtra("treeId", treeId)
-                            }
-                            addChildLauncher.launch(intent)
-                        }
-                    }
-                    1 -> {
-                        // Choice 2: Add the spouse of an existing child
-                        promptSelectChildForSpouse(parentId, parentName)
-                    }
+        if (parent != null) {
+            com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.showAddChildConnectionDialog(
+                context = this,
+                parent = parent,
+                allMembers = allMembers,
+                treeId = treeId,
+                launcher = addChildLauncher,
+                onAddSpouseOfExistingChild = {
+                    promptSelectChildForSpouse(parentId, parentName)
+                },
+                onAdoptExistingRelative = { adopter ->
+                    com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.openAdoptExistingRelativeSheet(
+                        activity = this,
+                        adopter = adopter,
+                        allMembers = allMembers,
+                        treeId = treeId,
+                        firestoreHelper = firestoreHelper
+                    ) { reloadAndDisplay() }
                 }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            )
+            return
+        }
+
+        val intent = Intent(this, AddMemberActivity::class.java).apply {
+            putExtra("presetParentId", parentId)
+            putExtra("parentId", parentId)
+            putExtra(
+                com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.EXTRA_CHILD_MODE,
+                com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.CHILD_MODE_BIOLOGICAL
+            )
+            putExtra("TREE_ID", treeId)
+            putExtra("treeId", treeId)
+        }
+        addChildLauncher.launch(intent)
     }
 
     private fun promptSelectChildForSpouse(parentId: String, parentName: String) {
         val children = allMembers.filter {
             com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.fatherId, parentId) ||
-            com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.motherId, parentId)
+            com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.motherId, parentId) ||
+            it.hasAdoptiveParent(parentId)
         }
 
         if (children.isEmpty()) {
@@ -3238,13 +3389,28 @@ class MemberDetailActivity : AppCompatActivity() {
                 .setTitle("No Registered Children")
                 .setMessage("$parentName does not have any children registered in the family tree yet.\n\nUnder Philippine law and genealogical rules, a son-in-law or daughter-in-law must be connected as the spouse of an existing child. They must never be connected directly as a biological child of the parent-in-law.\n\nPlease add a child to $parentName first.")
                 .setPositiveButton("Add Child First") { _, _ ->
-                    val intent = Intent(this, AddMemberActivity::class.java).apply {
-                        putExtra("presetParentId", parentId)
-                        putExtra("parentId", parentId)
-                        putExtra("TREE_ID", treeId)
-                        putExtra("treeId", treeId)
+                    val parentObj = currentPerson ?: allMembers.find { it.id == parentId }
+                    if (parentObj != null) {
+                        com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.startBiologicalChildFlow(
+                            context = this,
+                            parent = parentObj,
+                            allMembers = allMembers,
+                            treeId = treeId,
+                            launcher = addChildLauncher
+                        )
+                    } else {
+                        val intent = Intent(this, AddMemberActivity::class.java).apply {
+                            putExtra("presetParentId", parentId)
+                            putExtra("parentId", parentId)
+                            putExtra(
+                                com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.EXTRA_CHILD_MODE,
+                                com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.CHILD_MODE_BIOLOGICAL
+                            )
+                            putExtra("TREE_ID", treeId)
+                            putExtra("treeId", treeId)
+                        }
+                        addChildLauncher.launch(intent)
                     }
-                    addChildLauncher.launch(intent)
                 }
                 .setNegativeButton("Cancel", null)
                 .show()

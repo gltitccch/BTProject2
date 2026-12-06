@@ -1256,29 +1256,22 @@ class FamilyRecordsActivity : AppCompatActivity() {
             showViewerRestricted("Add Child Connection")
             return
         }
-        if (!person.spouseId.isNullOrBlank()) {
-            AddChildBiologicalParentDialogHelper.showIdentifyOtherParentDialog(
-                context = this,
-                parent = person,
-                allMembers = allMembers,
-                onResult = { result ->
-                    AddChildBiologicalParentDialogHelper.startAddMemberActivity(
-                        context = this,
-                        result = result,
-                        treeId = treeId,
-                        launcher = addMemberLauncher
-                    )
-                }
-            )
-        } else {
-            val intent = Intent(this, AddMemberActivity::class.java).apply {
-                putExtra("presetParentId", person.id)
-                putExtra("parentId", person.id)
-                putExtra("TREE_ID", treeId)
-                putExtra("treeId", treeId)
+        AddChildBiologicalParentDialogHelper.showAddChildConnectionDialog(
+            context = this,
+            parent = person,
+            allMembers = allMembers,
+            treeId = treeId,
+            launcher = addMemberLauncher,
+            onAdoptExistingRelative = { adopter ->
+                AddChildBiologicalParentDialogHelper.openAdoptExistingRelativeSheet(
+                    activity = this,
+                    adopter = adopter,
+                    allMembers = allMembers,
+                    treeId = treeId,
+                    firestoreHelper = firestoreHelper
+                ) { loadMembers(showLoading = false) }
             }
-            addMemberLauncher.launch(intent)
-        }
+        )
     }
 
     private fun startDocumentPickerFor(personId: String) {

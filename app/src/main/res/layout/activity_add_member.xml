@@ -188,7 +188,7 @@
                     android:paddingStart="18dp"
                     android:paddingEnd="18dp"
                     android:paddingTop="14dp"
-                    android:paddingBottom="24dp">
+                    android:paddingBottom="36dp">
 
                     <!-- Slim Live Monogram Preview Strip -->
                     <LinearLayout
@@ -811,7 +811,7 @@
                     android:paddingStart="18dp"
                     android:paddingEnd="18dp"
                     android:paddingTop="14dp"
-                    android:paddingBottom="24dp">
+                    android:paddingBottom="36dp">
 
                     <!-- Contextual Parent/Branch Banner -->
                     <LinearLayout
@@ -955,318 +955,387 @@
                             android:orientation="vertical"
                             android:animateLayoutChanges="true">
 
-                            <!-- Father Hairline Row -->
+                            <!-- Biological Parents Container (Collapsible only in Legal Adoptive Child mode) -->
                             <LinearLayout
-                                android:id="@+id/rowFatherSelector"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical"
-                                android:paddingStart="10dp"
-                                android:paddingEnd="10dp"
-                                android:paddingTop="12dp"
-                                android:paddingBottom="12dp"
-                                android:clickable="true"
-                                android:focusable="true">
-
-                                <FrameLayout
-                                    android:layout_width="36dp"
-                                    android:layout_height="36dp"
-                                    android:background="@drawable/bg_ledger_circle_idle">
-
-                                    <ImageView
-                                        android:layout_width="18dp"
-                                        android:layout_height="18dp"
-                                        android:layout_gravity="center"
-                                        android:src="@drawable/ic_kt_user"
-                                        android:contentDescription="Father" />
-                                </FrameLayout>
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:layout_marginStart="12dp"
-                                    android:layout_marginEnd="8dp"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="FATHER"
-                                        android:textSize="10sp"
-                                        android:textStyle="bold"
-                                        android:letterSpacing="0.06"
-                                        android:textColor="@color/text_secondary" />
-
-                                    <TextView
-                                        android:id="@+id/tvFatherSelected"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="Tap to search or quick-create"
-                                        android:textSize="13.5sp"
-                                        android:textStyle="bold"
-                                        android:textColor="@color/text_primary"
-                                        android:layout_marginTop="2dp" />
-                                </LinearLayout>
-
-                                <TextView
-                                    android:id="@+id/pillFatherRelType"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="28dp"
-                                    android:gravity="center"
-                                    android:text="Biological"
-                                    android:textSize="11sp"
-                                    android:textStyle="bold"
-                                    android:textColor="@color/beacon_chip_text"
-                                    android:background="@drawable/bg_passport_chip_active"
-                                    android:paddingStart="10dp"
-                                    android:paddingEnd="10dp"
-                                    android:layout_marginEnd="6dp"
-                                    android:visibility="gone"
-                                    android:clickable="true"
-                                    android:focusable="true" />
-
-                                <ImageView
-                                    android:layout_width="16dp"
-                                    android:layout_height="16dp"
-                                    android:src="@drawable/ic_kt_chevron_right"
-                                    android:contentDescription="Select Father" />
-                            </LinearLayout>
-
-                            <com.example.btproject2.ui.views.LiveFieldGuardView
-                                android:id="@+id/guardFatherLink"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:visibility="gone" />
-
-                            <View
-                                android:layout_width="match_parent"
-                                android:layout_height="1dp"
-                                android:background="@color/card_border_subtle" />
-
-                            <!-- Mother Hairline Row -->
-                            <LinearLayout
-                                android:id="@+id/rowMotherSelector"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical"
-                                android:paddingStart="10dp"
-                                android:paddingEnd="10dp"
-                                android:paddingTop="12dp"
-                                android:paddingBottom="12dp"
-                                android:clickable="true"
-                                android:focusable="true">
-
-                                <FrameLayout
-                                    android:layout_width="36dp"
-                                    android:layout_height="36dp"
-                                    android:background="@drawable/bg_ledger_circle_idle">
-
-                                    <ImageView
-                                        android:layout_width="18dp"
-                                        android:layout_height="18dp"
-                                        android:layout_gravity="center"
-                                        android:src="@drawable/ic_kt_user"
-                                        android:contentDescription="Mother" />
-                                </FrameLayout>
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:layout_marginStart="12dp"
-                                    android:layout_marginEnd="8dp"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="MOTHER"
-                                        android:textSize="10sp"
-                                        android:textStyle="bold"
-                                        android:letterSpacing="0.06"
-                                        android:textColor="@color/text_secondary" />
-
-                                    <TextView
-                                        android:id="@+id/tvMotherSelected"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="Tap to search or quick-create"
-                                        android:textSize="13.5sp"
-                                        android:textStyle="bold"
-                                        android:textColor="@color/text_primary"
-                                        android:layout_marginTop="2dp" />
-                                </LinearLayout>
-
-                                <TextView
-                                    android:id="@+id/pillMotherRelType"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="28dp"
-                                    android:gravity="center"
-                                    android:text="Biological"
-                                    android:textSize="11sp"
-                                    android:textStyle="bold"
-                                    android:textColor="@color/beacon_chip_text"
-                                    android:background="@drawable/bg_passport_chip_active"
-                                    android:paddingStart="10dp"
-                                    android:paddingEnd="10dp"
-                                    android:layout_marginEnd="6dp"
-                                    android:visibility="gone"
-                                    android:clickable="true"
-                                    android:focusable="true" />
-
-                                <ImageView
-                                    android:layout_width="16dp"
-                                    android:layout_height="16dp"
-                                    android:src="@drawable/ic_kt_chevron_right"
-                                    android:contentDescription="Select Mother" />
-                            </LinearLayout>
-
-                            <com.example.btproject2.ui.views.LiveFieldGuardView
-                                android:id="@+id/guardMotherLink"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:visibility="gone" />
-
-                            <!-- Smart Co-Parent Assist Banner -->
-                            <LinearLayout
-                                android:id="@+id/layoutSmartCoParentBanner"
+                                android:id="@+id/layoutBiologicalParentsSection"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:orientation="vertical"
-                                android:background="@drawable/bg_passport_banner_soft"
-                                android:padding="12dp"
-                                android:layout_marginBottom="10dp"
-                                android:visibility="gone">
-
-                                <TextView
-                                    android:id="@+id/tvSmartCoParentTitle"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Parent is married"
-                                    android:textSize="12.5sp"
-                                    android:textStyle="bold"
-                                    android:textColor="@color/beacon_chip_text"
-                                    android:layout_marginBottom="4dp" />
-
-                                <TextView
-                                    android:id="@+id/tvSmartCoParentSubtitle"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="How is their spouse related to this member?"
-                                    android:textSize="11.5sp"
-                                    android:textColor="@color/text_secondary"
-                                    android:layout_marginBottom="8dp" />
+                                android:animateLayoutChanges="true">
 
                                 <LinearLayout
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:orientation="horizontal"
-                                    android:layout_marginBottom="6dp">
-
-                                    <TextView
-                                        android:id="@+id/chipCoParentBio"
-                                        android:layout_width="0dp"
-                                        android:layout_height="34dp"
-                                        android:layout_weight="1"
-                                        android:gravity="center"
-                                        android:text="Biological"
-                                        android:textSize="11.5sp"
-                                        android:textStyle="bold"
-                                        android:background="@drawable/bg_passport_chip_idle"
-                                        android:layout_marginEnd="6dp"
-                                        android:clickable="true"
-                                        android:focusable="true" />
-
-                                    <TextView
-                                        android:id="@+id/chipCoParentStep"
-                                        android:layout_width="0dp"
-                                        android:layout_height="34dp"
-                                        android:layout_weight="1"
-                                        android:gravity="center"
-                                        android:text="Step-Parent"
-                                        android:textSize="11.5sp"
-                                        android:textStyle="bold"
-                                        android:background="@drawable/bg_passport_chip_idle"
-                                        android:clickable="true"
-                                        android:focusable="true" />
-                                </LinearLayout>
-
-                                <LinearLayout
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:orientation="horizontal">
-
-                                    <TextView
-                                        android:id="@+id/chipCoParentAdoptive"
-                                        android:layout_width="0dp"
-                                        android:layout_height="34dp"
-                                        android:layout_weight="1"
-                                        android:gravity="center"
-                                        android:text="Adoptive"
-                                        android:textSize="11.5sp"
-                                        android:textStyle="bold"
-                                        android:background="@drawable/bg_passport_chip_idle"
-                                        android:layout_marginEnd="6dp"
-                                        android:visibility="gone"
-                                        android:clickable="true"
-                                        android:focusable="true" />
-
-                                    <TextView
-                                        android:id="@+id/chipCoParentOther"
-                                        android:layout_width="0dp"
-                                        android:layout_height="34dp"
-                                        android:layout_weight="1"
-                                        android:gravity="center"
-                                        android:text="Other / Unlisted"
-                                        android:textSize="11.5sp"
-                                        android:textStyle="bold"
-                                        android:background="@drawable/bg_passport_chip_idle"
-                                        android:clickable="true"
-                                        android:focusable="true" />
-                                </LinearLayout>
-
-                                <TextView
-                                    android:id="@+id/tvSmartCoParentStatusNote"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="8dp"
-                                    android:textSize="11.5sp"
-                                    android:textColor="@color/text_secondary" />
-                            </LinearLayout>
-
-                            <!-- Guardrail 2: Dual Legal Adoptive Parents (Optional, max 4 parents total) -->
-                            <LinearLayout
-                                android:id="@+id/layoutAdoptiveParentsSection"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical"
-                                android:layout_marginTop="4dp">
-
-                                <LinearLayout
+                                    android:id="@+id/btnToggleBirthParents"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:orientation="horizontal"
                                     android:gravity="center_vertical"
-                                    android:layout_marginBottom="6dp">
+                                    android:background="@drawable/bg_adoptive_drawer_toggle"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="12dp"
+                                    android:paddingTop="11dp"
+                                    android:paddingBottom="11dp"
+                                    android:layout_marginTop="8dp"
+                                    android:layout_marginBottom="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:visibility="gone">
 
                                     <TextView
+                                        android:id="@+id/tvToggleBirthParentsLabel"
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
                                         android:layout_weight="1"
-                                        android:text="Legal Adoptive Parents (Optional)"
+                                        android:text="+ Link Known Birth Parents (Optional · Keeps Bloodline)"
                                         android:textSize="11.5sp"
                                         android:textStyle="bold"
                                         android:textColor="@color/gold_accent" />
 
                                     <TextView
-                                        android:id="@+id/tvParentSlotCounter"
+                                        android:id="@+id/tvToggleBirthParentsChevron"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="▾"
+                                        android:textSize="13sp"
+                                        android:textStyle="bold"
+                                        android:textColor="@color/gold_accent"
+                                        android:layout_marginStart="8dp" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:id="@+id/layoutBiologicalParentsBody"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:animateLayoutChanges="true">
+
+                                    <!-- Father Hairline Row -->
+                                    <LinearLayout
+                                        android:id="@+id/rowFatherSelector"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:orientation="horizontal"
+                                        android:gravity="center_vertical"
+                                        android:paddingStart="10dp"
+                                        android:paddingEnd="10dp"
+                                        android:paddingTop="12dp"
+                                        android:paddingBottom="12dp"
+                                        android:clickable="true"
+                                        android:focusable="true">
+
+                                        <FrameLayout
+                                            android:layout_width="36dp"
+                                            android:layout_height="36dp"
+                                            android:background="@drawable/bg_ledger_circle_idle">
+
+                                            <ImageView
+                                                android:layout_width="18dp"
+                                                android:layout_height="18dp"
+                                                android:layout_gravity="center"
+                                                android:src="@drawable/ic_kt_user"
+                                                android:contentDescription="Father" />
+                                        </FrameLayout>
+
+                                        <LinearLayout
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_weight="1"
+                                            android:layout_marginStart="12dp"
+                                            android:layout_marginEnd="8dp"
+                                            android:orientation="vertical">
+
+                                            <TextView
+                                                android:id="@+id/tvFatherRowLabel"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="BIOLOGICAL FATHER"
+                                                android:textSize="10sp"
+                                                android:textStyle="bold"
+                                                android:letterSpacing="0.06"
+                                                android:textColor="@color/text_secondary" />
+
+                                            <TextView
+                                                android:id="@+id/tvFatherSelected"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="Tap to search or quick-create"
+                                                android:textSize="13.5sp"
+                                                android:textStyle="bold"
+                                                android:textColor="@color/text_primary"
+                                                android:layout_marginTop="2dp" />
+                                        </LinearLayout>
+
+                                        <TextView
+                                            android:id="@+id/pillFatherRelType"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="28dp"
+                                            android:gravity="center"
+                                            android:text="Biological"
+                                            android:textSize="11sp"
+                                            android:textStyle="bold"
+                                            android:textColor="@color/beacon_chip_text"
+                                            android:background="@drawable/bg_passport_chip_active"
+                                            android:paddingStart="10dp"
+                                            android:paddingEnd="10dp"
+                                            android:layout_marginEnd="6dp"
+                                            android:visibility="gone"
+                                            android:clickable="true"
+                                            android:focusable="true" />
+
+                                        <ImageView
+                                            android:layout_width="16dp"
+                                            android:layout_height="16dp"
+                                            android:src="@drawable/ic_kt_chevron_right"
+                                            android:contentDescription="Select Father" />
+                                    </LinearLayout>
+
+                                    <com.example.btproject2.ui.views.LiveFieldGuardView
+                                        android:id="@+id/guardFatherLink"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:visibility="gone" />
+
+                                    <View
+                                        android:layout_width="match_parent"
+                                        android:layout_height="1dp"
+                                        android:background="@color/card_border_subtle" />
+
+                                    <!-- Mother Hairline Row -->
+                                    <LinearLayout
+                                        android:id="@+id/rowMotherSelector"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:orientation="horizontal"
+                                        android:gravity="center_vertical"
+                                        android:paddingStart="10dp"
+                                        android:paddingEnd="10dp"
+                                        android:paddingTop="12dp"
+                                        android:paddingBottom="12dp"
+                                        android:clickable="true"
+                                        android:focusable="true">
+
+                                        <FrameLayout
+                                            android:layout_width="36dp"
+                                            android:layout_height="36dp"
+                                            android:background="@drawable/bg_ledger_circle_idle">
+
+                                            <ImageView
+                                                android:layout_width="18dp"
+                                                android:layout_height="18dp"
+                                                android:layout_gravity="center"
+                                                android:src="@drawable/ic_kt_user"
+                                                android:contentDescription="Mother" />
+                                        </FrameLayout>
+
+                                        <LinearLayout
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_weight="1"
+                                            android:layout_marginStart="12dp"
+                                            android:layout_marginEnd="8dp"
+                                            android:orientation="vertical">
+
+                                            <TextView
+                                                android:id="@+id/tvMotherRowLabel"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="BIOLOGICAL MOTHER"
+                                                android:textSize="10sp"
+                                                android:textStyle="bold"
+                                                android:letterSpacing="0.06"
+                                                android:textColor="@color/text_secondary" />
+
+                                            <TextView
+                                                android:id="@+id/tvMotherSelected"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="Tap to search or quick-create"
+                                                android:textSize="13.5sp"
+                                                android:textStyle="bold"
+                                                android:textColor="@color/text_primary"
+                                                android:layout_marginTop="2dp" />
+                                        </LinearLayout>
+
+                                        <TextView
+                                            android:id="@+id/pillMotherRelType"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="28dp"
+                                            android:gravity="center"
+                                            android:text="Biological"
+                                            android:textSize="11sp"
+                                            android:textStyle="bold"
+                                            android:textColor="@color/beacon_chip_text"
+                                            android:background="@drawable/bg_passport_chip_active"
+                                            android:paddingStart="10dp"
+                                            android:paddingEnd="10dp"
+                                            android:layout_marginEnd="6dp"
+                                            android:visibility="gone"
+                                            android:clickable="true"
+                                            android:focusable="true" />
+
+                                        <ImageView
+                                            android:layout_width="16dp"
+                                            android:layout_height="16dp"
+                                            android:src="@drawable/ic_kt_chevron_right"
+                                            android:contentDescription="Select Mother" />
+                                    </LinearLayout>
+
+                                    <com.example.btproject2.ui.views.LiveFieldGuardView
+                                        android:id="@+id/guardMotherLink"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:visibility="gone" />
+
+                                    <!-- Smart Co-Parent Assist Banner -->
+                                    <LinearLayout
+                                        android:id="@+id/layoutSmartCoParentBanner"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:orientation="vertical"
+                                        android:background="@drawable/bg_passport_banner_soft"
+                                        android:padding="12dp"
+                                        android:layout_marginBottom="10dp"
+                                        android:visibility="gone">
+
+                                        <TextView
+                                            android:id="@+id/tvSmartCoParentTitle"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:text="Parent is married"
+                                            android:textSize="12.5sp"
+                                            android:textStyle="bold"
+                                            android:textColor="@color/beacon_chip_text"
+                                            android:layout_marginBottom="4dp" />
+
+                                        <TextView
+                                            android:id="@+id/tvSmartCoParentSubtitle"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:text="How is their spouse related to this member?"
+                                            android:textSize="11.5sp"
+                                            android:textColor="@color/text_secondary"
+                                            android:layout_marginBottom="8dp" />
+
+                                        <LinearLayout
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:orientation="horizontal"
+                                            android:layout_marginBottom="6dp">
+
+                                            <TextView
+                                                android:id="@+id/chipCoParentBio"
+                                                android:layout_width="0dp"
+                                                android:layout_height="34dp"
+                                                android:layout_weight="1"
+                                                android:gravity="center"
+                                                android:text="Biological"
+                                                android:textSize="11.5sp"
+                                                android:textStyle="bold"
+                                                android:background="@drawable/bg_passport_chip_idle"
+                                                android:layout_marginEnd="6dp"
+                                                android:clickable="true"
+                                                android:focusable="true" />
+
+                                            <TextView
+                                                android:id="@+id/chipCoParentStep"
+                                                android:layout_width="0dp"
+                                                android:layout_height="34dp"
+                                                android:layout_weight="1"
+                                                android:gravity="center"
+                                                android:text="Step-Parent"
+                                                android:textSize="11.5sp"
+                                                android:textStyle="bold"
+                                                android:background="@drawable/bg_passport_chip_idle"
+                                                android:clickable="true"
+                                                android:focusable="true" />
+                                        </LinearLayout>
+
+                                        <LinearLayout
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:orientation="horizontal">
+
+                                            <TextView
+                                                android:id="@+id/chipCoParentAdoptive"
+                                                android:layout_width="0dp"
+                                                android:layout_height="34dp"
+                                                android:layout_weight="1"
+                                                android:gravity="center"
+                                                android:text="Adoptive"
+                                                android:textSize="11.5sp"
+                                                android:textStyle="bold"
+                                                android:background="@drawable/bg_passport_chip_idle"
+                                                android:layout_marginEnd="6dp"
+                                                android:visibility="gone"
+                                                android:clickable="true"
+                                                android:focusable="true" />
+
+                                            <TextView
+                                                android:id="@+id/chipCoParentOther"
+                                                android:layout_width="0dp"
+                                                android:layout_height="34dp"
+                                                android:layout_weight="1"
+                                                android:gravity="center"
+                                                android:text="Other / Unlisted"
+                                                android:textSize="11.5sp"
+                                                android:textStyle="bold"
+                                                android:background="@drawable/bg_passport_chip_idle"
+                                                android:clickable="true"
+                                                android:focusable="true" />
+                                        </LinearLayout>
+
+                                        <TextView
+                                            android:id="@+id/tvSmartCoParentStatusNote"
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="8dp"
+                                            android:textSize="11.5sp"
+                                            android:textColor="@color/text_secondary" />
+                                    </LinearLayout>
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <!-- Guardrail 2: Dual Legal Adoptive Parents (Hidden in Biological Child mode; Collapsible in General mode; Expanded in Adoptive Child mode) -->
+                            <LinearLayout
+                                android:id="@+id/layoutAdoptiveParentsSection"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:layout_marginTop="6dp"
+                                android:layout_marginBottom="4dp"
+                                android:animateLayoutChanges="true">
+
+                                <!-- Compact 1-Line Collapsible Trigger (General Add Member) -->
+                                <LinearLayout
+                                    android:id="@+id/btnToggleAdoptiveParents"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical"
+                                    android:background="@drawable/bg_adoptive_drawer_toggle"
+                                    android:paddingStart="12dp"
+                                    android:paddingEnd="10dp"
+                                    android:paddingTop="10dp"
+                                    android:paddingBottom="10dp"
+                                    android:layout_marginBottom="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true">
+
+                                    <TextView
+                                        android:id="@+id/tvToggleAdoptiveLabel"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:text="+ Add Legal Adoptive Parents (Optional)"
+                                        android:textSize="11.5sp"
+                                        android:textStyle="bold"
+                                        android:textColor="@color/gold_accent" />
+
+                                    <TextView
+                                        android:id="@+id/tvAdoptiveToggleCounter"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="0 / 4 Parents"
-                                        android:textSize="10.5sp"
+                                        android:textSize="10sp"
                                         android:textStyle="bold"
                                         android:textColor="@color/gold_accent"
                                         android:background="@drawable/badge_pill_dark"
@@ -1276,102 +1345,145 @@
                                         android:paddingBottom="3dp" />
                                 </LinearLayout>
 
+                                <!-- Expandable Adoptive Parent Slots Body -->
                                 <LinearLayout
-                                    android:id="@+id/rowAdoptiveFatherSelector"
+                                    android:id="@+id/layoutAdoptiveParentsBody"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:orientation="horizontal"
-                                    android:gravity="center_vertical"
-                                    android:background="@drawable/input_bg"
-                                    android:padding="12dp"
-                                    android:layout_marginBottom="4dp"
-                                    android:clickable="true"
-                                    android:focusable="true">
+                                    android:orientation="vertical"
+                                    android:visibility="gone"
+                                    android:animateLayoutChanges="true">
 
                                     <LinearLayout
-                                        android:layout_width="0dp"
+                                        android:id="@+id/layoutAdoptiveHeaderRow"
+                                        android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:layout_weight="1"
-                                        android:orientation="vertical">
+                                        android:orientation="horizontal"
+                                        android:gravity="center_vertical"
+                                        android:layout_marginBottom="6dp">
 
                                         <TextView
-                                            android:layout_width="wrap_content"
+                                            android:id="@+id/tvAdoptiveHeaderTitle"
+                                            android:layout_width="0dp"
                                             android:layout_height="wrap_content"
-                                            android:text="Adoptive Father"
-                                            android:textSize="11sp"
-                                            android:textColor="@color/text_secondary" />
-
-                                        <TextView
-                                            android:id="@+id/tvAdoptiveFatherSelected"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="None (Optional · Keeps Birth Father)"
-                                            android:textSize="13sp"
+                                            android:layout_weight="1"
+                                            android:text="Legal Adoptive Parents (RA 11642)"
+                                            android:textSize="11.5sp"
                                             android:textStyle="bold"
-                                            android:textColor="@color/text_secondary" />
+                                            android:textColor="@color/psa_sage" />
+
+                                        <TextView
+                                            android:id="@+id/tvParentSlotCounter"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="0 / 4 Parents"
+                                            android:textSize="10.5sp"
+                                            android:textStyle="bold"
+                                            android:textColor="@color/gold_accent"
+                                            android:background="@drawable/badge_pill_dark"
+                                            android:paddingStart="8dp"
+                                            android:paddingEnd="8dp"
+                                            android:paddingTop="3dp"
+                                            android:paddingBottom="3dp" />
                                     </LinearLayout>
-
-                                    <ImageView
-                                        android:layout_width="16dp"
-                                        android:layout_height="16dp"
-                                        android:src="@drawable/ic_kt_chevron_right"
-                                        android:contentDescription="Select Adoptive Father" />
-                                </LinearLayout>
-
-                                <com.example.btproject2.ui.views.LiveFieldGuardView
-                                    android:id="@+id/guardAdoptiveFatherLink"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:visibility="gone" />
-
-                                <LinearLayout
-                                    android:id="@+id/rowAdoptiveMotherSelector"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:orientation="horizontal"
-                                    android:gravity="center_vertical"
-                                    android:background="@drawable/input_bg"
-                                    android:padding="12dp"
-                                    android:layout_marginTop="4dp"
-                                    android:layout_marginBottom="4dp"
-                                    android:clickable="true"
-                                    android:focusable="true">
 
                                     <LinearLayout
-                                        android:layout_width="0dp"
+                                        android:id="@+id/rowAdoptiveFatherSelector"
+                                        android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:layout_weight="1"
-                                        android:orientation="vertical">
+                                        android:orientation="horizontal"
+                                        android:gravity="center_vertical"
+                                        android:background="@drawable/input_bg"
+                                        android:padding="12dp"
+                                        android:layout_marginBottom="4dp"
+                                        android:clickable="true"
+                                        android:focusable="true">
 
-                                        <TextView
-                                            android:layout_width="wrap_content"
+                                        <LinearLayout
+                                            android:layout_width="0dp"
                                             android:layout_height="wrap_content"
-                                            android:text="Adoptive Mother"
-                                            android:textSize="11sp"
-                                            android:textColor="@color/text_secondary" />
+                                            android:layout_weight="1"
+                                            android:orientation="vertical">
 
-                                        <TextView
-                                            android:id="@+id/tvAdoptiveMotherSelected"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="None (Optional · Keeps Birth Mother)"
-                                            android:textSize="13sp"
-                                            android:textStyle="bold"
-                                            android:textColor="@color/text_secondary" />
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="Legal Adoptive Father"
+                                                android:textSize="11sp"
+                                                android:textColor="@color/text_secondary" />
+
+                                            <TextView
+                                                android:id="@+id/tvAdoptiveFatherSelected"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="None (Optional · Keeps Birth Father)"
+                                                android:textSize="13sp"
+                                                android:textStyle="bold"
+                                                android:textColor="@color/text_secondary" />
+                                        </LinearLayout>
+
+                                        <ImageView
+                                            android:layout_width="16dp"
+                                            android:layout_height="16dp"
+                                            android:src="@drawable/ic_kt_chevron_right"
+                                            android:contentDescription="Select Adoptive Father" />
                                     </LinearLayout>
 
-                                    <ImageView
-                                        android:layout_width="16dp"
-                                        android:layout_height="16dp"
-                                        android:src="@drawable/ic_kt_chevron_right"
-                                        android:contentDescription="Select Adoptive Mother" />
-                                </LinearLayout>
+                                    <com.example.btproject2.ui.views.LiveFieldGuardView
+                                        android:id="@+id/guardAdoptiveFatherLink"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:visibility="gone" />
 
-                                <com.example.btproject2.ui.views.LiveFieldGuardView
-                                    android:id="@+id/guardAdoptiveMotherLink"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:visibility="gone" />
+                                    <LinearLayout
+                                        android:id="@+id/rowAdoptiveMotherSelector"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:orientation="horizontal"
+                                        android:gravity="center_vertical"
+                                        android:background="@drawable/input_bg"
+                                        android:padding="12dp"
+                                        android:layout_marginTop="4dp"
+                                        android:layout_marginBottom="4dp"
+                                        android:clickable="true"
+                                        android:focusable="true">
+
+                                        <LinearLayout
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_weight="1"
+                                            android:orientation="vertical">
+
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="Legal Adoptive Mother"
+                                                android:textSize="11sp"
+                                                android:textColor="@color/text_secondary" />
+
+                                            <TextView
+                                                android:id="@+id/tvAdoptiveMotherSelected"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="None (Optional · Keeps Birth Mother)"
+                                                android:textSize="13sp"
+                                                android:textStyle="bold"
+                                                android:textColor="@color/text_secondary" />
+                                        </LinearLayout>
+
+                                        <ImageView
+                                            android:layout_width="16dp"
+                                            android:layout_height="16dp"
+                                            android:src="@drawable/ic_kt_chevron_right"
+                                            android:contentDescription="Select Adoptive Mother" />
+                                    </LinearLayout>
+
+                                    <com.example.btproject2.ui.views.LiveFieldGuardView
+                                        android:id="@+id/guardAdoptiveMotherLink"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:visibility="gone" />
+                                </LinearLayout>
                             </LinearLayout>
                         </LinearLayout>
 
@@ -1527,6 +1639,22 @@
                                 android:visibility="gone" />
                         </LinearLayout>
                     </LinearLayout>
+
+                    <!-- Clean Context Note (Shown in dedicated Biological or Legal Adoptive Child modes) -->
+                    <TextView
+                        android:id="@+id/tvChildModeLinksNote"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_psa_guard_sage"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:paddingTop="10dp"
+                        android:paddingBottom="10dp"
+                        android:textSize="11.5sp"
+                        android:lineSpacingExtra="2dp"
+                        android:textColor="@color/psa_sage"
+                        android:visibility="gone" />
                 </LinearLayout>
             </ScrollView>
 
@@ -1546,7 +1674,7 @@
                     android:paddingStart="18dp"
                     android:paddingEnd="18dp"
                     android:paddingTop="14dp"
-                    android:paddingBottom="24dp">
+                    android:paddingBottom="36dp">
 
                     <!-- Card 3: Timeline & Civil Status -->
                     <LinearLayout

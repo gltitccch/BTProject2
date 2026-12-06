@@ -1151,27 +1151,21 @@ class FamilyTreeActivity : AppCompatActivity() {
     }
 
     private fun promptFanAddChild(parent: Person) {
-        if (parent.allSpouseIds().isNotEmpty() || FamilyLinkValidator.findLinkedSpouses(parent, allPersons).isNotEmpty()) {
-            AddChildBiologicalParentDialogHelper.showIdentifyOtherParentDialog(
-                context = this,
-                parent = parent,
-                allMembers = allPersons,
-                onResult = { result ->
-                    AddChildBiologicalParentDialogHelper.startAddMemberActivity(
-                        context = this,
-                        result = result,
-                        treeId = treeId
-                    )
-                }
-            )
-        } else {
-            val intent = Intent(this, AddMemberActivity::class.java).apply {
-                putExtra("presetParentId", parent.id)
-                putExtra("TREE_ID", treeId)
-                putExtra("treeId", treeId)
+        AddChildBiologicalParentDialogHelper.showAddChildConnectionDialog(
+            context = this,
+            parent = parent,
+            allMembers = allPersons,
+            treeId = treeId,
+            onAdoptExistingRelative = { adopter ->
+                AddChildBiologicalParentDialogHelper.openAdoptExistingRelativeSheet(
+                    activity = this,
+                    adopter = adopter,
+                    allMembers = allPersons,
+                    treeId = treeId,
+                    firestoreHelper = firestoreHelper
+                ) { loadTree() }
             }
-            startActivity(intent)
-        }
+        )
     }
 
     private fun promptFanAddSpouse(person: Person) {

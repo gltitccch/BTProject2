@@ -182,6 +182,27 @@ object KinTraceAlert {
         showAlert(context, title, message, AlertArchetype.LOCK, badgeText = badge, anchorWindow = anchorWindow)
     }
 
+    @JvmStatic
+    fun mergeUpdate(
+        context: Context?,
+        title: String,
+        message: String,
+        isDanger: Boolean = false,
+        actionText: String? = null,
+        onAction: (() -> Unit)? = null
+    ) {
+        showAlert(
+            context = context,
+            title = title,
+            message = message,
+            archetype = if (isDanger) AlertArchetype.WARNING else AlertArchetype.GENERIC_SUCCESS,
+            badgeText = null,
+            actionText = actionText,
+            onAction = onAction,
+            durationMs = 5500L
+        )
+    }
+
     private fun showAlert(
         context: Context?,
         title: String,

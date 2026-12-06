@@ -1103,7 +1103,7 @@ object BloodlineStateEngine {
                 isStart && secondaryRoutesCount > 0 ->
                     "Connected to $secondaryRoutesCount additional biological path(s) contributing to ${formatPct(totalBloodPct)}% total shared blood."
                 isTarget && p.isVerifiedConsanguineousBirth ->
-                    "Verified Biological · Not Married: Close-blood parents recorded without marriage (${p.consanguineousParentageNote})."
+                    "Legally Unacceptable · Pedigree Collapse: Close-family biological parents recorded without marriage (${p.consanguineousParentageNote})."
                 secondaryPathTargets.contains(p.id) && secondaryRoutesCount > 0 ->
                     "Also participates in multi-path bloodline routes between ${personA.firstName} and ${personB.firstName}."
                 else -> null

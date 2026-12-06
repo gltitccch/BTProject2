@@ -413,9 +413,18 @@ class TreeGridAndGenerationHierarchyTest {
         assertEquals("Only shared_kid may hang from couple marriage heart", listOf("shared_kid"), mainUnion.childIds)
 
         val singleUnion = layout.unions.firstOrNull { it.unionKey.contains("__single__mb") && it.leftPersonId == "mb" && it.rightPersonId == "mb" }
-        assertNotNull("Dedicated single-parent drop must exist for Mariano", singleUnion)
+        assertNotNull("Dedicated single-parent drop must exist for Mariano's solo unknown-mother child", singleUnion)
         assertTrue(singleUnion!!.childIds.contains("single_kid"))
-        assertTrue(singleUnion.childIds.contains("other_kid"))
+
+        val unmarriedCoParent = layout.unmarriedCoParentUnions.firstOrNull {
+            it.fatherId == "mb" && it.motherId == "other_mom" && it.childIds.contains("other_kid")
+        }
+        assertNotNull("Child with known unmarried co-parent Lydia must route via UnmarriedCoParentUnionSpec (NOT marriage heart!)", unmarriedCoParent)
+        assertFalse("Marriage heart must NEVER contain other_kid", mainUnion.childIds.contains("other_kid"))
+        val lydiaNode = layout.nodeByPersonId["other_mom"]!!
+        val mbNode = layout.nodeByPersonId["mb"]!!
+        val rcNode = layout.nodeByPersonId["rc"]!!
+        assertTrue("Lydia sits cleanly on Mariano's outer LEFT without crossing Remedios", lydiaNode.colSlot < mbNode.colSlot && mbNode.colSlot < rcNode.colSlot)
     }
 
     @Test

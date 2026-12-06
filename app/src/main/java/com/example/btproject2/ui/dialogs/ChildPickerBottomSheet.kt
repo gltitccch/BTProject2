@@ -46,6 +46,7 @@ class ChildPickerBottomSheet : BottomSheetDialogFragment() {
     var initialSelections: List<ChildLinkSelection> = emptyList()
     var alreadyLinkedIds: Set<String> = emptySet()
     var isManageMode: Boolean = false
+    var pickerScope: ChildLinkingEligibilityEngine.PickerScope = ChildLinkingEligibilityEngine.PickerScope.GENERAL_MIXED
     var onSelectionConfirmed: ((List<ChildLinkSelection>) -> Unit)? = null
     var onCreateNewChildRequested: (() -> Unit)? = null
 
@@ -69,37 +70,51 @@ class ChildPickerBottomSheet : BottomSheetDialogFragment() {
             allMembers: List<Person>,
             initialSelections: List<ChildLinkSelection> = emptyList(),
             alreadyLinkedIds: Set<String> = emptySet(),
-            isManageMode: Boolean = false
+            isManageMode: Boolean = false,
+            pickerScope: ChildLinkingEligibilityEngine.PickerScope = ChildLinkingEligibilityEngine.PickerScope.GENERAL_MIXED
         ): ChildPickerBottomSheet = ChildPickerBottomSheet().apply {
             this.parentPerson = parentPerson
             this.allMembers = allMembers
             this.initialSelections = initialSelections
             this.alreadyLinkedIds = alreadyLinkedIds
             this.isManageMode = isManageMode
+            this.pickerScope = pickerScope
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (pickerScope == ChildLinkingEligibilityEngine.PickerScope.ADOPTIVE_ONLY) {
+            includeDualAdoptiveCandidates = true
+        } else if (pickerScope == ChildLinkingEligibilityEngine.PickerScope.BIOLOGICAL_ONLY) {
+            includeDualAdoptiveCandidates = false
+        }
         partition = ChildLinkingEligibilityEngine.evaluateCandidates(
             parent = parentPerson,
             allMembers = allMembers,
-            alreadyLinkedIds = alreadyLinkedIds
+            alreadyLinkedIds = alreadyLinkedIds,
+            includeDualAdoptiveCandidates = includeDualAdoptiveCandidates,
+            pickerScope = pickerScope
         )
         val initialById = initialSelections.associateBy { it.child.id.trim().lowercase() }
         for (cand in partition.eligible) {
             val cid = cand.person.id.trim().lowercase()
             val prev = initialById[cid]
+            val forcedRel = when (pickerScope) {
+                ChildLinkingEligibilityEngine.PickerScope.BIOLOGICAL_ONLY -> "Biological"
+                ChildLinkingEligibilityEngine.PickerScope.ADOPTIVE_ONLY -> "Adoptive"
+                ChildLinkingEligibilityEngine.PickerScope.GENERAL_MIXED -> prev?.relationshipType?.ifBlank { cand.defaultRelationshipType } ?: cand.defaultRelationshipType
+            }
             if (prev != null) {
                 selectedMap[cid] = SelectionDraft(
                     candidate = cand,
-                    relationshipType = prev.relationshipType.ifBlank { cand.defaultRelationshipType },
+                    relationshipType = forcedRel,
                     fillBlankMiddle = !prev.optFillMiddleName.isNullOrBlank()
                 )
             } else if (cand.isAlreadyLinked && cid in alreadyLinkedIds.map { it.trim().lowercase() }) {
                 selectedMap[cid] = SelectionDraft(
                     candidate = cand,
-                    relationshipType = cand.defaultRelationshipType,
+                    relationshipType = forcedRel,
                     fillBlankMiddle = false
                 )
             }
@@ -141,20 +156,49 @@ class ChildPickerBottomSheet : BottomSheetDialogFragment() {
         val viewThumb = view.findViewById<View>(R.id.viewChildSegThumb)
         val btnTabEligible = view.findViewById<TextView>(R.id.btnTabEligible)
         val btnTabRestricted = view.findViewById<TextView>(R.id.btnTabRestricted)
+        val tvAdoptiveRuleBanner = view.findViewById<TextView?>(R.id.tvAdoptiveRuleBanner)
+        val layoutDualAdoptionToggle = view.findViewById<View?>(R.id.layoutDualAdoptionToggle)
         val cbIncludeDualAdoption = view.findViewById<CheckBox>(R.id.cbIncludeDualAdoption)
         val itemsContainer = view.findViewById<LinearLayout>(R.id.layoutChildPickerItems)
         val tvEmpty = view.findViewById<TextView>(R.id.tvChildPickerEmpty)
         val btnCancel = view.findViewById<View>(R.id.btnChildPickerCancel)
         val btnConfirm = view.findViewById<Button>(R.id.btnChildPickerConfirm)
 
+        val isBioOnly = pickerScope == ChildLinkingEligibilityEngine.PickerScope.BIOLOGICAL_ONLY
+        val isAdoptOnly = pickerScope == ChildLinkingEligibilityEngine.PickerScope.ADOPTIVE_ONLY
+
         val parentFirst = parentPerson.firstName.trim().ifBlank { "Parent" }
         val isMother = parentPerson.gender.equals("Female", ignoreCase = true)
-        tvEyebrow.text = if (isManageMode) "MANAGE LINKED CHILDREN" else "LINK EXISTING CHILDREN"
-        tvTitle.text = "Children of $parentFirst"
-        tvSubtitle.text = if (isMother) {
-            "Showing younger relatives with an open Mother slot. Full middle names are shown and searchable."
-        } else {
-            "Showing younger relatives with an open Father slot. Full middle names are shown and searchable."
+        when {
+            isAdoptOnly -> {
+                tvEyebrow.text = "RA 11642 · LEGAL RELATIVE ADOPTION"
+                tvTitle.text = "Adopt Relative · $parentFirst"
+                tvSubtitle.text = "Select an existing relative or member in this tree. Birth parents & biological bloodline % stay untouched."
+                tvAdoptiveRuleBanner?.visibility = View.VISIBLE
+                layoutDualAdoptionToggle?.visibility = View.GONE
+            }
+            isBioOnly -> {
+                tvEyebrow.text = if (isManageMode) "MANAGE BIOLOGICAL CHILDREN" else "LINK BIOLOGICAL CHILDREN"
+                tvTitle.text = "Biological Children of $parentFirst"
+                tvSubtitle.text = if (isMother) {
+                    "Biological parentage only. Showing younger relatives with an open biological Mother slot."
+                } else {
+                    "Biological parentage only. Showing younger relatives with an open biological Father slot."
+                }
+                tvAdoptiveRuleBanner?.visibility = View.GONE
+                layoutDualAdoptionToggle?.visibility = View.GONE
+            }
+            else -> {
+                tvEyebrow.text = if (isManageMode) "MANAGE LINKED CHILDREN" else "LINK EXISTING CHILDREN"
+                tvTitle.text = "Children of $parentFirst"
+                tvSubtitle.text = if (isMother) {
+                    "Showing younger relatives with an open Mother slot. Full middle names are shown and searchable."
+                } else {
+                    "Showing younger relatives with an open Father slot. Full middle names are shown and searchable."
+                }
+                tvAdoptiveRuleBanner?.visibility = View.GONE
+                layoutDualAdoptionToggle?.visibility = View.VISIBLE
+            }
         }
 
         val parentMono = buildInitials(parentPerson)
@@ -166,6 +210,9 @@ class ChildPickerBottomSheet : BottomSheetDialogFragment() {
             branchHeader.updateBranch(parentMono, linkedPairs, animate)
             val count = selectedMap.size
             btnConfirm.text = when {
+                isAdoptOnly && count == 0 -> "Done (0 Selected)"
+                isAdoptOnly && count == 1 -> "Confirm Legal Adoption"
+                isAdoptOnly -> "Confirm $count Legal Adoptions"
                 isManageMode && count == 0 -> "Save (0 Linked)"
                 count == 0 -> "Done (0 Selected)"
                 count == 1 -> "Confirm 1 Child"
@@ -214,7 +261,11 @@ class ChildPickerBottomSheet : BottomSheetDialogFragment() {
             }
 
             btnTabEligible.text = "Eligible (${filteredEligible.size})"
-            btnTabRestricted.text = "Restricted (${filteredLocked.size})"
+            btnTabRestricted.text = if (isAdoptOnly) {
+                "Restricted · RA 11642 (${filteredLocked.size})"
+            } else {
+                "Restricted (${filteredLocked.size})"
+            }
 
             val inflater = LayoutInflater.from(requireContext())
 
@@ -275,17 +326,20 @@ class ChildPickerBottomSheet : BottomSheetDialogFragment() {
             renderList()
         }
 
-        cbIncludeDualAdoption?.isChecked = includeDualAdoptiveCandidates
-        cbIncludeDualAdoption?.setOnCheckedChangeListener { _, checked ->
-            if (includeDualAdoptiveCandidates != checked) {
-                includeDualAdoptiveCandidates = checked
-                partition = ChildLinkingEligibilityEngine.evaluateCandidates(
-                    parent = parentPerson,
-                    allMembers = allMembers,
-                    alreadyLinkedIds = alreadyLinkedIds,
-                    includeDualAdoptiveCandidates = includeDualAdoptiveCandidates
-                )
-                renderList()
+        if (!isBioOnly && !isAdoptOnly) {
+            cbIncludeDualAdoption?.isChecked = includeDualAdoptiveCandidates
+            cbIncludeDualAdoption?.setOnCheckedChangeListener { _, checked ->
+                if (includeDualAdoptiveCandidates != checked) {
+                    includeDualAdoptiveCandidates = checked
+                    partition = ChildLinkingEligibilityEngine.evaluateCandidates(
+                        parent = parentPerson,
+                        allMembers = allMembers,
+                        alreadyLinkedIds = alreadyLinkedIds,
+                        includeDualAdoptiveCandidates = includeDualAdoptiveCandidates,
+                        pickerScope = pickerScope
+                    )
+                    renderList()
+                }
             }
         }
 
@@ -293,22 +347,65 @@ class ChildPickerBottomSheet : BottomSheetDialogFragment() {
         btnCancel.setOnClickListener { dismiss() }
         btnConfirm.setOnClickListener {
             val motherMaiden = if (isMother) parentPerson.effectiveBirthSurname.trim() else ""
-            val result = selectedMap.values.map { draft ->
-                val isBio = draft.relationshipType.equals("Biological", ignoreCase = true)
-                ChildLinkSelection(
-                    child = draft.candidate.person,
-                    relationshipType = draft.relationshipType,
-                    allowSpouseCoParent = draft.candidate.isSpouseChild,
-                    optFillMiddleName = if (
-                        isBio &&
-                        draft.candidate.canOptInFillBlankMiddleName &&
-                        draft.fillBlankMiddle &&
-                        motherMaiden.isNotBlank()
-                    ) motherMaiden else null
-                )
+            val consangBioDrafts = selectedMap.values.filter { draft ->
+                draft.relationshipType.equals("Biological", ignoreCase = true) &&
+                    draft.candidate.requiresConsanguineousConfirmation &&
+                    !draft.candidate.isAlreadyLinked
             }
-            onSelectionConfirmed?.invoke(result)
-            dismiss()
+            fun buildAndEmitResult(confirmConsang: Boolean) {
+                val result = selectedMap.values.map { draft ->
+                    val isBio = draft.relationshipType.equals("Biological", ignoreCase = true)
+                    val needsConsang = confirmConsang && isBio && draft.candidate.requiresConsanguineousConfirmation
+                    val relHint = draft.candidate.consanguineousRelationshipSummary.orEmpty().ifBlank { "Close Family Relatives" }
+                    ChildLinkSelection(
+                        child = draft.candidate.person,
+                        relationshipType = when (pickerScope) {
+                            ChildLinkingEligibilityEngine.PickerScope.BIOLOGICAL_ONLY -> "Biological"
+                            ChildLinkingEligibilityEngine.PickerScope.ADOPTIVE_ONLY -> "Adoptive"
+                            ChildLinkingEligibilityEngine.PickerScope.GENERAL_MIXED -> draft.relationshipType
+                        },
+                        allowSpouseCoParent = draft.candidate.isSpouseChild,
+                        optFillMiddleName = if (
+                            isBio &&
+                            draft.candidate.canOptInFillBlankMiddleName &&
+                            draft.fillBlankMiddle &&
+                            motherMaiden.isNotBlank()
+                        ) motherMaiden else null,
+                        isVerifiedConsanguineousBirth = needsConsang || draft.candidate.person.isVerifiedConsanguineousBirth,
+                        consanguineousParentageNote = if (needsConsang) {
+                            "Legally unacceptable biological union confirmed without marriage ($relHint)"
+                        } else {
+                            draft.candidate.person.consanguineousParentageNote
+                        },
+                        jointSpouseId = if (!isBio) draft.candidate.requiredJointSpouse?.id else null
+                    )
+                }
+                onSelectionConfirmed?.invoke(result)
+                dismiss()
+            }
+
+            if (consangBioDrafts.isNotEmpty()) {
+                val firstDraft = consangBioDrafts.first()
+                val childName = firstDraft.candidate.person.standardDisplayName
+                val relSummary = firstDraft.candidate.consanguineousRelationshipSummary.orEmpty().ifBlank { "close family relatives" }
+                val tagName = firstDraft.candidate.consanguineousBadgeLabel ?: "PEDIGREE COLLAPSE"
+                val extraCount = consangBioDrafts.size - 1
+                val extraClause = if (extraCount > 0) " (and $extraCount other selected child)" else ""
+                com.example.btproject2.utils.KinTraceModalDialog.Builder(requireContext())
+                    .setTitle("Legally Unacceptable Union · $tagName")
+                    .setMessage(
+                        "Linking ${parentPerson.standardDisplayName} as biological parent of $childName$extraClause connects closely related parents ($relSummary).\n\n" +
+                            "Marriage between them is legally unacceptable under Articles 37 & 38 of the Family Code and will NOT be created.\n\n" +
+                            "If this is a real biological child, confirming will link them with double solid red lines (══) and the $tagName badge so bloodlines stay accurate."
+                    )
+                    .setPositiveButton("Yes, Link Child ($tagName)") { _, _ ->
+                        buildAndEmitResult(confirmConsang = true)
+                    }
+                    .setNegativeButton("Go Back", null)
+                    .show()
+            } else {
+                buildAndEmitResult(confirmConsang = false)
+            }
         }
 
         updateBranchHeader(animate = false)
@@ -381,13 +478,20 @@ class ChildPickerBottomSheet : BottomSheetDialogFragment() {
         val tvFullName = row.findViewById<TextView>(R.id.tvRowFullName)
         val tvMeta = row.findViewById<TextView>(R.id.tvRowMeta)
         val tvMatchBadge = row.findViewById<TextView>(R.id.tvRowMatchBadge)
+        val layoutAdoptiveBadges = row.findViewById<View?>(R.id.layoutRowAdoptiveBadges)
+        val tvAdoptiveBadge = row.findViewById<TextView?>(R.id.tvRowAdoptiveBadge)
+        val tvJointSpouseBadge = row.findViewById<TextView?>(R.id.tvRowJointSpouseBadge)
         val flCheckRing = row.findViewById<View>(R.id.flRowCheckRing)
         val ivCheck = row.findViewById<View>(R.id.ivRowCheck)
         val layoutSubTray = row.findViewById<View>(R.id.layoutRowSubTray)
+        val layoutParentageToggle = row.findViewById<View?>(R.id.layoutRowParentageToggle)
         val btnRelBio = row.findViewById<TextView>(R.id.btnRelBio)
         val btnRelAdopt = row.findViewById<TextView>(R.id.btnRelAdoptive)
         val cbOptFillMid = row.findViewById<CheckBox>(R.id.cbOptFillMiddle)
         val tvEditorialNote = row.findViewById<TextView>(R.id.tvRowEditorialNote)
+
+        val isBioOnly = pickerScope == ChildLinkingEligibilityEngine.PickerScope.BIOLOGICAL_ONLY
+        val isAdoptOnly = pickerScope == ChildLinkingEligibilityEngine.PickerScope.ADOPTIVE_ONLY
 
         val person = cand.person
         val key = person.id.trim().lowercase()
@@ -403,16 +507,47 @@ class ChildPickerBottomSheet : BottomSheetDialogFragment() {
             strokeDp = 2.0f
         )
         tvFullName.text = person.formalFullName.ifBlank { person.standardDisplayName }
-        tvMeta.text = listOfNotNull(
-            bYear?.let { "b. $it" },
-            cand.slotSummary
-        ).joinToString(" · ")
+        tvMeta.text = if (isAdoptOnly) {
+            listOfNotNull(
+                bYear?.let { "b. $it" },
+                cand.relativeTieSubtitle?.takeIf { it.isNotBlank() } ?: cand.slotSummary
+            ).joinToString(" · ")
+        } else {
+            listOfNotNull(
+                bYear?.let { "b. $it" },
+                cand.slotSummary
+            ).joinToString(" · ")
+        }
+        tvMeta.setTextColor(
+            ContextCompat.getColor(
+                requireContext(),
+                if (cand.requiresConsanguineousConfirmation && !isAdoptOnly) R.color.audit_critical_text else R.color.text_secondary
+            )
+        )
 
-        if (cand.middleNameMatchesMother && cand.motherBirthSurname.isNotBlank()) {
+        if (!isAdoptOnly && cand.requiresConsanguineousConfirmation) {
+            tvMatchBadge.visibility = View.VISIBLE
+            tvMatchBadge.text = "⚠ LEGALLY UNACCEPTABLE · ${cand.consanguineousBadgeLabel ?: "PEDIGREE COLLAPSE"}"
+            tvMatchBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.audit_critical_text))
+            tvMatchBadge.setBackgroundResource(R.drawable.bg_live_guard_badge_error)
+        } else if (!isAdoptOnly && cand.middleNameMatchesMother && cand.motherBirthSurname.isNotBlank()) {
             tvMatchBadge.visibility = View.VISIBLE
             tvMatchBadge.text = "Middle name matches ${cand.motherBirthSurname}"
         } else {
             tvMatchBadge.visibility = View.GONE
+        }
+
+        if (!isBioOnly && (isAdoptOnly || includeDualAdoptiveCandidates) && !cand.adoptionBadgeLabel.isNullOrBlank()) {
+            layoutAdoptiveBadges?.visibility = View.VISIBLE
+            tvAdoptiveBadge?.text = cand.adoptionBadgeLabel
+            if (!cand.jointSpouseBadgeLabel.isNullOrBlank()) {
+                tvJointSpouseBadge?.visibility = View.VISIBLE
+                tvJointSpouseBadge?.text = cand.jointSpouseBadgeLabel
+            } else {
+                tvJointSpouseBadge?.visibility = View.GONE
+            }
+        } else {
+            layoutAdoptiveBadges?.visibility = View.GONE
         }
 
         fun bindSelectionVisuals(animateAccordion: Boolean) {
@@ -437,12 +572,20 @@ class ChildPickerBottomSheet : BottomSheetDialogFragment() {
                 return
             }
 
-            layoutSubTray.visibility = View.VISIBLE
-            val isBio = draft.relationshipType.equals("Biological", ignoreCase = true)
-            MemberFormUiHelper.styleSelectableChip(btnRelBio, isBio)
-            MemberFormUiHelper.styleSelectableChip(btnRelAdopt, !isBio)
-            btnRelBio.alpha = if (cand.canBeBiological) 1f else 0.45f
-            btnRelAdopt.alpha = if (cand.canBeAdoptive) 1f else 0.45f
+            val isBio = when {
+                isBioOnly -> true
+                isAdoptOnly -> false
+                else -> draft.relationshipType.equals("Biological", ignoreCase = true)
+            }
+            if (isBioOnly || isAdoptOnly) {
+                layoutParentageToggle?.visibility = View.GONE
+            } else {
+                layoutParentageToggle?.visibility = View.VISIBLE
+                MemberFormUiHelper.styleSelectableChip(btnRelBio, isBio)
+                MemberFormUiHelper.styleSelectableChip(btnRelAdopt, !isBio)
+                btnRelBio.alpha = if (cand.canBeBiological) 1f else 0.45f
+                btnRelAdopt.alpha = if (cand.canBeAdoptive) 1f else 0.45f
+            }
 
             if (isBio && cand.canOptInFillBlankMiddleName && cand.motherBirthSurname.isNotBlank()) {
                 cbOptFillMid.visibility = View.VISIBLE
@@ -458,16 +601,34 @@ class ChildPickerBottomSheet : BottomSheetDialogFragment() {
 
             var isNoteWarning = false
             val noteText = when {
-                !cand.canBeBiological && !cand.biologicalBlockedNote.isNullOrBlank() -> {
+                isAdoptOnly -> {
+                    val jointSp = cand.requiredJointSpouse
+                    if (jointSp != null) {
+                        "RA 11642 Sec. 21: ${parentPerson.firstName} & ${jointSp.firstName} will both be linked as Legal Adoptive Parents while keeping ${person.firstName}'s birth parents and bloodline % intact."
+                    } else {
+                        "RA 11642 Legal Adoption: ${person.firstName}'s recorded birth parents and biological bloodline % stay untouched."
+                    }
+                }
+                !isBioOnly && !cand.canBeBiological && !cand.biologicalBlockedNote.isNullOrBlank() -> {
                     isNoteWarning = true
                     cand.biologicalBlockedNote
                 }
+                isBio && cand.requiresConsanguineousConfirmation -> {
+                    isNoteWarning = true
+                    val rel = cand.consanguineousRelationshipSummary.orEmpty().ifBlank { "close family relatives" }
+                    val tag = cand.consanguineousBadgeLabel ?: "PEDIGREE COLLAPSE"
+                    "Legally Unacceptable Union ($rel). Confirming records this real biological child with double solid red lines (══) and the $tag badge (no marriage link)."
+                }
                 isBio && !cand.middleNameMismatchHeadsUp.isNullOrBlank() ->
                     cand.middleNameMismatchHeadsUp
-                cand.isSpousePriorUnion && !isBio ->
+                !isBioOnly && cand.isSpousePriorUnion && !isBio ->
                     "Recorded as legal adoption (RA 11642) while keeping ${person.firstName}'s existing middle name intact."
                 cand.isSpousePriorUnion && isBio ->
-                    "Child appears born prior to your marriage with their other parent. Keep Biological if accurate, or choose Adoptive."
+                    if (isBioOnly) {
+                        "Child appears born prior to your marriage with their other parent."
+                    } else {
+                        "Child appears born prior to your marriage with their other parent. Keep Biological if accurate, or choose Adoptive."
+                    }
                 cand.isSpouseChild -> {
                     val activeSpouse = FamilyLinkValidator.findPersonInList(parentPerson.spouseId, allMembers)
                     val spouseBlocked = activeSpouse != null &&
@@ -499,16 +660,26 @@ class ChildPickerBottomSheet : BottomSheetDialogFragment() {
             } else {
                 tvEditorialNote.visibility = View.GONE
             }
+
+            val hasSubTrayContent = layoutParentageToggle?.visibility == View.VISIBLE ||
+                cbOptFillMid.visibility == View.VISIBLE ||
+                tvEditorialNote.visibility == View.VISIBLE
+            layoutSubTray.visibility = if (hasSubTrayContent) View.VISIBLE else View.GONE
         }
 
         layoutMain.setOnClickListener {
             if (selectedMap.containsKey(key)) {
                 selectedMap.remove(key)
             } else {
+                val initRel = when {
+                    isBioOnly -> "Biological"
+                    isAdoptOnly -> "Adoptive"
+                    else -> cand.defaultRelationshipType
+                }
                 selectedMap[key] = SelectionDraft(
                     candidate = cand,
-                    relationshipType = cand.defaultRelationshipType,
-                    fillBlankMiddle = cand.canOptInFillBlankMiddleName
+                    relationshipType = initRel,
+                    fillBlankMiddle = initRel.equals("Biological", ignoreCase = true) && cand.canOptInFillBlankMiddleName
                 )
             }
             bindSelectionVisuals(animateAccordion = true)

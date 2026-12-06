@@ -140,27 +140,46 @@ class LiveOnTheSpotValidationTest {
 
     @Test
     fun badDateLoop_2005Blocks_1986BlocksWithAdoptiveFix_1968Clears() {
-        val sophie = person("p_sophie", "Sophie", "Clark", gender = "Female", birthDate = "1993-04-12")
+        val bioMom = person("p_elena", "Elena", "Clark", gender = "Female", birthDate = "1972-02-10")
+        val sophie = person("p_sophie", "Sophie", "Clark", gender = "Female", birthDate = "1993-04-12", motherId = "p_elena")
         val childSel = listOf(ChildLinkSelection(child = sophie, relationshipType = "Biological"))
 
         val res2005 = MemberFormLiveValidator.validateMemberFormLive(
             MemberFormDraft(firstName = "Leonidas", lastName = "Russell", gender = "Male", birthDate = "2005", selectedChildren = childSel),
-            listOf(sophie)
+            listOf(bioMom, sophie)
         )
         assertNotNull("2005 should flag birthDate conflict", res2005.issueFor(MemberFormLiveValidator.FIELD_BIRTH_DATE))
         assertTrue(2 in res2005.errorSteps)
 
-        val res1986 = MemberFormLiveValidator.validateMemberFormLive(
+        // Unmarried 7-year gap cannot suggest Adoptive under RA 11642 Sec. 21(a)
+        val res1986Unmarried = MemberFormLiveValidator.validateMemberFormLive(
             MemberFormDraft(firstName = "Leonidas", lastName = "Russell", gender = "Male", birthDate = "1986", selectedChildren = childSel),
-            listOf(sophie)
+            listOf(bioMom, sophie)
         )
-        val issue1986 = res1986.issueFor(MemberFormLiveValidator.FIELD_BIRTH_DATE)
-        assertNotNull("1986 should flag <12yr bio age gap", issue1986)
-        assertEquals(FixActionType.SWITCH_TO_ADOPTIVE, issue1986!!.fixType)
+        val issue1986Unmarried = res1986Unmarried.issueFor(MemberFormLiveValidator.FIELD_BIRTH_DATE)
+        assertNotNull("1986 unmarried should flag <12yr bio age gap", issue1986Unmarried)
+        assertEquals(FixActionType.NONE, issue1986Unmarried!!.fixType)
+
+        // Married to Sophie's biological mother -> Step-Parent Waiver under RA 11642 Sec. 21(a) offers SWITCH_TO_ADOPTIVE
+        val res1986StepParent = MemberFormLiveValidator.validateMemberFormLive(
+            MemberFormDraft(
+                firstName = "Leonidas",
+                lastName = "Russell",
+                gender = "Male",
+                birthDate = "1986",
+                spouse = bioMom,
+                maritalStatus = "Married",
+                selectedChildren = childSel
+            ),
+            listOf(bioMom, sophie)
+        )
+        val issue1986Step = res1986StepParent.issueFor(MemberFormLiveValidator.FIELD_BIRTH_DATE)
+        assertNotNull("1986 step-parent should flag <12yr bio age gap", issue1986Step)
+        assertEquals(FixActionType.SWITCH_TO_ADOPTIVE, issue1986Step!!.fixType)
 
         val res1968 = MemberFormLiveValidator.validateMemberFormLive(
             MemberFormDraft(firstName = "Leonidas", lastName = "Russell", gender = "Male", birthDate = "1968", selectedChildren = childSel),
-            listOf(sophie)
+            listOf(bioMom, sophie)
         )
         assertNull("1968 should clear birthDate issue", res1968.issueFor(MemberFormLiveValidator.FIELD_BIRTH_DATE))
         assertFalse(res1968.hasBlockingErrors)

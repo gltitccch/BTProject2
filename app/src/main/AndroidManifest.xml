@@ -92,7 +92,9 @@
         <activity android:name=".ui.activities.MemberDetailActivity" />
         <activity android:name=".ui.activities.InsightsActivity" />
         <activity android:name=".ui.activities.RelationshipPathActivity" />
-        <activity android:name=".ui.activities.MergeBranchesActivity" />
+        <activity
+            android:name=".ui.activities.MergeBranchesActivity"
+            android:launchMode="singleTop" />
         <activity
             android:name=".ui.activities.AdminPortalActivity"
             android:exported="false"

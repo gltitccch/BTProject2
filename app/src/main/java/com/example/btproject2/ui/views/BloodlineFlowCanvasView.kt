@@ -1109,7 +1109,16 @@ class BloodlineFlowCanvasView @JvmOverloads constructor(
         val startY = if (isAscent) lowerY else upperY
         val endX = if (isAscent) upperX else lowerX
         val endY = if (isAscent) upperY else lowerY
-        val midY = (startY + endY) * 0.5f
+        val maxIntermediateBottomY = m?.primaryNodes
+            ?.filter { it.id != upper.id && it.id != lower.id && it.y > upper.y + 24f && it.y < lower.y - 24f }
+            ?.maxOfOrNull { it.y + 52f }
+        val midY = com.example.btproject2.engine.TreeGridLayoutEngine.computeSafeCrossGenBusY(
+            startY = upperY,
+            endY = lowerY,
+            maxIntermediateBottomY = maxIntermediateBottomY,
+            topMargin = 14f,
+            bottomMargin = 14f
+        )
 
         val segDx = endX - startX
         if (abs(segDx) < 6f) {

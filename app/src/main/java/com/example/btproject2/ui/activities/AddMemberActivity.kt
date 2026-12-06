@@ -180,17 +180,33 @@ class AddMemberActivity : AppCompatActivity() {
     private lateinit var btnQuickAddFather: TextView
     private lateinit var btnQuickAddMother: TextView
     private lateinit var layoutParentSelectors: View
+    private var tvConnectionsCardTitle: TextView? = null
+    private var layoutBiologicalParentsSection: View? = null
+    private var btnToggleBirthParents: View? = null
+    private var tvToggleBirthParentsLabel: TextView? = null
+    private var tvToggleBirthParentsChevron: TextView? = null
+    private var layoutBiologicalParentsBody: View? = null
+    private var tvFatherRowLabel: TextView? = null
+    private var tvMotherRowLabel: TextView? = null
     private lateinit var rowFatherSelector: View
     private lateinit var tvFatherSelected: TextView
     private lateinit var pillFatherRelType: TextView
     private lateinit var rowMotherSelector: View
     private lateinit var tvMotherSelected: TextView
     private lateinit var pillMotherRelType: TextView
+    private var layoutAdoptiveParentsSection: View? = null
+    private var btnToggleAdoptiveParents: View? = null
+    private var tvToggleAdoptiveLabel: TextView? = null
+    private var tvAdoptiveToggleCounter: TextView? = null
+    private var layoutAdoptiveParentsBody: View? = null
+    private var layoutAdoptiveHeaderRow: View? = null
+    private var tvAdoptiveHeaderTitle: TextView? = null
     private var rowAdoptiveFatherSelector: View? = null
     private var tvAdoptiveFatherSelected: TextView? = null
     private var rowAdoptiveMotherSelector: View? = null
     private var tvAdoptiveMotherSelected: TextView? = null
     private var tvParentSlotCounter: TextView? = null
+    private var tvChildModeLinksNote: TextView? = null
     private var layoutSmartCoParentBanner: View? = null
     private var tvSmartCoParentTitle: TextView? = null
     private var tvSmartCoParentSubtitle: TextView? = null
@@ -201,6 +217,10 @@ class AddMemberActivity : AppCompatActivity() {
     private var tvSmartCoParentStatusNote: TextView? = null
     private var activeCoParentAssistMode: String = "BIO"
     private var primarySelectedParentRole: String? = null
+    private var presetChildMode: String? = null
+    private var isAdoptiveDrawerExpanded: Boolean = false
+    private var isBirthParentsDrawerExpanded: Boolean = true
+    private var hasAppliedInitialParentOrder: Boolean = false
 
     // Card 3: Timeline & Civil Status
     private lateinit var btnGenderMale: TextView
@@ -329,9 +349,23 @@ class AddMemberActivity : AppCompatActivity() {
         presetParentId = intent.getStringExtra("presetParentId") ?: intent.getStringExtra("parentId")
         presetOtherParentId = intent.getStringExtra("presetOtherParentId")
         coParentChoice = intent.getStringExtra("coParentChoice")
+        presetIsAdoptive = intent.getBooleanExtra("presetIsAdoptive", false) ||
+            coParentChoice?.startsWith("ADOPTIVE", ignoreCase = true) == true
+        presetChildMode = intent.getStringExtra(AddChildBiologicalParentDialogHelper.EXTRA_CHILD_MODE)
+            ?: when {
+                presetIsAdoptive -> AddChildBiologicalParentDialogHelper.CHILD_MODE_ADOPTIVE
+                !presetParentId.isNullOrBlank() -> AddChildBiologicalParentDialogHelper.CHILD_MODE_BIOLOGICAL
+                else -> null
+            }
         presetSpouseId = intent.getStringExtra("presetSpouseId")
         isChildSpouseMode = intent.getBooleanExtra("isChildSpouseMode", false)
         inLawParentId = intent.getStringExtra("inLawParentId")
+        val initialPlan = AddChildBiologicalParentDialogHelper.resolveParentFormUiPlan(
+            childModeExtra = presetChildMode,
+            presetIsAdoptive = presetIsAdoptive
+        )
+        isAdoptiveDrawerExpanded = initialPlan.expandAdoptiveByDefault
+        isBirthParentsDrawerExpanded = initialPlan.expandBirthParentsByDefault
         if (coParentChoice == "UNKNOWN") activeCoParentAssistMode = "STEP" else if (coParentChoice == "ANOTHER_PERSON") activeCoParentAssistMode = "OTHER"
 
         bindViews()
@@ -388,17 +422,33 @@ class AddMemberActivity : AppCompatActivity() {
         btnQuickAddFather = findViewById(R.id.btnQuickAddFather)
         btnQuickAddMother = findViewById(R.id.btnQuickAddMother)
         layoutParentSelectors = findViewById(R.id.layoutParentSelectors)
+        tvConnectionsCardTitle = findViewById(R.id.tvConnectionsCardTitle)
+        layoutBiologicalParentsSection = findViewById(R.id.layoutBiologicalParentsSection)
+        btnToggleBirthParents = findViewById(R.id.btnToggleBirthParents)
+        tvToggleBirthParentsLabel = findViewById(R.id.tvToggleBirthParentsLabel)
+        tvToggleBirthParentsChevron = findViewById(R.id.tvToggleBirthParentsChevron)
+        layoutBiologicalParentsBody = findViewById(R.id.layoutBiologicalParentsBody)
+        tvFatherRowLabel = findViewById(R.id.tvFatherRowLabel)
+        tvMotherRowLabel = findViewById(R.id.tvMotherRowLabel)
         rowFatherSelector = findViewById(R.id.rowFatherSelector)
         tvFatherSelected = findViewById(R.id.tvFatherSelected)
         pillFatherRelType = findViewById(R.id.pillFatherRelType)
         rowMotherSelector = findViewById(R.id.rowMotherSelector)
         tvMotherSelected = findViewById(R.id.tvMotherSelected)
         pillMotherRelType = findViewById(R.id.pillMotherRelType)
+        layoutAdoptiveParentsSection = findViewById(R.id.layoutAdoptiveParentsSection)
+        btnToggleAdoptiveParents = findViewById(R.id.btnToggleAdoptiveParents)
+        tvToggleAdoptiveLabel = findViewById(R.id.tvToggleAdoptiveLabel)
+        tvAdoptiveToggleCounter = findViewById(R.id.tvAdoptiveToggleCounter)
+        layoutAdoptiveParentsBody = findViewById(R.id.layoutAdoptiveParentsBody)
+        layoutAdoptiveHeaderRow = findViewById(R.id.layoutAdoptiveHeaderRow)
+        tvAdoptiveHeaderTitle = findViewById(R.id.tvAdoptiveHeaderTitle)
         rowAdoptiveFatherSelector = findViewById(R.id.rowAdoptiveFatherSelector)
         tvAdoptiveFatherSelected = findViewById(R.id.tvAdoptiveFatherSelected)
         rowAdoptiveMotherSelector = findViewById(R.id.rowAdoptiveMotherSelector)
         tvAdoptiveMotherSelected = findViewById(R.id.tvAdoptiveMotherSelected)
         tvParentSlotCounter = findViewById(R.id.tvParentSlotCounter)
+        tvChildModeLinksNote = findViewById(R.id.tvChildModeLinksNote)
         layoutSmartCoParentBanner = findViewById(R.id.layoutSmartCoParentBanner)
         tvSmartCoParentTitle = findViewById(R.id.tvSmartCoParentTitle)
         tvSmartCoParentSubtitle = findViewById(R.id.tvSmartCoParentSubtitle)
@@ -548,18 +598,36 @@ class AddMemberActivity : AppCompatActivity() {
         btnQuickAddMother.setOnClickListener { openMotherPicker(startInQuickCreate = true) }
         rowFatherSelector.setOnClickListener { openFatherPicker(startInQuickCreate = false) }
         rowMotherSelector.setOnClickListener { openMotherPicker(startInQuickCreate = false) }
+        btnToggleAdoptiveParents?.setOnClickListener {
+            isAdoptiveDrawerExpanded = !isAdoptiveDrawerExpanded
+            updateParentModeVisibilityUi()
+        }
+        btnToggleBirthParents?.setOnClickListener {
+            isBirthParentsDrawerExpanded = !isBirthParentsDrawerExpanded
+            updateParentModeVisibilityUi()
+        }
         rowAdoptiveFatherSelector?.setOnClickListener { openAdoptiveParentPicker(isMother = false) }
         rowAdoptiveMotherSelector?.setOnClickListener { openAdoptiveParentPicker(isMother = true) }
         rowSpouseSelector.setOnClickListener { openSpousePicker() }
 
         pillFatherRelType.setOnClickListener {
-            fatherRelationshipType = if (fatherRelationshipType.equals("Adoptive", ignoreCase = true)) "Biological" else "Adoptive"
+            val plan = currentParentFormUiPlan()
+            if (plan.lockBiologicalRelTypePills || !fatherRelationshipType.equals("Adoptive", ignoreCase = true)) {
+                openFatherPicker(startInQuickCreate = false)
+                return@setOnClickListener
+            }
+            fatherRelationshipType = "Biological"
             updateParentSelectorTextUi()
             updateSmartCoParentBannerUI()
             runLiveValidation()
         }
         pillMotherRelType.setOnClickListener {
-            motherRelationshipType = if (motherRelationshipType.equals("Adoptive", ignoreCase = true)) "Biological" else "Adoptive"
+            val plan = currentParentFormUiPlan()
+            if (plan.lockBiologicalRelTypePills || !motherRelationshipType.equals("Adoptive", ignoreCase = true)) {
+                openMotherPicker(startInQuickCreate = false)
+                return@setOnClickListener
+            }
+            motherRelationshipType = "Biological"
             updateParentSelectorTextUi()
             updateSmartCoParentBannerUI()
             runLiveValidation()
@@ -840,7 +908,12 @@ class AddMemberActivity : AppCompatActivity() {
         updateGenderUi()
         if (selectedChildLinks.isNotEmpty()) {
             val effectiveMembers = getEffectiveTreeMembers()
-            val eval = ChildLinkingEligibilityEngine.evaluateCandidates(buildDraftPerson(), effectiveMembers)
+            val hasAdoptiveLink = selectedChildLinks.any { it.relationshipType.equals("Adoptive", ignoreCase = true) }
+            val eval = ChildLinkingEligibilityEngine.evaluateCandidates(
+                parent = buildDraftPerson(),
+                allMembers = effectiveMembers,
+                includeDualAdoptiveCandidates = hasAdoptiveLink
+            )
             val eligibleIds = eval.eligible.map { it.person.id }.toSet()
             val removed = selectedChildLinks.filter { sel -> eligibleIds.none { FamilyLinkValidator.isSameId(it, sel.child.id) } }
             if (removed.isNotEmpty()) {
@@ -937,11 +1010,100 @@ class AddMemberActivity : AppCompatActivity() {
         MemberFormUiHelper.styleSelectableChip(chipStyleCustom, selectedSurnameStyle == PhilippineNameRules.SurnameStyle.CUSTOM)
     }
 
+    private fun currentParentFormUiPlan(): AddChildBiologicalParentDialogHelper.ParentFormUiPlan {
+        return AddChildBiologicalParentDialogHelper.resolveParentFormUiPlan(
+            childModeExtra = presetChildMode,
+            presetIsAdoptive = presetIsAdoptive,
+            hasExistingAdoptiveParent = selectedAdoptiveFather != null || selectedAdoptiveMother != null,
+            hasExistingBirthParent = selectedFather != null || selectedMother != null
+        )
+    }
+
+    private fun updateParentModeVisibilityUi() {
+        val plan = currentParentFormUiPlan()
+        val parentContainer = layoutParentSelectors as? android.widget.LinearLayout
+        val bioSection = layoutBiologicalParentsSection
+        val adoptSection = layoutAdoptiveParentsSection
+
+        if (!hasAppliedInitialParentOrder && parentContainer != null && adoptSection != null &&
+            plan.mode == AddChildBiologicalParentDialogHelper.ParentFormVisibilityMode.LEGAL_ADOPTIVE
+        ) {
+            if (parentContainer.indexOfChild(adoptSection) > 0) {
+                parentContainer.removeView(adoptSection)
+                parentContainer.addView(adoptSection, 0)
+            }
+            hasAppliedInitialParentOrder = true
+        }
+
+        when (plan.mode) {
+            AddChildBiologicalParentDialogHelper.ParentFormVisibilityMode.STRICT_BIOLOGICAL -> {
+                tvConnectionsCardTitle?.text = "BIOLOGICAL PARENTS, SPOUSE & CHILDREN"
+                tvConnectionsCardTitle?.setTextColor(ContextCompat.getColor(this, R.color.gold_accent))
+                tvFatherRowLabel?.text = "BIOLOGICAL FATHER"
+                tvMotherRowLabel?.text = "BIOLOGICAL MOTHER"
+                btnToggleBirthParents?.visibility = View.GONE
+                layoutBiologicalParentsBody?.visibility = View.VISIBLE
+                adoptSection?.visibility = View.GONE
+                tvChildModeLinksNote?.visibility = View.VISIBLE
+                tvChildModeLinksNote?.text =
+                    "Biological child mode — legal adoptive parents are hidden here and can be added anytime later in Edit Profile."
+            }
+            AddChildBiologicalParentDialogHelper.ParentFormVisibilityMode.LEGAL_ADOPTIVE -> {
+                tvConnectionsCardTitle?.text = "ADOPTIVE PARENTS, SPOUSE & CHILDREN"
+                tvConnectionsCardTitle?.setTextColor(ContextCompat.getColor(this, R.color.psa_sage))
+                tvAdoptiveHeaderTitle?.text = "Assigned Legal Parents (RA 11642)"
+                tvFatherRowLabel?.text = "BIRTH FATHER (OPTIONAL)"
+                tvMotherRowLabel?.text = "BIRTH MOTHER (OPTIONAL)"
+                adoptSection?.visibility = View.VISIBLE
+                btnToggleAdoptiveParents?.visibility = View.GONE
+                layoutAdoptiveHeaderRow?.visibility = View.VISIBLE
+                layoutAdoptiveParentsBody?.visibility = View.VISIBLE
+                btnToggleBirthParents?.visibility = View.VISIBLE
+                val showBirth = isBirthParentsDrawerExpanded || selectedFather != null || selectedMother != null
+                layoutBiologicalParentsBody?.visibility = if (showBirth) View.VISIBLE else View.GONE
+                tvToggleBirthParentsLabel?.text = if (showBirth) {
+                    "− Hide Known Birth Parents (RA 11642 Dual Parentage)"
+                } else {
+                    "+ Link Known Birth Parents (Optional · Keeps Bloodline)"
+                }
+                tvToggleBirthParentsChevron?.text = if (showBirth) "▴" else "▾"
+                tvChildModeLinksNote?.visibility = View.VISIBLE
+                tvChildModeLinksNote?.text =
+                    "Legal adoption links with a dashed line (0% biological bloodline). Birth parents remain optional to keep bloodline history intact."
+            }
+            AddChildBiologicalParentDialogHelper.ParentFormVisibilityMode.GENERAL -> {
+                tvConnectionsCardTitle?.text = "BIOLOGICAL PARENTS, SPOUSE & CHILDREN"
+                tvConnectionsCardTitle?.setTextColor(ContextCompat.getColor(this, R.color.gold_accent))
+                tvFatherRowLabel?.text = "BIOLOGICAL FATHER"
+                tvMotherRowLabel?.text = "BIOLOGICAL MOTHER"
+                btnToggleBirthParents?.visibility = View.GONE
+                layoutBiologicalParentsBody?.visibility = View.VISIBLE
+                adoptSection?.visibility = View.VISIBLE
+                btnToggleAdoptiveParents?.visibility = View.VISIBLE
+                layoutAdoptiveHeaderRow?.visibility = View.GONE
+                val showAdopt = isAdoptiveDrawerExpanded || selectedAdoptiveFather != null || selectedAdoptiveMother != null
+                layoutAdoptiveParentsBody?.visibility = if (showAdopt) View.VISIBLE else View.GONE
+                tvToggleAdoptiveLabel?.text = if (showAdopt) {
+                    "− Hide Legal Adoptive Parents"
+                } else {
+                    "+ Add Legal Adoptive Parents (Optional)"
+                }
+                tvChildModeLinksNote?.visibility = View.GONE
+            }
+        }
+        bioSection?.visibility = View.VISIBLE
+    }
+
     private fun updateAdaptiveConnectionUi() {
         val isFresh = getEffectiveTreeMembers().isEmpty()
         layoutFreshAccountBanner.visibility = if (isFresh) View.VISIBLE else View.GONE
         layoutParentSelectors.visibility = if (isFresh) View.GONE else View.VISIBLE
         layoutChildrenSection.visibility = if (isFresh) View.GONE else View.VISIBLE
+        if (!isFresh) {
+            updateParentModeVisibilityUi()
+        } else {
+            tvChildModeLinksNote?.visibility = View.GONE
+        }
         if (!isSaving) {
             updateActionButtonsLockState(latestValidationSummary)
         }
@@ -977,26 +1139,50 @@ class AddMemberActivity : AppCompatActivity() {
         val af = selectedAdoptiveFather
         if (af != null) {
             tvAdoptiveFatherSelected?.text = "${af.standardDisplayName} (Adoptive)"
-            tvAdoptiveFatherSelected?.setTextColor(ContextCompat.getColor(this, R.color.gold_accent))
+            tvAdoptiveFatherSelected?.setTextColor(ContextCompat.getColor(this, R.color.psa_sage))
+            rowAdoptiveFatherSelector?.setBackgroundResource(R.drawable.bg_psa_guard_sage)
         } else {
-            tvAdoptiveFatherSelected?.text = "None (Optional · Keeps Birth Father)"
+            tvAdoptiveFatherSelected?.text = if (presetIsAdoptive) {
+                "None (Tap to search or add co-adopter)"
+            } else {
+                "None (Optional · Keeps Birth Father)"
+            }
             tvAdoptiveFatherSelected?.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            rowAdoptiveFatherSelector?.setBackgroundResource(R.drawable.input_bg)
         }
 
         val am = selectedAdoptiveMother
         if (am != null) {
             tvAdoptiveMotherSelected?.text = "${am.standardDisplayName} (Adoptive)"
-            tvAdoptiveMotherSelected?.setTextColor(ContextCompat.getColor(this, R.color.gold_accent))
+            tvAdoptiveMotherSelected?.setTextColor(ContextCompat.getColor(this, R.color.psa_sage))
+            rowAdoptiveMotherSelector?.setBackgroundResource(R.drawable.bg_psa_guard_sage)
         } else {
-            tvAdoptiveMotherSelected?.text = "None (Optional · Keeps Birth Mother)"
+            tvAdoptiveMotherSelected?.text = if (presetIsAdoptive) {
+                "None (Tap to search or add co-adopter)"
+            } else {
+                "None (Optional · Keeps Birth Mother)"
+            }
             tvAdoptiveMotherSelected?.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            rowAdoptiveMotherSelector?.setBackgroundResource(R.drawable.input_bg)
         }
 
         val filledSlotCount = listOfNotNull(selectedFather?.id, selectedMother?.id, af?.id, am?.id)
             .map { it.trim().lowercase() }
             .distinct()
             .size
-        tvParentSlotCounter?.text = "$filledSlotCount / 4 Parents"
+        val bioFilledCount = listOfNotNull(selectedFather?.id, selectedMother?.id)
+            .map { it.trim().lowercase() }
+            .distinct()
+            .size
+        val isStrictBioMode = currentParentFormUiPlan().mode ==
+            AddChildBiologicalParentDialogHelper.ParentFormVisibilityMode.STRICT_BIOLOGICAL
+        val slotText = if (isStrictBioMode) {
+            "$bioFilledCount / 2 Biological Parents"
+        } else {
+            "$filledSlotCount / 4 Parents"
+        }
+        tvParentSlotCounter?.text = slotText
+        tvAdoptiveToggleCounter?.text = "$filledSlotCount / 4 Parents"
 
         val sp = selectedSpouse
         if (sp != null) {
@@ -1031,6 +1217,8 @@ class AddMemberActivity : AppCompatActivity() {
 
         val curFather = selectedFather
         val curMother = selectedMother
+        val curAdoptF = selectedAdoptiveFather
+        val curAdoptM = selectedAdoptiveMother
         val isFresh = getEffectiveTreeMembers().isEmpty()
         tvPassportLineagePill.text = when {
             isFresh -> "Starting 1st Clan Member"
@@ -1038,6 +1226,10 @@ class AddMemberActivity : AppCompatActivity() {
                 "Child of ${curFather.firstName} & ${curMother.firstName}"
             curFather != null -> "Child of ${curFather.standardDisplayName}"
             curMother != null -> "Child of ${curMother.standardDisplayName}"
+            curAdoptF != null && curAdoptM != null ->
+                "Adoptive Child of ${curAdoptF.firstName} & ${curAdoptM.firstName}"
+            curAdoptF != null -> "Adoptive Child of ${curAdoptF.standardDisplayName}"
+            curAdoptM != null -> "Adoptive Child of ${curAdoptM.standardDisplayName}"
             else -> "Unlinked Branch"
         }
 
@@ -1195,11 +1387,13 @@ class AddMemberActivity : AppCompatActivity() {
         )
         if (selectedFather == null && suggested.father != null) {
             selectedFather = suggested.father
+            isBirthParentsDrawerExpanded = true
         }
         if (selectedMother == null && suggested.mother != null) {
             selectedMother = suggested.mother
+            isBirthParentsDrawerExpanded = true
         }
-        updateParentSelectorTextUi()
+        updateAdaptiveConnectionUi()
 
         result.attachedDocument?.let { doc ->
             attachedDocumentsList.add(doc)
@@ -1277,7 +1471,7 @@ class AddMemberActivity : AppCompatActivity() {
             currentSelectedId = currentSel?.id,
             otherParent = if (isMother) selectedAdoptiveFather else selectedAdoptiveMother
         )
-        val candidates = if (isMother) femaleMembers else maleMembers
+        val candidates = partition.eligible.map { it.person }
         val sheet = MemberPickerBottomSheet.newInstance(
             roleKind = if (isMother) MemberPickerBottomSheet.RoleKind.ADOPTIVE_MOTHER else MemberPickerBottomSheet.RoleKind.ADOPTIVE_FATHER,
             treeId = treeId,
@@ -1307,12 +1501,29 @@ class AddMemberActivity : AppCompatActivity() {
                             .show()
                     } else {
                         if (isMother) selectedAdoptiveMother = chosen else selectedAdoptiveFather = chosen
-                        updateParentSelectorTextUi()
+                        val jointSpouse = com.example.btproject2.engine.RelativeAdoptionRuleEngine
+                            .findMandatoryJointSpouse(chosen, draftForEval, effectiveMembers)
+                        if (jointSpouse != null &&
+                            !FamilyLinkValidator.isSameId(jointSpouse.id, selectedFather?.id) &&
+                            !FamilyLinkValidator.isSameId(jointSpouse.id, selectedMother?.id)
+                        ) {
+                            if (isMother && selectedAdoptiveFather == null && !jointSpouse.gender.equals("Female", true)) {
+                                selectedAdoptiveFather = jointSpouse
+                                KinTraceAlert.show(this, "RA 11642 Sec. 21: Auto-linked ${jointSpouse.firstName} as Joint Adoptive Father")
+                            } else if (!isMother && selectedAdoptiveMother == null && jointSpouse.gender.equals("Female", true)) {
+                                selectedAdoptiveMother = jointSpouse
+                                KinTraceAlert.show(this, "RA 11642 Sec. 21: Auto-linked ${jointSpouse.firstName} as Joint Adoptive Mother")
+                            }
+                        }
+                        isAdoptiveDrawerExpanded = true
+                        updateAdaptiveConnectionUi()
+                        updatePassportPreview()
                         runLiveValidation()
                     }
                 } else {
                     if (isMother) selectedAdoptiveMother = null else selectedAdoptiveFather = null
-                    updateParentSelectorTextUi()
+                    updateAdaptiveConnectionUi()
+                    updatePassportPreview()
                     runLiveValidation()
                 }
             }
@@ -1426,9 +1637,13 @@ class AddMemberActivity : AppCompatActivity() {
         } else if (picked != null && selectedMother != null &&
             femaleMembers.none { FamilyLinkValidator.isSameId(it.id, selectedMother!!.id) }
         ) {
-            val removedName = selectedMother!!.standardDisplayName
-            selectedMother = null
-            KinTraceAlert.warning(this, "Rule Blocked", "$removedName removed as mother (co-parenting prohibited with ${picked.firstName})")
+            val coCheck = FamilyLinkValidator.validateCoParents(picked, selectedMother!!, effectiveMembers, skipDeepTraces = false)
+            val isOverrideEligible = !coCheck.isValid && FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)
+            if (!isOverrideEligible) {
+                val removedName = selectedMother!!.standardDisplayName
+                selectedMother = null
+                KinTraceAlert.warning(this, "Rule Blocked", "$removedName removed as mother (${coCheck.errors.firstOrNull()?.title ?: "incompatible parent link"})")
+            }
         }
 
         if (selectedSurnameStyle != PhilippineNameRules.SurnameStyle.CUSTOM) {
@@ -1464,9 +1679,13 @@ class AddMemberActivity : AppCompatActivity() {
         } else if (picked != null && selectedFather != null &&
             maleMembers.none { FamilyLinkValidator.isSameId(it.id, selectedFather!!.id) }
         ) {
-            val removedName = selectedFather!!.standardDisplayName
-            selectedFather = null
-            KinTraceAlert.warning(this, "Rule Blocked", "$removedName removed as father (co-parenting prohibited with ${picked.firstName})")
+            val coCheck = FamilyLinkValidator.validateCoParents(selectedFather!!, picked, effectiveMembers, skipDeepTraces = false)
+            val isOverrideEligible = !coCheck.isValid && FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)
+            if (!isOverrideEligible) {
+                val removedName = selectedFather!!.standardDisplayName
+                selectedFather = null
+                KinTraceAlert.warning(this, "Rule Blocked", "$removedName removed as father (${coCheck.errors.firstOrNull()?.title ?: "incompatible parent link"})")
+            }
         }
 
         if (selectedSurnameStyle != PhilippineNameRules.SurnameStyle.CUSTOM) {
@@ -1625,10 +1844,11 @@ class AddMemberActivity : AppCompatActivity() {
     private fun applyPresetSelections() {
         val effectiveMembers = getEffectiveTreeMembers()
         val presetParent = presetParentId?.let { pid -> effectiveMembers.find { FamilyLinkValidator.isSameId(it.id, pid) } }
-        val presetIsFather = presetParent?.gender.equals("male", ignoreCase = true)
         val presetIsMother = presetParent?.gender.equals("female", ignoreCase = true)
 
-        if (presetParent != null && (presetParent.allSpouseIds().isNotEmpty() || FamilyLinkValidator.findLinkedSpouses(presetParent, effectiveMembers).isNotEmpty()) &&
+        if (presetParent != null && !presetIsAdoptive &&
+            !presetChildMode.equals(AddChildBiologicalParentDialogHelper.CHILD_MODE_ADOPTIVE, ignoreCase = true) &&
+            (presetParent.allSpouseIds().isNotEmpty() || FamilyLinkValidator.findLinkedSpouses(presetParent, effectiveMembers).isNotEmpty()) &&
             coParentChoice == null && !hasPromptedOtherParentDialog
         ) {
             hasPromptedOtherParentDialog = true
@@ -1640,6 +1860,11 @@ class AddMemberActivity : AppCompatActivity() {
                     coParentChoice = result.choice.name
                     presetOtherParentId = result.otherParent?.id
                     presetIsAdoptive = result.isAdoptive || result.choice.name.startsWith("ADOPTIVE")
+                    presetChildMode = if (presetIsAdoptive) {
+                        AddChildBiologicalParentDialogHelper.CHILD_MODE_ADOPTIVE
+                    } else {
+                        AddChildBiologicalParentDialogHelper.CHILD_MODE_BIOLOGICAL
+                    }
                     activeCoParentAssistMode = when {
                         presetIsAdoptive -> "ADOPTIVE"
                         result.choice.name == "UNKNOWN" -> "STEP"
@@ -1661,52 +1886,69 @@ class AddMemberActivity : AppCompatActivity() {
 
         if (presetParent != null) {
             layoutParentContextBanner.visibility = View.VISIBLE
-            val otherParentObj = presetOtherParentId?.let { opid -> effectiveMembers.find { it.id == opid } }
-            val spouseObj = presetParent.spouseId?.let { sid -> effectiveMembers.find { it.id == sid } }
+            val otherParentObj = presetOtherParentId?.let { opid -> effectiveMembers.find { FamilyLinkValidator.isSameId(it.id, opid) } }
+            val spouseObj = presetParent.spouseId?.let { sid -> effectiveMembers.find { FamilyLinkValidator.isSameId(it.id, sid) } }
             val role = if (presetIsMother) "Mother" else "Father"
 
-            tvParentBannerText.text = when (coParentChoice) {
-                "CURRENT_SPOUSE", "FORMER_SPOUSE" -> {
-                    val spouseName = (otherParentObj ?: spouseObj)?.standardDisplayName ?: "Spouse"
-                    "Adding Child of ${presetParent.firstName} and $spouseName (Both biological parents)"
+            val slotPlan = AddChildBiologicalParentDialogHelper.resolvePresetParentSlots(
+                primaryParent = presetParent,
+                otherParent = otherParentObj,
+                coParentChoice = coParentChoice,
+                childModeExtra = presetChildMode,
+                presetIsAdoptive = presetIsAdoptive
+            )
+
+            if (slotPlan.isAdoptiveMode) {
+                layoutParentContextBanner.setBackgroundResource(R.drawable.bg_psa_guard_sage)
+                tvParentBannerText.setTextColor(ContextCompat.getColor(this, R.color.psa_sage))
+                tvParentBannerText.text = when {
+                    otherParentObj != null && coParentChoice == "ADOPTIVE_WITH_SPOUSE" ->
+                        "Adding Legal Adoptive Child of ${presetParent.firstName} and ${otherParentObj.firstName} (RA 11642)"
+                    else ->
+                        "Adding Legal Adoptive Child to Adoptive $role: ${presetParent.standardDisplayName}"
                 }
-                "ANOTHER_PERSON" -> {
-                    val otherName = otherParentObj?.standardDisplayName ?: "Other Parent"
-                    val stepNote = if (spouseObj != null) " (${spouseObj.firstName} is step-parent)" else ""
-                    "Adding Child of ${presetParent.firstName} and $otherName$stepNote"
+                selectedFather = null
+                selectedMother = null
+                fatherRelationshipType = "Biological"
+                motherRelationshipType = "Biological"
+                selectedAdoptiveFather = slotPlan.adoptiveFatherId?.let { id ->
+                    effectiveMembers.find { FamilyLinkValidator.isSameId(it.id, id) }
                 }
-                "UNKNOWN" -> {
-                    val stepNote = if (spouseObj != null) " (${spouseObj.firstName} is step-parent)" else ""
-                    "Adding Child to $role: ${presetParent.standardDisplayName}$stepNote"
+                selectedAdoptiveMother = slotPlan.adoptiveMotherId?.let { id ->
+                    effectiveMembers.find { FamilyLinkValidator.isSameId(it.id, id) }
                 }
-                else -> "Adding Child to $role: ${presetParent.standardDisplayName}"
+                isAdoptiveDrawerExpanded = true
+            } else {
+                layoutParentContextBanner.setBackgroundResource(R.drawable.bg_ledger_editorial_note)
+                tvParentBannerText.setTextColor(ContextCompat.getColor(this, R.color.beacon_chip_text))
+                tvParentBannerText.text = when (coParentChoice) {
+                    "CURRENT_SPOUSE", "FORMER_SPOUSE" -> {
+                        val spouseName = (otherParentObj ?: spouseObj)?.standardDisplayName ?: "Spouse"
+                        "Adding Biological Child of ${presetParent.firstName} and $spouseName (Both biological parents)"
+                    }
+                    "ANOTHER_PERSON" -> {
+                        val otherName = otherParentObj?.standardDisplayName ?: "Other Parent"
+                        val stepNote = if (spouseObj != null) " (${spouseObj.firstName} is step-parent)" else ""
+                        "Adding Biological Child of ${presetParent.firstName} and $otherName$stepNote"
+                    }
+                    "UNKNOWN" -> {
+                        val stepNote = if (spouseObj != null) " (${spouseObj.firstName} is step-parent)" else ""
+                        "Adding Biological Child to $role: ${presetParent.standardDisplayName}$stepNote"
+                    }
+                    else -> "Adding Biological Child to $role: ${presetParent.standardDisplayName}"
+                }
+                selectedFather = slotPlan.bioFatherId?.let { id ->
+                    effectiveMembers.find { FamilyLinkValidator.isSameId(it.id, id) }
+                }
+                selectedMother = slotPlan.bioMotherId?.let { id ->
+                    effectiveMembers.find { FamilyLinkValidator.isSameId(it.id, id) }
+                }
+                fatherRelationshipType = "Biological"
+                motherRelationshipType = "Biological"
+                selectedAdoptiveFather = null
+                selectedAdoptiveMother = null
             }
 
-            if (presetIsFather) {
-                selectedFather = presetParent
-                fatherRelationshipType = if (presetIsAdoptive) "Adoptive" else "Biological"
-                selectedMother = when (coParentChoice) {
-                    "CURRENT_SPOUSE", "FORMER_SPOUSE", "ANOTHER_PERSON", "ADOPTIVE_WITH_SPOUSE" ->
-                        presetOtherParentId?.let { id -> effectiveMembers.find { FamilyLinkValidator.isSameId(it.id, id) } }
-                    "UNKNOWN", "ADOPTIVE_SINGLE" -> null
-                    else -> selectedMother
-                }
-                if (selectedMother != null) {
-                    motherRelationshipType = if (presetIsAdoptive) "Adoptive" else "Biological"
-                }
-            } else if (presetIsMother) {
-                selectedMother = presetParent
-                motherRelationshipType = if (presetIsAdoptive) "Adoptive" else "Biological"
-                selectedFather = when (coParentChoice) {
-                    "CURRENT_SPOUSE", "FORMER_SPOUSE", "ANOTHER_PERSON", "ADOPTIVE_WITH_SPOUSE" ->
-                        presetOtherParentId?.let { id -> effectiveMembers.find { FamilyLinkValidator.isSameId(it.id, id) } }
-                    "UNKNOWN", "ADOPTIVE_SINGLE" -> null
-                    else -> selectedFather
-                }
-                if (selectedFather != null) {
-                    fatherRelationshipType = if (presetIsAdoptive) "Adoptive" else "Biological"
-                }
-            }
             if (selectedSurnameStyle != PhilippineNameRules.SurnameStyle.CUSTOM) {
                 applySurnameStyle(selectedSurnameStyle)
             }
@@ -1940,6 +2182,18 @@ class AddMemberActivity : AppCompatActivity() {
             enforceAllRequiredOnStep = enforceStep
         )
         latestValidationSummary = summary
+        if (summary.issueFor(MemberFormLiveValidator.FIELD_ADOPTIVE_FATHER) != null ||
+            summary.issueFor(MemberFormLiveValidator.FIELD_ADOPTIVE_MOTHER) != null
+        ) {
+            isAdoptiveDrawerExpanded = true
+            updateParentModeVisibilityUi()
+        }
+        if (summary.issueFor(MemberFormLiveValidator.FIELD_FATHER) != null ||
+            summary.issueFor(MemberFormLiveValidator.FIELD_MOTHER) != null
+        ) {
+            isBirthParentsDrawerExpanded = true
+            updateParentModeVisibilityUi()
+        }
         guardBinder.applySummary(summary, forceRecoilFieldKey) { issue ->
             applyLiveFix(issue)
         }
@@ -2160,22 +2414,31 @@ class AddMemberActivity : AppCompatActivity() {
             if (!coParentCheck.isValid) {
                 val firstError = coParentCheck.errors.first()
                 if (FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coParentCheck)) {
-                    val traceRel = runCatching {
-                        com.example.btproject2.engine.BloodlineTracer().trace(fatherObj.id, motherObj.id, effectiveMembers.associateBy { it.id }).relationshipType
-                    }.getOrDefault("")
-                    val relSummary = traceRel.ifBlank { firstError.title.removePrefix("Prohibited Co-Parents").trim(' ', '(', ')') }
-                    val promptMsg = FamilyLinkValidator.buildPlainEnglishConsanguineousParentagePrompt(fatherObj, motherObj, relSummary)
+                    val relSummary = FamilyLinkValidator.resolveConsanguineousRelationshipSummary(
+                        father = fatherObj,
+                        mother = motherObj,
+                        allPersons = effectiveMembers,
+                        fallbackTitle = firstError.title
+                    )
+                    val isBloodRel = FamilyLinkValidator.areCoParentsBloodRelated(fatherObj, motherObj, effectiveMembers)
+                    val tagTitle = if (isBloodRel) "Pedigree Collapse" else "Legally Unacceptable"
+                    val promptMsg = FamilyLinkValidator.buildPlainEnglishConsanguineousParentagePrompt(
+                        father = fatherObj,
+                        mother = motherObj,
+                        relationshipSummary = relSummary,
+                        isBloodRelated = isBloodRel
+                    )
                     KinTraceModalDialog.Builder(this)
-                        .setTitle("Close Family Parents Detected")
+                        .setTitle("Legally Unacceptable Union · $tagTitle")
                         .setMessage(promptMsg)
-                        .setPositiveButton("Yes, Record Real Child (Not Married)") { _, _ ->
+                        .setPositiveButton("Yes, Record Child ($tagTitle)") { _, _ ->
                             val confirmed = tempPerson.copy(
                                 isVerifiedConsanguineousBirth = true,
-                                consanguineousParentageNote = "Biological child confirmed without marriage ($relSummary)"
+                                consanguineousParentageNote = "Legally unacceptable biological union confirmed without marriage ($relSummary)"
                             )
                             continueAddMemberSaveValidation(confirmed, effectiveMembers, selectedChildren)
                         }
-                        .setNegativeButton("Go Back & Fix Names", null)
+                        .setNegativeButton("Go Back & Fix Parents", null)
                         .show()
                     return
                 } else {
@@ -2303,7 +2566,16 @@ class AddMemberActivity : AppCompatActivity() {
             }
         }
         for (sel in selectionsToValidate) {
-            val child = selectedChildren.find { FamilyLinkValidator.isSameId(it.id, sel.child.id) } ?: sel.child
+            val baseChild = selectedChildren.find { FamilyLinkValidator.isSameId(it.id, sel.child.id) } ?: sel.child
+            val child = if (sel.isVerifiedConsanguineousBirth) {
+                baseChild.copy(
+                    isVerifiedConsanguineousBirth = true,
+                    consanguineousParentageNote = sel.consanguineousParentageNote.ifBlank { baseChild.consanguineousParentageNote }
+                )
+            } else {
+                baseChild
+            }
+            treeMap[child.id] = child
             val proposedType = if (sel.relationshipType.equals("Adoptive", ignoreCase = true)) {
                 FamilyRelationshipService.ProposedRelationshipType.ADOPTIVE_CHILD
             } else {
@@ -2326,7 +2598,23 @@ class AddMemberActivity : AppCompatActivity() {
             }
         }
 
-        val linkResult = FamilyLinkValidator.validatePersonComprehensive(tempPerson, effectiveMembers, selectedChildren)
+        val confirmedChildrenForValidation = selectedChildren.map { child ->
+            val sel = selectionsToValidate.firstOrNull { FamilyLinkValidator.isSameId(it.child.id, child.id) }
+            if (sel != null && sel.isVerifiedConsanguineousBirth) {
+                child.copy(
+                    isVerifiedConsanguineousBirth = true,
+                    consanguineousParentageNote = sel.consanguineousParentageNote.ifBlank { child.consanguineousParentageNote }
+                )
+            } else {
+                child
+            }
+        }
+        val linkResult = FamilyLinkValidator.validatePersonComprehensive(
+            person = tempPerson,
+            allPersons = effectiveMembers,
+            linkedChildren = confirmedChildrenForValidation,
+            linkedChildSelections = selectionsToValidate
+        )
         if (!linkResult.isValid) {
             val firstError = linkResult.errors.first()
             firestoreHelper.addNotification(
@@ -2470,6 +2758,10 @@ class AddMemberActivity : AppCompatActivity() {
                             "Linked to ${selectedFather?.firstName ?: "Father"} & ${selectedMother?.firstName ?: "Mother"}"
                         selectedFather != null -> "Linked to ${selectedFather?.standardDisplayName ?: "Father"}"
                         selectedMother != null -> "Linked to ${selectedMother?.standardDisplayName ?: "Mother"}"
+                        selectedAdoptiveFather != null && selectedAdoptiveMother != null ->
+                            "Legally adopted by ${selectedAdoptiveFather?.firstName ?: "Adoptive Father"} & ${selectedAdoptiveMother?.firstName ?: "Adoptive Mother"}"
+                        selectedAdoptiveFather != null -> "Legally adopted by ${selectedAdoptiveFather?.standardDisplayName ?: "Adoptive Father"}"
+                        selectedAdoptiveMother != null -> "Legally adopted by ${selectedAdoptiveMother?.standardDisplayName ?: "Adoptive Mother"}"
                         selectedSpouse != null -> "United with ${selectedSpouse?.standardDisplayName ?: "Spouse"}"
                         else -> "Added to $currentTreeName"
                     }
@@ -2549,6 +2841,9 @@ class AddMemberActivity : AppCompatActivity() {
                             relationshipType = sel.relationshipType,
                             allowSpouseCoParent = sel.allowSpouseCoParent,
                             optFillMiddleName = optFill,
+                            isVerifiedConsanguineousBirth = sel.isVerifiedConsanguineousBirth,
+                            consanguineousParentageNote = sel.consanguineousParentageNote,
+                            jointSpouseId = sel.jointSpouseId,
                             onSuccess = { opDone() },
                             onFailure = { err -> opDone(err) }
                         )
@@ -2663,7 +2958,13 @@ class AddMemberActivity : AppCompatActivity() {
     private fun formatMotherOptionLabel(candidate: Person, selectedFather: Person?, allMembers: List<Person>): String {
         if (selectedFather == null) return ""
         val relCheck = FamilyLinkValidator.validateCoParents(selectedFather, candidate, allMembers, skipDeepTraces = true)
-        val relatedSuffix = if (!relCheck.isValid && FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(relCheck)) "Close Family" else ""
+        val relatedSuffix = if (!relCheck.isValid && FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(relCheck)) {
+            if (FamilyLinkValidator.areCoParentsBloodRelated(selectedFather, candidate, allMembers)) {
+                "⚠ Legally Unacceptable · Pedigree Collapse"
+            } else {
+                "⚠ Legally Unacceptable"
+            }
+        } else ""
         return when {
             FamilyLinkValidator.isSameId(candidate.id, selectedFather.spouseId) -> "Spouse of ${selectedFather.firstName}"
             selectedFather.formerSpouseIds.any { FamilyLinkValidator.isSameId(candidate.id, it) } ||
@@ -2676,7 +2977,13 @@ class AddMemberActivity : AppCompatActivity() {
     private fun formatFatherOptionLabel(candidate: Person, selectedMother: Person?, allMembers: List<Person>): String {
         if (selectedMother == null) return ""
         val relCheck = FamilyLinkValidator.validateCoParents(candidate, selectedMother, allMembers, skipDeepTraces = true)
-        val relatedSuffix = if (!relCheck.isValid && FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(relCheck)) "Close Family" else ""
+        val relatedSuffix = if (!relCheck.isValid && FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(relCheck)) {
+            if (FamilyLinkValidator.areCoParentsBloodRelated(candidate, selectedMother, allMembers)) {
+                "⚠ Legally Unacceptable · Pedigree Collapse"
+            } else {
+                "⚠ Legally Unacceptable"
+            }
+        } else ""
         return when {
             FamilyLinkValidator.isSameId(candidate.id, selectedMother.spouseId) -> "Spouse of ${selectedMother.firstName}"
             selectedMother.formerSpouseIds.any { FamilyLinkValidator.isSameId(candidate.id, it) } ||
@@ -2689,12 +2996,20 @@ class AddMemberActivity : AppCompatActivity() {
     private fun showChildrenSelectionDialog() {
         val draftParent = buildDraftPerson()
         val effectiveMembers = getEffectiveTreeMembers()
+        val pickerScope = if (currentParentFormUiPlan().mode ==
+            AddChildBiologicalParentDialogHelper.ParentFormVisibilityMode.STRICT_BIOLOGICAL
+        ) {
+            ChildLinkingEligibilityEngine.PickerScope.BIOLOGICAL_ONLY
+        } else {
+            ChildLinkingEligibilityEngine.PickerScope.GENERAL_MIXED
+        }
         val sheet = ChildPickerBottomSheet.newInstance(
             parentPerson = draftParent,
             allMembers = effectiveMembers,
             initialSelections = selectedChildLinks,
             alreadyLinkedIds = emptySet(),
-            isManageMode = false
+            isManageMode = false,
+            pickerScope = pickerScope
         )
         sheet.onCreateNewChildRequested = null
         sheet.onSelectionConfirmed = { selections ->
@@ -2735,28 +3050,34 @@ class AddMemberActivity : AppCompatActivity() {
                 return CandidateChildCheckResult(false, "Cannot Add Child: Mother Already Defined", "$childName already has a mother (${existingParents.motherName}).")
             }
         }
+        val otherParent = if (isFather) existingParents.mother else existingParents.father
+        val coCheck = if (otherParent != null) {
+            FamilyLinkValidator.validateCoParents(
+                if (isFather) parent else otherParent,
+                if (isFather) otherParent else parent,
+                allPersons
+            )
+        } else null
+        val isConsangOverride = coCheck != null &&
+            !coCheck.isValid &&
+            FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)
         val role = if (isFather) "father" else "mother"
         val pcCheck = FamilyLinkValidator.validateParentChild(
-            parent,
-            if (isFather) child.copy(fatherRelationshipType = relationshipType) else child.copy(motherRelationshipType = relationshipType),
-            role,
-            allPersons
+            parent = parent,
+            child = if (isFather) child.copy(fatherRelationshipType = relationshipType) else child.copy(motherRelationshipType = relationshipType),
+            role = role,
+            allPersons = allPersons,
+            checkCoParents = !isConsangOverride && !child.isVerifiedConsanguineousBirth,
+            incomingRelationshipType = relationshipType,
+            allowConsanguineousParentageReview = isConsangOverride || child.isVerifiedConsanguineousBirth
         )
         if (!pcCheck.isValid) {
             val err = pcCheck.errors.first()
             return CandidateChildCheckResult(false, err.title, err.message)
         }
-        val otherParent = if (isFather) existingParents.mother else existingParents.father
-        if (otherParent != null) {
-            val coCheck = FamilyLinkValidator.validateCoParents(
-                if (isFather) parent else otherParent,
-                if (isFather) otherParent else parent,
-                allPersons
-            )
-            if (!coCheck.isValid) {
-                val err = coCheck.errors.first()
-                return CandidateChildCheckResult(false, err.title, err.message)
-            }
+        if (coCheck != null && !coCheck.isValid && !isConsangOverride && !child.isVerifiedConsanguineousBirth) {
+            val err = coCheck.errors.first()
+            return CandidateChildCheckResult(false, err.title, err.message)
         }
         return CandidateChildCheckResult(true)
     }

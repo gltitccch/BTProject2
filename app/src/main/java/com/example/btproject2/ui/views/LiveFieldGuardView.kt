@@ -85,8 +85,13 @@ class LiveFieldGuardView @JvmOverloads constructor(
         val signature = "${issue.fieldKey}|${issue.title}|${issue.message}"
         val wasError = state == GuardState.ERROR
 
+        val isCrimsonNotice = !isSoftHint ||
+            issue.title.contains("Legally Unacceptable", ignoreCase = true) ||
+            issue.badge.contains("Pedigree Collapse", ignoreCase = true) ||
+            issue.badge.contains("Legally Unacceptable", ignoreCase = true)
+
         cardRoot.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        if (isSoftHint) {
+        if (!isCrimsonNotice) {
             val amberColor = ContextCompat.getColor(context, R.color.pillar_accent)
             viewStem.setBackgroundColor(amberColor)
             tvOrb.setBackgroundResource(R.drawable.bg_live_guard_orb_ok)
@@ -97,14 +102,22 @@ class LiveFieldGuardView @JvmOverloads constructor(
             tvBadge.setPadding(0, 0, 0, 0)
             tvBadge.setTextColor(amberColor)
         } else {
+            val crimsonColor = ContextCompat.getColor(context, R.color.audit_critical_text)
             viewStem.setBackgroundColor(ContextCompat.getColor(context, R.color.danger))
             tvOrb.setBackgroundResource(R.drawable.bg_live_guard_orb_error)
             tvOrb.text = "!"
             tvOrb.setTextColor(ContextCompat.getColor(context, R.color.white))
-            tvTitle.setTextColor(ContextCompat.getColor(context, R.color.danger))
-            tvBadge.background = null
-            tvBadge.setPadding(0, 0, 0, 0)
-            tvBadge.setTextColor(ContextCompat.getColor(context, R.color.danger))
+            tvTitle.setTextColor(crimsonColor)
+            if (isSoftHint) {
+                val dp = context.resources.displayMetrics.density
+                tvBadge.setBackgroundResource(R.drawable.bg_live_guard_badge_error)
+                tvBadge.setPadding((8 * dp).toInt(), (3 * dp).toInt(), (8 * dp).toInt(), (3 * dp).toInt())
+                tvBadge.setTextColor(crimsonColor)
+            } else {
+                tvBadge.background = null
+                tvBadge.setPadding(0, 0, 0, 0)
+                tvBadge.setTextColor(ContextCompat.getColor(context, R.color.danger))
+            }
         }
 
         tvTitle.text = issue.title
@@ -116,7 +129,7 @@ class LiveFieldGuardView @JvmOverloads constructor(
             btnFix.setTextColor(
                 ContextCompat.getColor(
                     context,
-                    if (isSoftHint) R.color.pillar_accent else R.color.danger
+                    if (!isCrimsonNotice) R.color.pillar_accent else R.color.audit_critical_text
                 )
             )
             btnFix.setOnClickListener { onFixClick.invoke() }

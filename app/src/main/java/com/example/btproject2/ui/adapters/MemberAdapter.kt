@@ -169,6 +169,20 @@ class MemberAdapter(
         val place = if (!shouldHideBirth) person.birthPlace.trim() else ""
         if (place.isNotEmpty()) parts.add(place)
         if (person.isVerifiedConsanguineousBirth) parts.add("Biological Parentage")
+        val adoptIds = person.allAdoptiveParentIds()
+        if (adoptIds.isNotEmpty()) {
+            val pool = if (allMembers.isNotEmpty()) allMembers else members
+            val firstAdopter = pool.find { cand -> adoptIds.any { FamilyLinkValidator.isSameId(it, cand.id) } }
+            val adoptTag = if (firstAdopter != null) {
+                when (com.example.btproject2.engine.RelativeAdoptionRuleEngine.describeExistingAdoptiveLink(firstAdopter, person, pool).classification) {
+                    com.example.btproject2.engine.RelativeAdoptionRuleEngine.AdoptionClassification.STEP_PARENT -> "Step-Adopted"
+                    com.example.btproject2.engine.RelativeAdoptionRuleEngine.AdoptionClassification.RELATIVE_4TH_DEGREE,
+                    com.example.btproject2.engine.RelativeAdoptionRuleEngine.AdoptionClassification.EXTENDED_RELATIVE_5TH_PLUS -> "Relative Adopt"
+                    com.example.btproject2.engine.RelativeAdoptionRuleEngine.AdoptionClassification.GENERAL_NON_RELATIVE -> "Adoptive"
+                }
+            } else "Adoptive"
+            parts.add(adoptTag)
+        }
         holder.tvMemberInfo.text = parts.joinToString(" · ")
 
         // Proof & Gap Strip (Respects RA 10173 document protection for Viewers)

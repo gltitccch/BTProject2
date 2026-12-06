@@ -35,6 +35,8 @@ data class FamilyTree(
     val bridgePersonAId: String = "",
     val bridgePersonBId: String = "",
     val bridgeParentIsTreeB: Boolean = false,
+    val bridgeParentIsAdoptive: Boolean = false,
+    val bridgeAllowPedigreeCollapse: Boolean = false,
     val bridgeHistory: List<String> = emptyList(),
     val updatedAt: Long = 0L,
     val lastSyncedAt: Long = 0L,

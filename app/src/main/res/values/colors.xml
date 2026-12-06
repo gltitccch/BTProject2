@@ -273,6 +273,12 @@
     <color name="folio_live_dot">#F6C16E</color>
     <color name="folio_danger">#B42318</color>
     <color name="folio_danger_soft">#FDECEB</color>
+    <color name="folio_ok_soft">#E8F6EE</color>
+    <color name="folio_ok_ink">#1E6B43</color>
+    <color name="folio_teal_soft">#E5F5F0</color>
+    <color name="folio_teal_ink">#1C7059</color>
+    <color name="folio_warn_soft">#FEF5E4</color>
+    <color name="folio_warn_ink">#9A5504</color>
     <color name="alert_progress_tint">#A64B0A</color>
     <color name="alert_danger_bg">#FDECEB</color>
     <color name="alert_danger_tint">#B42318</color>

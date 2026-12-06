@@ -181,6 +181,7 @@ class HomeActivity : AppCompatActivity() {
     private var latestTreeMoments: List<com.example.btproject2.models.FamilyMoment> = emptyList()
     private val momentsThumbExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val alertedJoinRequestNotifIds = mutableSetOf<String>()
+    private val alertedMergeNotifIds = mutableSetOf<String>()
     private var hadPendingMembershipInSession = false
     private var currentAnnouncement: com.example.btproject2.models.SystemAnnouncement? = null
     private var isBannerDismissedSession = false
@@ -280,6 +281,55 @@ class HomeActivity : AppCompatActivity() {
                             openRecoveryVault = openRecovery,
                             treeId = recentSecurityNotif.treeId
                         )
+                    }
+
+                    // Live Clan Merge Request updates (Approved, Declined, Incoming) -> top-bar notification + 1-tap in-app banner
+                    val recentMergeNotif = notifs.firstOrNull {
+                        !it.isRead &&
+                            it.type.equals("CLAN_MERGE_REQUEST", ignoreCase = true) &&
+                            (System.currentTimeMillis() - it.timestamp in 0L..(5 * 60_000L))
+                    }
+                    if (recentMergeNotif != null) {
+                        val cleanTitle = com.example.btproject2.utils.NotificationHelper.sanitizeNotificationTitle(recentMergeNotif.title)
+                        val mergeStatus = when {
+                            cleanTitle.contains("Approved", ignoreCase = true) -> "APPROVED"
+                            cleanTitle.contains("Declined", ignoreCase = true) -> "DECLINED"
+                            else -> "INCOMING"
+                        }
+                        com.example.btproject2.services.SecurityAlertNotificationManager.showMergeRequestAlert(
+                            context = this,
+                            alertId = recentMergeNotif.id,
+                            title = cleanTitle,
+                            body = recentMergeNotif.message,
+                            requestId = recentMergeNotif.targetId,
+                            status = mergeStatus,
+                            treeId = recentMergeNotif.treeId
+                        )
+                        if (alertedMergeNotifIds.add(recentMergeNotif.id)) {
+                            val actionLabel = when (mergeStatus) {
+                                "APPROVED" -> "Set Bridge ▸"
+                                "DECLINED" -> "View"
+                                else -> "Review ▸"
+                            }
+                            KinTraceAlert.mergeUpdate(
+                                context = this,
+                                title = cleanTitle,
+                                message = recentMergeNotif.message,
+                                isDanger = mergeStatus == "DECLINED",
+                                actionText = actionLabel
+                            ) {
+                                firestoreHelper.markNotificationAsRead(recentMergeNotif.id)
+                                val jumpIntent = Intent(this, MergeBranchesActivity::class.java).apply {
+                                    if (treeId.isNotBlank()) putExtra("TREE_ID", treeId)
+                                    when (mergeStatus) {
+                                        "APPROVED" -> putExtra(MergeBranchesActivity.EXTRA_APPROVED_MERGE_REQUEST_ID, recentMergeNotif.targetId)
+                                        "DECLINED" -> putExtra(MergeBranchesActivity.EXTRA_OPEN_REQUESTS_TAB, 1)
+                                        else -> putExtra(MergeBranchesActivity.EXTRA_OPEN_REQUESTS_TAB, 0)
+                                    }
+                                }
+                                startActivity(jumpIntent)
+                            }
+                        }
                     }
                 }
             }
@@ -2392,6 +2442,10 @@ class HomeActivity : AppCompatActivity() {
                 val intent = Intent(this, AddMemberActivity::class.java).apply {
                     putExtra("TREE_ID", activeTree)
                     putExtra("presetParentId", selfPerson.id)
+                    putExtra(
+                        com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.EXTRA_CHILD_MODE,
+                        com.example.btproject2.utils.AddChildBiologicalParentDialogHelper.CHILD_MODE_BIOLOGICAL
+                    )
                     putExtra("STARTER_LINK_ROLE", "Child")
                     putExtra("STARTER_LINK_TARGET_NAME", selfDisplay)
                 }

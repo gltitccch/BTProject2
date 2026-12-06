@@ -506,16 +506,62 @@
                             android:textSize="13sp" />
                     </RadioGroup>
 
+                    <!-- Biological vs Adoptive Segmented Switch (Visible only for Parent & Child) -->
+                    <LinearLayout
+                        android:id="@+id/layoutParentKindToggle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_merge_segment_track"
+                        android:orientation="horizontal"
+                        android:padding="4dp"
+                        android:visibility="gone"
+                        android:weightSum="2">
+
+                        <TextView
+                            android:id="@+id/btnParentKindBio"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginEnd="3dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_merge_segment_active"
+                            android:clickable="true"
+                            android:elevation="2dp"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Biological Parent"
+                            android:textColor="@color/folio_accent"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnParentKindAdoptive"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginStart="3dp"
+                            android:layout_weight="1"
+                            android:background="@android:color/transparent"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Adoptive Parent"
+                            android:textColor="@color/folio_ink_secondary"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
                     <TextView
                         android:id="@+id/btnSwapParentDirection"
                         android:layout_width="match_parent"
                         android:layout_height="38dp"
                         android:layout_marginTop="8dp"
-                        android:background="@drawable/bg_folio_button_accent_soft"
+                        android:background="@drawable/bg_merge_swap_dashed"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
-                        android:text="Parent is from Tree A -> Child in Tree B (Tap to swap)"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="Parent in Tree A → Child in Tree B (Tap to swap)"
                         android:textColor="@color/folio_accent"
                         android:textSize="11.5sp"
                         android:textStyle="bold"
@@ -539,37 +585,65 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
-                        <TextView
-                            android:id="@+id/tvLabelAnchorA"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Member from Starting Tree"
-                            android:textColor="@color/folio_ink_muted"
-                            android:textSize="11.5sp"
-                            android:textStyle="bold" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tvLabelAnchorA"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="2"
+                                android:text="Member from Starting Tree"
+                                android:textColor="@color/folio_ink_muted"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvAnchorAEligibleBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:background="@drawable/bg_merge_pill_ok"
+                                android:paddingStart="8dp"
+                                android:paddingTop="2dp"
+                                android:paddingEnd="8dp"
+                                android:paddingBottom="2dp"
+                                android:text="0 eligible"
+                                android:textAllCaps="true"
+                                android:textColor="@color/folio_ok_ink"
+                                android:textSize="9.5sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
 
                         <TextView
                             android:id="@+id/tvSelectedAnchorA"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
-                            android:text="Tap to search member"
+                            android:layout_marginTop="4dp"
+                            android:text="Tap to pick an eligible relative"
                             android:textColor="@color/folio_ink"
                             android:textSize="14sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
                     <TextView
+                        android:id="@+id/tvChangeAnchorA"
                         android:layout_width="wrap_content"
                         android:layout_height="30dp"
                         android:background="@drawable/bg_folio_tonal_chip"
                         android:gravity="center"
                         android:paddingStart="12dp"
                         android:paddingEnd="12dp"
-                        android:text="Change"
+                        android:text="Pick ▸"
                         android:textColor="@color/folio_accent"
                         android:textSize="11.5sp"
                         android:textStyle="bold" />
@@ -579,7 +653,7 @@
                     android:id="@+id/cardPickAnchorB"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
+                    android:layout_marginBottom="10dp"
                     android:background="@drawable/bg_folio_surface"
                     android:clickable="true"
                     android:elevation="2dp"
@@ -591,41 +665,84 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
-                        <TextView
-                            android:id="@+id/tvLabelAnchorB"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Member from Connecting Family"
-                            android:textColor="@color/folio_ink_muted"
-                            android:textSize="11.5sp"
-                            android:textStyle="bold" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tvLabelAnchorB"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="2"
+                                android:text="Member from Connecting Family"
+                                android:textColor="@color/folio_ink_muted"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvAnchorBEligibleBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:background="@drawable/bg_merge_pill_teal"
+                                android:paddingStart="8dp"
+                                android:paddingTop="2dp"
+                                android:paddingEnd="8dp"
+                                android:paddingBottom="2dp"
+                                android:text="0 eligible"
+                                android:textAllCaps="true"
+                                android:textColor="@color/folio_teal_ink"
+                                android:textSize="9.5sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
 
                         <TextView
                             android:id="@+id/tvSelectedAnchorB"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
-                            android:text="Tap to search member"
+                            android:layout_marginTop="4dp"
+                            android:text="Tap to pick an eligible match"
                             android:textColor="@color/folio_ink"
                             android:textSize="14sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
                     <TextView
+                        android:id="@+id/tvChangeAnchorB"
                         android:layout_width="wrap_content"
                         android:layout_height="30dp"
                         android:background="@drawable/bg_folio_tonal_chip"
                         android:gravity="center"
                         android:paddingStart="12dp"
                         android:paddingEnd="12dp"
-                        android:text="Change"
+                        android:text="Pick ▸"
                         android:textColor="@color/folio_accent"
                         android:textSize="11.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvStep2GuideBanner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:background="@drawable/bg_folio_tonal_chip"
+                    android:lineSpacingMultiplier="1.3"
+                    android:paddingStart="12dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="10dp"
+                    android:text="Pickers automatically filter out ineligible relatives for this bridge type. Tap 'Why were X hidden?' inside any picker to see reasons."
+                    android:textColor="@color/folio_ink_secondary"
+                    android:textSize="11.5sp" />
 
                 <com.example.btproject2.ui.views.LiveFieldGuardView
                     android:id="@+id/guardClanSynthesis"
@@ -684,97 +801,291 @@
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_folio_surface"
                     android:elevation="2dp"
+                    android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:padding="16dp">
 
                     <TextView
+                        android:id="@+id/tvPreviewVerifiedPill"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Bridge Preview"
-                        android:textColor="@color/folio_ink"
-                        android:textSize="14.5sp"
+                        android:background="@drawable/bg_merge_pill_ok"
+                        android:paddingStart="10dp"
+                        android:paddingTop="3dp"
+                        android:paddingEnd="10dp"
+                        android:paddingBottom="3dp"
+                        android:text="✓ ELIGIBLE BRIDGE VERIFIED"
+                        android:textAllCaps="true"
+                        android:textColor="@color/folio_ok_ink"
+                        android:textSize="10sp"
                         android:textStyle="bold" />
 
+                    <!-- Standard Vertical Preview (Marriage, Same Relative, Single Parent->Child, Adoptive) -->
                     <LinearLayout
+                        android:id="@+id/layoutPreviewStandard"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
 
-                        <LinearLayout
-                            android:layout_width="0dp"
+                        <TextView
+                            android:id="@+id/tvPreviewRoleA"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:background="@drawable/bg_folio_tonal_chip"
+                            android:text="BIOLOGICAL MOTHER"
+                            android:textAllCaps="true"
+                            android:textColor="@color/folio_accent"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tvPreviewNodeA"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
                             android:gravity="center"
-                            android:orientation="vertical"
-                            android:padding="10dp">
+                            android:text="Person A"
+                            android:textColor="@color/folio_ink"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
 
-                            <TextView
-                                android:id="@+id/tvPreviewNodeA"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:gravity="center"
-                                android:text="Person A"
-                                android:textColor="@color/folio_ink"
-                                android:textSize="12.5sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/tvPreviewTreeA"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:gravity="center"
-                                android:text="Tree A"
-                                android:textColor="@color/folio_ink_secondary"
-                                android:textSize="10.5sp" />
-                        </LinearLayout>
+                        <TextView
+                            android:id="@+id/tvPreviewTreeA"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:layout_marginBottom="10dp"
+                            android:gravity="center"
+                            android:text="Tree A"
+                            android:textColor="@color/folio_ink_muted"
+                            android:textSize="11sp" />
 
                         <TextView
                             android:id="@+id/tvPreviewBridgeBadge"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:layout_marginEnd="6dp"
-                            android:background="@drawable/bg_folio_button_accent_soft"
-                            android:paddingStart="10dp"
-                            android:paddingTop="5dp"
-                            android:paddingEnd="10dp"
-                            android:paddingBottom="5dp"
-                            android:text="Married"
+                            android:background="@drawable/bg_merge_pill_copper"
+                            android:paddingStart="12dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="12dp"
+                            android:paddingBottom="4dp"
+                            android:text="MARRIED (HUSBAND &amp; WIFE)"
+                            android:textAllCaps="true"
                             android:textColor="@color/folio_accent"
-                            android:textSize="11sp"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvPreviewRoleB"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="BIOLOGICAL CHILD"
+                            android:textAllCaps="true"
+                            android:textColor="@color/folio_teal_ink"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tvPreviewNodeB"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:gravity="center"
+                            android:text="Person B"
+                            android:textColor="@color/folio_ink"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvPreviewTreeB"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:gravity="center"
+                            android:text="Tree B"
+                            android:textColor="@color/folio_ink_muted"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <!-- Side-by-Side Co-Parent Preview (Biological Parent when other biological parent exists) -->
+                    <LinearLayout
+                        android:id="@+id/layoutPreviewCoParents"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_merge_preview_node"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:paddingStart="6dp"
+                                android:paddingTop="8dp"
+                                android:paddingEnd="6dp"
+                                android:paddingBottom="8dp">
+
+                                <TextView
+                                    android:id="@+id/tvCoParentLeftRole"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="center"
+                                    android:text="BIOLOGICAL FATHER"
+                                    android:textAllCaps="true"
+                                    android:textColor="@color/folio_accent"
+                                    android:textSize="9sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvCoParentLeftName"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:gravity="center"
+                                    android:text="Father Name"
+                                    android:textColor="@color/folio_ink"
+                                    android:textSize="12.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvCoParentLeftTree"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="1dp"
+                                    android:gravity="center"
+                                    android:text="Tree A"
+                                    android:textColor="@color/folio_ink_muted"
+                                    android:textSize="10sp" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvCoParentMiddleBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:layout_marginEnd="6dp"
+                                android:background="@drawable/bg_merge_pill_copper"
+                                android:gravity="center"
+                                android:paddingStart="8dp"
+                                android:paddingTop="3dp"
+                                android:paddingEnd="8dp"
+                                android:paddingBottom="3dp"
+                                android:text="UNMARRIED"
+                                android:textAllCaps="true"
+                                android:textColor="@color/folio_accent"
+                                android:textSize="9.5sp"
+                                android:textStyle="bold" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_merge_preview_node"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:paddingStart="6dp"
+                                android:paddingTop="8dp"
+                                android:paddingEnd="6dp"
+                                android:paddingBottom="8dp">
+
+                                <TextView
+                                    android:id="@+id/tvCoParentRightRole"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:gravity="center"
+                                    android:text="BIOLOGICAL MOTHER"
+                                    android:textAllCaps="true"
+                                    android:textColor="@color/folio_teal_ink"
+                                    android:textSize="9sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvCoParentRightName"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:gravity="center"
+                                    android:text="Mother Name"
+                                    android:textColor="@color/folio_ink"
+                                    android:textSize="12.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvCoParentRightTree"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="1dp"
+                                    android:gravity="center"
+                                    android:text="Tree B"
+                                    android:textColor="@color/folio_ink_muted"
+                                    android:textSize="10sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:layout_marginBottom="4dp"
+                            android:text="↓"
+                            android:textColor="@color/folio_ink_muted"
+                            android:textSize="15sp"
                             android:textStyle="bold" />
 
                         <LinearLayout
-                            android:layout_width="0dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:background="@drawable/bg_folio_tonal_chip"
+                            android:background="@drawable/bg_merge_preview_child"
                             android:gravity="center"
+                            android:minWidth="180dp"
                             android:orientation="vertical"
-                            android:padding="10dp">
+                            android:paddingStart="18dp"
+                            android:paddingTop="9dp"
+                            android:paddingEnd="18dp"
+                            android:paddingBottom="9dp">
 
                             <TextView
-                                android:id="@+id/tvPreviewNodeB"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:gravity="center"
-                                android:text="Person B"
-                                android:textColor="@color/folio_ink"
-                                android:textSize="12.5sp"
+                                android:text="BIOLOGICAL CHILD"
+                                android:textAllCaps="true"
+                                android:textColor="@color/folio_accent"
+                                android:textSize="9.5sp"
                                 android:textStyle="bold" />
 
                             <TextView
-                                android:id="@+id/tvPreviewTreeB"
+                                android:id="@+id/tvCoParentChildName"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
                                 android:gravity="center"
-                                android:text="Tree B"
-                                android:textColor="@color/folio_ink_secondary"
+                                android:text="Child Name"
+                                android:textColor="@color/folio_ink"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvCoParentChildTree"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="1dp"
+                                android:gravity="center"
+                                android:text="Tree A"
+                                android:textColor="@color/folio_ink_muted"
                                 android:textSize="10.5sp" />
                         </LinearLayout>
                     </LinearLayout>
@@ -783,12 +1094,27 @@
                         android:id="@+id/tvPreviewCounts"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="14dp"
                         android:gravity="center"
                         android:text="Original personal trees remain untouched. Live auto-sync will stay active."
                         android:textColor="@color/folio_ink_secondary"
-                        android:textSize="12sp" />
+                        android:textSize="11.5sp" />
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvPreviewExtraNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_merge_guard_teal"
+                    android:lineSpacingMultiplier="1.35"
+                    android:paddingStart="12dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="10dp"
+                    android:textColor="@color/folio_teal_ink"
+                    android:textSize="11.5sp"
+                    android:visibility="gone" />
 
                 <ProgressBar
                     android:id="@+id/progressBarSynthesis"

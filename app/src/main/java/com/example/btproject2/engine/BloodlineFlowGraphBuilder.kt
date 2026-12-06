@@ -221,6 +221,7 @@ object BloodlineFlowGraphBuilder {
             !result.isBiologicalBloodRelated && result.sharedDescendants.isNotEmpty() -> {
                 populateUnmarriedCoParents(
                     result = result,
+                    fullMap = fullMap,
                     genMapRaw = genMapRaw,
                     hasPolicyWarning = hasPolicyWarning,
                     nodeSpecs = rawNodeSpecs,
@@ -407,7 +408,10 @@ object BloodlineFlowGraphBuilder {
             }
             val roleLabel = when {
                 isA -> "Person A (Start)"
-                isB && p.isVerifiedConsanguineousBirth -> "⚠️ BLOOD · NOT MARRIED"
+                isB && p.isVerifiedConsanguineousBirth -> {
+                    val badge = FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(p, fullMap) ?: "PEDIGREE COLLAPSE"
+                    "⚠ $badge"
+                }
                 isB -> "${BloodlineStateEngine.formatPct(result.sharedBloodPercentage)}% Match"
                 isPeak -> inferParentRoleLabel(p)
                 else -> inferBranchRoleLabel(p, ev?.kinshipToPersonA)
@@ -850,6 +854,7 @@ object BloodlineFlowGraphBuilder {
 
     private fun populateUnmarriedCoParents(
         result: TraceResult,
+        fullMap: Map<String, Person>,
         genMapRaw: Map<String, Int>,
         hasPolicyWarning: Boolean,
         nodeSpecs: LinkedHashMap<String, MutableFlowNode>,
@@ -863,7 +868,20 @@ object BloodlineFlowGraphBuilder {
 
         nodeSpecs[result.personA.id] = makePrimaryNode(result.personA, genA, -1, "Parent A", "Biological Parent", "50% to Child", "Parent A", "Unmarried Co-Parents", "Biological parent of ${child.firstName}. No marriage link exists with ${result.personB.firstName}.", FlowNodeRole.PERSON_A)
         nodeSpecs[result.personB.id] = makePrimaryNode(result.personB, genB, 1, "Parent B", "Co-Parent (0% Blood)", "0% Between Partners", "Parent B", "Unmarried Co-Parents", "Biological parent of ${child.firstName}. Shares 0% blood with ${result.personA.firstName}.", FlowNodeRole.PERSON_B)
-        nodeSpecs[child.id] = makePrimaryNode(child, genC, 0, if (child.isVerifiedConsanguineousBirth) "Bio · Not Married" else "Shared Child", "Shared Biological Child", "50% + 50%", "Shared Child", "Biological Descendant", "Shared biological descendant of both ${result.personA.firstName} and ${result.personB.firstName} without a marriage link.", FlowNodeRole.INTERMEDIATE)
+        nodeSpecs[child.id] = makePrimaryNode(
+            child,
+            genC,
+            0,
+            if (child.isVerifiedConsanguineousBirth) {
+                FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(child, fullMap) ?: "PEDIGREE COLLAPSE"
+            } else "Shared Child",
+            "Shared Biological Child",
+            "50% + 50%",
+            "Shared Child",
+            "Biological Descendant",
+            "Shared biological descendant of both ${result.personA.firstName} and ${result.personB.firstName} without a marriage link.",
+            FlowNodeRole.INTERMEDIATE
+        )
 
         val edgeKind = if (hasPolicyWarning || child.isVerifiedConsanguineousBirth) FlowEdgeKind.POLICY_WARNING_BLOOD else FlowEdgeKind.BIOLOGICAL_BLOOD
         upsertEdge(edgeSpecs, result.personA.id, child.id, 1, edgeKind, "50%")
@@ -1435,8 +1453,8 @@ object BloodlineFlowGraphBuilder {
         if (!partnerNote.isNullOrBlank()) parts.add(partnerNote)
         if (!missingWarn.isNullOrBlank()) parts.add(missingWarn)
         if (!secondaryNote.isNullOrBlank()) parts.add(secondaryNote)
-        if (p.isVerifiedConsanguineousBirth && parts.none { it.contains("Verified Biological") }) {
-            parts.add("Verified Biological · Not Married (${p.consanguineousParentageNote.ifBlank { "recorded without marriage" }})")
+        if (p.isVerifiedConsanguineousBirth && parts.none { it.contains("Pedigree Collapse", ignoreCase = true) || it.contains("Legally Unacceptable", ignoreCase = true) }) {
+            parts.add("Legally Unacceptable · Pedigree Collapse (${p.consanguineousParentageNote.ifBlank { "recorded without marriage" }})")
         }
         return parts.joinToString("\n").ifBlank { "${displayName(p)} is a verified member on this trace route." }
     }

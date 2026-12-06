@@ -218,26 +218,58 @@ class Category1RemediationTest {
 
     @Test
     fun testAdoptiveParentChildValidationAllowsAdultAndSiblingLegalAdoption() {
-        val adoptiveFather = Person(
+        val sharedDad = Person(id = "shared_dad", firstName = "Jose", lastName = "Reyes", gender = "Male", birthDate = "1955-01-01")
+        // Older sibling (age 47, 16-year gap) legally adopting younger sibling -> ALLOWED under RA 11642 Sec. 21(a)
+        val olderSiblingAdopter = Person(
             id = "father_adopt_1",
             firstName = "Carlos",
             lastName = "Reyes",
             gender = "Male",
-            birthDate = "1985-03-10"
+            birthDate = "1979-03-10",
+            fatherId = "shared_dad"
         )
-        // Young adoptive parent or close age gap that would fail strict biological 12-year rule
-        val adoptedChild = Person(
+        val youngerSiblingAdoptee = Person(
             id = "child_adopt_1",
             firstName = "Miguel",
             lastName = "Reyes",
             gender = "Male",
             birthDate = "1995-07-20",
-            fatherId = "father_adopt_1",
-            fatherRelationshipType = "Adoptive"
+            fatherId = "shared_dad",
+            adoptiveFatherId = "father_adopt_1"
         )
-        val tree = listOf(adoptiveFather, adoptedChild)
-        val result = FamilyLinkValidator.validateParentChild(adoptiveFather, adoptedChild, "Father", allPersons = tree)
-        assertTrue("Legal adoption with 10-year age difference should be permitted when relationshipType is Adoptive: ${result.errors}", result.isValid)
+        val siblingResult = FamilyLinkValidator.validateParentChild(
+            olderSiblingAdopter,
+            youngerSiblingAdoptee,
+            "Father",
+            allPersons = listOf(sharedDad, olderSiblingAdopter, youngerSiblingAdoptee),
+            incomingRelationshipType = "Adoptive"
+        )
+        assertTrue("Sibling adoption meeting 25+ age and 16-yr gap must pass RA 11642: ${siblingResult.errors}", siblingResult.isValid)
+
+        // Non-step-parent 10-year age gap -> BLOCKED under RA 11642 Sec. 21(a)
+        val tooCloseAdopter = olderSiblingAdopter.copy(birthDate = "1985-03-10", fatherId = null)
+        val nonStepChild = Person(id = "child_nonstep", firstName = "Miguel", lastName = "Reyes", gender = "Male", birthDate = "1995-07-20")
+        val nonStepResult = FamilyLinkValidator.validateParentChild(
+            tooCloseAdopter,
+            nonStepChild,
+            "Father",
+            allPersons = listOf(tooCloseAdopter, nonStepChild),
+            incomingRelationshipType = "Adoptive"
+        )
+        assertFalse("Non-step-parent 10-year gap must be blocked under RA 11642 Sec. 21(a)", nonStepResult.isValid)
+
+        // Step-parent 10-year age gap (married to child's biological mother) -> ALLOWED under RA 11642 Sec. 21(a) waiver
+        val bioMom = Person(id = "mom_step", firstName = "Elena", lastName = "Reyes", gender = "Female", birthDate = "1974-01-01", spouseId = tooCloseAdopter.id, maritalStatus = "Married")
+        val stepFather = tooCloseAdopter.copy(spouseId = bioMom.id, maritalStatus = "Married")
+        val stepChild = nonStepChild.copy(motherId = bioMom.id)
+        val stepResult = FamilyLinkValidator.validateParentChild(
+            stepFather,
+            stepChild,
+            "Father",
+            allPersons = listOf(bioMom, stepFather, stepChild),
+            incomingRelationshipType = "Adoptive"
+        )
+        assertTrue("Step-parent 10-year gap must pass under RA 11642 Sec. 21(a) waiver: ${stepResult.errors}", stepResult.isValid)
     }
 }
 

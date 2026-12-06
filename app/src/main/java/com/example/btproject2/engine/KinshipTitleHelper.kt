@@ -325,10 +325,30 @@ object KinshipTitleHelper {
             return "MOTHER" to "Mother of $focalName"
         }
         if (focal.effectiveAdoptiveFatherId()?.equals(target.id, ignoreCase = true) == true) {
-            return (if (isMale) "ADOPTIVE FATHER" else "ADOPTIVE PARENT") to "Adoptive Father of $focalName"
+            val baseTitle = if (isMale) "ADOPTIVE FATHER" else "ADOPTIVE PARENT"
+            val baseLabel = if (isMale) "Adoptive Father" else "Adoptive Parent"
+            val bioTie = RelativeAdoptionRuleEngine.classifyBiologicalTie(target, focal, allMembers)
+            if (bioTie.isBloodRelated) {
+                val shortBio = bioTie.adopterRoleLabel.removePrefix("Biological ").trim().uppercase()
+                return "$baseTitle · BIO $shortBio" to "$baseLabel & ${bioTie.adopterRoleLabel} (${bioTie.formattedBloodPct} Blood) of $focalName"
+            }
+            if (RelativeAdoptionRuleEngine.isStepParentOf(target, focal, allMembers)) {
+                return baseTitle to "$baseLabel (Step-Parent Adoption) of $focalName"
+            }
+            return baseTitle to "$baseLabel of $focalName"
         }
         if (focal.effectiveAdoptiveMotherId()?.equals(target.id, ignoreCase = true) == true) {
-            return (if (isFemale) "ADOPTIVE MOTHER" else "ADOPTIVE PARENT") to "Adoptive Mother of $focalName"
+            val baseTitle = if (isFemale) "ADOPTIVE MOTHER" else "ADOPTIVE PARENT"
+            val baseLabel = if (isFemale) "Adoptive Mother" else "Adoptive Parent"
+            val bioTie = RelativeAdoptionRuleEngine.classifyBiologicalTie(target, focal, allMembers)
+            if (bioTie.isBloodRelated) {
+                val shortBio = bioTie.adopterRoleLabel.removePrefix("Biological ").trim().uppercase()
+                return "$baseTitle · BIO $shortBio" to "$baseLabel & ${bioTie.adopterRoleLabel} (${bioTie.formattedBloodPct} Blood) of $focalName"
+            }
+            if (RelativeAdoptionRuleEngine.isStepParentOf(target, focal, allMembers)) {
+                return baseTitle to "$baseLabel (Step-Parent Adoption) of $focalName"
+            }
+            return baseTitle to "$baseLabel of $focalName"
         }
         if (focal.fatherId == target.id) {
             return (if (isAdopt(focal.fatherRelationshipType)) "ADOPTIVE FATHER" else "FATHER") to
@@ -366,6 +386,16 @@ object KinshipTitleHelper {
             if (isAdoptChildOfFocal && !isBioChildOfFocal) {
                 val title = if (isMale) "ADOPTIVE SON" else if (isFemale) "ADOPTIVE DAUGHTER" else "ADOPTIVE CHILD"
                 val label = if (isMale) "Adoptive Son" else if (isFemale) "Adoptive Daughter" else "Adoptive Child"
+                val bioTie = RelativeAdoptionRuleEngine.classifyBiologicalTie(focal, target, allMembers)
+                if (bioTie.isBloodRelated) {
+                    val shortBio = bioTie.childRoleLabel.removePrefix("Biological ").trim().uppercase()
+                    return "$title · BIO $shortBio" to "$label & ${bioTie.childRoleLabel} (${bioTie.formattedBloodPct} Blood) of $focalName"
+                }
+                if (RelativeAdoptionRuleEngine.isStepParentOf(focal, target, allMembers)) {
+                    val stepTitle = if (isMale) "STEP-ADOPTED SON" else if (isFemale) "STEP-ADOPTED DAUGHTER" else "STEP-ADOPTED CHILD"
+                    val stepLabel = if (isMale) "Step-Adopted Son" else if (isFemale) "Step-Adopted Daughter" else "Step-Adopted Child"
+                    return stepTitle to "$stepLabel of $focalName"
+                }
                 return title to "$label of $focalName"
             }
             val title = if (isMale) "SON" else if (isFemale) "DAUGHTER" else "CHILD"

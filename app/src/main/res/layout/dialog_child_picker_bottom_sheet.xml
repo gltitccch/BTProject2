@@ -80,6 +80,23 @@
         android:layout_height="48dp"
         android:layout_marginBottom="10dp" />
 
+    <!-- Direction 1 RA 11642 Strict Legal Adoption Info Banner (visible only in ADOPTIVE_ONLY scope) -->
+    <TextView
+        android:id="@+id/tvAdoptiveRuleBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="RA 11642 · Adopter 25+ &amp; 16+ yrs older (waived only for step-parent). Married spouses jointly adopt. Birth parents &amp; bloodline % stay permanent."
+        android:textSize="11sp"
+        android:textColor="@color/gold_accent"
+        android:lineSpacingMultiplier="1.25"
+        android:background="@drawable/bg_passport_banner_soft"
+        android:paddingStart="11dp"
+        android:paddingEnd="11dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:layout_marginBottom="10dp"
+        android:visibility="gone" />
+
     <!-- Search Input -->
     <LinearLayout
         android:layout_width="match_parent"

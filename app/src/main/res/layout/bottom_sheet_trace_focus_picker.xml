@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_trace_v6_sheet"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="18dp">
+
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:background="@drawable/bg_pillar_drag_handle"
+        android:layout_marginBottom="10dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="4dp">
+
+        <TextView
+            android:id="@+id/tvFocusSheetTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Highlight Relative"
+            android:fontFamily="serif"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:textColor="@color/pillar_ink" />
+
+        <TextView
+            android:id="@+id/btnFocusSheetClose"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:background="@drawable/bg_trace_v6_pill_neutral"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="Close"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            android:textColor="@color/pillar_ink_2"
+            android:clickable="true"
+            android:focusable="true" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvFocusSheetSub"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Pick one blood relative to isolate &amp; animate their exact path."
+        android:textSize="12sp"
+        android:textColor="@color/pillar_ink_2"
+        android:layout_marginBottom="10dp" />
+
+    <EditText
+        android:id="@+id/etFocusSearch"
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:background="@drawable/bg_trace_v6_track"
+        android:hint="Search relative, role (e.g. Aunt, Cousin)..."
+        android:textColor="@color/pillar_ink"
+        android:textColorHint="@color/pillar_ink_3"
+        android:textSize="13sp"
+        android:paddingStart="13dp"
+        android:paddingEnd="13dp"
+        android:singleLine="true"
+        android:imeOptions="actionSearch"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Role-Group Filter Pills (e.g. All | Parents | Siblings | Grandparents | Aunts & Uncles | Cousins) -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none"
+        android:layout_marginBottom="10dp">
+
+        <LinearLayout
+            android:id="@+id/layoutFocusFilterStrip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <!-- Scrollable All Banner + 2-Column Role Cards -->
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="380dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/layoutFocusSheetList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </androidx.core.widget.NestedScrollView>
+</LinearLayout>

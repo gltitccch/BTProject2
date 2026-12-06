@@ -473,6 +473,10 @@ class TreeAuditActivity : AppCompatActivity(), SyncEventListener {
                 tvTitle.text = option.title
                 tvBadge.text = option.tag
                 when (option.tagType) {
+                    "warning" -> {
+                        tvBadge.setBackgroundResource(R.drawable.bg_live_guard_badge_error)
+                        tvBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.audit_critical_text))
+                    }
                     "legal" -> {
                         tvBadge.setBackgroundResource(R.drawable.badge_pill_mint)
                         tvBadge.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.mint_text))

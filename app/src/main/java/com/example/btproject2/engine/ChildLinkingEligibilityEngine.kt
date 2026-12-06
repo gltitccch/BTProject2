@@ -13,11 +13,20 @@ import java.util.Locale
  */
 object ChildLinkingEligibilityEngine {
 
+    enum class PickerScope {
+        GENERAL_MIXED,
+        BIOLOGICAL_ONLY,
+        ADOPTIVE_ONLY
+    }
+
     data class ChildLinkSelection(
         val child: Person,
         val relationshipType: String = "Biological",
         val allowSpouseCoParent: Boolean = false,
-        val optFillMiddleName: String? = null
+        val optFillMiddleName: String? = null,
+        val isVerifiedConsanguineousBirth: Boolean = false,
+        val consanguineousParentageNote: String = "",
+        val jointSpouseId: String? = null
     )
 
     data class EligibleChildCandidate(
@@ -35,7 +44,14 @@ object ChildLinkingEligibilityEngine {
         val motherBirthSurname: String,
         val canOptInFillBlankMiddleName: Boolean,
         val middleNameMismatchHeadsUp: String?,
-        val sortPriority: Int
+        val sortPriority: Int,
+        val requiresConsanguineousConfirmation: Boolean = false,
+        val consanguineousRelationshipSummary: String? = null,
+        val consanguineousBadgeLabel: String? = null,
+        val adoptionBadgeLabel: String? = null,
+        val jointSpouseBadgeLabel: String? = null,
+        val requiredJointSpouse: Person? = null,
+        val relativeTieSubtitle: String? = null
     )
 
     data class LockedChildCandidate(
@@ -53,8 +69,14 @@ object ChildLinkingEligibilityEngine {
         allMembers: List<Person>,
         alreadyLinkedIds: Set<String> = emptySet(),
         familyService: FamilyRelationshipService = FamilyRelationshipService(),
-        includeDualAdoptiveCandidates: Boolean = false
+        includeDualAdoptiveCandidates: Boolean = false,
+        pickerScope: PickerScope = PickerScope.GENERAL_MIXED
     ): EligibilityPartition {
+        val effectiveDualAdopt = when (pickerScope) {
+            PickerScope.BIOLOGICAL_ONLY -> false
+            PickerScope.ADOPTIVE_ONLY -> true
+            PickerScope.GENERAL_MIXED -> includeDualAdoptiveCandidates
+        }
         val isFather = !parent.gender.equals("Female", ignoreCase = true)
         val role = if (isFather) "father" else "mother"
         val effectiveParentId = parent.id.trim().ifBlank { "__draft_parent__" }
@@ -85,9 +107,77 @@ object ChildLinkingEligibilityEngine {
                     FamilyLinkValidator.isSameId(candidate.adoptiveMotherId, parent.id)
                 ))
 
-            // Self check (never listed even as locked child)
+            // Self check
             if (parent.id.isNotBlank() && FamilyLinkValidator.isSameId(cleanCandId, effectiveParentId)) {
                 lockedOut.add(LockedChildCandidate(candidate, "Cannot link a person as their own child"))
+                continue
+            }
+
+            // Dedicated RA 11642 Adoptive-Only Scope (Tree Node '+ Add Child -> Adopt Existing Relative' & Adoptive Picker)
+            if (pickerScope == PickerScope.ADOPTIVE_ONLY) {
+                val isAlreadyAdoptLinked = !parent.id.isBlank() && candidate.hasAdoptiveParent(parent.id)
+                val adoptEval = RelativeAdoptionRuleEngine.evaluateAdoption(
+                    primaryAdopter = effectiveParent,
+                    child = candidate,
+                    allPersons = effectiveList,
+                    expectedRole = if (isFather) "adoptive father" else "adoptive mother",
+                    enforceJointSpouse = true,
+                    checkSlotOccupancy = !isAlreadyAdoptLinked
+                )
+                if (!adoptEval.isAllowed && !isAlreadyAdoptLinked) {
+                    lockedOut.add(
+                        LockedChildCandidate(
+                            candidate,
+                            adoptEval.shortReason.ifBlank { "Restricted under RA 11642" }
+                        )
+                    )
+                    continue
+                }
+                val bioFatherObj = FamilyLinkValidator.findPersonInList(candidate.effectiveBiologicalFatherId(), effectiveList)
+                val bioMotherObj = FamilyLinkValidator.findPersonInList(candidate.effectiveBiologicalMotherId(), effectiveList)
+                val birthParentsNote = when {
+                    bioFatherObj != null && bioMotherObj != null ->
+                        "Birth parents kept: ${bioFatherObj.firstName} & ${bioMotherObj.firstName}"
+                    bioFatherObj != null -> "Birth father kept: ${bioFatherObj.firstName}"
+                    bioMotherObj != null -> "Birth mother kept: ${bioMotherObj.firstName}"
+                    else -> "No biological parents recorded yet"
+                }
+                val relDesc = when {
+                    adoptEval.isStepParentWaiver -> "Step-child via ${FamilyLinkValidator.findPersonInList(effectiveParent.spouseId, effectiveList)?.firstName ?: "spouse"}"
+                    adoptEval.bioTie.isBloodRelated -> "${adoptEval.bioTie.childRoleLabel} of ${effectiveParent.firstName}"
+                    adoptEval.bioTie.isAffinityRelative -> "${adoptEval.bioTie.childRoleLabel} of ${effectiveParent.firstName}"
+                    else -> "Tree member (0% Blood)"
+                }
+                val priority = when {
+                    isAlreadyAdoptLinked -> 0
+                    adoptEval.isStepParentWaiver -> 1
+                    adoptEval.bioTie.isBloodRelated && adoptEval.bioTie.isWithinFourthDegree -> 2
+                    adoptEval.bioTie.isBloodRelated -> 3
+                    else -> 4
+                }
+                eligibleOut.add(
+                    EligibleChildCandidate(
+                        person = candidate,
+                        isAlreadyLinked = isAlreadyAdoptLinked,
+                        currentRelationshipType = "Adoptive",
+                        canBeBiological = false,
+                        canBeAdoptive = true,
+                        biologicalBlockedNote = birthParentsNote,
+                        slotSummary = "$relDesc · $birthParentsNote",
+                        isSpouseChild = adoptEval.isStepParentWaiver,
+                        isSpousePriorUnion = false,
+                        defaultRelationshipType = "Adoptive",
+                        middleNameMatchesMother = false,
+                        motherBirthSurname = motherBirthSurname,
+                        canOptInFillBlankMiddleName = false,
+                        middleNameMismatchHeadsUp = null,
+                        sortPriority = priority,
+                        adoptionBadgeLabel = adoptEval.badgeLabel,
+                        jointSpouseBadgeLabel = adoptEval.jointSpouseBadge,
+                        requiredJointSpouse = adoptEval.requiredJointSpouse,
+                        relativeTieSubtitle = relDesc
+                    )
+                )
                 continue
             }
 
@@ -111,6 +201,30 @@ object ChildLinkingEligibilityEngine {
             val hasOpenAdoptiveSlot = existingAdoptiveSlotId.isNullOrBlank() ||
                 FamilyLinkValidator.isSameId(existingAdoptiveSlotId, effectiveParentId)
 
+            val otherParentForSlot = if (isFather) existingParents.mother else existingParents.father
+            val bioSlotFilledByOtherEarly = if (isFather) {
+                existingParents.father != null && !FamilyLinkValidator.isSameId(existingParents.father.id, effectiveParentId)
+            } else {
+                existingParents.mother != null && !FamilyLinkValidator.isSameId(existingParents.mother.id, effectiveParentId)
+            }
+            val openBioSlotForConsangCheck = !isAlreadyLinked &&
+                !existingParents.hasTwoParents &&
+                !bioSlotFilledByOtherEarly &&
+                otherParentForSlot != null &&
+                !FamilyLinkValidator.isSameId(otherParentForSlot.id, effectiveParentId)
+
+            val coParentCheckForSlot = if (openBioSlotForConsangCheck && otherParentForSlot != null) {
+                val fCheck = if (isFather) effectiveParent else otherParentForSlot
+                val mCheck = if (isFather) otherParentForSlot else effectiveParent
+                FamilyLinkValidator.validateCoParents(fCheck, mCheck, effectiveList, skipDeepTraces = false)
+            } else {
+                null
+            }
+            val isConsanguineousBirthCandidate = openBioSlotForConsangCheck &&
+                coParentCheckForSlot != null &&
+                !coParentCheckForSlot.isValid &&
+                FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coParentCheckForSlot)
+
             if (!isAlreadyLinked) {
                 if (FamilyLinkValidator.isSameId(cleanCandId, effectiveParent.fatherId) ||
                     FamilyLinkValidator.isSameId(cleanCandId, effectiveParent.motherId) ||
@@ -122,7 +236,7 @@ object ChildLinkingEligibilityEngine {
                     continue
                 }
 
-                if (!includeDualAdoptiveCandidates && FamilyLinkValidator.isSiblingOf(effectiveParent, candidate)) {
+                if (!effectiveDualAdopt && !isConsanguineousBirthCandidate && FamilyLinkValidator.isSiblingOf(effectiveParent, candidate)) {
                     lockedOut.add(LockedChildCandidate(candidate, "Registered as your sibling — cannot link a sibling as your biological child"))
                     continue
                 }
@@ -136,12 +250,8 @@ object ChildLinkingEligibilityEngine {
                     continue
                 }
 
-                val bioSlotFilledByOther = if (isFather) {
-                    existingParents.father != null && !FamilyLinkValidator.isSameId(existingParents.father.id, effectiveParentId)
-                } else {
-                    existingParents.mother != null && !FamilyLinkValidator.isSameId(existingParents.mother.id, effectiveParentId)
-                }
-                if (!includeDualAdoptiveCandidates) {
+                val bioSlotFilledByOther = bioSlotFilledByOtherEarly
+                if (!effectiveDualAdopt) {
                     if (existingParents.hasTwoParents) {
                         lockedOut.add(
                             LockedChildCandidate(
@@ -162,7 +272,7 @@ object ChildLinkingEligibilityEngine {
                         )
                         continue
                     }
-                    if (FamilyLinkValidator.isDescendantOf(candidate.id, effectiveParentId, effectiveList)) {
+                    if (!isConsanguineousBirthCandidate && FamilyLinkValidator.isDescendantOf(candidate.id, effectiveParentId, effectiveList)) {
                         lockedOut.add(LockedChildCandidate(candidate, "Already your grandchild or descendant — cannot skip generations"))
                         continue
                     }
@@ -214,75 +324,74 @@ object ChildLinkingEligibilityEngine {
                 child = candidateAsBio,
                 role = role,
                 allPersons = effectiveList,
-                checkCoParents = !candidate.isVerifiedConsanguineousBirth,
-                incomingRelationshipType = "Biological"
+                checkCoParents = !candidate.isVerifiedConsanguineousBirth && !isConsanguineousBirthCandidate,
+                incomingRelationshipType = "Biological",
+                allowConsanguineousParentageReview = isConsanguineousBirthCandidate
             )
+            val bioTreeMapForService = if (isConsanguineousBirthCandidate) {
+                treeMap.toMutableMap().apply {
+                    put(cleanCandId, candidateAsBio.copy(isVerifiedConsanguineousBirth = true))
+                }
+            } else {
+                treeMap
+            }
             val bioSvcRes = runCatching {
                 familyService.checkProposedRelationship(
                     type = FamilyRelationshipService.ProposedRelationshipType.BIOLOGICAL_CHILD,
                     primaryPersonId = effectiveParentId,
                     secondaryPersonId = cleanCandId,
-                    tree = treeMap,
+                    tree = bioTreeMapForService,
                     allowSpouseCoParent = isSpouseChild
                 )
             }.getOrNull()
 
-            val bioSlotFilledByOtherForAdopt = if (isFather) {
-                existingParents.father != null && !FamilyLinkValidator.isSameId(existingParents.father.id, effectiveParentId)
+            val adoptEval = if (pickerScope == PickerScope.BIOLOGICAL_ONLY) {
+                null
             } else {
-                existingParents.mother != null && !FamilyLinkValidator.isSameId(existingParents.mother.id, effectiveParentId)
-            }
-            val adoptLinkRes = if (bioSlotFilledByOtherForAdopt) {
-                FamilyLinkValidator.validateAdoptiveParentSlot(
-                    adopter = effectiveParent,
+                RelativeAdoptionRuleEngine.evaluateAdoption(
+                    primaryAdopter = effectiveParent,
                     child = candidate,
-                    role = if (isFather) "adoptive father" else "adoptive mother",
-                    allPersons = effectiveList
-                )
-            } else {
-                FamilyLinkValidator.validateParentChild(
-                    parent = effectiveParent,
-                    child = candidateAsAdopt,
-                    role = role,
                     allPersons = effectiveList,
-                    checkCoParents = !candidate.isVerifiedConsanguineousBirth,
-                    incomingRelationshipType = "Adoptive"
+                    expectedRole = if (isFather) "adoptive father" else "adoptive mother",
+                    enforceJointSpouse = effectiveDualAdopt,
+                    checkSlotOccupancy = !isAlreadyLinked
                 )
             }
-            val adoptSvcRes = runCatching {
-                familyService.checkProposedRelationship(
-                    type = FamilyRelationshipService.ProposedRelationshipType.ADOPTIVE_CHILD,
-                    primaryPersonId = effectiveParentId,
-                    secondaryPersonId = cleanCandId,
-                    tree = treeMap,
-                    allowSpouseCoParent = isSpouseChild
-                )
-            }.getOrNull()
 
-            val isDefaultModeRestrictedRelative = !includeDualAdoptiveCandidates && bioLinkRes.errors.any { err ->
+            val isDefaultModeRestrictedRelative = !effectiveDualAdopt && bioLinkRes.errors.any { err ->
                 val t = err.title.lowercase(Locale.ROOT)
                 "nephew" in t || "niece" in t || "grandparent" in t || "generational leap" in t || "collateral" in t
             }
 
             // For already-linked children, treat existing stored relationship as valid unless blocked by cycle/impossible edit
             val bioAllowed = isAlreadyLinked || (bioLinkRes.isValid && (bioSvcRes?.isAllowed != false))
-            val adoptAllowed = isAlreadyLinked || (!isDefaultModeRestrictedRelative && adoptLinkRes.isValid && (adoptSvcRes?.isAllowed != false))
+            val adoptAllowed = when {
+                pickerScope == PickerScope.BIOLOGICAL_ONLY -> false
+                isAlreadyLinked -> true
+                else -> !isDefaultModeRestrictedRelative && (adoptEval?.isAllowed == true)
+            }
 
             if (!bioAllowed && !adoptAllowed) {
                 val rawTitle = bioLinkRes.errors.firstOrNull()?.title
                     ?: bioSvcRes?.relationshipType
-                    ?: adoptLinkRes.errors.firstOrNull()?.title
-                    ?: adoptSvcRes?.relationshipType
+                    ?: adoptEval?.blockingIssues?.firstOrNull()?.title
                     ?: ""
-                val rawMsg = bioLinkRes.errors.firstOrNull()?.message
-                    ?: bioSvcRes?.reason
-                    ?: adoptLinkRes.errors.firstOrNull()?.message
-                    ?: adoptSvcRes?.reason
-                    ?: "Restricted by family relationship rules"
+                val rawMsg = if (effectiveDualAdopt && adoptEval != null && adoptEval.shortReason.isNotBlank()) {
+                    adoptEval.shortReason
+                } else {
+                    bioLinkRes.errors.firstOrNull()?.message
+                        ?: bioSvcRes?.reason
+                        ?: adoptEval?.shortReason?.takeIf { it.isNotBlank() }
+                        ?: "Restricted by family relationship rules"
+                }
                 lockedOut.add(
                     LockedChildCandidate(
                         candidate,
-                        formatConciseLockReason(rawTitle, rawMsg, otherParent)
+                        if (effectiveDualAdopt && adoptEval != null && adoptEval.shortReason.isNotBlank()) {
+                            adoptEval.shortReason
+                        } else {
+                            formatConciseLockReason(rawTitle, rawMsg, otherParent)
+                        }
                     )
                 )
                 continue
@@ -342,12 +451,41 @@ object ChildLinkingEligibilityEngine {
                 else -> "Biological"
             }
 
+            val consangSummary = if (isConsanguineousBirthCandidate && otherParent != null) {
+                val fRef = if (isFather) effectiveParent else otherParent
+                val mRef = if (isFather) otherParent else effectiveParent
+                FamilyLinkValidator.resolveConsanguineousRelationshipSummary(
+                    father = fRef,
+                    mother = mRef,
+                    allPersons = effectiveList,
+                    fallbackTitle = coParentCheckForSlot?.errors?.firstOrNull()?.title.orEmpty()
+                )
+            } else {
+                null
+            }
+            val consangBadge = if (isConsanguineousBirthCandidate && otherParent != null) {
+                val fRef = if (isFather) effectiveParent else otherParent
+                val mRef = if (isFather) otherParent else effectiveParent
+                if (FamilyLinkValidator.areCoParentsBloodRelated(fRef, mRef, effectiveList)) {
+                    "PEDIGREE COLLAPSE"
+                } else {
+                    "UNMARRIED · PROHIBITED"
+                }
+            } else {
+                null
+            }
+
             val slotLabel = if (isFather) "Father" else "Mother"
             val otherLabel = if (isFather) "Mother" else "Father"
             val slotSummary = when {
                 isAlreadyLinked -> buildString {
                     append("Currently linked ($defaultRelationshipType)")
                     if (otherParent != null) append(" · $otherLabel: ${otherParent.standardDisplayName}")
+                }
+                isConsanguineousBirthCandidate && otherParent != null -> buildString {
+                    append("⚠ Legally Unacceptable · ${consangBadge ?: "PEDIGREE COLLAPSE"}")
+                    append(" · $otherLabel: ${otherParent.standardDisplayName}")
+                    if (!consangSummary.isNullOrBlank()) append(" ($consangSummary)")
                 }
                 otherParent != null -> buildString {
                     append("Open $slotLabel slot · $otherLabel: ${otherParent.standardDisplayName}")
@@ -365,8 +503,9 @@ object ChildLinkingEligibilityEngine {
                 isAlreadyLinked -> 0
                 isSpouseChild && matchesParentHint -> 1
                 isSpouseChild -> 2
-                matchesParentHint -> 3
-                else -> 4
+                matchesParentHint && !isConsanguineousBirthCandidate -> 3
+                !isConsanguineousBirthCandidate -> 4
+                else -> 5
             }
 
             eligibleOut.add(
@@ -385,7 +524,14 @@ object ChildLinkingEligibilityEngine {
                     motherBirthSurname = motherBirthSurname,
                     canOptInFillBlankMiddleName = canOptInFillBlankMiddleName,
                     middleNameMismatchHeadsUp = middleNameMismatchHeadsUp,
-                    sortPriority = sortPriority
+                    sortPriority = sortPriority,
+                    requiresConsanguineousConfirmation = isConsanguineousBirthCandidate && bioAllowed,
+                    consanguineousRelationshipSummary = consangSummary,
+                    consanguineousBadgeLabel = consangBadge,
+                    adoptionBadgeLabel = if (adoptAllowed) adoptEval?.badgeLabel else null,
+                    jointSpouseBadgeLabel = if (adoptAllowed) adoptEval?.jointSpouseBadge else null,
+                    requiredJointSpouse = if (adoptAllowed) adoptEval?.requiredJointSpouse else null,
+                    relativeTieSubtitle = if (adoptAllowed && adoptEval?.bioTie?.isBloodRelated == true) adoptEval.bioTie.childRoleLabel else null
                 )
             )
         }

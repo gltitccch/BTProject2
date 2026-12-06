@@ -438,13 +438,21 @@ object MemberFormLiveValidator {
                     fixType = FixActionType.CLEAR_MOTHER
                 )
             } else if (isConsanguineousCoParentReview) {
+                val relSummary = FamilyLinkValidator.resolveConsanguineousRelationshipSummary(
+                    father = father,
+                    mother = mother,
+                    allPersons = virtualList,
+                    fallbackTitle = coCheck.errors.firstOrNull()?.title.orEmpty()
+                )
+                val isBloodRel = FamilyLinkValidator.areCoParentsBloodRelated(father, mother, virtualList)
+                val badgeTag = if (isBloodRel) "Pedigree Collapse" else "Legally Unacceptable"
                 issues[FIELD_MOTHER] = FieldValidationIssue(
                     fieldKey = FIELD_MOTHER,
                     stepIndex = 1,
                     severity = GuardSeverity.SOFT_HINT,
-                    title = "Close Family Parents — Confirmation Required",
-                    badge = "Policy Check",
-                    message = "${father.firstName} and ${mother.firstName} are closely related. Marriage stays blocked under Philippine law; tapping Save will ask you to confirm recording a real biological child without marriage.",
+                    title = "Legally Unacceptable Union · $badgeTag",
+                    badge = badgeTag,
+                    message = "${father.firstName} and ${mother.firstName} are recorded as close relatives ($relSummary). Marriage stays blocked under Philippine law, but tapping Save still lets you record their real biological child tagged as $badgeTag with double solid red lines.",
                     fixLabel = "Clear Mother",
                     fixType = FixActionType.CLEAR_MOTHER
                 )
@@ -563,30 +571,52 @@ object MemberFormLiveValidator {
         val allChildrenToCheck = buildList {
             for (sel in draft.selectedChildren) {
                 val relType = sel.relationshipType.ifBlank { "Biological" }
-                val wired = if (isFemale) {
-                    sel.child.copy(motherId = effectiveDraft.id, motherRelationshipType = relType)
+                val isAdoptSel = relType.equals("Adoptive", ignoreCase = true) ||
+                    relType.equals("Adopted", ignoreCase = true)
+                val wired = if (isAdoptSel) {
+                    if (isFemale) {
+                        sel.child.copy(adoptiveMotherId = effectiveDraft.id)
+                    } else {
+                        sel.child.copy(adoptiveFatherId = effectiveDraft.id)
+                    }
+                } else if (isFemale) {
+                    sel.child.copy(
+                        motherId = effectiveDraft.id,
+                        motherRelationshipType = relType,
+                        isVerifiedConsanguineousBirth = sel.child.isVerifiedConsanguineousBirth || sel.isVerifiedConsanguineousBirth,
+                        consanguineousParentageNote = sel.consanguineousParentageNote.ifBlank { sel.child.consanguineousParentageNote }
+                    )
                 } else {
-                    sel.child.copy(fatherId = effectiveDraft.id, fatherRelationshipType = relType)
+                    sel.child.copy(
+                        fatherId = effectiveDraft.id,
+                        fatherRelationshipType = relType,
+                        isVerifiedConsanguineousBirth = sel.child.isVerifiedConsanguineousBirth || sel.isVerifiedConsanguineousBirth,
+                        consanguineousParentageNote = sel.consanguineousParentageNote.ifBlank { sel.child.consanguineousParentageNote }
+                    )
                 }
-                add(wired to true)
+                add(Triple(wired, true, isAdoptSel))
             }
             if (draft.existingPersonId.isNotBlank()) {
                 for (existing in allMembers) {
                     val alreadyListed = draft.selectedChildren.any { FamilyLinkValidator.isSameId(it.child.id, existing.id) }
                     if (!alreadyListed &&
                         (FamilyLinkValidator.isSameId(existing.fatherId, draft.existingPersonId) ||
-                            FamilyLinkValidator.isSameId(existing.motherId, draft.existingPersonId))
+                            FamilyLinkValidator.isSameId(existing.motherId, draft.existingPersonId) ||
+                            FamilyLinkValidator.isSameId(existing.adoptiveFatherId, draft.existingPersonId) ||
+                            FamilyLinkValidator.isSameId(existing.adoptiveMotherId, draft.existingPersonId))
                     ) {
-                        add(existing to false)
+                        val isAdoptExisting = existing.hasAdoptiveParent(draft.existingPersonId) &&
+                            !existing.hasBiologicalParent(draft.existingPersonId)
+                        add(Triple(existing, false, isAdoptExisting))
                     }
                 }
             }
         }
 
-        for ((child, isInSelectedList) in allChildrenToCheck) {
+        for ((child, isInSelectedList, isAdoptiveLink) in allChildrenToCheck) {
             val isCircularAncestor = (father != null && FamilyLinkValidator.isSameId(child.id, father.id)) ||
                 (mother != null && FamilyLinkValidator.isSameId(child.id, mother.id)) ||
-                FamilyLinkValidator.isAncestorOf(child.id, effectiveDraft.id, normalizedMap)
+                FamilyLinkValidator.isAncestorInCombinedGraph(child.id, effectiveDraft.id, normalizedMap)
             if (isCircularAncestor) {
                 issues.putIfAbsent(
                     FIELD_CHILDREN,
@@ -605,13 +635,40 @@ object MemberFormLiveValidator {
                 continue
             }
 
-            val childCheck = FamilyLinkValidator.validateParentChild(
-                parent = effectiveDraft,
-                child = child,
-                role = parentRole,
-                allPersons = virtualList,
-                checkCoParents = false
-            )
+            val childCheck = if (isAdoptiveLink) {
+                val adoptEval = RelativeAdoptionRuleEngine.evaluateAdoption(
+                    primaryAdopter = effectiveDraft,
+                    child = child,
+                    allPersons = virtualList,
+                    expectedRole = if (isFemale) "adoptive mother" else "adoptive father",
+                    enforceJointSpouse = isInSelectedList,
+                    checkSlotOccupancy = false
+                )
+                FamilyLinkValidator.ValidationResult(adoptEval.blockingIssues)
+            } else {
+                val otherExistingParentId = if (isFemale) child.effectiveBiologicalFatherId() else child.effectiveBiologicalMotherId()
+                val otherExistingParent = FamilyLinkValidator.findPersonInList(otherExistingParentId, virtualList)
+                val childAllowsConsangReview = child.isVerifiedConsanguineousBirth || (
+                    otherExistingParent != null &&
+                        !FamilyLinkValidator.isSameId(otherExistingParent.id, effectiveDraft.id) &&
+                        FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(
+                            FamilyLinkValidator.validateCoParents(
+                                if (isFemale) otherExistingParent else effectiveDraft,
+                                if (isFemale) effectiveDraft else otherExistingParent,
+                                virtualList,
+                                skipDeepTraces = false
+                            )
+                        )
+                    )
+                FamilyLinkValidator.validateParentChild(
+                    parent = effectiveDraft,
+                    child = child,
+                    role = parentRole,
+                    allPersons = virtualList,
+                    checkCoParents = false,
+                    allowConsanguineousParentageReview = childAllowsConsangReview
+                )
+            }
             if (!childCheck.isValid) {
                 val err = childCheck.errors.first()
                 val titleLow = err.title.lowercase(Locale.ROOT)
@@ -638,12 +695,17 @@ object MemberFormLiveValidator {
                         )
                     }
                     isBirthIssue -> {
-                        val relType = if (isFemale) child.motherRelationshipType else child.fatherRelationshipType
+                        val originalChildForAdoptiveCheck = selectedChildById[child.id.trim().lowercase(Locale.ROOT)]?.child ?: child
                         val canSwitchAdoptive = isInSelectedList &&
-                            !relType.equals("Adoptive", ignoreCase = true) &&
-                            ("12" in msgLow || "biological" in msgLow) &&
-                            (FamilyLinkValidator.extractYear(draft.birthDate) ?: 9999) <
-                            (FamilyLinkValidator.extractYear(child.birthDate) ?: 0)
+                            !isAdoptiveLink &&
+                            RelativeAdoptionRuleEngine.evaluateAdoption(
+                                primaryAdopter = effectiveDraft,
+                                child = originalChildForAdoptiveCheck,
+                                allPersons = virtualList,
+                                expectedRole = if (isFemale) "adoptive mother" else "adoptive father",
+                                enforceJointSpouse = true,
+                                checkSlotOccupancy = false
+                            ).isAllowed
                         issues.putIfAbsent(
                             FIELD_BIRTH_DATE,
                             FieldValidationIssue(

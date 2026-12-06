@@ -843,7 +843,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="FATHER"
+                                    android:text="BIOLOGICAL FATHER"
                                     android:textSize="10sp"
                                     android:textStyle="bold"
                                     android:letterSpacing="0.06"
@@ -933,7 +933,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="MOTHER"
+                                    android:text="BIOLOGICAL MOTHER"
                                     android:textSize="10sp"
                                     android:textStyle="bold"
                                     android:letterSpacing="0.06"
@@ -1087,36 +1087,47 @@
                                 android:textColor="@color/text_secondary" />
                         </LinearLayout>
 
-                        <!-- Guardrail 2: Dual Legal Adoptive Parents (Optional, max 4 parents total) -->
+                        <!-- Guardrail 2: Dual Legal Adoptive Parents (Collapsible by default when empty) -->
                         <LinearLayout
                             android:id="@+id/layoutAdoptiveParentsSection"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
-                            android:layout_marginTop="4dp">
+                            android:layout_marginTop="6dp"
+                            android:layout_marginBottom="4dp"
+                            android:animateLayoutChanges="true">
 
                             <LinearLayout
+                                android:id="@+id/btnToggleAdoptiveParents"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:orientation="horizontal"
                                 android:gravity="center_vertical"
-                                android:layout_marginBottom="6dp">
+                                android:background="@drawable/bg_adoptive_drawer_toggle"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="10dp"
+                                android:paddingTop="10dp"
+                                android:paddingBottom="10dp"
+                                android:layout_marginBottom="6dp"
+                                android:clickable="true"
+                                android:focusable="true">
 
                                 <TextView
+                                    android:id="@+id/tvToggleAdoptiveLabel"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Legal Adoptive Parents (Optional)"
+                                    android:text="+ Add Legal Adoptive Parents (Optional)"
                                     android:textSize="11.5sp"
                                     android:textStyle="bold"
                                     android:textColor="@color/gold_accent" />
 
                                 <TextView
-                                    android:id="@+id/tvParentSlotCounter"
+                                    android:id="@+id/tvAdoptiveToggleCounter"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="0 / 4 Parents"
-                                    android:textSize="10.5sp"
+                                    android:textSize="10sp"
                                     android:textStyle="bold"
                                     android:textColor="@color/gold_accent"
                                     android:background="@drawable/badge_pill_dark"
@@ -1127,101 +1138,142 @@
                             </LinearLayout>
 
                             <LinearLayout
-                                android:id="@+id/rowAdoptiveFatherSelector"
+                                android:id="@+id/layoutAdoptiveParentsBody"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical"
-                                android:background="@drawable/input_bg"
-                                android:padding="12dp"
-                                android:layout_marginBottom="4dp"
-                                android:clickable="true"
-                                android:focusable="true">
+                                android:orientation="vertical"
+                                android:visibility="gone"
+                                android:animateLayoutChanges="true">
 
                                 <LinearLayout
-                                    android:layout_width="0dp"
+                                    android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical"
+                                    android:layout_marginBottom="6dp"
+                                    android:visibility="gone">
 
                                     <TextView
-                                        android:layout_width="wrap_content"
+                                        android:layout_width="0dp"
                                         android:layout_height="wrap_content"
-                                        android:text="Adoptive Father"
-                                        android:textSize="11sp"
-                                        android:textColor="@color/text_secondary" />
-
-                                    <TextView
-                                        android:id="@+id/tvAdoptiveFatherSelected"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="None (Optional · Keeps Birth Father)"
-                                        android:textSize="13sp"
+                                        android:layout_weight="1"
+                                        android:text="Legal Adoptive Parents (RA 11642)"
+                                        android:textSize="11.5sp"
                                         android:textStyle="bold"
-                                        android:textColor="@color/text_secondary" />
+                                        android:textColor="@color/psa_sage" />
+
+                                    <TextView
+                                        android:id="@+id/tvParentSlotCounter"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="0 / 4 Parents"
+                                        android:textSize="10.5sp"
+                                        android:textStyle="bold"
+                                        android:textColor="@color/gold_accent"
+                                        android:background="@drawable/badge_pill_dark"
+                                        android:paddingStart="8dp"
+                                        android:paddingEnd="8dp"
+                                        android:paddingTop="3dp"
+                                        android:paddingBottom="3dp" />
                                 </LinearLayout>
-
-                                <ImageView
-                                    android:layout_width="16dp"
-                                    android:layout_height="16dp"
-                                    android:src="@drawable/ic_kt_chevron_right"
-                                    android:contentDescription="Select Adoptive Father" />
-                            </LinearLayout>
-
-                            <com.example.btproject2.ui.views.LiveFieldGuardView
-                                android:id="@+id/guardAdoptiveFatherLink"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:visibility="gone" />
-
-                            <LinearLayout
-                                android:id="@+id/rowAdoptiveMotherSelector"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical"
-                                android:background="@drawable/input_bg"
-                                android:padding="12dp"
-                                android:layout_marginTop="4dp"
-                                android:layout_marginBottom="4dp"
-                                android:clickable="true"
-                                android:focusable="true">
 
                                 <LinearLayout
-                                    android:layout_width="0dp"
+                                    android:id="@+id/rowAdoptiveFatherSelector"
+                                    android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical"
+                                    android:background="@drawable/input_bg"
+                                    android:padding="12dp"
+                                    android:layout_marginBottom="4dp"
+                                    android:clickable="true"
+                                    android:focusable="true">
 
-                                    <TextView
-                                        android:layout_width="wrap_content"
+                                    <LinearLayout
+                                        android:layout_width="0dp"
                                         android:layout_height="wrap_content"
-                                        android:text="Adoptive Mother"
-                                        android:textSize="11sp"
-                                        android:textColor="@color/text_secondary" />
+                                        android:layout_weight="1"
+                                        android:orientation="vertical">
 
-                                    <TextView
-                                        android:id="@+id/tvAdoptiveMotherSelected"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="None (Optional · Keeps Birth Mother)"
-                                        android:textSize="13sp"
-                                        android:textStyle="bold"
-                                        android:textColor="@color/text_secondary" />
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="Legal Adoptive Father"
+                                            android:textSize="11sp"
+                                            android:textColor="@color/text_secondary" />
+
+                                        <TextView
+                                            android:id="@+id/tvAdoptiveFatherSelected"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="None (Optional · Keeps Birth Father)"
+                                            android:textSize="13sp"
+                                            android:textStyle="bold"
+                                            android:textColor="@color/text_secondary" />
+                                    </LinearLayout>
+
+                                    <ImageView
+                                        android:layout_width="16dp"
+                                        android:layout_height="16dp"
+                                        android:src="@drawable/ic_kt_chevron_right"
+                                        android:contentDescription="Select Adoptive Father" />
                                 </LinearLayout>
 
-                                <ImageView
-                                    android:layout_width="16dp"
-                                    android:layout_height="16dp"
-                                    android:src="@drawable/ic_kt_chevron_right"
-                                    android:contentDescription="Select Adoptive Mother" />
-                            </LinearLayout>
+                                <com.example.btproject2.ui.views.LiveFieldGuardView
+                                    android:id="@+id/guardAdoptiveFatherLink"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:visibility="gone" />
 
-                            <com.example.btproject2.ui.views.LiveFieldGuardView
-                                android:id="@+id/guardAdoptiveMotherLink"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:visibility="gone" />
+                                <LinearLayout
+                                    android:id="@+id/rowAdoptiveMotherSelector"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical"
+                                    android:background="@drawable/input_bg"
+                                    android:padding="12dp"
+                                    android:layout_marginTop="4dp"
+                                    android:layout_marginBottom="4dp"
+                                    android:clickable="true"
+                                    android:focusable="true">
+
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:orientation="vertical">
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="Legal Adoptive Mother"
+                                            android:textSize="11sp"
+                                            android:textColor="@color/text_secondary" />
+
+                                        <TextView
+                                            android:id="@+id/tvAdoptiveMotherSelected"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="None (Optional · Keeps Birth Mother)"
+                                            android:textSize="13sp"
+                                            android:textStyle="bold"
+                                            android:textColor="@color/text_secondary" />
+                                    </LinearLayout>
+
+                                    <ImageView
+                                        android:layout_width="16dp"
+                                        android:layout_height="16dp"
+                                        android:src="@drawable/ic_kt_chevron_right"
+                                        android:contentDescription="Select Adoptive Mother" />
+                                </LinearLayout>
+
+                                <com.example.btproject2.ui.views.LiveFieldGuardView
+                                    android:id="@+id/guardAdoptiveMotherLink"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:visibility="gone" />
+                            </LinearLayout>
                         </LinearLayout>
 
                         <View
