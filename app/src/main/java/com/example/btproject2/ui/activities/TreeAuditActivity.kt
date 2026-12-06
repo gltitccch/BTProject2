@@ -76,6 +76,7 @@ class TreeAuditActivity : AppCompatActivity(), SyncEventListener {
     private var currentReport: TreeAuditReport? = null
     private var currentFilter: String = "ALL" // "ALL", "CRITICAL", "WARNINGS"
     private var currentPersons: List<com.example.btproject2.models.Person> = emptyList()
+    private var currentTree: com.example.btproject2.models.FamilyTree? = null
     private var currentWizardConflicts: List<com.example.btproject2.engine.ConflictScanner.Conflict> = emptyList()
     private var btnLaunchConflictWizard: android.widget.Button? = null
 
@@ -108,6 +109,7 @@ class TreeAuditActivity : AppCompatActivity(), SyncEventListener {
                 firestoreHelper.getTree(
                     treeId = treeId,
                     onSuccess = { tree ->
+                        currentTree = tree
                         currentTreeName = tree?.name ?: "Family Tree"
                         if (tree == null) {
                             isViewer = true
@@ -553,6 +555,22 @@ class TreeAuditActivity : AppCompatActivity(), SyncEventListener {
                         putExtra("isViewer", isViewer)
                     }
                     startActivity(intent)
+                    return@setOnClickListener
+                }
+
+                val bridgeBreakAudit = com.example.btproject2.engine.MasterClanBridgeGuard.checkResolutionAction(
+                    tree = currentTree,
+                    currentMembers = currentPersons,
+                    conflict = item,
+                    option = chosen
+                )
+                if (bridgeBreakAudit != null) {
+                    dialog.dismiss()
+                    com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                        activity = this,
+                        result = bridgeBreakAudit,
+                        firestoreHelper = firestoreHelper
+                    )
                     return@setOnClickListener
                 }
 

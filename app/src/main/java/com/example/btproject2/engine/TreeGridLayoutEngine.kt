@@ -1388,6 +1388,7 @@ object TreeGridLayoutEngine {
         }
 
         val plannedRefsByPairKey = linkedMapOf<String, PlannedLinkedRef>()
+        val plannedRefSideUsageByAnchor = mutableMapOf<String, MutableSet<AttachSide>>()
         preUnitByCanon.keys.forEach { cCanon ->
             val child = graph.byCanonId[cCanon] ?: return@forEach
             val fRaw = child.effectiveBiologicalFatherId()
@@ -1429,12 +1430,34 @@ object TreeGridLayoutEngine {
                 if (child.isVerifiedConsanguineousBirth) existing.isConsanguineous = true
                 if (child.id !in existing.childIds) existing.childIds.add(child.id)
             } else {
-                val side = when {
+                val primBridge = unmarriedBridgeByPrimaryUnit[anchorUid]?.takeIf { it.otherUnitId in visibleUnitSet }
+                val otherBridge = unmarriedBridgeByOtherUnit[anchorUid]?.takeIf { it.primaryUnitId in visibleUnitSet }
+                val hasUnmarriedPartnerOnRight =
+                    (primBridge != null && primBridge.otherSide == AttachSide.RIGHT && canon(primBridge.primaryParent.id) == anchorCanon) ||
+                        (otherBridge != null && otherBridge.otherSide == AttachSide.LEFT && canon(otherBridge.otherParent.id) == anchorCanon)
+                val hasUnmarriedPartnerOnLeft =
+                    (primBridge != null && primBridge.otherSide == AttachSide.LEFT && canon(primBridge.primaryParent.id) == anchorCanon) ||
+                        (otherBridge != null && otherBridge.otherSide == AttachSide.RIGHT && canon(otherBridge.otherParent.id) == anchorCanon)
+                val usedSides = plannedRefSideUsageByAnchor.getOrPut(anchorCanon) { mutableSetOf() }
+                val leftBlocked = (anchorUnit.orderedPersonIds.size >= 2 && anchorUnit.orderedPersonIds.last() == anchorCanon) || hasUnmarriedPartnerOnLeft
+                val rightBlocked = (anchorUnit.orderedPersonIds.size >= 2 && anchorUnit.orderedPersonIds.first() == anchorCanon) || hasUnmarriedPartnerOnRight
+                val preferredSide = when {
                     anchorUnit.orderedPersonIds.size >= 2 && anchorUnit.orderedPersonIds.first() == anchorCanon -> AttachSide.LEFT
                     anchorUnit.orderedPersonIds.size >= 2 && anchorUnit.orderedPersonIds.last() == anchorCanon -> AttachSide.RIGHT
+                    hasUnmarriedPartnerOnRight && !hasUnmarriedPartnerOnLeft -> AttachSide.LEFT
+                    hasUnmarriedPartnerOnLeft && !hasUnmarriedPartnerOnRight -> AttachSide.RIGHT
                     anchorCanon in collapsedRightPillHubCanons && anchorCanon !in collapsedLeftPillHubCanons -> AttachSide.LEFT
                     else -> AttachSide.RIGHT
                 }
+                // If an anchor parent gets a 2nd Linked Reference Card and the opposite side is unobstructed,
+                // split across LEFT & RIGHT so Ref 2's horizontal tether never slices through Ref 1's medallion!
+                val side = when {
+                    preferredSide !in usedSides -> preferredSide
+                    preferredSide == AttachSide.RIGHT && !leftBlocked && AttachSide.LEFT !in usedSides -> AttachSide.LEFT
+                    preferredSide == AttachSide.LEFT && !rightBlocked && AttachSide.RIGHT !in usedSides -> AttachSide.RIGHT
+                    else -> preferredSide
+                }
+                usedSides.add(side)
                 val isConsang = child.isVerifiedConsanguineousBirth
                 plannedRefsByPairKey[directedKey] = PlannedLinkedRef(
                     refId = "ref:${originPerson.id}:${anchorPerson.id}",
@@ -1456,14 +1479,37 @@ object TreeGridLayoutEngine {
         val linkedRefRightPadByUnitId = mutableMapOf<String, Float>()
         val linkedRefLeftPadByPersonCanon = mutableMapOf<String, Float>()
         val linkedRefRightPadByPersonCanon = mutableMapOf<String, Float>()
+        val linkedRefLeftChildUnitsByAnchorUnit = mutableMapOf<String, MutableSet<String>>()
+        val linkedRefRightChildUnitsByAnchorUnit = mutableMapOf<String, MutableSet<String>>()
         plannedRefsByPairKey.values.forEach { plan ->
             if (plan.side == AttachSide.LEFT) {
                 linkedRefLeftPadByUnitId[plan.anchorUnitId] = (linkedRefLeftPadByUnitId[plan.anchorUnitId] ?: 0f) + plan.slotGap
                 linkedRefLeftPadByPersonCanon[plan.anchorCanon] = (linkedRefLeftPadByPersonCanon[plan.anchorCanon] ?: 0f) + plan.slotGap
+                val cSet = linkedRefLeftChildUnitsByAnchorUnit.getOrPut(plan.anchorUnitId) { mutableSetOf() }
+                plan.childIds.forEach { cid -> graph.personToUnitId[canon(cid)]?.let { cSet.add(it) } }
             } else {
                 linkedRefRightPadByUnitId[plan.anchorUnitId] = (linkedRefRightPadByUnitId[plan.anchorUnitId] ?: 0f) + plan.slotGap
                 linkedRefRightPadByPersonCanon[plan.anchorCanon] = (linkedRefRightPadByPersonCanon[plan.anchorCanon] ?: 0f) + plan.slotGap
+                val cSet = linkedRefRightChildUnitsByAnchorUnit.getOrPut(plan.anchorUnitId) { mutableSetOf() }
+                plan.childIds.forEach { cid -> graph.personToUnitId[canon(cid)]?.let { cSet.add(it) } }
             }
+        }
+
+        fun orderChildUnitsForLinkedRefs(anchorUnitId: String, childUnitIds: List<String>): List<String> {
+            val leftSet = linkedRefLeftChildUnitsByAnchorUnit[anchorUnitId]
+            val rightSet = linkedRefRightChildUnitsByAnchorUnit[anchorUnitId]
+            if (leftSet.isNullOrEmpty() && rightSet.isNullOrEmpty()) return childUnitIds
+            val leftKids = mutableListOf<String>()
+            val middleKids = mutableListOf<String>()
+            val rightKids = mutableListOf<String>()
+            childUnitIds.forEach { cid ->
+                when {
+                    leftSet != null && cid in leftSet -> leftKids.add(cid)
+                    rightSet != null && cid in rightSet -> rightKids.add(cid)
+                    else -> middleKids.add(cid)
+                }
+            }
+            return leftKids + middleKids + rightKids
         }
 
         // ── Measure logical Grid Column spans cleanly (zero Tier-2 sibling drop, split-wing unmarried co-parents & paginated clans!) ──
@@ -1545,12 +1591,13 @@ object TreeGridLayoutEngine {
             val primOwn = mutableListOf<Pair<String, List<String>>>()
             val sharedVisible = mutableListOf<String>()
             primRaw.forEach { (uKey, kids) ->
-                val nonShared = kids.filter { it !in sharedSet }
+                val nonShared = orderChildUnitsForLinkedRefs(primUnit.unitId, kids.filter { it !in sharedSet })
                 val shared = kids.filter { it in sharedSet }
                 if (nonShared.isNotEmpty()) primOwn.add(uKey to nonShared)
                 shared.forEach { if (it !in sharedVisible) sharedVisible.add(it) }
             }
             val otherOwn = getVisibleChildrenGroupedByUnion(otherUnit, visibleUnitSet, effectiveFoldedUnions)
+                .map { (uKey, kids) -> uKey to orderChildUnitsForLinkedRefs(otherUnit.unitId, kids) }
             val out = mutableListOf<Pair<String, List<String>>>()
             if (bridge.otherSide == AttachSide.RIGHT) {
                 out.addAll(primOwn)
@@ -1604,6 +1651,7 @@ object TreeGridLayoutEngine {
                         corePair + otherClanExtra + primOwnClanExtra
                     } else {
                         val childGroups = getVisibleChildrenGroupedByUnion(u, visibleUnitSet, effectiveFoldedUnions)
+                            .map { (uKey, kids) -> uKey to orderChildUnitsForLinkedRefs(unitId, kids) }
                         var childSpanSum = 0f
                         var hasAnyChild = false
                         childGroups.forEach { (_, groupKids) ->
@@ -1931,6 +1979,7 @@ object TreeGridLayoutEngine {
                         }
 
                         val childGroups = getVisibleChildrenGroupedByUnion(u, visibleUnitSet, effectiveFoldedUnions)
+                            .map { (uKey, kids) -> uKey to orderChildUnitsForLinkedRefs(unitId, kids) }
                         val (wingPadL, wingPadR) = unitWingPads(u)
                         val ownPeopleCols = u.orderedPersonIds.size.coerceAtLeast(1).toFloat()
                         val ownTotalCols = ownPeopleCols + wingPadL + wingPadR
@@ -2127,21 +2176,21 @@ object TreeGridLayoutEngine {
             }
         }
 
-        // Shift everything left so minimum colSlot across the whole canvas leaves room for any outer pill
+        // Shift everything left so minimum colSlot across ALL nodes & outer-left linked reference cards leaves clean margin
         val leftmostCanon = personColSlot.minByOrNull { it.value }?.key
         val hasLeftFoldedSibPill = clanSiblingPillColByKey.any { (cKey, colAndGen) ->
             paginatedPlanByClanKey[cKey]?.clan?.attachSide == AttachSide.LEFT &&
                 colAndGen.first < (personColSlot.values.minOrNull() ?: 0f)
         }
-        val leftmostRefPad = leftmostCanon?.let { linkedRefLeftPadByPersonCanon[it] } ?: 0f
+        val minColWithOuterRefs = personColSlot.entries.minOfOrNull { (pCanon, col) ->
+            col - (linkedRefLeftPadByPersonCanon[pCanon] ?: 0f)
+        } ?: 0f
         val targetMinCol = when {
-            leftmostRefPad > 0f -> 0.55f + leftmostRefPad
             leftmostCanon != null && leftmostCanon in collapsedLeftPillHubCanons -> 1.15f
             hasLeftFoldedSibPill -> 1.35f
-            else -> 0.5f
+            else -> 0.55f
         }
-        val minCol = personColSlot.values.minOrNull() ?: 0f
-        val globalColShift = targetMinCol - minCol
+        val globalColShift = targetMinCol - minColWithOuterRefs
         if (globalColShift != 0f) {
             personColSlot.keys.forEach { k ->
                 personColSlot[k] = (personColSlot[k] ?: 0f) + globalColShift

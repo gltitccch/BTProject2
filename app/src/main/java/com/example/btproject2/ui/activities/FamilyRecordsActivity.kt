@@ -153,6 +153,7 @@ class FamilyRecordsActivity : AppCompatActivity() {
     private var cachedKinshipTitles: Map<String, String> = emptyMap()
     private var lastAppliedRolePrivacySig: String = ""
     private var lastComputedDataSig: String = ""
+    private var currentFamilyTree: com.example.btproject2.models.FamilyTree? = null
     private val archiveExecutor = Executors.newSingleThreadExecutor()
     private val archiveComputeSeq = AtomicInteger(0)
 
@@ -578,6 +579,7 @@ class FamilyRecordsActivity : AppCompatActivity() {
         )
         firestoreHelper.getTree(treeId,
             onSuccess = { tree ->
+                currentFamilyTree = tree
                 currentTreeName = tree?.name?.ifBlank { currentTreeName } ?: currentTreeName
                 if (tree == null) {
                     effectiveRole = com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
@@ -1367,6 +1369,19 @@ class FamilyRecordsActivity : AppCompatActivity() {
                 this,
                 "Owner Permission Required",
                 if (treePrivacy.isTreeLocked) "This family tree is currently locked by its owner." else "Deleting relatives is restricted to the Tree Owner in Privacy & Access."
+            )
+            return
+        }
+        val bridgeBreakDelete = com.example.btproject2.engine.MasterClanBridgeGuard.checkDeleteMember(
+            tree = currentFamilyTree,
+            currentMembers = allMembers,
+            targetPersonId = person.id
+        )
+        if (bridgeBreakDelete != null) {
+            com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                activity = this,
+                result = bridgeBreakDelete,
+                firestoreHelper = firestoreHelper
             )
             return
         }

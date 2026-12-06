@@ -134,4 +134,76 @@ class LinkedReferenceZeroCrossingTest {
         )
         assertTrue(layout.consanguineousUnions.any { it.childId == "kid" && it.linkedRefId == null })
     }
+
+    @Test
+    fun realWorldUnmarriedOjedaSapitan_placesJocelynOnOuterLeftAwayFromRicaAndOrdersChildrenCleanly() {
+        // EXACT reproduction of the real-world Firestore Ojeda/Sapitan tree where Felvin Sapitan and
+        // Rica C. Ojeda are UNMARRIED CO-PARENTS (spouseId = null), Felvin also shares Poe with
+        // Gen 1 Jocelyn S. Compuesto, Felvin has a solo child DS, Rica has a sole daughter Lana,
+        // and Felvin legally adopted Lana (RA 11642)!
+        val ro = Person(id = "ro", firstName = "Rizaldy", lastName = "Ojeda Sr.", gender = "Male", spouseId = "jsc")
+        val jsc = Person(id = "jsc", firstName = "Jocelyn S.", lastName = "Compuesto", gender = "Female", spouseId = "ro")
+        val fsDad = Person(id = "fs_dad", firstName = "Roberto", lastName = "Sapitan Sr.", gender = "Male")
+
+        val rica = Person(id = "rica", firstName = "Rica C.", lastName = "Ojeda", gender = "Female", fatherId = "ro", motherId = "jsc")
+        val felvin = Person(id = "fs", firstName = "Felvin", lastName = "Sapitan", gender = "Male", fatherId = "fs_dad")
+
+        // Order intentionally scrambled (DS before Poe) to prove child-group ordering puts Poe on far left!
+        val ds = Person(id = "ds", firstName = "D.", lastName = "Sapitan", gender = "Male", fatherId = "fs")
+        val poe = Person(id = "poe", firstName = "Poe", lastName = "Sapitan", gender = "Male", fatherId = "fs", motherId = "jsc")
+        val fos = Person(id = "fos", firstName = "Felvin O.", lastName = "Sapitan", gender = "Male", fatherId = "fs", motherId = "rica")
+        val sarah = Person(id = "so", firstName = "Sarah", lastName = "Ojeda", gender = "Female", fatherId = "fs", motherId = "rica")
+        val lana = Person(
+            id = "los", firstName = "Lana O.", lastName = "Sapitan", gender = "Female",
+            motherId = "rica", adoptiveFatherId = "fs"
+        )
+
+        val family = listOf(ro, jsc, fsDad, rica, felvin, ds, poe, fos, sarah, lana)
+        val layout = TreeGridLayoutEngine.computeLayout(family)
+
+        // 1. ZERO card overlaps across every real node AND every Linked Reference Card
+        assertZeroVisualCardOverlapsIncludingLinkedRefs(layout)
+
+        // 2. Jocelyn S. Linked Reference Card MUST NOT wedge between Felvin and Rica!
+        val felvinNode = layout.nodeByPersonId["fs"]!!
+        val ricaNode = layout.nodeByPersonId["rica"]!!
+        val jocelynRef = layout.linkedReferenceNodes.firstOrNull { it.anchorParentId == "fs" && it.originPersonId == "jsc" }
+        val diag = "nodes=${layout.nodes.map { "${it.person.id}@g${it.genRow}:c${it.colSlot}" }}, refs=${layout.linkedReferenceNodes.map { "${it.originPersonId}->${it.anchorParentId}@g${it.genRow}:c${it.colSlot}" }}, unm=${layout.unmarriedCoParentUnions.map { "${it.fatherId}+${it.motherId}" }}"
+        assertNotNull("Jocelyn S. Linked Reference Card must exist beside Felvin. $diag", jocelynRef)
+
+        val felvinIsLeftOfRica = felvinNode.colSlot < ricaNode.colSlot
+        if (felvinIsLeftOfRica) {
+            assertTrue(
+                "Jocelyn S. (${jocelynRef!!.colSlot}) MUST sit on Felvin's OUTER LEFT (${felvinNode.colSlot}), NEVER wedged between Felvin and Rica (${ricaNode.colSlot})!",
+                jocelynRef.colSlot < felvinNode.colSlot
+            )
+            assertEquals("Jocelyn S. attachSide must be LEFT", TreeGridLayoutEngine.WingSide.LEFT, jocelynRef.attachSide)
+        } else {
+            assertTrue(
+                "Jocelyn S. (${jocelynRef!!.colSlot}) MUST sit on Felvin's OUTER RIGHT (${felvinNode.colSlot}), NEVER wedged between Rica (${ricaNode.colSlot}) and Felvin!",
+                jocelynRef.colSlot > felvinNode.colSlot
+            )
+            assertEquals("Jocelyn S. attachSide must be RIGHT", TreeGridLayoutEngine.WingSide.RIGHT, jocelynRef.attachSide)
+        }
+
+        // 3. Outer-left Linked Ref must have safe positive left margin (never clipped off canvas!)
+        assertTrue("Jocelyn S. colSlot (${jocelynRef.colSlot}) must stay >= 0.45f inside canvas", jocelynRef.colSlot >= 0.45f)
+
+        // 4. Felvin + Rica unmarried pair gap must stay clean (no third card sitting at their midpoint!)
+        val pairMin = minOf(felvinNode.colSlot, ricaNode.colSlot)
+        val pairMax = maxOf(felvinNode.colSlot, ricaNode.colSlot)
+        assertTrue(
+            "No Linked Reference Card may sit between unmarried co-parents Felvin and Rica",
+            layout.linkedReferenceNodes.none { it.genRow == felvinNode.genRow && it.colSlot > pairMin && it.colSlot < pairMax }
+        )
+
+        // 5. Child order must place Poe cleanly on the outer Linked Ref side (away from shared kids!)
+        val poeNode = layout.nodeByPersonId["poe"]!!
+        val dsNode = layout.nodeByPersonId["ds"]!!
+        if (felvinIsLeftOfRica) {
+            assertTrue("Poe (${poeNode.colSlot}) must sit left of Felvin's solo child DS (${dsNode.colSlot})", poeNode.colSlot < dsNode.colSlot)
+        } else {
+            assertTrue("Poe (${poeNode.colSlot}) must sit right of Felvin's solo child DS (${dsNode.colSlot})", poeNode.colSlot > dsNode.colSlot)
+        }
+    }
 }

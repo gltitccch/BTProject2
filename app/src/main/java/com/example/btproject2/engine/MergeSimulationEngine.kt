@@ -1,6 +1,7 @@
 package com.example.btproject2.engine
 
 import com.example.btproject2.models.MarriageRecord
+import com.example.btproject2.models.MasterClanBridgeRecord
 import com.example.btproject2.models.Person
 import java.util.UUID
 
@@ -24,7 +25,9 @@ class MergeSimulationEngine(
         val currentUserId: String = "",
         val parentIsTreeB: Boolean = false,
         val isAdoptiveParent: Boolean = false,
-        val allowPedigreeCollapseConfirmed: Boolean = false
+        val allowPedigreeCollapseConfirmed: Boolean = false,
+        val sourceTreeAId: String = "",
+        val sourceTreeBId: String = ""
     )
 
     data class SimulationResult(
@@ -33,7 +36,10 @@ class MergeSimulationEngine(
         val simulatedMembers: List<Person>,
         val validationResult: MergeBridgeValidator.ValidationResult,
         val criticalConflicts: List<ConflictScanner.Conflict>,
-        val warningConflicts: List<ConflictScanner.Conflict>
+        val warningConflicts: List<ConflictScanner.Conflict>,
+        val createdBridgeRecord: MasterClanBridgeRecord? = null,
+        val remappedTreeAIds: Map<String, String> = emptyMap(),
+        val remappedTreeBIds: Map<String, String> = emptyMap()
     ) {
         val totalConflictsCount: Int get() = criticalConflicts.size + warningConflicts.size
 
@@ -92,8 +98,16 @@ class MergeSimulationEngine(
             return directMap[trimmed] ?: lowerMap[trimmed.lowercase()]
         }
 
-        fun clonePerson(p: Person, directMap: Map<String, String>, lowerMap: Map<String, String>): Person {
+        fun clonePerson(
+            p: Person,
+            directMap: Map<String, String>,
+            lowerMap: Map<String, String>,
+            fallbackOriginTreeId: String
+        ): Person {
             val selfId = resolveRemappedId(p.id, directMap, lowerMap) ?: UUID.randomUUID().toString()
+            val originId = p.mergedOriginTreeId.trim()
+                .ifEmpty { fallbackOriginTreeId.trim() }
+                .ifEmpty { p.treeId.trim() }
             return p.copy(
                 id = selfId,
                 treeId = config.masterTreeId,
@@ -111,13 +125,17 @@ class MergeSimulationEngine(
                     if (mappedSpouse == selfId) null else rec.copy(spouseId = mappedSpouse)
                 }.distinctBy { it.spouseId.trim().lowercase() },
                 createdBy = config.currentUserId,
-                createdAt = System.currentTimeMillis()
+                createdAt = System.currentTimeMillis(),
+                mergedOriginTreeId = originId
             )
         }
 
+        val resolvedSourceTreeAId = config.sourceTreeAId.trim().ifEmpty { personA.mergedOriginTreeId.trim().ifEmpty { personA.treeId.trim() } }
+        val resolvedSourceTreeBId = config.sourceTreeBId.trim().ifEmpty { personB.mergedOriginTreeId.trim().ifEmpty { personB.treeId.trim() } }
+
         val clonedList = mutableListOf<Person>()
-        for (p in tree1Members) clonedList.add(clonePerson(p, mapA, canonMapA))
-        for (p in tree2Members) clonedList.add(clonePerson(p, mapB, canonMapB))
+        for (p in tree1Members) clonedList.add(clonePerson(p, mapA, canonMapA, resolvedSourceTreeAId))
+        for (p in tree2Members) clonedList.add(clonePerson(p, mapB, canonMapB, resolvedSourceTreeBId))
 
         val idA = resolveRemappedId(personA.id, mapA, canonMapA)
         val idB = resolveRemappedId(personB.id, mapB, canonMapB)
@@ -175,6 +193,8 @@ class MergeSimulationEngine(
         var bridgeDesc = ""
         val clonedA = clonedAnchorA
         val clonedB = clonedAnchorB
+        var siblingSharedFatherId = ""
+        var siblingSharedMotherId = ""
 
         // 3. Apply the requested Bridge in memory
         when (config.mode) {
@@ -384,6 +404,8 @@ class MergeSimulationEngine(
                     )
                     clonedList[idxA] = updatedA
                     clonedList[idxB] = updatedB
+                    siblingSharedFatherId = sharedFatherId
+                    siblingSharedMotherId = sharedMotherId
                 } else {
                     val sharedFatherId = updatedA.fatherId?.takeIf { it.isNotEmpty() } ?: updatedB.fatherId?.takeIf { it.isNotEmpty() }
                     val sharedMotherId = updatedA.motherId?.takeIf { it.isNotEmpty() } ?: updatedB.motherId?.takeIf { it.isNotEmpty() }
@@ -404,16 +426,55 @@ class MergeSimulationEngine(
 
                     clonedList[idxA] = updatedA
                     clonedList[idxB] = updatedB
+                    siblingSharedFatherId = sharedFatherId.orEmpty()
+                    siblingSharedMotherId = sharedMotherId.orEmpty()
                 }
                 bridgeDesc = "👥 Sibling Lineage: ${updatedA.firstName} and ${updatedB.firstName} connected as siblings"
             }
         }
 
         // 3b. Auto-deduplicate any overlapping identical relatives across both source trees
-        val deduplicatedList = com.example.btproject2.firebase.FirestoreHelper
+        val dedupPlan = com.example.btproject2.firebase.FirestoreHelper
             .planTreeDeduplication(clonedList)
-            .cleanedMembers
-            .toMutableList()
+        val deduplicatedList = dedupPlan.cleanedMembers.toMutableList()
+        fun resolvePostDedup(rawId: String): String {
+            if (rawId.isBlank()) return ""
+            var cur = rawId
+            var guard = 0
+            while (guard++ < 8) {
+                val next = dedupPlan.idRemap[cur] ?: break
+                if (next == cur) break
+                cur = next
+            }
+            return cur
+        }
+        val finalMapA = mapA.mapValues { (_, v) -> resolvePostDedup(v) }
+        val finalMapB = mapB.mapValues { (_, v) ->
+            val afterMerge = if (config.mode == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && v == clonedB.id) clonedA.id else v
+            resolvePostDedup(afterMerge)
+        }
+        val finalAnchorAId = resolvePostDedup(clonedA.id)
+        val finalAnchorBId = if (config.mode == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR) {
+            finalAnchorAId
+        } else {
+            resolvePostDedup(clonedB.id)
+        }
+        val finalPersonA = deduplicatedList.firstOrNull { it.id == finalAnchorAId } ?: clonedA
+        val finalPersonB = deduplicatedList.firstOrNull { it.id == finalAnchorBId } ?: clonedB
+        val createdBridgeRecord = MasterClanBridgeRecord(
+            bridgeMode = config.mode.name,
+            mergedPersonAId = finalAnchorAId,
+            mergedPersonBId = finalAnchorBId,
+            mergedPersonAName = finalPersonA.formalFullName.ifBlank { "${finalPersonA.firstName} ${finalPersonA.lastName}".trim() },
+            mergedPersonBName = finalPersonB.formalFullName.ifBlank { "${finalPersonB.firstName} ${finalPersonB.lastName}".trim() },
+            parentIsTreeB = config.parentIsTreeB,
+            isAdoptiveParent = config.isAdoptiveParent,
+            sourceTreeAId = resolvedSourceTreeAId,
+            sourceTreeBId = resolvedSourceTreeBId,
+            summary = bridgeDesc.replace(Regex("^[^\\p{L}\\p{N}]+\\s*"), "").trim(),
+            sharedFatherId = resolvePostDedup(siblingSharedFatherId),
+            sharedMotherId = resolvePostDedup(siblingSharedMotherId)
+        )
 
         // 4. Pre-Flight Graph Conflict Scan
         val allConflicts = conflictScanner.scanAll(deduplicatedList)
@@ -428,7 +489,10 @@ class MergeSimulationEngine(
             simulatedMembers = deduplicatedList,
             validationResult = valResult,
             criticalConflicts = critical,
-            warningConflicts = warnings
+            warningConflicts = warnings,
+            createdBridgeRecord = createdBridgeRecord,
+            remappedTreeAIds = finalMapA,
+            remappedTreeBIds = finalMapB
         )
     }
 }

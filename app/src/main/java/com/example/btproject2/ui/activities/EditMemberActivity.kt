@@ -83,6 +83,7 @@ class EditMemberActivity : AppCompatActivity() {
     private var isProgrammaticSuffixUpdate = false
     private var isLawBasisExpanded = false
     private var currentTreeName = "Family Tree"
+    private var currentFamilyTree: com.example.btproject2.models.FamilyTree? = null
 
     // 3-Step Heritage Folio Navigation & Children Management
     private var currentStepIndex: Int = 0
@@ -691,6 +692,51 @@ class EditMemberActivity : AppCompatActivity() {
 
         etBiography.setText(p.biography)
         updateCivilStatusUi()
+        renderMasterClanKeystoneBadges()
+    }
+
+    private fun renderMasterClanKeystoneBadges() {
+        val tree = currentFamilyTree ?: return
+        val person = currentPerson ?: return
+        if (!tree.isMergedClan() || allMembers.isEmpty()) return
+        val info = com.example.btproject2.engine.MasterClanBridgeGuard.getKeystoneBadgeInfoForMember(
+            tree = tree,
+            members = allMembers,
+            personId = person.id
+        )
+        val dp = resources.displayMetrics.density
+        fun attachOrRemoveBadge(anchorRow: View?, show: Boolean, label: String = "★ Original Clan Union") {
+            val parent = anchorRow?.parent as? android.view.ViewGroup ?: return
+            val existingTag = "${com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.KEYSTONE_BADGE_TAG}_${anchorRow.id}"
+            val existing = parent.findViewWithTag<View>(existingTag)
+            if (!show) {
+                if (existing != null) parent.removeView(existing)
+                return
+            }
+            if (existing != null) return
+            val idx = parent.indexOfChild(anchorRow)
+            val badge = com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.createKeystoneBadge(this, label).apply {
+                tag = existingTag
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = (5 * dp).toInt()
+                    bottomMargin = (4 * dp).toInt()
+                }
+            }
+            parent.addView(badge, idx + 1)
+        }
+
+        attachOrRemoveBadge(rowSpouseSelector, info.bridgedSpouseIds.isNotEmpty(), "★ Original Clan Union · Marriage")
+        attachOrRemoveBadge(rowFatherSelector, info.bridgedFatherIds.isNotEmpty(), "★ Original Clan Union · Father")
+        attachOrRemoveBadge(rowMotherSelector, info.bridgedMotherIds.isNotEmpty(), "★ Original Clan Union · Mother")
+        attachOrRemoveBadge(rowAdoptiveFatherSelector, info.bridgedAdoptiveFatherIds.isNotEmpty(), "★ Original Clan Union · Adoptive Father")
+        attachOrRemoveBadge(rowAdoptiveMotherSelector, info.bridgedAdoptiveMotherIds.isNotEmpty(), "★ Original Clan Union · Adoptive Mother")
+        attachOrRemoveBadge(btnEditSelectChildren, info.bridgedChildIds.isNotEmpty(), "★ Original Clan Union · Child")
+        if (info.isSharedRelativeAnchor) {
+            attachOrRemoveBadge(tvPassportLineagePill, true, "★ Original Shared Relative Anchor")
+        }
     }
 
     private fun renderMarriageHistory(p: Person) {
@@ -2119,6 +2165,36 @@ class EditMemberActivity : AppCompatActivity() {
     }
 
     private fun saveUpdatedMember(updatedPerson: Person, originalPerson: Person) {
+        val selectedByIdPreview = selectedChildLinks.associateBy { it.child.id.trim() }
+        val removedChildIdsPreview = initialChildLinksById.keys.filter { initId ->
+            selectedByIdPreview.keys.none { FamilyLinkValidator.isSameId(it, initId) }
+        }.toSet()
+        val origSpouseObj = originalPerson.spouseId?.let { sId ->
+            allMembers.find { FamilyLinkValidator.isSameId(it.id, sId) }
+        }
+        val preservesExSpouseAsFormer = !updatedPerson.spouseId.isNullOrBlank() && (
+            selectedCivilStatus.equals("Widowed", ignoreCase = true) ||
+                selectedCivilStatus.equals("Annulled", ignoreCase = true) ||
+                selectedCivilStatus.equals("Divorced", ignoreCase = true) ||
+                (origSpouseObj != null && (!origSpouseObj.isLiving || origSpouseObj.deathDate.isNotBlank()))
+            )
+        val bridgeBreak = com.example.btproject2.engine.MasterClanBridgeGuard.checkEditMemberSave(
+            tree = currentFamilyTree,
+            currentMembers = allMembers,
+            originalPerson = originalPerson,
+            proposedPerson = updatedPerson,
+            removedChildIds = removedChildIdsPreview,
+            preservesExSpouseAsFormer = preservesExSpouseAsFormer
+        )
+        if (bridgeBreak != null) {
+            com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                activity = this,
+                result = bridgeBreak,
+                firestoreHelper = firestoreHelper
+            )
+            return
+        }
+
         setSavingState(true)
 
         val onSaveCompleted = {
@@ -2414,9 +2490,11 @@ class EditMemberActivity : AppCompatActivity() {
                     interceptViewerAccess()
                     return@getTree
                 }
+                currentFamilyTree = tree
                 currentTreeName = tree.name.ifBlank { "Family Tree" }
                 if (!isFinishing && !isDestroyed) {
                     tvEditSubtitleHeader.text = "$currentTreeName · Living Branch Record"
+                    renderMasterClanKeystoneBadges()
                 }
                 firestoreHelper.getPrivacySettings(
                     effectiveTree,

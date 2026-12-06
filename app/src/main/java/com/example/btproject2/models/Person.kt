@@ -65,7 +65,9 @@ data class Person(
     val birthCertSpellingNote: String = "",
     @get:PropertyName("birthCertPhotoStored") @set:PropertyName("birthCertPhotoStored")
     var birthCertPhotoStored: Boolean = false,
-    val birthCertCheckedAt: Long = 0L
+    val birthCertCheckedAt: Long = 0L,
+    // Origin personal tree ID preserved on cloned Master Clan members for accurate Same-Relative bridge protection
+    val mergedOriginTreeId: String = ""
 ) {
     @get:Exclude
     val middleInitial: String

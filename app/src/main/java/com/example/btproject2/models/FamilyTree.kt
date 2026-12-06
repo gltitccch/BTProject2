@@ -3,6 +3,28 @@ package com.example.btproject2.models
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.PropertyName
 
+/**
+ * Structured record of an original family-joining bridge inside a Merged Master Clan Tree.
+ * Stores the exact remapped Master Clan member IDs so [MasterClanBridgeGuard] can protect
+ * ONLY the founding union link(s) across Marriage Union, Parent+Child (Bio/Adoptive),
+ * Same Relative, and Sibling Lineage — never interfering with regular non-bridge edits.
+ */
+@IgnoreExtraProperties
+data class MasterClanBridgeRecord(
+    val bridgeMode: String = "",
+    val mergedPersonAId: String = "",
+    val mergedPersonBId: String = "",
+    val mergedPersonAName: String = "",
+    val mergedPersonBName: String = "",
+    val parentIsTreeB: Boolean = false,
+    val isAdoptiveParent: Boolean = false,
+    val sourceTreeAId: String = "",
+    val sourceTreeBId: String = "",
+    val summary: String = "",
+    val sharedFatherId: String = "",
+    val sharedMotherId: String = ""
+)
+
 @IgnoreExtraProperties
 data class FamilyTree(
     val id: String = "",
@@ -38,6 +60,7 @@ data class FamilyTree(
     val bridgeParentIsAdoptive: Boolean = false,
     val bridgeAllowPedigreeCollapse: Boolean = false,
     val bridgeHistory: List<String> = emptyList(),
+    val originalBridges: List<MasterClanBridgeRecord> = emptyList(),
     val updatedAt: Long = 0L,
     val lastSyncedAt: Long = 0L,
     @get:PropertyName("isSoftDeleted") @set:PropertyName("isSoftDeleted") var isSoftDeleted: Boolean = false,

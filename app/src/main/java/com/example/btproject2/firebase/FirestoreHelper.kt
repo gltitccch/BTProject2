@@ -199,6 +199,7 @@ class FirestoreHelper {
             val parsedBirthCertSpellingNote = (data["birthCertSpellingNote"] as? String)?.trim() ?: p.birthCertSpellingNote.trim()
             val parsedBirthCertPhotoStored = (data["birthCertPhotoStored"] as? Boolean) ?: p.birthCertPhotoStored
             val parsedBirthCertCheckedAt = (data["birthCertCheckedAt"] as? Number)?.toLong() ?: p.birthCertCheckedAt
+            val parsedMergedOriginTreeId = (data["mergedOriginTreeId"] as? String)?.trim() ?: p.mergedOriginTreeId.trim()
             val createdAtVal = (data["createdAt"] as? Number)?.toLong() ?: 0L
             val parsedFormerSpouses = ((data["formerSpouseIds"] as? List<*>)
                 ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
@@ -248,7 +249,8 @@ class FirestoreHelper {
                 birthCertRegistryNo = parsedBirthCertRegistryNo,
                 birthCertSpellingNote = parsedBirthCertSpellingNote,
                 birthCertPhotoStored = parsedBirthCertPhotoStored,
-                birthCertCheckedAt = parsedBirthCertCheckedAt
+                birthCertCheckedAt = parsedBirthCertCheckedAt,
+                mergedOriginTreeId = parsedMergedOriginTreeId
             )
             return com.example.btproject2.utils.KinTraceCryptoEngine.decryptPersonFromCloud(rawPerson)
         }
@@ -638,7 +640,8 @@ class FirestoreHelper {
                         birthCertRegistryNo = if (isFullProfileUpdate || updated.birthCertRegistryNo.isNotEmpty()) updated.birthCertRegistryNo else existing.birthCertRegistryNo,
                         birthCertSpellingNote = if (isFullProfileUpdate || updated.birthCertSpellingNote.isNotEmpty()) updated.birthCertSpellingNote else existing.birthCertSpellingNote,
                         birthCertPhotoStored = if (isFullProfileUpdate) updated.birthCertPhotoStored else (updated.birthCertPhotoStored || existing.birthCertPhotoStored),
-                        birthCertCheckedAt = if (updated.birthCertCheckedAt > 0L) updated.birthCertCheckedAt else existing.birthCertCheckedAt
+                        birthCertCheckedAt = if (updated.birthCertCheckedAt > 0L) updated.birthCertCheckedAt else existing.birthCertCheckedAt,
+                        mergedOriginTreeId = updated.mergedOriginTreeId.ifBlank { existing.mergedOriginTreeId }
                     )
                 } else existing
             }
@@ -952,7 +955,8 @@ class FirestoreHelper {
             val duplicateIdsToDelete: List<String>,
             val updatedPrimaryMembers: List<Person>,
             val originalCount: Int,
-            val uniqueCount: Int
+            val uniqueCount: Int,
+            val idRemap: Map<String, String> = emptyMap()
         ) {
             val duplicatesRemovedCount: Int get() = duplicateIdsToDelete.size
             val hasDuplicates: Boolean get() = duplicateIdsToDelete.isNotEmpty()
@@ -1146,7 +1150,8 @@ class FirestoreHelper {
                 duplicateIdsToDelete = idsToDelete.toList(),
                 updatedPrimaryMembers = updatedList,
                 originalCount = members.size,
-                uniqueCount = cleanedList.size
+                uniqueCount = cleanedList.size,
+                idRemap = idRemap.toMap()
             )
         }
 
@@ -1155,6 +1160,10 @@ class FirestoreHelper {
             if (pass1.cleanedMembers.size <= 1) return pass1
             val pass2 = planSingleDeduplicationPass(pass1.cleanedMembers)
             if (!pass2.hasDuplicates && pass2.updatedPrimaryMembers.isEmpty()) return pass1
+
+            val combinedRemap = mutableMapOf<String, String>()
+            pass1.idRemap.forEach { (k, v) -> combinedRemap[k] = pass2.idRemap[v] ?: v }
+            pass2.idRemap.forEach { (k, v) -> combinedRemap[k] = v }
 
             val combinedDeletes = (pass1.duplicateIdsToDelete + pass2.duplicateIdsToDelete).distinct()
             val originalById = members.associateBy { it.id }
@@ -1167,7 +1176,8 @@ class FirestoreHelper {
                 duplicateIdsToDelete = combinedDeletes,
                 updatedPrimaryMembers = changedPrimaries,
                 originalCount = members.size,
-                uniqueCount = pass2.cleanedMembers.size
+                uniqueCount = pass2.cleanedMembers.size,
+                idRemap = combinedRemap
             )
         }
 
@@ -1265,6 +1275,25 @@ class FirestoreHelper {
             val bridgeParentIsAdoptive = data["bridgeParentIsAdoptive"] as? Boolean ?: false
             val bridgeAllowPedigreeCollapse = data["bridgeAllowPedigreeCollapse"] as? Boolean ?: false
             val bridgeHistory = (data["bridgeHistory"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+            val originalBridges = (data["originalBridges"] as? List<*>)?.mapNotNull { raw ->
+                val map = raw as? Map<*, *> ?: return@mapNotNull null
+                val mode = map["bridgeMode"]?.toString()?.trim().orEmpty()
+                if (mode.isEmpty()) return@mapNotNull null
+                com.example.btproject2.models.MasterClanBridgeRecord(
+                    bridgeMode = mode,
+                    mergedPersonAId = map["mergedPersonAId"]?.toString()?.trim().orEmpty(),
+                    mergedPersonBId = map["mergedPersonBId"]?.toString()?.trim().orEmpty(),
+                    mergedPersonAName = map["mergedPersonAName"]?.toString()?.trim().orEmpty(),
+                    mergedPersonBName = map["mergedPersonBName"]?.toString()?.trim().orEmpty(),
+                    parentIsTreeB = map["parentIsTreeB"] as? Boolean ?: false,
+                    isAdoptiveParent = map["isAdoptiveParent"] as? Boolean ?: false,
+                    sourceTreeAId = map["sourceTreeAId"]?.toString()?.trim().orEmpty(),
+                    sourceTreeBId = map["sourceTreeBId"]?.toString()?.trim().orEmpty(),
+                    summary = map["summary"]?.toString()?.trim().orEmpty(),
+                    sharedFatherId = map["sharedFatherId"]?.toString()?.trim().orEmpty(),
+                    sharedMotherId = map["sharedMotherId"]?.toString()?.trim().orEmpty()
+                )
+            } ?: emptyList()
             val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L
             val lastSyncedAt = (data["lastSyncedAt"] as? Number)?.toLong() ?: 0L
             val isSoftDeleted = data["isSoftDeleted"] as? Boolean ?: false
@@ -1309,6 +1338,7 @@ class FirestoreHelper {
                 bridgeParentIsAdoptive = bridgeParentIsAdoptive,
                 bridgeAllowPedigreeCollapse = bridgeAllowPedigreeCollapse,
                 bridgeHistory = bridgeHistory,
+                originalBridges = originalBridges,
                 updatedAt = updatedAt,
                 lastSyncedAt = lastSyncedAt,
                 isSoftDeleted = isSoftDeleted,
@@ -4287,10 +4317,12 @@ class FirestoreHelper {
                             // Query ALL affected relatives BEFORE committing atomic delete + link cleanup
                             val fQuery = db.collection("persons").whereEqualTo("fatherId", trimmedId).get()
                             val mQuery = db.collection("persons").whereEqualTo("motherId", trimmedId).get()
+                            val afQuery = db.collection("persons").whereEqualTo("adoptiveFatherId", trimmedId).get()
+                            val amQuery = db.collection("persons").whereEqualTo("adoptiveMotherId", trimmedId).get()
                             val sQuery = db.collection("persons").whereEqualTo("spouseId", trimmedId).get()
                             val fsQuery = db.collection("persons").whereArrayContains("formerSpouseIds", trimmedId).get()
 
-                            Tasks.whenAll(fQuery, mQuery, sQuery, fsQuery)
+                            Tasks.whenAll(fQuery, mQuery, afQuery, amQuery, sQuery, fsQuery)
                                 .addOnSuccessListener {
                                     val now = System.currentTimeMillis()
                                     val updatesByDocId = linkedMapOf<String, MutableMap<String, Any?>>()
@@ -4313,6 +4345,16 @@ class FirestoreHelper {
                                                 put("motherRelationshipType", "")
                                                 put("isVerifiedConsanguineousBirth", false)
                                             }
+                                        }
+                                    }
+                                    afQuery.result?.documents.orEmpty().forEach { doc ->
+                                        if (doc.id != trimmedId) {
+                                            updatesFor(doc.id)["adoptiveFatherId"] = null
+                                        }
+                                    }
+                                    amQuery.result?.documents.orEmpty().forEach { doc ->
+                                        if (doc.id != trimmedId) {
+                                            updatesFor(doc.id)["adoptiveMotherId"] = null
                                         }
                                     }
                                     sQuery.result?.documents.orEmpty().forEach { doc ->
@@ -6912,7 +6954,9 @@ class FirestoreHelper {
                     currentUserId = currentUserId,
                     parentIsTreeB = parentIsNewTree,
                     isAdoptiveParent = isAdoptiveParent,
-                    allowPedigreeCollapseConfirmed = allowPedigreeCollapseConfirmed
+                    allowPedigreeCollapseConfirmed = allowPedigreeCollapseConfirmed,
+                    sourceTreeAId = existingClan.sourceTree1Id.ifBlank { existingClan.id },
+                    sourceTreeBId = newSourceTree.id
                 )
                 Thread {
                     val simResult = engine.simulate(currentHubMembers, newSourceMembers, cfg)
@@ -6929,12 +6973,24 @@ class FirestoreHelper {
                         val updatedCoOwners = (existingClan.coOwnerIds + listOf(newSourceTree.ownerId, currentUserId)).filter { it.isNotBlank() }.distinct()
                         val expandedQuota = maxOf(existingClan.effectiveQuota, simResult.simulatedMembers.size + 50, 250)
 
+                        // Remap ALL prior bridge anchor IDs into the newly minted hub UUIDs so earlier bridges stay protected!
+                        val remappedExistingBridges = existingClan.originalBridges.map { br ->
+                            br.copy(
+                                mergedPersonAId = simResult.remappedTreeAIds[br.mergedPersonAId] ?: br.mergedPersonAId,
+                                mergedPersonBId = simResult.remappedTreeAIds[br.mergedPersonBId] ?: br.mergedPersonBId,
+                                sharedFatherId = simResult.remappedTreeAIds[br.sharedFatherId] ?: br.sharedFatherId,
+                                sharedMotherId = simResult.remappedTreeAIds[br.sharedMotherId] ?: br.sharedMotherId
+                            )
+                        }
+                        val updatedBridges = remappedExistingBridges + listOfNotNull(simResult.createdBridgeRecord)
+
                         val updatedClan = existingClan.copy(
                             memberCount = simResult.simulatedMembers.size,
                             memberQuota = expandedQuota,
                             connectedSourceTreeIds = updatedSources,
                             connectedSourceNames = updatedNames,
                             bridgeHistory = updatedHistory,
+                            originalBridges = updatedBridges,
                             bridgeDescription = simResult.bridgeDescription.ifBlank { existingClan.bridgeDescription },
                             coOwnerIds = updatedCoOwners,
                             updatedAt = nowTs,
@@ -7028,7 +7084,9 @@ class FirestoreHelper {
                         currentUserId = clanTree.ownerId,
                         parentIsTreeB = clanTree.bridgeParentIsTreeB,
                         isAdoptiveParent = clanTree.bridgeParentIsAdoptive,
-                        allowPedigreeCollapseConfirmed = clanTree.bridgeAllowPedigreeCollapse
+                        allowPedigreeCollapseConfirmed = clanTree.bridgeAllowPedigreeCollapse,
+                        sourceTreeAId = clanTree.sourceTree1Id,
+                        sourceTreeBId = clanTree.sourceTree2Id
                     )
                     Thread {
                         val simResult = engine.simulate(src1Members, src2Members, cfg)
@@ -7043,6 +7101,7 @@ class FirestoreHelper {
                                 memberCount = simResult.simulatedMembers.size,
                                 memberQuota = maxOf(clanTree.effectiveQuota, simResult.simulatedMembers.size + 50, 250),
                                 bridgeDescription = simResult.bridgeDescription.ifBlank { clanTree.bridgeDescription },
+                                originalBridges = listOfNotNull(simResult.createdBridgeRecord),
                                 lastSyncedAt = nowTs,
                                 updatedAt = nowTs
                             )
@@ -7398,8 +7457,9 @@ class FirestoreHelper {
                 val mQuery = db.collection("tree_members").whereEqualTo("treeId", treeId).get()
                 val mergeQuery = db.collection("mergeInviteCodes").whereEqualTo("treeId", treeId).get()
                 val invQuery = db.collection("inviteCodes").whereEqualTo("treeId", treeId).get()
+                val snapQuery = db.collection("merge_snapshots").whereEqualTo("synthesizedMasterTreeId", treeId).get()
 
-                Tasks.whenAllComplete(pQuery, mQuery, mergeQuery, invQuery).addOnCompleteListener { taskList ->
+                Tasks.whenAllComplete(pQuery, mQuery, mergeQuery, invQuery, snapQuery).addOnCompleteListener { taskList ->
                     val docsToDelete = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
                     if (taskList.isSuccessful && taskList.result != null) {
                         for (t in taskList.result) {
@@ -7413,31 +7473,34 @@ class FirestoreHelper {
                     }
 
                     fun finalizeDeletion() {
-                        // Purge deleted tree members from in-memory cache
+                        // Purge deleted tree members and stale rollback snapshot cache immediately
                         inMemoryPersonsCache = inMemoryPersonsCache?.filter { it.treeId != treeId }
+                        if (lastActiveMergeSnapshot?.synthesizedMasterTreeId == treeId) {
+                            lastActiveMergeSnapshot = null
+                        }
 
-                        // Active tree fallback if context is provided
+                        // Synchronously remove from remembered TreePreferences BEFORE firing TREE_DELETED
+                        // so HomeActivity / Switcher never bounce back into the deleted Master Clan!
+                        val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
                         if (context != null) {
-                            val activeId = TreePreferences.getActiveTreeId(context)
-                            if (activeId == treeId) {
-                                val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-                                if (currentUid.isNotBlank()) {
-                                    getUserTrees(currentUid, includeMergedClan = false,
-                                        onSuccess = { personalTrees ->
-                                            val fallback = personalTrees.firstOrNull()
-                                            if (fallback != null) {
-                                                TreePreferences.setActiveTree(context, fallback.id, fallback.name)
-                                            } else {
-                                                TreePreferences.clear(context)
-                                            }
-                                        },
-                                        onFailure = {
-                                            TreePreferences.clear(context)
+                            TreePreferences.removeRememberedTree(context, currentUid, treeId)
+                            val activeAfterRemove = TreePreferences.getActiveTreeId(context)
+                            if (currentUid.isNotBlank()) {
+                                db.collection("users").document(currentUid)
+                                    .update("currentTreeId", activeAfterRemove)
+                            }
+                            if (activeAfterRemove.isBlank() && currentUid.isNotBlank()) {
+                                getUserTrees(currentUid, includeMergedClan = false,
+                                    onSuccess = { personalTrees ->
+                                        val fallback = personalTrees.firstOrNull()
+                                        if (fallback != null) {
+                                            TreePreferences.setActiveTree(context, fallback.id, fallback.name, currentUid)
+                                            db.collection("users").document(currentUid)
+                                                .update("currentTreeId", fallback.id)
                                         }
-                                    )
-                                } else {
-                                    TreePreferences.clear(context)
-                                }
+                                    },
+                                    onFailure = { /* already cleared */ }
+                                )
                             }
                         }
 

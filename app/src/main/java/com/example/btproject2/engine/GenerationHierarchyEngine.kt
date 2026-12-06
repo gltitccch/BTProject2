@@ -71,6 +71,7 @@ object GenerationHierarchyEngine {
                 linkSpouses(ck, cv)
             }
         }
+        val rawCoParentPairs = mutableListOf<Pair<String, String>>()
         persons.forEach { p ->
             val pId = canon(p.id)
             val combinedSpouses = (p.allSpouseIds() + p.marriageRecords.map { it.spouseId })
@@ -93,8 +94,27 @@ object GenerationHierarchyEngine {
                     (fatherObj != null && motherObj != null &&
                         (isDirectAnyAncestor(fId, mId, byCanonId) || isDirectAnyAncestor(mId, fId, byCanonId)))
                 if (!isLinealConsangPair) {
-                    linkSpouses(fId, mId)
+                    rawCoParentPairs.add(fId to mId)
                 }
+            }
+        }
+        // Build partner adjacency so cross-generation triangles (e.g. a partner sharing children with
+        // BOTH a mother in Gen 1 AND her daughter in Gen 2) align with the descendant's generation
+        // instead of creating a Gen-equalization feedback loop between Gen 1 and Gen 2!
+        val allPartnerAdj = mutableMapOf<String, MutableSet<String>>()
+        spouseMultiMap.forEach { (k, v) -> allPartnerAdj.getOrPut(k) { mutableSetOf() }.addAll(v) }
+        rawCoParentPairs.forEach { (a, b) ->
+            allPartnerAdj.getOrPut(a) { mutableSetOf() }.add(b)
+            allPartnerAdj.getOrPut(b) { mutableSetOf() }.add(a)
+        }
+        rawCoParentPairs.forEach { (fId, mId) ->
+            val isExplicitMarriage = spouseMultiMap[fId]?.contains(mId) == true
+            val isCrossGenTriangle = !isExplicitMarriage && (
+                allPartnerAdj[fId].orEmpty().any { other -> other != mId && isDirectAnyAncestor(mId, other, byCanonId) } ||
+                    allPartnerAdj[mId].orEmpty().any { other -> other != fId && isDirectAnyAncestor(fId, other, byCanonId) }
+                )
+            if (!isCrossGenTriangle) {
+                linkSpouses(fId, mId)
             }
         }
 

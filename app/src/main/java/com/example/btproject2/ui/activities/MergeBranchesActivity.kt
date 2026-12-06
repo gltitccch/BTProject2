@@ -88,6 +88,7 @@ class MergeBranchesActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_APPROVED_MERGE_REQUEST_ID = "EXTRA_APPROVED_MERGE_REQUEST_ID"
+        const val EXTRA_DISSOLVED_CLAN_NAME = "EXTRA_DISSOLVED_CLAN_NAME"
         const val EXTRA_OPEN_REQUESTS_TAB = "EXTRA_OPEN_REQUESTS_TAB"
         const val EXTRA_OPEN_ENTER_CODE = "EXTRA_OPEN_ENTER_CODE"
     }
@@ -267,6 +268,17 @@ class MergeBranchesActivity : AppCompatActivity() {
 
     private fun dispatchPendingLaunchIntentAction(launchIntent: Intent?) {
         if (launchIntent == null || pendingIntentActionDispatched) return
+        val dissolvedClanName = launchIntent.getStringExtra(EXTRA_DISSOLVED_CLAN_NAME).orEmpty().trim()
+        if (dissolvedClanName.isNotBlank()) {
+            pendingIntentActionDispatched = true
+            launchIntent.removeExtra(EXTRA_DISSOLVED_CLAN_NAME)
+            activeClanId = ""
+            activeRollbackSnapshot = null
+            closeSubScreen()
+            loadClanTrees()
+            KinTraceAlert.show(this, "$dissolvedClanName was removed. Both original personal trees remain 100% safe.")
+            return
+        }
         val approvedReqId = launchIntent.getStringExtra(EXTRA_APPROVED_MERGE_REQUEST_ID).orEmpty().trim()
         val openRequestsTab = launchIntent.getIntExtra(EXTRA_OPEN_REQUESTS_TAB, -1)
         val openEnterCode = launchIntent.getBooleanExtra(EXTRA_OPEN_ENTER_CODE, false)
@@ -2061,6 +2073,9 @@ class MergeBranchesActivity : AppCompatActivity() {
                         runOnUiThread {
                             progressBarMerge.visibility = View.GONE
                             if (activeClanId == clan.id) activeClanId = ""
+                            if (activeRollbackSnapshot?.synthesizedMasterTreeId == clan.id) {
+                                activeRollbackSnapshot = null
+                            }
                             closeSubScreen()
                             KinTraceAlert.show(this, "Removed ${clan.name} — original trees untouched.")
                             loadClanTrees()
@@ -3143,7 +3158,9 @@ class MergeBranchesActivity : AppCompatActivity() {
                             currentUserId = uid,
                             parentIsTreeB = parentIsTreeB,
                             isAdoptiveParent = parentIsAdoptive,
-                            allowPedigreeCollapseConfirmed = pedigreeCollapseConfirmed
+                            allowPedigreeCollapseConfirmed = pedigreeCollapseConfirmed,
+                            sourceTreeAId = srcA.id,
+                            sourceTreeBId = srcB.id
                         )
                         Thread {
                             val sim = mergeSimulationEngine.simulate(personsA, personsB, cfg)
@@ -3200,6 +3217,7 @@ class MergeBranchesActivity : AppCompatActivity() {
                                     bridgeParentIsAdoptive = parentIsAdoptive,
                                     bridgeAllowPedigreeCollapse = pedigreeCollapseConfirmed,
                                     bridgeHistory = listOfNotNull(cleanDesc.takeIf { it.isNotBlank() }),
+                                    originalBridges = listOfNotNull(sim.createdBridgeRecord),
                                     updatedAt = nowTs,
                                     lastSyncedAt = nowTs
                                 )

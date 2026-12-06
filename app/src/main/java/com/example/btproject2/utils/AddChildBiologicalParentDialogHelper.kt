@@ -1027,8 +1027,22 @@ object AddChildBiologicalParentDialogHelper {
         treeId: String,
         preferMotherSlot: Boolean? = null,
         firestoreHelper: FirestoreHelper = FirestoreHelper(),
+        currentTree: com.example.btproject2.models.FamilyTree? = null,
         onUpdated: () -> Unit
     ) {
+        fun withResolvedTree(action: (com.example.btproject2.models.FamilyTree?) -> Unit) {
+            if (currentTree != null) {
+                action(currentTree)
+            } else if (treeId.isNotBlank()) {
+                firestoreHelper.getTree(
+                    treeId = treeId,
+                    onSuccess = { fetched -> action(fetched) },
+                    onFailure = { action(null) }
+                )
+            } else {
+                action(null)
+            }
+        }
         val af = FamilyLinkValidator.findPersonInList(child.effectiveAdoptiveFatherId(), allMembers)
         val am = FamilyLinkValidator.findPersonInList(child.effectiveAdoptiveMotherId(), allMembers)
         val assignedSummary = listOfNotNull(
@@ -1076,97 +1090,130 @@ object AddChildBiologicalParentDialogHelper {
             val currentUserName = authHelper.getCurrentUser()?.displayName ?: "User"
 
             sheet.onClearAllAdoptiveRequested = {
-                firestoreHelper.linkLegalAdoptiveParents(
-                    childId = child.id,
-                    clearAdoptiveFather = true,
-                    clearAdoptiveMother = true,
-                    sourceScreen = "LinkAdoptiveParentSheet",
-                    onSuccess = {
-                        firestoreHelper.logActivity(
-                            treeId = treeId,
-                            userId = currentUserId,
-                            userName = currentUserName,
-                            type = "LINK",
-                            description = "Cleared legal adoptive parent links for ${child.standardDisplayName}",
-                            targetId = child.id,
-                            targetName = child.standardDisplayName
+                withResolvedTree { resolvedTree ->
+                    val bridgeBreak = com.example.btproject2.engine.MasterClanBridgeGuard.checkClearAllAdoptiveParents(
+                        tree = resolvedTree,
+                        currentMembers = allMembers,
+                        childId = child.id
+                    )
+                    if (bridgeBreak != null) {
+                        com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                            activity = activity,
+                            result = bridgeBreak,
+                            firestoreHelper = firestoreHelper
                         )
-                        KinTraceAlert.show(activity, "Cleared legal adoptive parent links for ${child.firstName}")
-                        onUpdated()
-                    },
-                    onFailure = { err ->
-                        KinTraceAlert.warning(activity, "Update Failed", err.message ?: "Could not clear adoptive parents.")
+                        return@withResolvedTree
                     }
-                )
-            }
-
-            fun savePickedAdopter(picked: Person?) {
-                if (picked == null) {
-                    if (currentSel == null) return
                     firestoreHelper.linkLegalAdoptiveParents(
                         childId = child.id,
-                        clearAdoptiveFather = !isMotherSlot,
-                        clearAdoptiveMother = isMotherSlot,
+                        clearAdoptiveFather = true,
+                        clearAdoptiveMother = true,
                         sourceScreen = "LinkAdoptiveParentSheet",
                         onSuccess = {
-                            KinTraceAlert.show(activity, "Removed legal adoptive parent link")
+                            firestoreHelper.logActivity(
+                                treeId = treeId,
+                                userId = currentUserId,
+                                userName = currentUserName,
+                                type = "LINK",
+                                description = "Cleared legal adoptive parent links for ${child.standardDisplayName}",
+                                targetId = child.id,
+                                targetName = child.standardDisplayName
+                            )
+                            KinTraceAlert.show(activity, "Cleared legal adoptive parent links for ${child.firstName}")
                             onUpdated()
                         },
                         onFailure = { err ->
-                            KinTraceAlert.warning(activity, "Update Failed", err.message ?: "Failed to update adoptive link.")
+                            KinTraceAlert.warning(activity, "Update Failed", err.message ?: "Could not clear adoptive parents.")
                         }
                     )
-                    return
                 }
+            }
 
-                val mandatorySpouse = com.example.btproject2.engine.RelativeAdoptionRuleEngine
-                    .findMandatoryJointSpouse(picked, child, allMembers)
-                val targetAfId = when {
-                    !isMotherSlot -> picked.id
-                    mandatorySpouse != null -> mandatorySpouse.id
-                    else -> null
-                }
-                val targetAmId = when {
-                    isMotherSlot -> picked.id
-                    mandatorySpouse != null -> mandatorySpouse.id
-                    else -> null
-                }
-
-                firestoreHelper.linkLegalAdoptiveParents(
-                    childId = child.id,
-                    adoptiveFatherId = targetAfId,
-                    adoptiveMotherId = targetAmId,
-                    sourceScreen = "LinkAdoptiveParentSheet",
-                    onSuccess = {
-                        firestoreHelper.logActivity(
-                            treeId = treeId,
-                            userId = currentUserId,
-                            userName = currentUserName,
-                            type = "LINK",
-                            description = if (mandatorySpouse != null) {
-                                "Linked ${picked.standardDisplayName} & ${mandatorySpouse.standardDisplayName} jointly as Legal Adoptive Parents of ${child.standardDisplayName} (RA 11642 Sec. 21)"
-                            } else {
-                                "Linked ${picked.standardDisplayName} as Legal Adoptive Parent of ${child.standardDisplayName} (RA 11642)"
-                            },
-                            targetId = child.id,
-                            targetName = child.standardDisplayName
+            fun savePickedAdopter(picked: Person?) {
+                withResolvedTree { resolvedTree ->
+                    val bridgeBreak = com.example.btproject2.engine.MasterClanBridgeGuard.checkChangeParentSlot(
+                        tree = resolvedTree,
+                        currentMembers = allMembers,
+                        childId = child.id,
+                        isMother = isMotherSlot,
+                        isAdoptive = true,
+                        newParentId = picked?.id
+                    )
+                    if (bridgeBreak != null) {
+                        com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                            activity = activity,
+                            result = bridgeBreak,
+                            firestoreHelper = firestoreHelper
                         )
-                        val toastMsg = if (mandatorySpouse != null) {
-                            "Jointly linked ${picked.firstName} & ${mandatorySpouse.firstName} as Legal Adoptive Parents (RA 11642 Sec. 21)"
-                        } else {
-                            "Linked ${picked.firstName} as Legal Adoptive Parent (birth parents preserved)"
-                        }
-                        KinTraceAlert.show(activity, toastMsg)
-                        onUpdated()
-                    },
-                    onFailure = { err ->
-                        com.example.btproject2.utils.KinTraceModalDialog.Builder(activity)
-                            .setTitle("Cannot Link Legal Adoptive Parent")
-                            .setMessage(err.message ?: "Failed to link adoptive parent.")
-                            .setPositiveButton("Understood", null)
-                            .show()
+                        return@withResolvedTree
                     }
-                )
+                    if (picked == null) {
+                        if (currentSel == null) return@withResolvedTree
+                        firestoreHelper.linkLegalAdoptiveParents(
+                            childId = child.id,
+                            clearAdoptiveFather = !isMotherSlot,
+                            clearAdoptiveMother = isMotherSlot,
+                            sourceScreen = "LinkAdoptiveParentSheet",
+                            onSuccess = {
+                                KinTraceAlert.show(activity, "Removed legal adoptive parent link")
+                                onUpdated()
+                            },
+                            onFailure = { err ->
+                                KinTraceAlert.warning(activity, "Update Failed", err.message ?: "Failed to update adoptive link.")
+                            }
+                        )
+                        return@withResolvedTree
+                    }
+
+                    val mandatorySpouse = com.example.btproject2.engine.RelativeAdoptionRuleEngine
+                        .findMandatoryJointSpouse(picked, child, allMembers)
+                    val targetAfId = when {
+                        !isMotherSlot -> picked.id
+                        mandatorySpouse != null -> mandatorySpouse.id
+                        else -> null
+                    }
+                    val targetAmId = when {
+                        isMotherSlot -> picked.id
+                        mandatorySpouse != null -> mandatorySpouse.id
+                        else -> null
+                    }
+
+                    firestoreHelper.linkLegalAdoptiveParents(
+                        childId = child.id,
+                        adoptiveFatherId = targetAfId,
+                        adoptiveMotherId = targetAmId,
+                        sourceScreen = "LinkAdoptiveParentSheet",
+                        onSuccess = {
+                            firestoreHelper.logActivity(
+                                treeId = treeId,
+                                userId = currentUserId,
+                                userName = currentUserName,
+                                type = "LINK",
+                                description = if (mandatorySpouse != null) {
+                                    "Linked ${picked.standardDisplayName} & ${mandatorySpouse.standardDisplayName} jointly as Legal Adoptive Parents of ${child.standardDisplayName} (RA 11642 Sec. 21)"
+                                } else {
+                                    "Linked ${picked.standardDisplayName} as Legal Adoptive Parent of ${child.standardDisplayName} (RA 11642)"
+                                },
+                                targetId = child.id,
+                                targetName = child.standardDisplayName
+                            )
+                            val toastMsg = if (mandatorySpouse != null) {
+                                "Jointly linked ${picked.firstName} & ${mandatorySpouse.firstName} as Legal Adoptive Parents (RA 11642 Sec. 21)"
+                            } else {
+                                "Linked ${picked.firstName} as Legal Adoptive Parent (birth parents preserved)"
+                            }
+                            KinTraceAlert.show(activity, toastMsg)
+                            onUpdated()
+                        },
+                        onFailure = { err ->
+                            com.example.btproject2.utils.KinTraceModalDialog.Builder(activity)
+                                .setTitle("Cannot Link Legal Adoptive Parent")
+                                .setMessage(err.message ?: "Failed to link adoptive parent.")
+                                .setPositiveButton("Understood", null)
+                                .show()
+                        }
+                    )
+                }
             }
 
             sheet.onMemberPicked = { picked -> savePickedAdopter(picked) }
@@ -1196,19 +1243,34 @@ object AddChildBiologicalParentDialogHelper {
                     0 -> openSlotPicker(isMotherSlot = false)
                     1 -> openSlotPicker(isMotherSlot = true)
                     2 -> {
-                        firestoreHelper.linkLegalAdoptiveParents(
-                            childId = child.id,
-                            clearAdoptiveFather = true,
-                            clearAdoptiveMother = true,
-                            sourceScreen = "LinkAdoptiveParentDialog",
-                            onSuccess = {
-                                KinTraceAlert.show(activity, "Cleared legal adoptive parent links for ${child.firstName}")
-                                onUpdated()
-                            },
-                            onFailure = { err ->
-                                KinTraceAlert.warning(activity, "Update Failed", err.message ?: "Failed to clear adoptive parents.")
+                        withResolvedTree { resolvedTree ->
+                            val bridgeBreak = com.example.btproject2.engine.MasterClanBridgeGuard.checkClearAllAdoptiveParents(
+                                tree = resolvedTree,
+                                currentMembers = allMembers,
+                                childId = child.id
+                            )
+                            if (bridgeBreak != null) {
+                                com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                                    activity = activity,
+                                    result = bridgeBreak,
+                                    firestoreHelper = firestoreHelper
+                                )
+                                return@withResolvedTree
                             }
-                        )
+                            firestoreHelper.linkLegalAdoptiveParents(
+                                childId = child.id,
+                                clearAdoptiveFather = true,
+                                clearAdoptiveMother = true,
+                                sourceScreen = "LinkAdoptiveParentDialog",
+                                onSuccess = {
+                                    KinTraceAlert.show(activity, "Cleared legal adoptive parent links for ${child.firstName}")
+                                    onUpdated()
+                                },
+                                onFailure = { err ->
+                                    KinTraceAlert.warning(activity, "Update Failed", err.message ?: "Failed to clear adoptive parents.")
+                                }
+                            )
+                        }
                     }
                 }
             }

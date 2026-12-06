@@ -549,7 +549,8 @@ class MemberDetailActivity : AppCompatActivity() {
                         allMembers = allMembers,
                         treeId = treeId,
                         preferMotherSlot = false,
-                        firestoreHelper = firestoreHelper
+                        firestoreHelper = firestoreHelper,
+                        currentTree = currentTree
                     ) { reloadAndDisplay() }
                 }
             }
@@ -563,7 +564,8 @@ class MemberDetailActivity : AppCompatActivity() {
                         allMembers = allMembers,
                         treeId = treeId,
                         preferMotherSlot = true,
-                        firestoreHelper = firestoreHelper
+                        firestoreHelper = firestoreHelper,
+                        currentTree = currentTree
                     ) { reloadAndDisplay() }
                 }
             }
@@ -1214,6 +1216,53 @@ class MemberDetailActivity : AppCompatActivity() {
 
         // ── Lineal Consanguinity ──────────────────────────────────
         displayLinealConsanguinity(person)
+        renderMasterClanKeystoneBadges(person)
+    }
+
+    private fun renderMasterClanKeystoneBadges(person: Person) {
+        val tree = currentTree
+        val dp = resources.displayMetrics.density
+        val info = if (tree != null && tree.isMergedClan() && allMembers.isNotEmpty()) {
+            com.example.btproject2.engine.MasterClanBridgeGuard.getKeystoneBadgeInfoForMember(
+                tree = tree,
+                members = allMembers,
+                personId = person.id
+            )
+        } else {
+            com.example.btproject2.engine.MasterClanBridgeGuard.KeystoneLinkInfo()
+        }
+
+        fun attachOrRemoveBadge(anchorRow: View?, show: Boolean, label: String) {
+            val parent = anchorRow?.parent as? android.view.ViewGroup ?: return
+            val existingTag = "${com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.KEYSTONE_BADGE_TAG}_${anchorRow.id}"
+            val existing = parent.findViewWithTag<View>(existingTag)
+            if (!show) {
+                if (existing != null) parent.removeView(existing)
+                return
+            }
+            if (existing != null) return
+            val idx = parent.indexOfChild(anchorRow)
+            val badge = com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.createKeystoneBadge(this, label).apply {
+                tag = existingTag
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = (14 * dp).toInt()
+                    topMargin = (2 * dp).toInt()
+                    bottomMargin = (6 * dp).toInt()
+                }
+            }
+            parent.addView(badge, idx + 1)
+        }
+
+        attachOrRemoveBadge(rowSpouse, info.bridgedSpouseIds.isNotEmpty(), "★ Original Clan Union · Marriage")
+        attachOrRemoveBadge(rowFather, info.bridgedFatherIds.isNotEmpty(), "★ Original Clan Union · Father")
+        attachOrRemoveBadge(rowMother, info.bridgedMotherIds.isNotEmpty(), "★ Original Clan Union · Mother")
+        attachOrRemoveBadge(findViewById(R.id.rowAdoptiveFather), info.bridgedAdoptiveFatherIds.isNotEmpty(), "★ Original Clan Union · Adoptive Father")
+        attachOrRemoveBadge(findViewById(R.id.rowAdoptiveMother), info.bridgedAdoptiveMotherIds.isNotEmpty(), "★ Original Clan Union · Adoptive Mother")
+        attachOrRemoveBadge(rowChildren, info.bridgedChildIds.isNotEmpty(), "★ Original Clan Union · Child")
+        attachOrRemoveBadge(tvFullName, info.isSharedRelativeAnchor, "★ Original Shared Relative Anchor")
     }
 
     private fun showSiblingsBreakdownDialog(
@@ -2043,6 +2092,22 @@ class MemberDetailActivity : AppCompatActivity() {
                         .show()
                     return
                 }
+                val bridgeBreakReplaceFather = com.example.btproject2.engine.MasterClanBridgeGuard.checkChangeParentSlot(
+                    tree = currentTree,
+                    currentMembers = allMembers,
+                    childId = person.id,
+                    isMother = false,
+                    isAdoptive = false,
+                    newParentId = selected.id
+                )
+                if (bridgeBreakReplaceFather != null) {
+                    com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                        activity = this,
+                        result = bridgeBreakReplaceFather,
+                        firestoreHelper = firestoreHelper
+                    )
+                    return
+                }
                 if (verifiedConsanguineous) {
                     firestoreHelper.updatePerson(personForCheck,
                         onSuccess = {
@@ -2123,9 +2188,25 @@ class MemberDetailActivity : AppCompatActivity() {
         sheet.allTreeMembers = allMembers
         sheet.candidates = partition.eligible.map { it.person }
         sheet.skipButtonLabel = if (!person.fatherId.isNullOrBlank()) "Remove Father" else "Cancel"
-        sheet.onMemberPicked = { picked ->
+        sheet.onMemberPicked = picked@{ picked ->
             if (picked == null) {
                 if (!person.fatherId.isNullOrBlank()) {
+                    val bridgeBreak = com.example.btproject2.engine.MasterClanBridgeGuard.checkChangeParentSlot(
+                        tree = currentTree,
+                        currentMembers = allMembers,
+                        childId = person.id,
+                        isMother = false,
+                        isAdoptive = false,
+                        newParentId = null
+                    )
+                    if (bridgeBreak != null) {
+                        com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                            activity = this,
+                            result = bridgeBreak,
+                            firestoreHelper = firestoreHelper
+                        )
+                        return@picked
+                    }
                     firestoreHelper.updateFather(person.id, null,
                         onSuccess = {
                             val currentUserId = authHelper.getCurrentUserId().orEmpty()
@@ -2221,6 +2302,22 @@ class MemberDetailActivity : AppCompatActivity() {
                         .show()
                     return
                 }
+                val bridgeBreakReplaceMother = com.example.btproject2.engine.MasterClanBridgeGuard.checkChangeParentSlot(
+                    tree = currentTree,
+                    currentMembers = allMembers,
+                    childId = person.id,
+                    isMother = true,
+                    isAdoptive = false,
+                    newParentId = selected.id
+                )
+                if (bridgeBreakReplaceMother != null) {
+                    com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                        activity = this,
+                        result = bridgeBreakReplaceMother,
+                        firestoreHelper = firestoreHelper
+                    )
+                    return
+                }
                 if (verifiedConsanguineous) {
                     firestoreHelper.updatePerson(personForCheck,
                         onSuccess = {
@@ -2300,9 +2397,25 @@ class MemberDetailActivity : AppCompatActivity() {
         sheet.allTreeMembers = allMembers
         sheet.candidates = partition.eligible.map { it.person }
         sheet.skipButtonLabel = if (!person.motherId.isNullOrBlank()) "Remove Mother" else "Cancel"
-        sheet.onMemberPicked = { picked ->
+        sheet.onMemberPicked = picked@{ picked ->
             if (picked == null) {
                 if (!person.motherId.isNullOrBlank()) {
+                    val bridgeBreak = com.example.btproject2.engine.MasterClanBridgeGuard.checkChangeParentSlot(
+                        tree = currentTree,
+                        currentMembers = allMembers,
+                        childId = person.id,
+                        isMother = true,
+                        isAdoptive = false,
+                        newParentId = null
+                    )
+                    if (bridgeBreak != null) {
+                        com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                            activity = this,
+                            result = bridgeBreak,
+                            firestoreHelper = firestoreHelper
+                        )
+                        return@picked
+                    }
                     firestoreHelper.updateMother(person.id, null,
                         onSuccess = {
                             val currentUserId = authHelper.getCurrentUserId().orEmpty()
@@ -2404,6 +2517,29 @@ class MemberDetailActivity : AppCompatActivity() {
                 return
             }
 
+            if (!person.spouseId.isNullOrBlank() && !FamilyLinkValidator.isSameId(person.spouseId, selected.id)) {
+                val origSpouseObj = allMembers.find { FamilyLinkValidator.isSameId(it.id, person.spouseId) }
+                val preservesFormer = person.maritalStatus.equals("Widowed", ignoreCase = true) ||
+                    person.maritalStatus.equals("Annulled", ignoreCase = true) ||
+                    person.maritalStatus.equals("Divorced", ignoreCase = true) ||
+                    (origSpouseObj != null && (!origSpouseObj.isLiving || origSpouseObj.deathDate.isNotBlank()))
+                val bridgeBreakReplaceSpouse = com.example.btproject2.engine.MasterClanBridgeGuard.checkEditMemberSave(
+                    tree = currentTree,
+                    currentMembers = allMembers,
+                    originalPerson = person,
+                    proposedPerson = person.copy(spouseId = selected.id, maritalStatus = "Married"),
+                    preservesExSpouseAsFormer = preservesFormer
+                )
+                if (bridgeBreakReplaceSpouse != null) {
+                    com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                        activity = this,
+                        result = bridgeBreakReplaceSpouse,
+                        firestoreHelper = firestoreHelper
+                    )
+                    return
+                }
+            }
+
             firestoreHelper.updateSpouse(person.id, selected.id, "Married",
                 onSuccess = {
                     val currentUserId = authHelper.getCurrentUserId().orEmpty()
@@ -2450,9 +2586,22 @@ class MemberDetailActivity : AppCompatActivity() {
                 launcher = addChildLauncher
             )
         }
-        sheet.onMemberPicked = { picked ->
+        sheet.onMemberPicked = picked@{ picked ->
             if (picked == null) {
                 if (!person.spouseId.isNullOrBlank()) {
+                    val bridgeBreak = com.example.btproject2.engine.MasterClanBridgeGuard.checkUnlinkSpouse(
+                        tree = currentTree,
+                        currentMembers = allMembers,
+                        personId = person.id
+                    )
+                    if (bridgeBreak != null) {
+                        com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                            activity = this,
+                            result = bridgeBreak,
+                            firestoreHelper = firestoreHelper
+                        )
+                        return@picked
+                    }
                     firestoreHelper.updateSpouse(person.id, null, "Single",
                         onSuccess = {
                             val currentUserId = authHelper.getCurrentUserId().orEmpty()
@@ -2701,6 +2850,23 @@ class MemberDetailActivity : AppCompatActivity() {
 
             if (toRemove.isEmpty() && toUpsert.isEmpty()) {
                 return@confirm
+            }
+
+            if (toRemove.isNotEmpty()) {
+                val bridgeBreakKids = com.example.btproject2.engine.MasterClanBridgeGuard.checkChildrenUnlink(
+                    tree = currentTree,
+                    currentMembers = allMembers,
+                    parentId = person.id,
+                    removedChildIds = toRemove.map { it.id }.toSet()
+                )
+                if (bridgeBreakKids != null) {
+                    com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                        activity = this,
+                        result = bridgeBreakKids,
+                        firestoreHelper = firestoreHelper
+                    )
+                    return@confirm
+                }
             }
 
             val treeMap = allMembers.associateBy { it.id }.toMutableMap()
@@ -3163,6 +3329,19 @@ class MemberDetailActivity : AppCompatActivity() {
         val targetId = p?.id?.takeIf { it.isNotBlank() } ?: personId
         if (targetId.isBlank()) {
             KinTraceAlert.show(this, "Cannot delete: Member ID not found")
+            return
+        }
+        val bridgeBreakDelete = com.example.btproject2.engine.MasterClanBridgeGuard.checkDeleteMember(
+            tree = currentTree,
+            currentMembers = allMembers,
+            targetPersonId = targetId
+        )
+        if (bridgeBreakDelete != null) {
+            com.example.btproject2.ui.dialogs.MasterClanBridgeBreakDialogHelper.showBridgeBreakSheet(
+                activity = this,
+                result = bridgeBreakDelete,
+                firestoreHelper = firestoreHelper
+            )
             return
         }
         val name = if (p != null) "${p.firstName} ${p.lastName}".trim().ifEmpty { "this member" } else "this member"

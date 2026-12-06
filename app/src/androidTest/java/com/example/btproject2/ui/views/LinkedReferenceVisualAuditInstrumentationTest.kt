@@ -388,4 +388,292 @@ class LinkedReferenceVisualAuditInstrumentationTest {
         }
         assertNotNull(File(outDir, "audit_bloodline_live_dark_midwave.png").takeIf { it.exists() && it.length() > 1000 })
     }
+
+    @Test
+    fun renderRealUnmarriedOjedaAndStressTestAudit_darkAndLight() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val ctx = inst.targetContext
+        val outDir = requireNotNull(ctx.getExternalFilesDir("visual_audit"))
+        outDir.mkdirs()
+
+        // Exact real-world Ojeda/Sapitan branch (Felvin & Rica UNMARRIED + Jocelyn S. cross-gen + DS solo + Lana sole + Felvin adopts Lana!)
+        val realOjedaUnmarried = listOf(
+            Person(id = "ro", firstName = "Rizaldy", lastName = "Ojeda Sr.", gender = "Male", birthDate = "1977", spouseId = "jsc"),
+            Person(id = "jsc", firstName = "Jocelyn S.", lastName = "Compuesto", gender = "Female", birthDate = "1977", spouseId = "ro"),
+            Person(id = "fs_dad", firstName = "Roberto", lastName = "Sapitan Sr.", gender = "Male", birthDate = "1975"),
+            Person(id = "rica", firstName = "Rica C.", lastName = "Ojeda", gender = "Female", birthDate = "2000", fatherId = "ro", motherId = "jsc"),
+            Person(id = "fs", firstName = "Felvin", lastName = "Sapitan", gender = "Male", birthDate = "1999", fatherId = "fs_dad"),
+            Person(id = "ds", firstName = "D.", lastName = "Sapitan", gender = "Male", birthDate = "2021", fatherId = "fs"),
+            Person(id = "poe", firstName = "Poe", lastName = "Sapitan", gender = "Male", birthDate = "2020", fatherId = "fs", motherId = "jsc"),
+            Person(id = "fos", firstName = "Felvin O.", lastName = "Sapitan", gender = "Male", birthDate = "2022", fatherId = "fs", motherId = "rica"),
+            Person(id = "so", firstName = "Sarah", lastName = "Ojeda", gender = "Female", birthDate = "2024", fatherId = "fs", motherId = "rica"),
+            Person(id = "los", firstName = "Lana O.", lastName = "Sapitan", gender = "Female", birthDate = "2023", motherId = "rica", adoptiveFatherId = "fs")
+        )
+
+        // Panelist Stress Test: 3 simultaneous RA 11642 adoptions + unmarried co-parents + cross-gen linked ref + solo kids!
+        val stressTree = listOf(
+            Person(id = "ro", firstName = "Rizaldy", lastName = "Ojeda Sr.", gender = "Male", birthDate = "1977", spouseId = "jsc"),
+            Person(id = "jsc", firstName = "Jocelyn S.", lastName = "Compuesto", gender = "Female", birthDate = "1977", spouseId = "ro"),
+            Person(id = "fs_dad", firstName = "Roberto", lastName = "Sapitan Sr.", gender = "Male", birthDate = "1975"),
+            Person(id = "rica", firstName = "Rica C.", lastName = "Ojeda", gender = "Female", birthDate = "2000", fatherId = "ro", motherId = "jsc"),
+            Person(id = "fs", firstName = "Felvin", lastName = "Sapitan", gender = "Male", birthDate = "1999", fatherId = "fs_dad"),
+            Person(id = "ds", firstName = "D.", lastName = "Sapitan", gender = "Male", birthDate = "2021", fatherId = "fs", adoptiveMotherId = "rica"),
+            Person(id = "poe", firstName = "Poe", lastName = "Sapitan", gender = "Male", birthDate = "2020", fatherId = "fs", motherId = "jsc"),
+            Person(id = "fos", firstName = "Felvin O.", lastName = "Sapitan", gender = "Male", birthDate = "2022", fatherId = "fs", motherId = "rica"),
+            Person(id = "so", firstName = "Sarah", lastName = "Ojeda", gender = "Female", birthDate = "2024", fatherId = "fs", motherId = "rica"),
+            Person(id = "los", firstName = "Lana O.", lastName = "Sapitan", gender = "Female", birthDate = "2023", motherId = "rica", adoptiveFatherId = "fs"),
+            Person(id = "ex", firstName = "Maya", lastName = "Ojeda", gender = "Female", birthDate = "2025", motherId = "rica", adoptiveFatherId = "fs")
+        )
+
+        var routedAdoptiveCount = 0
+        var stressAdoptiveCount = 0
+
+        inst.runOnMainSync {
+            val prevMode = ThemePreferences.getThemeMode(ctx)
+            try {
+                fun captureTree(family: List<Person>, dark: Boolean, filename: String, closeUpFile: String? = null): Int {
+                    ThemePreferences.setThemeMode(ctx, if (dark) ThemePreferences.THEME_DARK else ThemePreferences.THEME_LIGHT)
+                    val v = FamilyTreeView(ctx)
+                    if (dark) v.applyDarkPalette() else v.applyLightPalette()
+                    v.measure(
+                        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY)
+                    )
+                    v.layout(0, 0, 1080, 1600)
+                    v.setPersons(family)
+                    v.resetView()
+                    val bg = if (dark) Color.parseColor("#11100E") else Color.parseColor("#F5F2EB")
+                    saveBitmap(outDir, filename, renderTreeBitmap(v, bg))
+
+                    if (closeUpFile != null) {
+                        val scaleF = v.javaClass.getDeclaredField("scaleFactor").apply { isAccessible = true }
+                        scaleF.setFloat(v, 0.92f)
+                        saveBitmap(outDir, closeUpFile, renderTreeBitmap(v, bg))
+                    }
+                    @Suppress("UNCHECKED_CAST")
+                    val routed = readField(v, "precomputedRoutedAdoptives") as List<Any>
+                    return routed.size
+                }
+
+                routedAdoptiveCount = captureTree(realOjedaUnmarried, dark = true, filename = "audit_unmarried_90deg_dark.png", closeUpFile = "audit_unmarried_90deg_dark_closeup.png")
+                captureTree(realOjedaUnmarried, dark = false, filename = "audit_unmarried_90deg_light.png", closeUpFile = "audit_unmarried_90deg_light_closeup.png")
+
+                stressAdoptiveCount = captureTree(stressTree, dark = true, filename = "audit_stress_90deg_dark.png")
+                captureTree(stressTree, dark = false, filename = "audit_stress_90deg_light.png")
+            } finally {
+                ThemePreferences.setThemeMode(ctx, prevMode)
+            }
+        }
+
+        assertEquals("Real Ojeda unmarried tree must render 1 formal 90° stepped adoptive path", 1, routedAdoptiveCount)
+        assertEquals("Stress test tree must render 3 stacked 90° stepped adoptive paths", 3, stressAdoptiveCount)
+        assertNotNull(File(outDir, "audit_unmarried_90deg_dark.png").takeIf { it.exists() && it.length() > 1000 })
+        assertNotNull(File(outDir, "audit_unmarried_90deg_light.png").takeIf { it.exists() && it.length() > 1000 })
+        assertNotNull(File(outDir, "audit_stress_90deg_dark.png").takeIf { it.exists() && it.length() > 1000 })
+    }
+
+    @Test
+    fun renderUnifiedZeroOverlapAllScenarios_lightAndDark() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val ctx = inst.targetContext
+        val outDir = requireNotNull(ctx.getExternalFilesDir("visual_audit"))
+        outDir.mkdirs()
+
+        // Scenario A: Exact Live Bug Screenshot — Gen 1 Solid Bio Bus vs. Gen 2 Dashed Relative Adoption!
+        val relativeAdoptionGen1To2 = listOf(
+            Person(id = "ro", firstName = "Rizaldy", lastName = "Ojeda Sr.", gender = "Male", birthDate = "1977", spouseId = "jsc"),
+            Person(id = "jsc", firstName = "Jocelyn S.", lastName = "Compuesto", gender = "Female", birthDate = "1977", spouseId = "ro"),
+            Person(id = "uncle", firstName = "Juante C.", lastName = "Ojeda", gender = "Male", birthDate = "1998", fatherId = "ro", motherId = "jsc"),
+            Person(id = "rica", firstName = "Rica C.", lastName = "Ojeda", gender = "Female", birthDate = "2000", fatherId = "ro", motherId = "jsc"),
+            Person(id = "marco", firstName = "Marco", lastName = "Ojeda", gender = "Male", birthDate = "2002", fatherId = "ro", motherId = "jsc"),
+            Person(id = "c1", firstName = "Aldrin", lastName = "Ojeda", gender = "Male", birthDate = "2020", fatherId = "uncle"),
+            Person(id = "c2", firstName = "Bea", lastName = "Ojeda", gender = "Female", birthDate = "2021", motherId = "rica"),
+            Person(id = "niece", firstName = "Lana O.", lastName = "Ojeda", gender = "Female", birthDate = "2022", fatherId = "marco", adoptiveFatherId = "uncle"),
+            Person(id = "g4", firstName = "Baby", lastName = "Ojeda", gender = "Female", birthDate = "2025", motherId = "niece")
+        )
+
+        // Scenario B: Real Ojeda/Sapitan Unmarried + Jocelyn Linked Ref + Underneath 0-Crossing Bottom Highway (Felvin -> Lana!)
+        val ojedaUnderneathZeroCrossing = listOf(
+            Person(id = "ro", firstName = "Rizaldy", lastName = "Ojeda Sr.", gender = "Male", birthDate = "1977", spouseId = "jsc"),
+            Person(id = "jsc", firstName = "Jocelyn S.", lastName = "Compuesto", gender = "Female", birthDate = "1977", spouseId = "ro"),
+            Person(id = "fs_dad", firstName = "Roberto", lastName = "Sapitan Sr.", gender = "Male", birthDate = "1975"),
+            Person(id = "rica", firstName = "Rica C.", lastName = "Ojeda", gender = "Female", birthDate = "2000", fatherId = "ro", motherId = "jsc"),
+            Person(id = "fs", firstName = "Felvin", lastName = "Sapitan", gender = "Male", birthDate = "1999", fatherId = "fs_dad"),
+            Person(id = "ds", firstName = "D.", lastName = "Sapitan", gender = "Male", birthDate = "2021", fatherId = "fs"),
+            Person(id = "poe", firstName = "Poe", lastName = "Sapitan", gender = "Male", birthDate = "2020", fatherId = "fs", motherId = "jsc"),
+            Person(id = "fos", firstName = "Felvin O.", lastName = "Sapitan", gender = "Male", birthDate = "2022", fatherId = "fs", motherId = "rica"),
+            Person(id = "so", firstName = "Sarah", lastName = "Ojeda", gender = "Female", birthDate = "2024", fatherId = "fs", motherId = "rica"),
+            Person(id = "los", firstName = "Lana O.", lastName = "Sapitan", gender = "Female", birthDate = "2023", motherId = "rica", adoptiveFatherId = "fs")
+        )
+
+        // Scenario C: Ojeda/Sapitan + Gen 4 Grandchild Added -> Smart 3-Highway Auto-Switch to Unified Upper Highway!
+        val ojedaWithGen4 = ojedaUnderneathZeroCrossing + listOf(
+            Person(id = "g4_kid", firstName = "Liam", lastName = "Sapitan", gender = "Male", birthDate = "2026", motherId = "los")
+        )
+
+        // Scenario D: Grandparent Gen 1 -> Grandchild Gen 3 Skip Over Gen 2 + Same-Row Sibling Adoption!
+        val multiGenAndSameRow = listOf(
+            Person(id = "gp", firstName = "Eduardo", lastName = "Cruz", gender = "Male", birthDate = "1955", spouseId = "gm"),
+            Person(id = "gm", firstName = "Lucia", lastName = "Cruz", gender = "Female", birthDate = "1958", spouseId = "gp"),
+            Person(id = "s1", firstName = "Mateo", lastName = "Cruz", gender = "Male", birthDate = "1980", fatherId = "gp", motherId = "gm"),
+            Person(id = "s2", firstName = "Elena", lastName = "Cruz", gender = "Female", birthDate = "1983", fatherId = "gp", motherId = "gm"),
+            Person(id = "s3", firstName = "Sofia", lastName = "Cruz", gender = "Female", birthDate = "1996", fatherId = "gp", motherId = "gm", adoptiveFatherId = "s1"),
+            Person(id = "gc1", firstName = "Noel", lastName = "Cruz", gender = "Male", birthDate = "2008", fatherId = "s1"),
+            Person(id = "gc2", firstName = "Mina", lastName = "Cruz", gender = "Female", birthDate = "2010", motherId = "s2", adoptiveFatherId = "gp"),
+            Person(id = "g4x", firstName = "Theo", lastName = "Cruz", gender = "Male", birthDate = "2026", motherId = "gc2")
+        )
+
+        // Scenario E: Triple X-Crossing Adoptive Stress Test
+        val tripleXStress = listOf(
+            Person(id = "ro", firstName = "Rizaldy", lastName = "Ojeda Sr.", gender = "Male", birthDate = "1977", spouseId = "jsc"),
+            Person(id = "jsc", firstName = "Jocelyn S.", lastName = "Compuesto", gender = "Female", birthDate = "1977", spouseId = "ro"),
+            Person(id = "fs_dad", firstName = "Roberto", lastName = "Sapitan Sr.", gender = "Male", birthDate = "1975"),
+            Person(id = "rica", firstName = "Rica C.", lastName = "Ojeda", gender = "Female", birthDate = "2000", fatherId = "ro", motherId = "jsc"),
+            Person(id = "fs", firstName = "Felvin", lastName = "Sapitan", gender = "Male", birthDate = "1999", fatherId = "fs_dad"),
+            Person(id = "ds", firstName = "D.", lastName = "Sapitan", gender = "Male", birthDate = "2021", fatherId = "fs", adoptiveMotherId = "rica"),
+            Person(id = "poe", firstName = "Poe", lastName = "Sapitan", gender = "Male", birthDate = "2020", fatherId = "fs", motherId = "jsc"),
+            Person(id = "fos", firstName = "Felvin O.", lastName = "Sapitan", gender = "Male", birthDate = "2022", fatherId = "fs", motherId = "rica"),
+            Person(id = "so", firstName = "Sarah", lastName = "Ojeda", gender = "Female", birthDate = "2024", fatherId = "fs", motherId = "rica"),
+            Person(id = "los", firstName = "Lana O.", lastName = "Sapitan", gender = "Female", birthDate = "2023", motherId = "rica", adoptiveFatherId = "fs"),
+            Person(id = "ex", firstName = "Maya", lastName = "Ojeda", gender = "Female", birthDate = "2025", motherId = "rica", adoptiveFatherId = "fs")
+        )
+
+        val auditFailures = mutableListOf<String>()
+
+        inst.runOnMainSync {
+            val prevMode = ThemePreferences.getThemeMode(ctx)
+            try {
+                fun captureScenario(
+                    tag: String,
+                    persons: List<Person>,
+                    dark: Boolean,
+                    zoomCloseUp: Boolean = false
+                ) {
+                    ThemePreferences.setThemeMode(ctx, if (dark) ThemePreferences.THEME_DARK else ThemePreferences.THEME_LIGHT)
+                    val v = FamilyTreeView(ctx)
+                    if (dark) v.applyDarkPalette() else v.applyLightPalette()
+                    v.measure(
+                        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY)
+                    )
+                    v.layout(0, 0, 1080, 1600)
+                    v.setPersons(persons)
+                    v.resetView()
+                    val bg = if (dark) Color.parseColor("#11100E") else Color.parseColor("#F5F2EB")
+                    val themeSuffix = if (dark) "dark" else "light"
+                    saveBitmap(outDir, "unified_${tag}_${themeSuffix}.png", renderTreeBitmap(v, bg))
+
+                    val audit = v.getLastRoutingAudit()
+                    if (audit == null || !audit.isClean) {
+                        auditFailures.add(
+                            "[$tag/$themeSuffix] audit=$audit"
+                        )
+                    }
+
+                    if (zoomCloseUp) {
+                        val scaleF = v.javaClass.getDeclaredField("scaleFactor").apply { isAccessible = true }
+                        scaleF.setFloat(v, 1.05f)
+                        saveBitmap(outDir, "unified_${tag}_${themeSuffix}_closeup.png", renderTreeBitmap(v, bg))
+                    }
+                }
+
+                captureScenario("s1_relative_adopt", relativeAdoptionGen1To2, dark = false, zoomCloseUp = true)
+                captureScenario("s1_relative_adopt", relativeAdoptionGen1To2, dark = true, zoomCloseUp = true)
+
+                // Scenario B (BOTH Live Toggle States!):
+                //   s2b_ojeda_unfolded_minus -> "+2" OPEN ("−"): Center-anchored T-brackets + Flush Rim Upper Highway!
+                //   s2a_ojeda_folded_plus2   -> "+2" FOLDED ("+2"): 0-Crossing Underneath Bottom Highway + Solid Collar!
+                //   AND re-tap "+2" back to OPEN to verify the exact user click transition!
+                fun captureOjedaFoldToggleBothStates(dark: Boolean) {
+                    ThemePreferences.setThemeMode(ctx, if (dark) ThemePreferences.THEME_DARK else ThemePreferences.THEME_LIGHT)
+                    val v = FamilyTreeView(ctx)
+                    if (dark) v.applyDarkPalette() else v.applyLightPalette()
+                    v.measure(
+                        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY)
+                    )
+                    v.layout(0, 0, 1080, 1600)
+                    v.setPersons(ojedaUnderneathZeroCrossing)
+                    v.resetView()
+                    val bg = if (dark) Color.parseColor("#11100E") else Color.parseColor("#F5F2EB")
+                    val themeSuffix = if (dark) "dark" else "light"
+
+                    fun findUnmarriedFoldBubble(): Any {
+                        @Suppress("UNCHECKED_CAST")
+                        val unmList = readField(v, "precomputedUnmarriedUnions") as List<Any>
+                        val unm = unmList.first()
+                        val chipCx = readFloatField(unm, "chipCx")
+                        @Suppress("UNCHECKED_CAST")
+                        val bubbles = readField(v, "precomputedFoldBubbles") as List<Any>
+                        return bubbles.minBy { kotlin.math.abs(readFloatField(it, "cx") - chipCx) }
+                    }
+
+                    // Ensure we capture UNFOLDED ("−") first
+                    var fb = findUnmarriedFoldBubble()
+                    if (readField(fb, "isFolded") as Boolean) {
+                        val (fx, fy) = worldToScreen(v, readFloatField(fb, "cx"), readFloatField(fb, "cy"))
+                        invokeHandleTap(v, fx, fy)
+                        v.resetView()
+                    }
+                    saveBitmap(outDir, "unified_s2b_ojeda_unfolded_minus_${themeSuffix}.png", renderTreeBitmap(v, bg))
+                    v.getLastRoutingAudit().let { audit ->
+                        if (audit == null || !audit.isClean) auditFailures.add("[s2b_ojeda_unfolded_minus/$themeSuffix] audit=$audit")
+                    }
+                    val scaleF = v.javaClass.getDeclaredField("scaleFactor").apply { isAccessible = true }
+                    val prevScale = scaleF.getFloat(v)
+                    scaleF.setFloat(v, 1.05f)
+                    saveBitmap(outDir, "unified_s2b_ojeda_unfolded_minus_${themeSuffix}_closeup.png", renderTreeBitmap(v, bg))
+                    scaleF.setFloat(v, prevScale)
+
+                    // Tap "−" to FOLD into "+2"
+                    fb = findUnmarriedFoldBubble()
+                    val (fx1, fy1) = worldToScreen(v, readFloatField(fb, "cx"), readFloatField(fb, "cy"))
+                    invokeHandleTap(v, fx1, fy1)
+                    v.resetView()
+                    fb = findUnmarriedFoldBubble()
+                    if (!(readField(fb, "isFolded") as Boolean)) {
+                        auditFailures.add("[s2a_ojeda_folded_plus2/$themeSuffix] expected Unmarried union to fold to +2 after tap")
+                    }
+                    saveBitmap(outDir, "unified_s2a_ojeda_folded_plus2_${themeSuffix}.png", renderTreeBitmap(v, bg))
+                    v.getLastRoutingAudit().let { audit ->
+                        if (audit == null || !audit.isClean) auditFailures.add("[s2a_ojeda_folded_plus2/$themeSuffix] audit=$audit")
+                    }
+                    scaleF.setFloat(v, 1.05f)
+                    saveBitmap(outDir, "unified_s2a_ojeda_folded_plus2_${themeSuffix}_closeup.png", renderTreeBitmap(v, bg))
+                    scaleF.setFloat(v, prevScale)
+
+                    // Tap "+2" again to UNFOLD back open (exact user click flow!) and assert 100% clean!
+                    fb = findUnmarriedFoldBubble()
+                    val (fx2, fy2) = worldToScreen(v, readFloatField(fb, "cx"), readFloatField(fb, "cy"))
+                    invokeHandleTap(v, fx2, fy2)
+                    v.resetView()
+                    fb = findUnmarriedFoldBubble()
+                    if (readField(fb, "isFolded") as Boolean) {
+                        auditFailures.add("[s2b_reopen/$themeSuffix] expected Unmarried union to reopen after clicking +2")
+                    }
+                    v.getLastRoutingAudit().let { audit ->
+                        if (audit == null || !audit.isClean) auditFailures.add("[s2b_reopen/$themeSuffix] audit=$audit")
+                    }
+                }
+                captureOjedaFoldToggleBothStates(dark = false)
+                captureOjedaFoldToggleBothStates(dark = true)
+
+                captureScenario("s3_ojeda_gen4", ojedaWithGen4, dark = false, zoomCloseUp = true)
+                captureScenario("s3_ojeda_gen4", ojedaWithGen4, dark = true, zoomCloseUp = true)
+
+                captureScenario("s4_multigen_samerow", multiGenAndSameRow, dark = false, zoomCloseUp = false)
+                captureScenario("s4_multigen_samerow", multiGenAndSameRow, dark = true, zoomCloseUp = false)
+
+                captureScenario("s5_triple_x_stress", tripleXStress, dark = false, zoomCloseUp = true)
+                captureScenario("s5_triple_x_stress", tripleXStress, dark = true, zoomCloseUp = true)
+            } finally {
+                ThemePreferences.setThemeMode(ctx, prevMode)
+            }
+        }
+
+        assertTrue(
+            "Stage-6 Zero-Overlap Inspector found violations on REAL Android FamilyTreeView:\n${auditFailures.joinToString("\n")}",
+            auditFailures.isEmpty()
+        )
+    }
 }
