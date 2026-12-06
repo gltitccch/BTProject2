@@ -10,6 +10,7 @@ import android.view.ScaleGestureDetector
 import android.view.View
 import androidx.core.content.ContextCompat
 import com.example.btproject2.R
+import com.example.btproject2.engine.BloodlinePipeNetworkEngine
 import com.example.btproject2.engine.GenerationBloodlineExplorerEngine
 import com.example.btproject2.engine.GenerationBloodlineExplorerEngine.GenerationAnimatedEdge
 import com.example.btproject2.engine.GenerationBloodlineExplorerEngine.GenerationConsangUnion
@@ -18,6 +19,7 @@ import com.example.btproject2.engine.GenerationBloodlineExplorerEngine.Generatio
 import com.example.btproject2.engine.GenerationBloodlineExplorerEngine.ROW_PITCH_Y_DP
 import com.example.btproject2.engine.GenerationBloodlineExplorerEngine.RolePillTone
 import com.example.btproject2.engine.GenerationBloodlineExplorerEngine.TOP_Y_DP
+import com.example.btproject2.utils.CanvasCameraMath
 import com.example.btproject2.utils.DocumentHelper
 import com.example.btproject2.utils.ThemePreferences
 import kotlin.math.abs
@@ -110,10 +112,20 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
 
     private var preparedBaseEdges: List<PreparedBaseEdge> = emptyList()
     private var preparedConsangUnions: List<PreparedConsangUnion> = emptyList()
+    private var preparedDownwardWaves: List<BloodlinePipeNetworkEngine.DownwardWaveGroup> = emptyList()
+    private var preparedDownwardFullPaths: List<Path> = emptyList()
     private var preparedAnimEdges: List<PreparedAnimEdge> = emptyList()
     private var totalStages = 1
+
+    private fun hasAnyAnimatedWaves(): Boolean =
+        preparedDownwardWaves.isNotEmpty() || preparedAnimEdges.isNotEmpty()
     private var treeLeftPillX = 0f
     private var worldSpanW = 600f
+    private var worldSpanH = 480f
+    private var contentMinX = 0f
+    private var contentMaxX = 480f
+    private var contentMinY = 0f
+    private var contentMaxY = 400f
     private var privacyHideIdentityIds: Set<String> = emptySet()
     private var pendingRestartOnLayout = false
 
@@ -129,41 +141,87 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
     private val activeStageNodeXs = FloatArray(128)
     private val activeStageNodeYs = FloatArray(128)
     private val seenStageNodes = HashSet<String>(64)
+    private val frameOrbXs = FloatArray(128)
+    private val frameOrbYs = FloatArray(128)
+    private val frameOrbIsRed = BooleanArray(128)
 
-    // Gesture state
+    // Gesture state (multi-touch safe: active-pointer incremental tracking + post-pinch pan cooldown)
+    private var activePointerId = MotionEvent.INVALID_POINTER_ID
     private var isDragging = false
     private var didMoveBeyondSlop = false
-    private var downX = 0f
-    private var downY = 0f
-    private var downCamX = 0f
-    private var downCamY = 0f
+    private var tapStartX = 0f
+    private var tapStartY = 0f
+    private var lastTouchX = 0f
+    private var lastTouchY = 0f
+    private var isScaling = false
+    private var hadMultiTouchInGesture = false
+    private var lastScaleEndMs = 0L
+    private var lastFocusX = 0f
+    private var lastFocusY = 0f
     private val touchSlopPx = 8f * resources.displayMetrics.density
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-        override fun onScale(detector: ScaleGestureDetector): Boolean {
-            val sf = detector.scaleFactor
-            if (sf <= 0.01f) return false
-            if (cameraFollow) {
-                cameraFollow = false
-                onCameraFollowChanged?.invoke(false)
-            }
-            val focusWorldX = camX + detector.focusX * (camW / max(1f, width.toFloat()))
-            val focusWorldY = camY + detector.focusY * (camH / max(1f, height.toFloat()))
-            val aspect = getCanvasAspect()
-            val maxCamW = max(2400f, worldSpanW * 1.45f)
-            val newW = (camW / sf).coerceIn(210f, maxCamW)
-            val newH = newW / aspect
-            val fxFrac = detector.focusX / max(1f, width.toFloat())
-            val fyFrac = detector.focusY / max(1f, height.toFloat())
-            camW = newW
-            camH = newH
-            camX = focusWorldX - fxFrac * newW
-            camY = focusWorldY - fyFrac * newH
+        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+            isScaling = true
+            hadMultiTouchInGesture = true
+            isDragging = false
+            didMoveBeyondSlop = true
+            lastFocusX = detector.focusX
+            lastFocusY = detector.focusY
+            // Freeze any in-flight camera glide immediately so it never fights the user's fingers
             targetCamX = camX
             targetCamY = camY
             targetCamW = camW
             targetCamH = camH
+            if (cameraFollow) {
+                cameraFollow = false
+                userDisabledFollow = true
+                onCameraFollowChanged?.invoke(false)
+            }
+            return true
+        }
+
+        override fun onScale(detector: ScaleGestureDetector): Boolean {
+            if (width <= 0 || height <= 0) return false
+            if (cameraFollow) {
+                cameraFollow = false
+                userDisabledFollow = true
+                onCameraFollowChanged?.invoke(false)
+            }
+            val updated = CanvasCameraMath.applyWorldPinchZoom(
+                camera = CanvasCameraMath.WorldCamera(camX, camY, camW, camH),
+                viewWidth = width.toFloat(),
+                viewHeight = height.toFloat(),
+                prevFocusX = lastFocusX,
+                prevFocusY = lastFocusY,
+                focusX = detector.focusX,
+                focusY = detector.focusY,
+                rawScaleFactor = detector.scaleFactor,
+                minCamW = 190f,
+                maxCamW = computeMaxCamW(),
+                contentMinX = contentMinX,
+                contentMaxX = contentMaxX,
+                contentMinY = contentMinY,
+                contentMaxY = contentMaxY,
+                padWorldX = 96f,
+                padWorldY = 96f
+            )
+            camX = updated.x
+            camY = updated.y
+            camW = updated.w
+            camH = updated.h
+            targetCamX = camX
+            targetCamY = camY
+            targetCamW = camW
+            targetCamH = camH
+            lastFocusX = detector.focusX
+            lastFocusY = detector.focusY
             invalidate()
             return true
+        }
+
+        override fun onScaleEnd(detector: ScaleGestureDetector) {
+            isScaling = false
+            lastScaleEndMs = SystemClock.uptimeMillis()
         }
     })
 
@@ -227,7 +285,7 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
             lastFrameWallMs = now
 
             val st = state
-            if (isPlaying && st != null && preparedAnimEdges.isNotEmpty()) {
+            if (isPlaying && st != null && hasAnyAnimatedWaves()) {
                 val baseDur = max(1700f, totalStages * 1150f)
                 animProgress = min(1f, animProgress + (dt * playSpeed) / baseDur)
                 updateAnimationFrameState(st, animProgress)
@@ -250,6 +308,7 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
     }
 
     init {
+        scaleDetector.isQuickScaleEnabled = false
         refreshThemeColors()
     }
 
@@ -348,7 +407,7 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
         if (width <= 0 || height <= 0) {
             // Defer initial camera framing until view is measured with its real aspect ratio (zero Frame-1 jump!)
             pendingRestartOnLayout = restartAnimation
-            animProgress = if (restartAnimation && preparedAnimEdges.isNotEmpty()) 0f else 1f
+            animProgress = if (restartAnimation && hasAnyAnimatedWaves()) 0f else 1f
             isPlaying = false
             post {
                 if (state === newState && width > 0 && height > 0) {
@@ -364,7 +423,7 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
     }
 
     private fun applyStateAfterLayout(newState: GenerationExplorerState, restartAnimation: Boolean) {
-        if (preparedAnimEdges.isEmpty()) {
+        if (!hasAnyAnimatedWaves()) {
             animProgress = 1f
             isPlaying = false
             haloAlphaById.clear()
@@ -403,7 +462,7 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
 
     fun startAnimation(isReplay: Boolean = true) {
         val st = state ?: return
-        if (preparedAnimEdges.isEmpty()) return
+        if (!hasAnyAnimatedWaves()) return
         stopLoop()
 
         if (!userDisabledFollow) {
@@ -445,7 +504,7 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
 
     fun togglePlayPause() {
         val st = state ?: return
-        if (preparedAnimEdges.isEmpty()) return
+        if (!hasAnyAnimatedWaves()) return
         if (animProgress >= 0.995f) {
             startAnimation(isReplay = true)
         } else {
@@ -477,7 +536,7 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
 
     fun scrubTo(fraction: Float) {
         val st = state ?: return
-        if (preparedAnimEdges.isEmpty()) return
+        if (!hasAnyAnimatedWaves()) return
         isPlaying = false
         animProgress = fraction.coerceIn(0f, 1f)
         updateAnimationFrameState(st, animProgress)
@@ -493,7 +552,7 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
         userDisabledFollow = !cameraFollow
         onCameraFollowChanged?.invoke(cameraFollow)
         if (cameraFollow) {
-            if (animProgress >= 0.99f && preparedAnimEdges.isNotEmpty()) {
+            if (animProgress >= 0.99f && hasAnyAnimatedWaves()) {
                 startAnimation(isReplay = true)
             } else {
                 updateAnimationFrameState(st, animProgress)
@@ -519,21 +578,56 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
         invalidate()
     }
 
+    private fun computeMaxCamW(): Float {
+        val aspect = getCanvasAspect()
+        return max(560f, max(worldSpanW * 1.35f, worldSpanH * aspect * 1.35f))
+    }
+
+    private fun clampCurrentCamera() {
+        val clamped = CanvasCameraMath.clampWorldCamera(
+            camera = CanvasCameraMath.WorldCamera(camX, camY, camW, camH),
+            contentMinX = contentMinX,
+            contentMaxX = contentMaxX,
+            contentMinY = contentMinY,
+            contentMaxY = contentMaxY,
+            padWorldX = 96f,
+            padWorldY = 96f
+        )
+        camX = clamped.x
+        camY = clamped.y
+        targetCamX = camX
+        targetCamY = camY
+    }
+
     fun zoomBy(factor: Float) {
         if (cameraFollow) {
             cameraFollow = false
+            userDisabledFollow = true
             onCameraFollowChanged?.invoke(false)
         }
         val cx = targetCamX + targetCamW / 2f
         val cy = targetCamY + targetCamH / 2f
         val aspect = getCanvasAspect()
-        val maxCamW = max(2400f, worldSpanW * 1.45f)
-        val newW = (targetCamW * factor).coerceIn(210f, maxCamW)
+        val newW = (targetCamW * factor).coerceIn(190f, computeMaxCamW())
         val newH = newW / aspect
-        targetCamX = cx - newW / 2f
-        targetCamY = cy - newH / 2f
-        targetCamW = newW
-        targetCamH = newH
+        val clamped = CanvasCameraMath.clampWorldCamera(
+            camera = CanvasCameraMath.WorldCamera(
+                x = cx - newW / 2f,
+                y = cy - newH / 2f,
+                w = newW,
+                h = newH
+            ),
+            contentMinX = contentMinX,
+            contentMaxX = contentMaxX,
+            contentMinY = contentMinY,
+            contentMaxY = contentMaxY,
+            padWorldX = 96f,
+            padWorldY = 96f
+        )
+        targetCamX = clamped.x
+        targetCamY = clamped.y
+        targetCamW = clamped.w
+        targetCamH = clamped.h
         lastFrameWallMs = SystemClock.uptimeMillis()
         scheduleNextFrame()
         invalidate()
@@ -578,17 +672,15 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
     private fun rebuildPreparedGeometry(st: GenerationExplorerState) {
         val minX = st.nodes.minOfOrNull { it.x } ?: 0f
         val maxX = st.nodes.maxOfOrNull { it.x } ?: 480f
+        val minY = st.nodes.minOfOrNull { it.y } ?: 0f
+        val maxY = (st.nodes.maxOfOrNull { it.y } ?: 320f) + 46f
+        contentMinX = minX
+        contentMaxX = maxX
+        contentMinY = minY
+        contentMaxY = maxY
         treeLeftPillX = minX - 68f
-        worldSpanW = max(480f, (maxX - minX) + 220f)
-
-        fun coupleCenterForParents(personId: String, allowedParentIds: List<String>? = null): Pair<Float, Float>? {
-            val bar = st.coupleBars.firstOrNull { it.leftId == personId || it.rightId == personId } ?: return null
-            val partnerId = if (bar.leftId == personId) bar.rightId else bar.leftId
-            if (allowedParentIds != null && !allowedParentIds.contains(partnerId)) return null
-            val n1 = st.nodesById[bar.leftId] ?: return null
-            val n2 = st.nodesById[bar.rightId] ?: return null
-            return ((n1.x + n2.x) / 2f) to (n1.y + 12f)
-        }
+        worldSpanW = max(360f, (maxX - minX) + 220f)
+        worldSpanH = max(320f, (maxY - minY) + 220f)
 
         fun buildCleanOrthogonalPath(rawPts: List<Pair<Float, Float>>, cornerR: Float = 11f): Path {
             val dedup = ArrayList<Pair<Float, Float>>(rawPts.size)
@@ -642,374 +734,128 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
             return p
         }
 
-        // Collect existing normal vertical stems & horizontal bus bars on the Trace canvas so
-        // cross-generation Pedigree Collapse lines route cleanly without cutting across couple heart stems!
-        val traceVerticalStems = ArrayList<com.example.btproject2.engine.TreeGridLayoutEngine.VerticalStemObstacle>()
-        val traceHorizontalBars = ArrayList<com.example.btproject2.engine.TreeGridLayoutEngine.HorizontalBarObstacle>()
-        for (be in st.baseEdges) {
-            val child = st.nodesById[be.childId] ?: continue
-            if (child.isVerifiedConsanguineousBirth) continue
-            val p0Id = be.parentIds.firstOrNull() ?: continue
-            val p0 = st.nodesById[p0Id] ?: continue
-            val cc = coupleCenterForParents(p0Id, be.parentIds)
-            val ey = child.y - topPillClearY
-            if (cc != null) {
-                val busY = (p0.y + captionClearY + ey) / 2f
-                traceVerticalStems.add(
-                    com.example.btproject2.engine.TreeGridLayoutEngine.VerticalStemObstacle(
-                        x = cc.first,
-                        minY = min(cc.second, busY),
-                        maxY = max(cc.second, busY)
-                    )
-                )
-                if (abs(child.x - cc.first) > 1f) {
-                    traceHorizontalBars.add(
-                        com.example.btproject2.engine.TreeGridLayoutEngine.HorizontalBarObstacle(
-                            minX = min(cc.first, child.x),
-                            maxX = max(cc.first, child.x),
-                            y = busY
-                        )
-                    )
-                }
-                traceVerticalStems.add(
-                    com.example.btproject2.engine.TreeGridLayoutEngine.VerticalStemObstacle(
-                        x = child.x,
-                        minY = min(busY, ey),
-                        maxY = max(busY, ey)
-                    )
-                )
-            } else {
-                for (pid in be.parentIds) {
-                    val pNode = st.nodesById[pid] ?: continue
-                    val sy = pNode.y + captionClearY
-                    val busY = (sy + ey) / 2f
-                    traceVerticalStems.add(
-                        com.example.btproject2.engine.TreeGridLayoutEngine.VerticalStemObstacle(
-                            x = pNode.x,
-                            minY = min(sy, busY),
-                            maxY = max(sy, busY)
-                        )
-                    )
-                    if (abs(child.x - pNode.x) > 1f) {
-                        traceHorizontalBars.add(
-                            com.example.btproject2.engine.TreeGridLayoutEngine.HorizontalBarObstacle(
-                                minX = min(pNode.x, child.x),
-                                maxX = max(pNode.x, child.x),
-                                y = busY
-                            )
-                        )
-                    }
-                    traceVerticalStems.add(
-                        com.example.btproject2.engine.TreeGridLayoutEngine.VerticalStemObstacle(
-                            x = child.x,
-                            minY = min(busY, ey),
-                            maxY = max(busY, ey)
-                        )
-                    )
-                }
-            }
-        }
+        fun buildPipePtsPath(pts: List<BloodlinePipeNetworkEngine.PipePoint>, cornerR: Float = 11f): Path =
+            buildCleanOrthogonalPath(pts.map { it.x to it.y }, cornerR)
 
-        fun safeCrossGenBusY(
-            parentGen: Int,
-            childGen: Int,
-            startY: Float,
-            endY: Float
-        ): Float {
-            val maxIntermediateBottomY = if (childGen > parentGen + 1) {
-                st.nodes
-                    .filter { it.treeGen in (parentGen + 1) until childGen }
-                    .maxOfOrNull { it.y + captionClearY }
-            } else {
-                null
-            }
-            return com.example.btproject2.engine.TreeGridLayoutEngine.computeSafeCrossGenBusY(
-                startY = startY,
-                endY = endY,
-                maxIntermediateBottomY = maxIntermediateBottomY,
-                topMargin = 14f,
-                bottomMargin = 14f
-            )
-        }
+        // Build ONE single-source-of-truth pipe network (true parent-source grouping, automatic
+        // multi-lane highway stacking, zero self-collision loops, and physics-synced junction waves!)
+        val network = BloodlinePipeNetworkEngine.buildNetwork(
+            st = st,
+            medR = medR,
+            captionClearY = captionClearY,
+            topPillClearY = topPillClearY
+        )
 
-        fun pickClearCorridorX(
-            farX: Float,
-            farStartY: Float,
-            targetX: Float,
-            barY: Float,
-            fromGen: Int,
-            toGen: Int
-        ): com.example.btproject2.engine.TreeGridLayoutEngine.CorridorRouteResult {
-            val blockingXs = if (toGen > fromGen + 1) {
-                st.nodes.filter { it.treeGen in (fromGen + 1) until toGen }.map { it.x }
-            } else {
-                emptyList()
-            }
-            return com.example.btproject2.engine.TreeGridLayoutEngine.pickObstacleAwareCorridor(
-                farX = farX,
-                farStartY = farStartY,
-                targetX = targetX,
-                barY = barY,
-                blockingNodeXs = blockingXs,
-                verticalStems = traceVerticalStems,
-                horizontalBars = traceHorizontalBars,
-                nodeClearance = 48f,
-                stemClearance = 16f,
-                outerPad = 62f,
-                preferredJogY = farStartY + 14f
-            )
-        }
-
-        // Official NSGC Consanguineous Unions (Double Parallel Solid Red Line ══)
-        val railHalfGap = 2.6f
-        val consangList = ArrayList<PreparedConsangUnion>(st.consanguineousUnions.size)
-        val consangByChildId = HashMap<String, PreparedConsangUnion>(st.consanguineousUnions.size)
-        st.consanguineousUnions.forEachIndexed { idx, cu ->
-            val child = st.nodesById[cu.childId] ?: return@forEachIndexed
-            val closeP = st.nodesById[cu.closeParentId] ?: return@forEachIndexed
-            val farP = st.nodesById[cu.farParentId] ?: return@forEachIndexed
-
-            val ey = child.y - topPillClearY
-            val minPX = min(closeP.x, farP.x)
-            val maxPX = max(closeP.x, farP.x)
-            val hasNodeBetweenSameRow = cu.isSameGenParents && st.nodes.any { n ->
-                n.treeGen == closeP.treeGen &&
-                    n.person.id != cu.closeParentId &&
-                    n.person.id != cu.farParentId &&
-                    n.x > minPX + 4f && n.x < maxPX - 4f
-            }
-            val isHorizontalAdjacent = cu.isSameGenParents && !hasNodeBetweenSameRow && (maxPX - minPX) <= 165f
-
-            val prepared = if (isHorizontalAdjacent) {
-                val barY = (closeP.y + farP.y) / 2f
-                val barMinX = minPX + medR + 4f
-                val barMaxX = maxPX - medR - 4f
-                val midX = (barMinX + barMaxX) / 2f
-                val stepY = ((closeP.y + captionClearY + ey) / 2f).coerceIn(barY + 20f, max(barY + 20f, ey - 10f))
-                val descentPath = if (abs(midX - child.x) < 2f) {
-                    buildCleanOrthogonalPath(listOf(midX to (barY + railHalfGap), child.x to ey))
-                } else {
-                    buildCleanOrthogonalPath(
-                        listOf(midX to (barY + railHalfGap), midX to stepY, child.x to stepY, child.x to ey)
-                    )
-                }
+        // 1. Official NSGC Double Parallel Solid Red Unions (══)
+        val consangList = ArrayList<PreparedConsangUnion>(network.consangUnions.size)
+        for (cu in network.consangUnions) {
+            consangList.add(
                 PreparedConsangUnion(
-                    union = cu,
-                    isHorizontalAdjacent = true,
-                    farDropPath = Path(),
-                    closeDropPath = Path(),
-                    barMinX = barMinX,
-                    barMaxX = barMaxX,
-                    barY = barY,
-                    descentPath = descentPath,
-                    corridorX = farP.x,
-                    farOriginX = farP.x,
-                    jogY = barY
+                    union = cu.union,
+                    isHorizontalAdjacent = cu.isHorizontalAdjacent,
+                    farDropPath = buildPipePtsPath(cu.farDropPoints),
+                    closeDropPath = buildPipePtsPath(cu.closeDropPoints),
+                    barMinX = cu.barMinX,
+                    barMaxX = cu.barMaxX,
+                    barY = cu.barY,
+                    descentPath = buildPipePtsPath(cu.descentPoints),
+                    corridorX = cu.corridorX,
+                    farOriginX = cu.farOriginX,
+                    jogY = cu.jogY,
+                    overpassCrossings = cu.overpassCrossings.map { it.x to it.y }
                 )
-            } else {
-                val closeStartY = closeP.y + captionClearY
-                val farStartY = farP.y + captionClearY
-                val laneNudge = (idx % 3) * 6f
-                val safeBaseBarY = safeCrossGenBusY(closeP.treeGen, child.treeGen, closeStartY, ey)
-                val barY = (safeBaseBarY + laneNudge)
-                    .coerceIn(closeStartY + 12f, max(closeStartY + 12f, ey - 12f))
-                val route = if (cu.isSameGenParents) {
-                    com.example.btproject2.engine.TreeGridLayoutEngine.CorridorRouteResult(
-                        corridorX = farP.x,
-                        jogY = farStartY + 12f,
-                        crossedHorizontalBars = emptyList()
-                    )
-                } else {
-                    pickClearCorridorX(farP.x, farStartY, child.x, barY - railHalfGap, farP.treeGen, child.treeGen)
-                }
-                val corridorX = route.corridorX
-                val jogY = route.jogY
-                // If a normal brown solo stem also exits at farP.x, shift the red exit cleanly beside it
-                // so the red Pedigree Collapse stem never starts underneath the brown stem!
-                val hasSoloBrownStemAtFar = traceVerticalStems.any { s ->
-                    abs(s.x - farP.x) < 4f && s.minY <= farStartY + 20f && s.maxY >= farStartY - 4f
-                }
-                val farOriginX = if (hasSoloBrownStemAtFar && abs(corridorX - farP.x) >= 4f) {
-                    if (corridorX < farP.x) farP.x - 10f else farP.x + 10f
-                } else {
-                    farP.x
-                }
-                val farDropPts = if (abs(corridorX - farOriginX) < 2f) {
-                    listOf(farOriginX to farStartY, farOriginX to (barY - railHalfGap))
-                } else {
-                    listOf(
-                        farOriginX to farStartY,
-                        farOriginX to jogY,
-                        corridorX to jogY,
-                        corridorX to (barY - railHalfGap)
-                    )
-                }
-                val farDropPath = buildCleanOrthogonalPath(farDropPts)
-                val closeDropPath = buildCleanOrthogonalPath(
-                    listOf(closeP.x to closeStartY, closeP.x to (barY - railHalfGap))
-                )
-                val barMinX = min(corridorX, min(closeP.x, child.x))
-                val barMaxX = max(corridorX, max(closeP.x, child.x))
-                val descentPath = buildCleanOrthogonalPath(
-                    listOf(child.x to (barY + railHalfGap), child.x to ey)
-                )
-                PreparedConsangUnion(
-                    union = cu,
-                    isHorizontalAdjacent = false,
-                    farDropPath = farDropPath,
-                    closeDropPath = closeDropPath,
-                    barMinX = barMinX,
-                    barMaxX = barMaxX,
-                    barY = barY,
-                    descentPath = descentPath,
-                    corridorX = corridorX,
-                    farOriginX = farOriginX,
-                    jogY = jogY,
-                    overpassCrossings = route.crossedHorizontalBars.map { corridorX to it.y }
-                )
-            }
-            consangList.add(prepared)
-            consangByChildId[cu.childId] = prepared
+            )
         }
         preparedConsangUnions = consangList
 
-        // Base orthogonal rounded-elbow bus paths:
-        // - Skips children rendered by the NSGC Double Red Line (══) layer above.
-        // - When parents are NOT a married ♥ couple bar, draws a clean solid biological line for EVERY visible parent!
-        val baseList = ArrayList<PreparedBaseEdge>(st.baseEdges.size)
-        for (be in st.baseEdges) {
-            if (consangByChildId.containsKey(be.childId)) continue
-            val child = st.nodesById[be.childId] ?: continue
-            val p0Id = be.parentIds.firstOrNull() ?: continue
-            val p0 = st.nodesById[p0Id] ?: continue
-            val cc = coupleCenterForParents(p0Id, be.parentIds)
-            val ex = child.x
-            val ey = child.y - topPillClearY
-            if (cc != null) {
-                val busY = safeCrossGenBusY(p0.treeGen, child.treeGen, p0.y + captionClearY, ey)
-                baseList.add(PreparedBaseEdge(makeBusPath(cc.first, cc.second, ex, ey, busY), be.isActive, child.isVerifiedConsanguineousBirth))
-            } else {
-                for (pid in be.parentIds) {
-                    val pNode = st.nodesById[pid] ?: continue
-                    val sx = pNode.x
-                    val sy = pNode.y + captionClearY
-                    val busY = safeCrossGenBusY(pNode.treeGen, child.treeGen, sy, ey)
-                    val route = pickClearCorridorX(sx, sy, ex, busY, pNode.treeGen, child.treeGen)
-                    val corridorX = route.corridorX
-                    val path = if (abs(corridorX - sx) < 2f) {
-                        makeBusPath(sx, sy, ex, ey, busY)
-                    } else {
-                        val jogY = route.jogY
-                        buildCleanOrthogonalPath(listOf(sx to sy, sx to jogY, corridorX to jogY, corridorX to busY, ex to busY, ex to ey))
+        // 2. Resting Base Pipes: each FamilyPipeGroup builds ONE connected non-overlapping pipe tree
+        //    (1 trunk + 1 horizontal spine + N crisp child drops — zero duplicate overdraw!)
+        fun buildFamilyGroupPath(srcX: Float, srcY: Float, busY: Float, childDrops: List<BloodlinePipeNetworkEngine.ChildDrop>): Path {
+            val path = Path()
+            if (childDrops.size == 1) {
+                val d = childDrops.first()
+                path.set(makeBusPath(srcX, srcY, d.x, d.topY, busY))
+            } else if (childDrops.isNotEmpty()) {
+                // Single vertical parent trunk (drawn ONCE!)
+                path.moveTo(srcX, srcY)
+                path.lineTo(srcX, busY)
+
+                // Single horizontal spine with smooth rounded outer corners (drawn ONCE!)
+                val leftMost = childDrops.first()
+                val rightMost = childDrops.last()
+                val spineStartX = min(srcX, leftMost.x)
+                val spineEndX = max(srcX, rightMost.x)
+                val rLeft = if (abs(leftMost.x - spineStartX) < 1f && spineEndX - spineStartX > 4f) {
+                    min(10f, min((spineEndX - spineStartX) * 0.4f, abs(leftMost.topY - busY) * 0.4f))
+                } else 0f
+                val rRight = if (abs(rightMost.x - spineEndX) < 1f && spineEndX - spineStartX > 4f) {
+                    min(10f, min((spineEndX - spineStartX) * 0.4f, abs(rightMost.topY - busY) * 0.4f))
+                } else 0f
+
+                if (rLeft > 1f) {
+                    path.moveTo(leftMost.x, leftMost.topY)
+                    path.lineTo(leftMost.x, busY + rLeft)
+                    path.quadTo(leftMost.x, busY, leftMost.x + rLeft, busY)
+                } else {
+                    path.moveTo(spineStartX, busY)
+                }
+                if (rRight > 1f) {
+                    path.lineTo(rightMost.x - rRight, busY)
+                    path.quadTo(rightMost.x, busY, rightMost.x, busY + rRight)
+                    path.lineTo(rightMost.x, rightMost.topY)
+                } else {
+                    path.lineTo(spineEndX, busY)
+                }
+
+                // Interior child drops (plus any outer drop whose corner wasn't rounded above)
+                for (d in childDrops) {
+                    val alreadyDrawnLeft = (d === leftMost && rLeft > 1f)
+                    val alreadyDrawnRight = (d === rightMost && rRight > 1f)
+                    if (!alreadyDrawnLeft && !alreadyDrawnRight) {
+                        path.moveTo(d.x, busY)
+                        path.lineTo(d.x, d.topY)
                     }
-                    val crossings = if (abs(corridorX - sx) >= 2f) {
-                        route.crossedHorizontalBars.map { corridorX to it.y }
-                    } else {
-                        emptyList()
-                    }
-                    baseList.add(PreparedBaseEdge(path, be.isActive, child.isVerifiedConsanguineousBirth, crossings))
                 }
             }
+            return path
+        }
+
+        val baseList = ArrayList<PreparedBaseEdge>(network.familyGroups.size + network.crossGenPipes.size)
+        for (grp in network.familyGroups) {
+            baseList.add(
+                PreparedBaseEdge(
+                    path = buildFamilyGroupPath(grp.srcX, grp.srcY, grp.busY, grp.childDrops),
+                    isActive = grp.isActive,
+                    isConsanguineous = grp.isConsanguineous,
+                    overpassCrossings = grp.overpassCrossings.map { it.x to it.y }
+                )
+            )
+        }
+        for (xp in network.crossGenPipes) {
+            baseList.add(
+                PreparedBaseEdge(
+                    path = buildPipePtsPath(xp.points),
+                    isActive = xp.isActive,
+                    isConsanguineous = xp.isConsanguineous,
+                    overpassCrossings = xp.overpassCrossings.map { it.x to it.y }
+                )
+            )
         }
         preparedBaseEdges = baseList
 
-        // Animated bloodline paths + PathMeasures (routing consanguineous edges cleanly along the NSGC corridor!)
-        val animList = ArrayList<PreparedAnimEdge>(st.animatedEdges.size)
-        for (ae in st.animatedEdges) {
-            val u = st.nodesById[ae.uId] ?: continue
-            val v = st.nodesById[ae.vId] ?: continue
-            val consangGeom = if (ae.isDownward) consangByChildId[ae.vId] else consangByChildId[ae.uId]
-            val path = if (consangGeom != null) {
-                val child = if (ae.isDownward) v else u
-                val parent = if (ae.isDownward) u else v
-                val ey = child.y - topPillClearY
-                val ptsDown: List<Pair<Float, Float>> = if (consangGeom.isHorizontalAdjacent) {
-                    val midX = (consangGeom.barMinX + consangGeom.barMaxX) / 2f
-                    val barY = consangGeom.barY
-                    val stepY = ((parent.y + captionClearY + ey) / 2f).coerceIn(barY + 20f, max(barY + 20f, ey - 10f))
-                    val startX = if (parent.x < midX) parent.x + medR + 4f else parent.x - medR - 4f
-                    if (abs(midX - child.x) < 2f) {
-                        listOf(startX to barY, midX to barY, child.x to ey)
-                    } else {
-                        listOf(startX to barY, midX to barY, midX to stepY, child.x to stepY, child.x to ey)
-                    }
-                } else {
-                    val pStartY = parent.y + captionClearY
-                    val barY = consangGeom.barY
-                    val isFar = parent.person.id == consangGeom.union.farParentId
-                    val originX = if (isFar && consangGeom.farOriginX != 0f) consangGeom.farOriginX else parent.x
-                    if (isFar && abs(consangGeom.corridorX - originX) >= 2f) {
-                        val jogY = if (consangGeom.jogY > 0f) consangGeom.jogY else min(barY - 14f, pStartY + 14f)
-                        listOf(
-                            originX to pStartY,
-                            originX to jogY,
-                            consangGeom.corridorX to jogY,
-                            consangGeom.corridorX to barY,
-                            child.x to barY,
-                            child.x to ey
-                        )
-                    } else {
-                        listOf(
-                            originX to pStartY,
-                            originX to barY,
-                            child.x to barY,
-                            child.x to ey
-                        )
-                    }
-                }
-                buildCleanOrthogonalPath(if (ae.isDownward) ptsDown else ptsDown.reversed())
-            } else if (ae.isDownward) {
-                val cc = if (ae.useCoupleCenter) coupleCenterForParents(ae.uId, null) else null
-                val sx = cc?.first ?: u.x
-                val sy = cc?.second ?: (u.y + captionClearY)
-                val ex = v.x
-                val ey = v.y - topPillClearY
-                val busY = safeCrossGenBusY(u.treeGen, v.treeGen, u.y + captionClearY, ey)
-                val route = if (cc != null) null else pickClearCorridorX(sx, sy, ex, busY, u.treeGen, v.treeGen)
-                val corridorX = route?.corridorX ?: sx
-                if (abs(corridorX - sx) < 2f) {
-                    makeBusPath(sx, sy, ex, ey, busY)
-                } else {
-                    val jogY = route?.jogY ?: min(busY - 10f, sy + 14f)
-                    buildCleanOrthogonalPath(listOf(sx to sy, sx to jogY, corridorX to jogY, corridorX to busY, ex to busY, ex to ey))
-                }
-            } else {
-                val cc = if (ae.useCoupleCenter) coupleCenterForParents(ae.vId, null) else null
-                val sx = u.x
-                val sy = u.y - topPillClearY
-                val ex = cc?.first ?: v.x
-                val ey = cc?.second ?: (v.y + captionClearY)
-                val busY = safeCrossGenBusY(v.treeGen, u.treeGen, v.y + captionClearY, sy)
-                if (cc != null && ae.partnerToLightId == null) {
-                    // Single-parent upward trace through a married couple: ride the EXACT original ♥ pipe
-                    // up to the heart (cc.first, v.y) and then turn smoothly along the marriage bar directly
-                    // into the highlighted parent's circle (zero duplicate ghost lines!).
-                    val parentEdgeX = if (v.x < cc.first) v.x + medR + 2f else v.x - medR - 2f
-                    buildCleanOrthogonalPath(
-                        listOf(
-                            sx to sy,
-                            sx to busY,
-                            cc.first to busY,
-                            cc.first to v.y,
-                            parentEdgeX to v.y
-                        )
-                    )
-                } else {
-                    val route = if (cc != null) null else pickClearCorridorX(ex, ey, sx, busY, v.treeGen, u.treeGen)
-                    val corridorX = route?.corridorX ?: ex
-                    if (abs(corridorX - ex) < 2f) {
-                        makeBusPath(sx, sy, ex, ey, busY)
-                    } else {
-                        val jogY = route?.jogY ?: min(busY - 10f, ey + 14f)
-                        buildCleanOrthogonalPath(listOf(sx to sy, sx to busY, corridorX to busY, corridorX to jogY, ex to jogY, ex to ey))
-                    }
-                }
-            }
+        // 3. Physics-Synced Downward Junction Wave Groups + Exact Upward / Cross-Gen / NSGC Polyline Waves
+        preparedDownwardWaves = network.downwardWaveGroups
+        preparedDownwardFullPaths = network.downwardWaveGroups.map { dw ->
+            buildFamilyGroupPath(dw.srcX, dw.srcY, dw.busY, dw.childDrops)
+        }
+        val animList = ArrayList<PreparedAnimEdge>(network.polylineWaveEdges.size)
+        for (pe in network.polylineWaveEdges) {
+            val path = buildPipePtsPath(pe.points)
             val pm = PathMeasure(path, false)
-            animList.add(PreparedAnimEdge(ae, path, pm, max(1f, pm.length)))
+            animList.add(PreparedAnimEdge(pe.edge, path, pm, max(1f, pm.length)))
         }
         preparedAnimEdges = animList
-        totalStages = max(1, animList.maxOfOrNull { it.edge.totalStages } ?: 1)
+        totalStages = network.totalStages
     }
 
     private fun makeBusPath(x1: Float, y1: Float, x2: Float, y2: Float, busY: Float): Path {
@@ -1051,6 +897,70 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
             stageNodeCount++
         }
 
+        // 1. Physics-synced downward junction wave groups (strictly 1 orb on trunk -> clean Left/Right split!)
+        for (gi in 0 until preparedDownwardWaves.size) {
+            val grp = preparedDownwardWaves[gi]
+            val localT = when {
+                grp.stepIndex < currStage -> 1f
+                grp.stepIndex == currStage -> if (prog >= 1f) 1f else (scaled - currStage).coerceIn(0f, 1f)
+                else -> 0f
+            }
+            if (localT <= 0.002f) continue
+            val waveDist = localT * grp.maxTotalDistance
+            val afterTrunk = waveDist - grp.trunkLen
+
+            for (di in 0 until grp.childDrops.size) {
+                val d = grp.childDrops[di]
+                val dropLen = max(1f, abs(d.topY - grp.busY))
+                val dropReach = afterTrunk - abs(d.x - grp.srcX)
+                if (dropReach >= dropLen * 0.92f || localT >= 0.99f) {
+                    haloAlphaById[d.childId] = 0.88f
+                }
+            }
+
+            if (grp.stepIndex == currStage && prog < 0.99f) {
+                addStageNode(grp.sourceParentId)
+                for (di in 0 until grp.childDrops.size) {
+                    addStageNode(grp.childDrops[di].childId)
+                }
+                if (waveDist < grp.trunkLen) {
+                    if (orbCount < activeStageOrbXs.size) {
+                        val dir = if (grp.busY >= grp.srcY) 1f else -1f
+                        activeStageOrbXs[orbCount] = grp.srcX
+                        activeStageOrbYs[orbCount] = grp.srcY + dir * waveDist
+                        activeStageOrbDestIds[orbCount] = grp.childDrops.firstOrNull()?.childId
+                        orbCount++
+                    }
+                } else {
+                    if (grp.leftSpan > 1f && afterTrunk < grp.leftSpan && orbCount < activeStageOrbXs.size) {
+                        activeStageOrbXs[orbCount] = grp.srcX - afterTrunk
+                        activeStageOrbYs[orbCount] = grp.busY
+                        activeStageOrbDestIds[orbCount] = grp.childDrops.firstOrNull { it.x < grp.srcX }?.childId
+                        orbCount++
+                    }
+                    if (grp.rightSpan > 1f && afterTrunk < grp.rightSpan && orbCount < activeStageOrbXs.size) {
+                        activeStageOrbXs[orbCount] = grp.srcX + afterTrunk
+                        activeStageOrbYs[orbCount] = grp.busY
+                        activeStageOrbDestIds[orbCount] = grp.childDrops.lastOrNull { it.x > grp.srcX }?.childId
+                        orbCount++
+                    }
+                    for (di in 0 until grp.childDrops.size) {
+                        val d = grp.childDrops[di]
+                        val dropLen = max(1f, abs(d.topY - grp.busY))
+                        val dropReach = afterTrunk - abs(d.x - grp.srcX)
+                        if (dropReach > 0.5f && dropReach < dropLen && orbCount < activeStageOrbXs.size) {
+                            val dir = if (d.topY >= grp.busY) 1f else -1f
+                            activeStageOrbXs[orbCount] = d.x
+                            activeStageOrbYs[orbCount] = grp.busY + dir * dropReach
+                            activeStageOrbDestIds[orbCount] = d.childId
+                            orbCount++
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Single-strand upward / cross-gen / consanguineous animated polylines
         for (pa in preparedAnimEdges) {
             val e = pa.edge
             val localT = when {
@@ -1212,6 +1122,7 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
     }
 
     private fun dampCamera(dtMs: Float) {
+        if (isScaling || (isDragging && didMoveBeyondSlop)) return
         val rate = if (isPlaying) 0.0085f * max(0.75f, playSpeed) else 0.011f
         val alpha = 1f - exp(-dtMs * rate)
         camX += (targetCamX - camX) * alpha
@@ -1238,56 +1149,131 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        parent?.requestDisallowInterceptTouchEvent(true)
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
         scaleDetector.onTouchEvent(event)
 
-        when (event.actionMasked) {
+        when (action) {
             MotionEvent.ACTION_DOWN -> {
+                activePointerId = event.getPointerId(0)
                 isDragging = true
                 didMoveBeyondSlop = false
-                downX = event.x
-                downY = event.y
-                downCamX = camX
-                downCamY = camY
+                hadMultiTouchInGesture = false
+                tapStartX = event.x
+                tapStartY = event.y
+                lastTouchX = event.x
+                lastTouchY = event.y
+                return true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // Second finger touched down: immediately lock out single-finger pan and tap
+                hadMultiTouchInGesture = true
+                isDragging = false
+                didMoveBeyondSlop = true
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (isDragging && !scaleDetector.isInProgress && event.pointerCount == 1) {
-                    val dx = event.x - downX
-                    val dy = event.y - downY
-                    if (!didMoveBeyondSlop && hypot(dx.toDouble(), dy.toDouble()) > touchSlopPx) {
-                        didMoveBeyondSlop = true
-                        if (cameraFollow) {
-                            cameraFollow = false
-                            onCameraFollowChanged?.invoke(false)
-                        }
-                    }
-                    if (didMoveBeyondSlop) {
-                        val wxPerPx = camW / max(1f, width.toFloat())
-                        val wyPerPx = camH / max(1f, height.toFloat())
-                        camX = downCamX - dx * wxPerPx
-                        camY = downCamY - dy * wyPerPx
-                        targetCamX = camX
-                        targetCamY = camY
-                        invalidate()
-                    }
+                if (event.pointerCount > 1 || isScaling || scaleDetector.isInProgress) {
+                    hadMultiTouchInGesture = true
+                    isDragging = false
+                    return true
                 }
+                val ptrIdx = event.findPointerIndex(activePointerId).takeIf { it >= 0 } ?: 0
+                activePointerId = event.getPointerId(ptrIdx)
+                val currX = event.getX(ptrIdx)
+                val currY = event.getY(ptrIdx)
+
+                // During the brief cooldown right after a two-finger pinch ends, absorb pointer drift
+                // by advancing the anchor without panning so the camera never jumps on finger lift.
+                if (SystemClock.uptimeMillis() - lastScaleEndMs < CanvasCameraMath.POST_SCALE_PAN_COOLDOWN_MS) {
+                    lastTouchX = currX
+                    lastTouchY = currY
+                    return true
+                }
+
+                if (!isDragging) {
+                    isDragging = true
+                    lastTouchX = currX
+                    lastTouchY = currY
+                    return true
+                }
+
+                val totalDx = currX - tapStartX
+                val totalDy = currY - tapStartY
+                if (!didMoveBeyondSlop && hypot(totalDx.toDouble(), totalDy.toDouble()) > touchSlopPx) {
+                    didMoveBeyondSlop = true
+                    if (cameraFollow) {
+                        cameraFollow = false
+                        userDisabledFollow = true
+                        onCameraFollowChanged?.invoke(false)
+                    }
+                    // Freeze any in-flight glide cleanly when manual drag starts
+                    targetCamX = camX
+                    targetCamY = camY
+                    targetCamW = camW
+                    targetCamH = camH
+                    lastTouchX = currX
+                    lastTouchY = currY
+                    return true
+                }
+
+                if (didMoveBeyondSlop) {
+                    val stepDx = currX - lastTouchX
+                    val stepDy = currY - lastTouchY
+                    val wxPerPx = camW / max(1f, width.toFloat())
+                    val wyPerPx = camH / max(1f, height.toFloat())
+                    camX -= stepDx * wxPerPx
+                    camY -= stepDy * wyPerPx
+                    clampCurrentCamera()
+                    invalidate()
+                }
+                lastTouchX = currX
+                lastTouchY = currY
+                return true
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                // Re-anchor smoothly to the remaining finger so lifting one finger after a pinch never teleports
+                val liftedIndex = event.actionIndex
+                val liftedId = event.getPointerId(liftedIndex)
+                val remainingIndex = if (liftedIndex == 0) 1 else 0
+                if (remainingIndex < event.pointerCount) {
+                    activePointerId = event.getPointerId(remainingIndex)
+                    lastTouchX = event.getX(remainingIndex)
+                    lastTouchY = event.getY(remainingIndex)
+                } else if (liftedId == activePointerId) {
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
+                }
+                isDragging = false
+                lastScaleEndMs = SystemClock.uptimeMillis()
                 return true
             }
             MotionEvent.ACTION_UP -> {
-                val wasTap = isDragging && !didMoveBeyondSlop && !scaleDetector.isInProgress
+                val wasTap = !hadMultiTouchInGesture &&
+                    !didMoveBeyondSlop &&
+                    !isScaling &&
+                    !scaleDetector.isInProgress
+                activePointerId = MotionEvent.INVALID_POINTER_ID
                 isDragging = false
+                isScaling = false
+                hadMultiTouchInGesture = false
+                parent?.requestDisallowInterceptTouchEvent(false)
                 if (wasTap) {
                     handleTapAt(event.x, event.y)
                 }
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                activePointerId = MotionEvent.INVALID_POINTER_ID
                 isDragging = false
+                isScaling = false
+                hadMultiTouchInGesture = false
+                parent?.requestDisallowInterceptTouchEvent(false)
                 return true
             }
         }
-        return super.onTouchEvent(event)
+        return true
     }
 
     private fun handleTapAt(screenX: Float, screenY: Float) {
@@ -1479,10 +1465,165 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
             canvas.drawPath(pcu.descentPath, pStroke)
         }
 
-        // 6. Animated 3-Layer Bloodline Flows (Burnished Copper OR Crimson Red for Pedigree Collapse!)
+        // 6. Animated 3-Layer Bloodline Flows (Physics-Synced Junction-Split Waves + Polyline Waves)
+        //    Every shared trunk & spine draws ONCE (zero muddy over-glow!) and emits ZERO colliding orbs.
         val scaled = animProgress * totalStages
         val currStage = min(totalStages - 1, scaled.toInt())
+        var frameOrbCount = 0
 
+        fun addFrameOrb(x: Float, y: Float, isRed: Boolean) {
+            if (frameOrbCount < frameOrbXs.size) {
+                frameOrbXs[frameOrbCount] = x
+                frameOrbYs[frameOrbCount] = y
+                frameOrbIsRed[frameOrbCount] = isRed
+                frameOrbCount++
+            }
+        }
+
+        fun strokeAnimatedBeam(path: Path, useRed: Boolean) {
+            val glowCol = if (useRed) colRedGlow else colAccentGlow
+            val coreCol = if (useRed) colRedLine else colAccent
+            val shineCol = if (useRed) colRedBright else colAccentBright
+
+            // Outer soft glow aura
+            pStroke.color = glowCol
+            pStroke.strokeWidth = 9.5f
+            canvas.drawPath(path, pStroke)
+
+            // Core solid bloodline pipe
+            pStroke.color = coreCol
+            pStroke.alpha = 255
+            pStroke.strokeWidth = if (useRed) 3.4f else 4.2f
+            canvas.drawPath(path, pStroke)
+
+            // Inner specular highlight shine
+            pStroke.color = shineCol
+            pStroke.alpha = 205
+            pStroke.strokeWidth = 1.4f
+            canvas.drawPath(path, pStroke)
+        }
+
+        // 6a. Downward Physics-Synced Junction-Split Wave Groups
+        for (gi in 0 until preparedDownwardWaves.size) {
+            val grp = preparedDownwardWaves[gi]
+            val localT = when {
+                grp.stepIndex < currStage -> 1f
+                grp.stepIndex == currStage -> if (animProgress >= 1f) 1f else (scaled - currStage).coerceIn(0f, 1f)
+                else -> 0f
+            }
+            if (localT <= 0.002f) continue
+
+            val showTip = localT > 0.01f && localT < 0.99f && animProgress < 0.99f
+            val waveDist = localT * grp.maxTotalDistance
+            val trunkDir = if (grp.busY >= grp.srcY) 1f else -1f
+            segPath.reset()
+
+            if (waveDist >= grp.maxTotalDistance * 0.995f && gi < preparedDownwardFullPaths.size) {
+                // Completed wave: 1-to-1 pixel parity with the silky rounded resting family pipe!
+                segPath.set(preparedDownwardFullPaths[gi])
+            } else {
+                // 1. Vertical trunk (drawn ONCE!)
+                val trunkReach = min(grp.trunkLen, waveDist)
+                val singleChildOffsetX = if (grp.childDrops.size == 1) grp.childDrops[0].x - grp.srcX else 0f
+                val rTrunk = if (grp.childDrops.size == 1 && abs(singleChildOffsetX) > 4f) {
+                    min(10f, min(abs(singleChildOffsetX) * 0.4f, grp.trunkLen * 0.4f))
+                } else 0f
+                if (trunkReach > 0.4f) {
+                    if (waveDist < grp.trunkLen) {
+                        val ty = grp.srcY + trunkDir * trunkReach
+                        segPath.moveTo(grp.srcX, grp.srcY)
+                        segPath.lineTo(grp.srcX, ty)
+                        if (showTip) addFrameOrb(grp.srcX, ty, grp.isConsanguineous)
+                        strokeAnimatedBeam(segPath, grp.isConsanguineous)
+                        continue
+                    } else if (rTrunk > 1f) {
+                        val dirX = if (singleChildOffsetX > 0f) 1f else -1f
+                        segPath.moveTo(grp.srcX, grp.srcY)
+                        segPath.lineTo(grp.srcX, grp.busY - trunkDir * rTrunk)
+                        segPath.quadTo(grp.srcX, grp.busY, grp.srcX + dirX * rTrunk, grp.busY)
+                    } else {
+                        segPath.moveTo(grp.srcX, grp.srcY)
+                        segPath.lineTo(grp.srcX, grp.busY)
+                    }
+                }
+
+                // 2. Synchronized Left & Right horizontal spine split (drawn ONCE, with silky rounded outer corners!)
+                val afterTrunk = waveDist - grp.trunkLen
+                val leftMost = grp.childDrops.firstOrNull()
+                val rightMost = grp.childDrops.lastOrNull()
+                val spineSpan = grp.rightMostX - grp.leftMostX
+                val rLeft = if (leftMost != null && leftMost.x < grp.srcX - 2f && spineSpan > 4f) {
+                    min(10f, min(grp.leftSpan * 0.4f, abs(leftMost.topY - grp.busY) * 0.4f))
+                } else 0f
+                val rRight = if (rightMost != null && rightMost.x > grp.srcX + 2f && spineSpan > 4f) {
+                    min(10f, min(grp.rightSpan * 0.4f, abs(rightMost.topY - grp.busY) * 0.4f))
+                } else 0f
+
+                if (afterTrunk > 0.4f) {
+                    if (grp.leftSpan > 1f) {
+                        val startSpineX = if (rTrunk > 1f && singleChildOffsetX < 0f) grp.srcX - rTrunk else grp.srcX
+                        val reachL = min(grp.leftSpan, afterTrunk)
+                        val endSpineX = if (rLeft > 1f && afterTrunk >= grp.leftSpan) grp.leftMostX + rLeft else grp.srcX - reachL
+                        if (startSpineX > endSpineX + 0.3f) {
+                            segPath.moveTo(startSpineX, grp.busY)
+                            segPath.lineTo(endSpineX, grp.busY)
+                        }
+                        if (showTip && afterTrunk < grp.leftSpan) {
+                            addFrameOrb(grp.srcX - reachL, grp.busY, grp.isConsanguineous)
+                        }
+                    }
+                    if (grp.rightSpan > 1f) {
+                        val startSpineX = if (rTrunk > 1f && singleChildOffsetX > 0f) grp.srcX + rTrunk else grp.srcX
+                        val reachR = min(grp.rightSpan, afterTrunk)
+                        val endSpineX = if (rRight > 1f && afterTrunk >= grp.rightSpan) grp.rightMostX - rRight else grp.srcX + reachR
+                        if (endSpineX > startSpineX + 0.3f) {
+                            segPath.moveTo(startSpineX, grp.busY)
+                            segPath.lineTo(endSpineX, grp.busY)
+                        }
+                        if (showTip && afterTrunk < grp.rightSpan) {
+                            addFrameOrb(grp.srcX + reachR, grp.busY, grp.isConsanguineous)
+                        }
+                    }
+                }
+
+                // 3. Synchronized downward child drops (each peels off cleanly at arrival!)
+                for (di in 0 until grp.childDrops.size) {
+                    val d = grp.childDrops[di]
+                    val horizDist = abs(d.x - grp.srcX)
+                    val dropReach = afterTrunk - horizDist
+                    val dropLen = max(1f, abs(d.topY - grp.busY))
+                    if (dropReach > 0.4f) {
+                        val clamped = min(dropLen, dropReach)
+                        val dropDir = if (d.topY >= grp.busY) 1f else -1f
+                        val tipY = grp.busY + dropDir * clamped
+                        val isOuterLeft = (d === leftMost && rLeft > 1f)
+                        val isOuterRight = (d === rightMost && rRight > 1f)
+                        if (isOuterLeft && clamped >= rLeft) {
+                            segPath.moveTo(d.x + rLeft, grp.busY)
+                            segPath.quadTo(d.x, grp.busY, d.x, grp.busY + dropDir * rLeft)
+                            segPath.lineTo(d.x, tipY)
+                        } else if (isOuterRight && clamped >= rRight) {
+                            segPath.moveTo(d.x - rRight, grp.busY)
+                            segPath.quadTo(d.x, grp.busY, d.x, grp.busY + dropDir * rRight)
+                            segPath.lineTo(d.x, tipY)
+                        } else {
+                            segPath.moveTo(d.x, grp.busY)
+                            segPath.lineTo(d.x, tipY)
+                        }
+                        val isInteriorTJunction = (d.x < grp.srcX && horizDist < grp.leftSpan - 1f) ||
+                            (d.x > grp.srcX && horizDist < grp.rightSpan - 1f) ||
+                            (abs(d.x - grp.srcX) <= 1f && (grp.leftSpan > 1f || grp.rightSpan > 1f))
+                        val minDropForOrb = if (isInteriorTJunction) 9f else 0.4f
+                        if (showTip && clamped < dropLen && clamped >= minDropForOrb) {
+                            addFrameOrb(d.x, tipY, grp.isConsanguineous)
+                        }
+                    }
+                }
+            }
+            strokeAnimatedBeam(segPath, grp.isConsanguineous)
+        }
+
+        // 6b-pre. Upward, Cross-Gen & Consanguineous Polyline Waves
         for (pa in preparedAnimEdges) {
             val e = pa.edge
             val localT = when {
@@ -1492,45 +1633,35 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
             }
             if (localT <= 0.002f) continue
 
-            val useRed = e.isConsanguineousEdge
+            segPath.reset()
+            pa.measure.getSegment(0f, pa.length * localT, segPath, true)
+            strokeAnimatedBeam(segPath, e.isConsanguineousEdge)
+
+            if (localT > 0.01f && localT < 0.99f && animProgress < 0.99f) {
+                if (pa.measure.getPosTan(pa.length * localT, orbPos, null)) {
+                    addFrameOrb(orbPos[0], orbPos[1], e.isConsanguineousEdge)
+                }
+            }
+        }
+
+        // 6a-orbs. Render all live wave-tip orbs cleanly ON TOP of every glowing pipe!
+        for (oi in 0 until frameOrbCount) {
+            val ox = frameOrbXs[oi]
+            val oy = frameOrbYs[oi]
+            val useRed = frameOrbIsRed[oi]
             val glowCol = if (useRed) colRedGlow else colAccentGlow
             val coreCol = if (useRed) colRedLine else colAccent
             val shineCol = if (useRed) colRedBright else colAccentBright
 
-            segPath.reset()
-            pa.measure.getSegment(0f, pa.length * localT, segPath, true)
-
-            // Outer soft glow aura
-            pStroke.color = glowCol
-            pStroke.strokeWidth = 9.5f
-            canvas.drawPath(segPath, pStroke)
-
-            // Core solid bloodline pipe
+            pFill.color = glowCol
+            canvas.drawCircle(ox, oy, 9.5f, pFill)
+            pFill.color = shineCol
+            pFill.alpha = 255
+            canvas.drawCircle(ox, oy, 5.2f, pFill)
             pStroke.color = coreCol
             pStroke.alpha = 255
-            pStroke.strokeWidth = if (useRed) 3.4f else 4.2f
-            canvas.drawPath(segPath, pStroke)
-
-            // Inner specular highlight shine
-            pStroke.color = shineCol
-            pStroke.alpha = 205
-            pStroke.strokeWidth = 1.4f
-            canvas.drawPath(segPath, pStroke)
-
-            // Traveling glowing orb at live wave tip
-            if (localT > 0.01f && localT < 0.99f && animProgress < 0.99f) {
-                if (pa.measure.getPosTan(pa.length * localT, orbPos, null)) {
-                    pFill.color = glowCol
-                    canvas.drawCircle(orbPos[0], orbPos[1], 9.5f, pFill)
-                    pFill.color = shineCol
-                    pFill.alpha = 255
-                    canvas.drawCircle(orbPos[0], orbPos[1], 5.2f, pFill)
-                    pStroke.color = coreCol
-                    pStroke.alpha = 255
-                    pStroke.strokeWidth = 1.8f
-                    canvas.drawCircle(orbPos[0], orbPos[1], 5.2f, pStroke)
-                }
-            }
+            pStroke.strokeWidth = 1.8f
+            canvas.drawCircle(ox, oy, 5.2f, pStroke)
         }
 
         // 6b. Re-stroke NSGC Double Parallel Solid Red Bar (══) rails AND red overpass bridge cutouts

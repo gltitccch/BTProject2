@@ -10,6 +10,7 @@ import android.content.Intent
 import android.graphics.*
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.*
@@ -36,6 +37,7 @@ import com.example.btproject2.sync.SyncChangeType
 import com.example.btproject2.sync.SyncConflictEvent
 import com.example.btproject2.sync.SyncEventListener
 import com.example.btproject2.sync.TreeSyncEvent
+import com.example.btproject2.utils.CanvasCameraMath
 import com.example.btproject2.utils.DocumentHelper
 import com.example.btproject2.utils.setDarkAdapter
 import com.example.btproject2.ui.dialogs.ActionRestrictedDialog
@@ -619,6 +621,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
+        treeView.setMergedClanSpaceMode(isClanSpace)
 
         findViewById<View>(R.id.btnZoomIn)?.setOnClickListener { treeView.zoomIn() }
         findViewById<View>(R.id.btnZoomOut)?.setOnClickListener { treeView.zoomOut() }
@@ -1569,9 +1572,12 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
     }
 
     private fun updateMergedClanBanner() {
+        val isMerged = isClanSpace || currentTree?.isMergedClan() == true
+        if (::treeView.isInitialized) {
+            treeView.setMergedClanSpaceMode(isMerged)
+        }
         val banner = layoutMergedClanBanner ?: return
         val tv = tvMergedClanBanner ?: return
-        val isMerged = isClanSpace || currentTree?.isMergedClan() == true
         if (!isMerged) {
             banner.visibility = View.GONE
             return
@@ -4132,7 +4138,35 @@ class FamilyTreeView @JvmOverloads constructor(
     fun setShowKinshipLabels(enabled: Boolean) {
         if (showKinshipLabels == enabled) return
         showKinshipLabels = enabled
+        if (gridResult != null) {
+            precomputeMainTreeConnectorsAndHitAreas()
+        }
         invalidate()
+    }
+
+    var isMergedClanSpaceMode: Boolean = false
+        private set
+
+    /**
+     * Enables Merged Clan Space folding pills ("Open Surname Tree (N)"), Connected Clans strip,
+     * and clan highlight boxes strictly when viewing a Merged Clan Space tree.
+     * On standalone personal family trees, all added relatives (including maternal/in-law parents)
+     * appear directly on the canvas with zero merge-space chrome.
+     */
+    fun setMergedClanSpaceMode(enabled: Boolean) {
+        if (isMergedClanSpaceMode == enabled) return
+        isMergedClanSpaceMode = enabled
+        if (!enabled) {
+            unfoldedClanKeys.clear()
+            foldedHomeClanKeys.clear()
+            fullExpandedClanKeys.clear()
+            clanGenDepthByKey.clear()
+            clanSiblingPageByKey.clear()
+        }
+        if (displayPersons.isNotEmpty() && mode != "PEDIGREE") {
+            computeLayout()
+            invalidate()
+        }
     }
     private val pBmpDim = Paint().apply { alpha = 90 }
     private val pBmpNormal = Paint()
@@ -4272,6 +4306,39 @@ class FamilyTreeView @JvmOverloads constructor(
     }
     private val pUnmarriedMotherLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = 2.3f * dp; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val pLinkedUnmarriedTether = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 1.5f * dp; strokeCap = Paint.Cap.ROUND
+        pathEffect = DashPathEffect(floatArrayOf(3.5f * dp, 3.5f * dp), 0f)
+    }
+    private val pLinkedRefDashRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 2.2f * dp
+        pathEffect = DashPathEffect(floatArrayOf(5f * dp, 3.5f * dp), 0f)
+    }
+    private val pLinkedRefBadgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val pLinkedRefBadgeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.1f * dp }
+    private val pLinkedRefBadgeTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 7.8f * sp; textAlign = Paint.Align.CENTER; typeface = tfSoraBold
+    }
+    private val pLinkedRefBadgeActiveBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val pLinkedRefBadgeActiveTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 7.8f * sp; textAlign = Paint.Align.CENTER; typeface = tfSoraBold
+    }
+    private val pLinkedTraceArcGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 7.5f * dp; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val pLinkedTraceArc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 2.8f * dp; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val pLinkedTraceDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val pLinkedBannerBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val pLinkedBannerBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f * dp }
+    private val pLinkedBannerTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 11.2f * sp; textAlign = Paint.Align.LEFT; typeface = tfSoraBold
+    }
+    private val pLinkedBannerBtnBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val pLinkedBannerBtnTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 10.2f * sp; textAlign = Paint.Align.CENTER; typeface = tfSoraBold
     }
     private val pUnmarriedDotFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val pUnmarriedChipBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -4461,12 +4528,27 @@ class FamilyTreeView @JvmOverloads constructor(
         pClanStubCopper.color = Color.parseColor("#B55B18")
         pClanStubTeal.color = Color.parseColor("#1F7A63")
 
-        pUnmarriedFatherLine.color = Color.parseColor("#B55B18")
-        pUnmarriedMotherLine.color = Color.parseColor("#1F7A63")
+        // Synchronized 1-to-1 with Tree Legend: official Solid Amber-Brown biological line for BOTH parents!
+        pUnmarriedFatherLine.color = Color.parseColor("#B45309")
+        pUnmarriedMotherLine.color = Color.parseColor("#B45309")
+        pLinkedUnmarriedTether.color = Color.argb(165, 180, 83, 9)
+        pLinkedRefBadgeBg.color = Color.parseColor("#FFF8EB")
+        pLinkedRefBadgeBorder.color = Color.parseColor("#C89B3C")
+        pLinkedRefBadgeTxt.color = Color.parseColor("#8B5E15")
+        pLinkedRefBadgeActiveBg.color = Color.parseColor("#B45309")
+        pLinkedRefBadgeActiveTxt.color = Color.WHITE
+        pLinkedTraceArcGlow.color = Color.argb(66, 212, 175, 55)
+        pLinkedTraceArc.color = Color.parseColor("#B45309")
+        pLinkedTraceDot.color = Color.parseColor("#B45309")
+        pLinkedBannerBg.color = Color.parseColor("#FBF8F1")
+        pLinkedBannerBorder.color = Color.parseColor("#C89B3C")
+        pLinkedBannerTxt.color = Color.parseColor("#1C1917")
+        pLinkedBannerBtnBg.color = Color.parseColor("#B45309")
+        pLinkedBannerBtnTxt.color = Color.WHITE
         pUnmarriedDotFill.color = Color.parseColor("#A9601D")
-        pUnmarriedChipBg.color = Color.parseColor("#F7F3EA")
-        pUnmarriedChipBorder.color = Color.parseColor("#CBBBA6")
-        pUnmarriedChipText.color = Color.parseColor("#6E5F50")
+        pUnmarriedChipBg.color = Color.parseColor("#FFF7EC")
+        pUnmarriedChipBorder.color = Color.parseColor("#B45309")
+        pUnmarriedChipText.color = Color.parseColor("#7C3A08")
 
         pFoldBubbleBg.color = Color.parseColor("#FEF3C7")
         pFoldBubbleBorder.color = Color.parseColor("#B45309")
@@ -4542,12 +4624,27 @@ class FamilyTreeView @JvmOverloads constructor(
         pClanStubCopper.color = Color.parseColor("#D98344")
         pClanStubTeal.color = Color.parseColor("#56B89A")
 
-        pUnmarriedFatherLine.color = Color.parseColor("#D98344")
-        pUnmarriedMotherLine.color = Color.parseColor("#56B89A")
+        // Synchronized 1-to-1 with Tree Legend: official Solid Warm Stone biological line for BOTH parents!
+        pUnmarriedFatherLine.color = Color.parseColor("#6B6257")
+        pUnmarriedMotherLine.color = Color.parseColor("#6B6257")
+        pLinkedUnmarriedTether.color = Color.argb(175, 217, 138, 78)
+        pLinkedRefBadgeBg.color = Color.parseColor("#2A2112")
+        pLinkedRefBadgeBorder.color = Color.parseColor("#D4AF37")
+        pLinkedRefBadgeTxt.color = Color.parseColor("#F5D77F")
+        pLinkedRefBadgeActiveBg.color = Color.parseColor("#D4AF37")
+        pLinkedRefBadgeActiveTxt.color = Color.parseColor("#141008")
+        pLinkedTraceArcGlow.color = Color.argb(72, 212, 175, 55)
+        pLinkedTraceArc.color = Color.parseColor("#D4AF37")
+        pLinkedTraceDot.color = Color.parseColor("#F5D77F")
+        pLinkedBannerBg.color = Color.parseColor("#1A1816")
+        pLinkedBannerBorder.color = Color.parseColor("#D4AF37")
+        pLinkedBannerTxt.color = Color.parseColor("#F2EDE6")
+        pLinkedBannerBtnBg.color = Color.parseColor("#D98A4E")
+        pLinkedBannerBtnTxt.color = Color.parseColor("#141008")
         pUnmarriedDotFill.color = Color.parseColor("#D4AF37")
-        pUnmarriedChipBg.color = Color.parseColor("#1B1815")
-        pUnmarriedChipBorder.color = Color.parseColor("#473E34")
-        pUnmarriedChipText.color = Color.parseColor("#B5ACA0")
+        pUnmarriedChipBg.color = Color.parseColor("#231E18")
+        pUnmarriedChipBorder.color = Color.parseColor("#D98A4E")
+        pUnmarriedChipText.color = Color.parseColor("#F6CE9C")
 
         pFoldBubbleBg.color = Color.parseColor("#29231C")
         pFoldBubbleBorder.color = Color.parseColor("#D98A4E")
@@ -5078,6 +5175,32 @@ class FamilyTreeView @JvmOverloads constructor(
         val overpassCrossings: List<Pair<Float, Float>> = emptyList()
     )
 
+    private data class PrecomputedLinkedReference(
+        val spec: TreeGridLayoutEngine.LinkedReferenceNodeSpec,
+        val originPerson: Person,
+        val cx: Float,
+        val cy: Float,
+        val anchorX: Float,
+        val anchorY: Float,
+        val barMinX: Float,
+        val barMaxX: Float,
+        val barY: Float,
+        val descentPath: Path,
+        val anchorDropPath: Path,
+        val refDropPath: Path,
+        val childBusPath: Path?,
+        val chipCx: Float,
+        val chipCy: Float,
+        val chipW: Float,
+        val chipH: Float,
+        val joinX: Float,
+        val joinY: Float,
+        val minX: Float,
+        val maxX: Float,
+        val minY: Float,
+        val maxY: Float
+    )
+
     private val precomputedClanPills = mutableListOf<PrecomputedClanPill>()
     private val precomputedUnmarriedUnions = mutableListOf<PrecomputedUnmarriedUnion>()
     private val precomputedClanPagerControls = mutableListOf<PrecomputedClanPagerControl>()
@@ -5086,6 +5209,16 @@ class FamilyTreeView @JvmOverloads constructor(
     private val precomputedFormerExpandedWings = mutableListOf<PrecomputedFormerExpandedWing>()
     private val precomputedConsangUnions = mutableListOf<PrecomputedConsangUnion>()
     private val precomputedSecondaryBioConnectors = mutableListOf<PrecomputedSecondaryBioConnector>()
+    private val precomputedLinkedRefs = mutableListOf<PrecomputedLinkedReference>()
+
+    // Interactive Linked Reference Spotlight (Direction 1: clean tap-to-trace glowing gold arc + dim unrelated)
+    private var activeLinkedOriginId: String? = null
+    private var activeLinkedFocusTargets: Set<String> = emptySet()
+    private val linkedTraceArcPath = Path()
+    private val linkedBannerRect = RectF()
+    private val linkedJumpBtnRect = RectF()
+    private val linkedProfileBtnRect = RectF()
+    private val linkedCloseBtnRect = RectF()
 
     // ── State ─────────────────────────────────────────────────────
     private var allPersons: List<Person> = emptyList()
@@ -5166,55 +5299,170 @@ class FamilyTreeView @JvmOverloads constructor(
     private var offsetX = 0f
     private var offsetY = 0f
     private var scaleFactor = 1f
+    private var isPinchScaling = false
+    private var hadMultiTouchInGesture = false
+    private var lastPinchEndMs = 0L
+    private var lastPinchFocusX = 0f
+    private var lastPinchFocusY = 0f
+
+    private fun computeVisibleTreeContentRect(): RectF {
+        if (mode == "PEDIGREE" && pedigreeSlots.isNotEmpty()) {
+            var minX = Float.POSITIVE_INFINITY
+            var maxX = Float.NEGATIVE_INFINITY
+            var minY = Float.POSITIVE_INFINITY
+            var maxY = Float.NEGATIVE_INFINITY
+            for (slot in pedigreeSlots) {
+                if (slot.cx < minX) minX = slot.cx
+                if (slot.cx > maxX) maxX = slot.cx
+                if (slot.cy < minY) minY = slot.cy
+                if (slot.cy > maxY) maxY = slot.cy
+            }
+            return RectF(minX - CARD_W * 0.9f, minY - CARD_H * 0.9f, maxX + CARD_W * 0.9f, maxY + CARD_H * 0.9f)
+        }
+        if (posMap.isNotEmpty()) {
+            var minX = Float.POSITIVE_INFINITY
+            var maxX = Float.NEGATIVE_INFINITY
+            var minY = Float.POSITIVE_INFINITY
+            var maxY = Float.NEGATIVE_INFINITY
+            for (pt in posMap.values) {
+                if (pt.x < minX) minX = pt.x
+                if (pt.x > maxX) maxX = pt.x
+                if (pt.y < minY) minY = pt.y
+                if (pt.y > maxY) maxY = pt.y
+            }
+            for (lr in precomputedLinkedRefs) {
+                if (lr.cx < minX) minX = lr.cx
+                if (lr.cx > maxX) maxX = lr.cx
+                if (lr.cy < minY) minY = lr.cy
+                if (lr.cy > maxY) maxY = lr.cy
+            }
+            return RectF(
+                minX - CARD_W * 0.9f - RULER_GUTTER_W * 0.5f,
+                minY - CARD_H * 0.9f,
+                maxX + CARD_W * 0.9f,
+                maxY + CARD_H * 1.1f
+            )
+        }
+        return RectF(0f, 0f, if (canvasW > 0f) canvasW else width.toFloat(), if (canvasH > 0f) canvasH else height.toFloat())
+    }
+
+    private fun clampTreeCameraBounds() {
+        if (width <= 0 || height <= 0 || canvasW <= 0f || canvasH <= 0f) return
+        val rect = computeVisibleTreeContentRect()
+        val clamped = CanvasCameraMath.clampPivotOffsetCamera(
+            camera = CanvasCameraMath.PivotOffsetCamera(offsetX, offsetY, scaleFactor),
+            viewWidth = width.toFloat(),
+            viewHeight = height.toFloat(),
+            canvasW = canvasW,
+            canvasH = canvasH,
+            marginY = MARGIN,
+            contentMinX = rect.left,
+            contentMaxX = rect.right,
+            contentMinY = rect.top,
+            contentMaxY = rect.bottom
+        )
+        offsetX = clamped.offsetX
+        offsetY = clamped.offsetY
+    }
 
     private val scaleDetector = ScaleGestureDetector(context,
         object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScale(d: ScaleGestureDetector): Boolean {
-                val oldScale = scaleFactor
-                scaleFactor = (scaleFactor * d.scaleFactor).coerceIn(0.15f, 3.5f)
-                val focusX = d.focusX
-                val focusY = d.focusY
-                val pivotX = width / 2f
-                val pivotY = height / 2f
+            override fun onScaleBegin(d: ScaleGestureDetector): Boolean {
+                isPinchScaling = true
+                hadMultiTouchInGesture = true
+                lastPinchFocusX = d.focusX
+                lastPinchFocusY = d.focusY
+                cameraAnimator?.cancel()
+                return true
+            }
 
-                offsetX += (focusX - pivotX) * (1f / scaleFactor - 1f / oldScale)
-                offsetY += (focusY - pivotY) * (1f / scaleFactor - 1f / oldScale)
+            override fun onScale(d: ScaleGestureDetector): Boolean {
+                if (width <= 0 || height <= 0) return false
+                val rect = computeVisibleTreeContentRect()
+                val updated = CanvasCameraMath.applyPivotOffsetPinchZoom(
+                    camera = CanvasCameraMath.PivotOffsetCamera(offsetX, offsetY, scaleFactor),
+                    viewWidth = width.toFloat(),
+                    viewHeight = height.toFloat(),
+                    canvasW = if (canvasW > 0f) canvasW else width.toFloat(),
+                    canvasH = if (canvasH > 0f) canvasH else height.toFloat(),
+                    marginY = MARGIN,
+                    prevFocusX = lastPinchFocusX,
+                    prevFocusY = lastPinchFocusY,
+                    focusX = d.focusX,
+                    focusY = d.focusY,
+                    rawScaleFactor = d.scaleFactor,
+                    minScale = 0.15f,
+                    maxScale = 3.5f,
+                    contentMinX = rect.left,
+                    contentMaxX = rect.right,
+                    contentMinY = rect.top,
+                    contentMaxY = rect.bottom
+                )
+                offsetX = updated.offsetX
+                offsetY = updated.offsetY
+                scaleFactor = updated.scale
+                lastPinchFocusX = d.focusX
+                lastPinchFocusY = d.focusY
                 invalidate()
                 return true
             }
-        })
+
+            override fun onScaleEnd(d: ScaleGestureDetector) {
+                isPinchScaling = false
+                lastPinchEndMs = SystemClock.uptimeMillis()
+            }
+        }).apply {
+        isQuickScaleEnabled = false
+    }
 
     private val gestureDetector = GestureDetector(context,
         object : GestureDetector.SimpleOnGestureListener() {
             override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
+                if (isPinchScaling || scaleDetector.isInProgress || e2.pointerCount > 1) return false
+                if (SystemClock.uptimeMillis() - lastPinchEndMs < CanvasCameraMath.POST_SCALE_PAN_COOLDOWN_MS) return false
+                cameraAnimator?.cancel()
                 offsetX -= dx / scaleFactor
                 offsetY -= dy / scaleFactor
+                clampTreeCameraBounds()
                 invalidate()
                 return true
             }
             override fun onSingleTapUp(e: MotionEvent): Boolean {
+                if (hadMultiTouchInGesture || isPinchScaling) return false
+                if (SystemClock.uptimeMillis() - lastPinchEndMs < 120L) return false
                 handleTap(e.x, e.y); return true
             }
             override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (hadMultiTouchInGesture || isPinchScaling) return false
                 if (scaleFactor > 1.6f) {
                     resetView()
                 } else {
+                    cameraAnimator?.cancel()
                     val oldScale = scaleFactor
                     scaleFactor = (scaleFactor * 1.6f).coerceAtMost(3.5f)
-                    val focusX = e.x
-                    val focusY = e.y
                     val pivotX = width / 2f
                     val pivotY = height / 2f
-                    offsetX += (focusX - pivotX) * (1f / scaleFactor - 1f / oldScale)
-                    offsetY += (focusY - pivotY) * (1f / scaleFactor - 1f / oldScale)
+                    offsetX += (e.x - pivotX) * (1f / scaleFactor - 1f / oldScale)
+                    offsetY += (e.y - pivotY) * (1f / scaleFactor - 1f / oldScale)
+                    clampTreeCameraBounds()
                     invalidate()
                 }
                 return true
             }
         })
 
-    fun zoomIn() { scaleFactor = (scaleFactor * 1.3f).coerceIn(0.15f, 3.5f); invalidate() }
-    fun zoomOut() { scaleFactor = (scaleFactor / 1.3f).coerceIn(0.15f, 3.5f); invalidate() }
+    fun zoomIn() {
+        cameraAnimator?.cancel()
+        scaleFactor = (scaleFactor * 1.3f).coerceIn(0.15f, 3.5f)
+        clampTreeCameraBounds()
+        invalidate()
+    }
+    fun zoomOut() {
+        cameraAnimator?.cancel()
+        scaleFactor = (scaleFactor / 1.3f).coerceIn(0.15f, 3.5f)
+        clampTreeCameraBounds()
+        invalidate()
+    }
 
     fun scrollToGeneration(genRow: Int) {
         if (width <= 0 || height <= 0) {
@@ -5491,17 +5739,32 @@ class FamilyTreeView @JvmOverloads constructor(
 
     fun resetView() {
         if (posMap.isNotEmpty() && width > 0 && height > 0) {
-            val minX = posMap.values.minOf { it.x } - CARD_W * 0.7f - RULER_GUTTER_W
-            val maxX = posMap.values.maxOf { it.x } + CARD_W * 0.7f
-            val minY = posMap.values.minOf { it.y } - CARD_H * 0.7f
-            val maxY = posMap.values.maxOf { it.y } + CARD_H * 0.7f
+            var rawMinX = posMap.values.minOf { it.x }
+            var rawMaxX = posMap.values.maxOf { it.x }
+            var rawMinY = posMap.values.minOf { it.y }
+            var rawMaxY = posMap.values.maxOf { it.y }
+            for (lr in precomputedLinkedRefs) {
+                rawMinX = minOf(rawMinX, lr.cx)
+                rawMaxX = maxOf(rawMaxX, lr.cx)
+                rawMinY = minOf(rawMinY, lr.cy)
+                rawMaxY = maxOf(rawMaxY, lr.cy)
+            }
+            val minX = rawMinX - CARD_W * 0.7f
+            val maxX = rawMaxX + CARD_W * 0.7f
+            val minY = rawMinY - CARD_H * 0.7f
+            val maxY = rawMaxY + CARD_H * 0.7f
             val treeW = maxOf(maxX - minX, CARD_W * 2)
             val treeH = maxOf(maxY - minY, CARD_H * 2)
-            val fitScale = minOf(width * 0.90f / treeW, height * 0.84f / treeH).coerceIn(0.15f, 1.15f)
+            // Keep entire fitted tree cleanly to the right of the sticky left GEN N ruler pills (8dp..62dp)
+            val rulerSafeLeftPx = if (mode != "PEDIGREE" && !isExportMode) 68f * dp else 16f * dp
+            val safeRightPx = width - 16f * dp
+            val usableW = (safeRightPx - rulerSafeLeftPx).coerceAtLeast(width * 0.65f)
+            val safeCenterX = (rulerSafeLeftPx + safeRightPx) / 2f
+            val fitScale = minOf(usableW * 0.96f / treeW, height * 0.84f / treeH).coerceIn(0.15f, 1.15f)
             val midX = (minX + maxX) / 2f
             val midY = (minY + maxY) / 2f
             scaleFactor = fitScale
-            offsetX = (width / 2f - midX) - (width - canvasW) / 2f
+            offsetX = (safeCenterX - width / 2f) / fitScale + canvasW / 2f - midX
             offsetY = (height / 2f - midY) - MARGIN / 2f
         } else {
             scaleFactor = 1.0f
@@ -5559,7 +5822,8 @@ class FamilyTreeView @JvmOverloads constructor(
                 op.birthType != np.birthType ||
                 op.multipleBirthOrder != np.multipleBirthOrder ||
                 op.twinGroupId != np.twinGroupId ||
-                op.isIdenticalTwin != np.isIdenticalTwin
+                op.isIdenticalTwin != np.isIdenticalTwin ||
+                op.isVerifiedConsanguineousBirth != np.isVerifiedConsanguineousBirth
             ) {
                 return false
             }
@@ -6407,23 +6671,25 @@ class FamilyTreeView @JvmOverloads constructor(
             hasInitializedAutoFold = true
         }
 
+        val allowMergedClanFolding = isMergedClanSpaceMode && !isExportMode
         val res = TreeGridLayoutEngine.computeLayout(
             persons = displayPersons,
             unfoldedClanKeys = unfoldedClanKeys,
             foldedUnionIds = if (isExportMode) emptySet() else foldedUnionIds,
             customPositions = customNodePositions,
-            autoCollapseUnclaimedInLaws = !isExportMode,
+            autoCollapseUnclaimedInLaws = allowMergedClanFolding,
             collapseFormerSpouseWings = !isExportMode,
             expandedFormerWingHubIds = expandedFormerWingHubIds,
             activeFormerIndexByHub = activeFormerIndexByHub,
-            paginateUnfoldedClans = !isExportMode,
+            paginateUnfoldedClans = allowMergedClanFolding,
             clanGenDepthByKey = clanGenDepthByKey,
             clanSiblingPageByKey = clanSiblingPageByKey,
             unfoldedPaginatedChildUnions = unfoldedPaginatedChildUnions,
             focalPersonId = focalPersonId,
-            foldedHomeClanKeys = if (isExportMode) emptySet() else foldedHomeClanKeys,
+            foldedHomeClanKeys = if (allowMergedClanFolding) foldedHomeClanKeys else emptySet(),
             activeCoParentIndexByHub = activeCoParentIndexByHub,
-            fullExpandedClanKeys = if (isExportMode) emptySet() else fullExpandedClanKeys
+            fullExpandedClanKeys = if (allowMergedClanFolding) fullExpandedClanKeys else emptySet(),
+            enableMergedClanFolding = allowMergedClanFolding
         )
         gridResult = res
 
@@ -6505,11 +6771,17 @@ class FamilyTreeView @JvmOverloads constructor(
         precomputedFormerExpandedWings.clear()
         precomputedConsangUnions.clear()
         precomputedSecondaryBioConnectors.clear()
+        precomputedLinkedRefs.clear()
         hitAreas.clear()
 
         val res = gridResult ?: return
         val byCanonId = displayPersons.associateBy { it.id.trim().lowercase() }
         val consangChildCanons = res.consanguineousUnions.map { it.childId.trim().lowercase() }.toSet()
+        val linkedRefChildCanonsByAnchor = mutableMapOf<String, MutableSet<String>>()
+        res.linkedReferenceNodes.forEach { lr ->
+            val set = linkedRefChildCanonsByAnchor.getOrPut(lr.anchorParentId.trim().lowercase()) { mutableSetOf() }
+            lr.childIds.forEach { set.add(it.trim().lowercase()) }
+        }
 
         val maxLaneIndexByGenRow = mutableMapOf<Int, Int>()
         val expandedPagerPersonIds = res.formerSpouseWings
@@ -6642,7 +6914,15 @@ class FamilyTreeView @JvmOverloads constructor(
                 captionBottomY(u.leftPersonId, lPos.y, leftExtra) + 15f * dp
             }
 
-            if (u.hasChildren && !isExportMode) {
+            val soloHandledByRef = if (rPos == null) {
+                linkedRefChildCanonsByAnchor[u.leftPersonId.trim().lowercase()].orEmpty()
+            } else emptySet()
+            val hasVisibleRegularKids = u.childIds.any { cid ->
+                val c = cid.trim().lowercase()
+                c !in consangChildCanons && c !in soloHandledByRef && posMap.containsKey(cid)
+            }
+            val shouldDrawFoldBubble = u.hasChildren && !isExportMode && (u.isFolded || rPos != null || hasVisibleRegularKids)
+            if (shouldDrawFoldBubble) {
                 val label = if (u.isFolded) "+${u.hiddenDescendantCount}" else "−"
                 val w = maxOf(22f * dp, pFoldBubbleText.measureText(label) + 12f * dp)
                 val h = 18f * dp
@@ -6679,9 +6959,10 @@ class FamilyTreeView @JvmOverloads constructor(
 
                 val childDropsRaw = mutableListOf<Triple<String, PointF, Float>>()
                 u.childIds.forEach { cid ->
-                    // Consanguineous children with both biological parents visible are rendered via the
-                    // Official NSGC Double Parallel Solid Red Line (══) layer instead of a gray single-parent stem.
-                    if (cid.trim().lowercase() in consangChildCanons) return@forEach
+                    val cCanon = cid.trim().lowercase()
+                    // Consanguineous children and Linked Reference unmarried children are rendered by their
+                    // dedicated zero-crossing horizontal bar / Unmarried co-parent layer instead of a solo stem.
+                    if (cCanon in consangChildCanons || (rPos == null && cCanon in soloHandledByRef)) return@forEach
                     val cPos = posMap[cid] ?: return@forEach
                     val cAvatarTop = medallionCenterY(cPos.y) - MEDALLION_R
                     val targetY = cAvatarTop - 4f * dp
@@ -6944,7 +7225,12 @@ class FamilyTreeView @JvmOverloads constructor(
         }
 
         val railHalfGap = 2.4f * dp
+        val consangFallbackBarCountByRow = mutableMapOf<Int, Int>()
         res.consanguineousUnions.forEachIndexed { idx, cu ->
+            // Cross-generation or cross-branch Pedigree Collapse pairs with a LinkedReferenceNode are
+            // rendered cleanly as textbook horizontal NSGC double solid red bars (══) with ZERO crossing wires!
+            if (cu.linkedRefId != null) return@forEachIndexed
+
             val childPos = posMap[cu.childId] ?: return@forEachIndexed
             val closePos = posMap[cu.closeParentId] ?: return@forEachIndexed
             val farPos = posMap[cu.farParentId] ?: return@forEachIndexed
@@ -7008,8 +7294,23 @@ class FamilyTreeView @JvmOverloads constructor(
             } else {
                 val closeStartY = captionBottomY(cu.closeParentId, closePos.y) + 6f * dp
                 val farStartY = captionBottomY(cu.farParentId, farPos.y) + 6f * dp
-                val laneNudge = (idx % 3) * 5f * dp
-                val barY = (((closeStartY + targetY) / 2f) + laneNudge)
+                val rowIdx = childNode.genRow
+                val shelfSlot = consangFallbackBarCountByRow.getOrDefault(rowIdx, 0)
+                consangFallbackBarCountByRow[rowIdx] = shelfSlot + 1
+                val maxInterBottom = if (childNode.genRow > closeNode.genRow + 1) {
+                    res.nodes
+                        .filter { it.genRow in (closeNode.genRow + 1) until childNode.genRow }
+                        .mapNotNull { n -> posMap[n.person.id]?.let { captionBottomY(n.person.id, it.y) } }
+                        .maxOrNull()
+                } else null
+                val safeBaseBarY = TreeGridLayoutEngine.computeSafeCrossGenBusY(
+                    startY = closeStartY,
+                    endY = targetY,
+                    maxIntermediateBottomY = maxInterBottom,
+                    topMargin = 12f * dp,
+                    bottomMargin = 12f * dp
+                )
+                val barY = (safeBaseBarY + shelfSlot * 16f * dp)
                     .coerceIn(closeStartY + 10f * dp, maxOf(closeStartY + 10f * dp, targetY - 10f * dp))
 
                 val route = if (cu.isSameGenParents) {
@@ -7030,13 +7331,11 @@ class FamilyTreeView @JvmOverloads constructor(
                         barY = barY - railHalfGap,
                         fromRow = farNode.genRow,
                         toRow = childNode.genRow,
-                        preferredJogY = farStartY + 14f * dp + laneNudge
+                        preferredJogY = farStartY + 14f * dp + shelfSlot * 8f * dp
                     )
                 }
                 val corridorX = route.corridorX
                 val jogY = route.jogY
-                // If a solo parent also has a normal brown vertical stem exiting at farPos.x,
-                // shift the red Pedigree Collapse exit cleanly beside it so they never overlap!
                 val hasSoloStemAtFar = busVerticalStems.any { s ->
                     kotlin.math.abs(s.x - farPos.x) < 4f * dp && s.minY <= farStartY + 20f * dp && s.maxY >= farStartY - 4f * dp
                 }
@@ -7064,6 +7363,9 @@ class FamilyTreeView @JvmOverloads constructor(
                 val descentPath = buildCleanOrthogonalPath(
                     listOf(childPos.x to (barY + railHalfGap), childPos.x to targetY)
                 )
+                // Feed routed vertical shaft & horizontal bar into live obstacle registry
+                busVerticalStems.add(TreeGridLayoutEngine.VerticalStemObstacle(corridorX, minOf(farStartY, barY), maxOf(farStartY, barY)))
+                busHorizontalBars.add(TreeGridLayoutEngine.HorizontalBarObstacle(barMinX, barMaxX, barY))
                 precomputedConsangUnions.add(
                     PrecomputedConsangUnion(
                         childId = cu.childId,
@@ -7086,9 +7388,9 @@ class FamilyTreeView @JvmOverloads constructor(
             }
         }
 
-        // Secondary solid biological lines for non-consanguineous unmarried/separated co-parents
+        // Secondary solid biological lines (ONLY for rare fallback edges not upgraded to a Linked Reference Card)
         res.secondaryBioParentEdges
-            .filter { it.childId.trim().lowercase() !in consangChildCanons }
+            .filter { it.childId.trim().lowercase() !in consangChildCanons && it.linkedRefId == null }
             .forEachIndexed { idx, edge ->
                 val pPos = posMap[edge.parentId] ?: return@forEachIndexed
                 val cPos = posMap[edge.childId] ?: return@forEachIndexed
@@ -7096,7 +7398,20 @@ class FamilyTreeView @JvmOverloads constructor(
                 val cNode = res.nodeByPersonId[edge.childId] ?: return@forEachIndexed
                 val pStartY = captionBottomY(edge.parentId, pPos.y) + 6f * dp
                 val targetY = childTopEntryY(edge.childId, cPos)
-                val busY = ((pStartY + targetY) / 2f + (idx % 3) * 6f * dp)
+                val maxInterBottom = if (cNode.genRow > pNode.genRow + 1) {
+                    res.nodes
+                        .filter { it.genRow in (pNode.genRow + 1) until cNode.genRow }
+                        .mapNotNull { n -> posMap[n.person.id]?.let { captionBottomY(n.person.id, it.y) } }
+                        .maxOrNull()
+                } else null
+                val safeBaseBusY = TreeGridLayoutEngine.computeSafeCrossGenBusY(
+                    startY = pStartY,
+                    endY = targetY,
+                    maxIntermediateBottomY = maxInterBottom,
+                    topMargin = 12f * dp,
+                    bottomMargin = 12f * dp
+                )
+                val busY = (safeBaseBusY + (idx % 3) * 14f * dp)
                     .coerceIn(pStartY + 12f * dp, maxOf(pStartY + 12f * dp, targetY - 12f * dp))
                 val route = pickClearCorridor(
                     farX = pPos.x,
@@ -7114,6 +7429,8 @@ class FamilyTreeView @JvmOverloads constructor(
                 } else {
                     listOf(pPos.x to pStartY, pPos.x to jogY, corridorX to jogY, corridorX to busY, cPos.x to busY, cPos.x to targetY)
                 }
+                busVerticalStems.add(TreeGridLayoutEngine.VerticalStemObstacle(corridorX, minOf(pStartY, busY), maxOf(pStartY, busY)))
+                busHorizontalBars.add(TreeGridLayoutEngine.HorizontalBarObstacle(minOf(corridorX, cPos.x), maxOf(corridorX, cPos.x), busY))
                 precomputedSecondaryBioConnectors.add(
                     PrecomputedSecondaryBioConnector(
                         parentId = edge.parentId,
@@ -7128,6 +7445,177 @@ class FamilyTreeView @JvmOverloads constructor(
                     )
                 )
             }
+
+        // 1b-ref. Zero-Crossing Linked Reference Cards (Ancestry / Family Echo / NSGC Clinical Pedigree Standard)
+        val deferredLinkedRefHitAreas = mutableListOf<HitArea>()
+        res.linkedReferenceNodes.forEach { spec ->
+            val originPerson = byCanonId[spec.originPersonId.trim().lowercase()]
+                ?: res.nodeByPersonId[spec.originPersonId]?.person
+                ?: return@forEach
+            val anchorPos = posMap[spec.anchorParentId] ?: return@forEach
+            val refX = MARGIN + RULER_GUTTER_W + spec.colSlot * SLOT_PITCH_X
+            val refY = anchorPos.y
+            val anchorAy = medallionCenterY(anchorPos.y)
+            val refAy = medallionCenterY(refY)
+            val minPX = minOf(anchorPos.x, refX)
+            val maxPX = maxOf(anchorPos.x, refX)
+            val barMinX = minPX + MEDALLION_R + 4f * dp
+            val barMaxX = maxPX - MEDALLION_R - 4f * dp
+            val midX = (anchorPos.x + refX) / 2f
+            val midY = (anchorAy + refAy) / 2f
+
+            val childPts = spec.childIds.mapNotNull { cid -> posMap[cid]?.let { cid to it } }.sortedBy { it.second.x }
+            if (childPts.isEmpty()) return@forEach
+            val minChildTop = childPts.minOf { (cid, cp) -> childTopEntryY(cid, cp) }
+            val maxChildTop = childPts.maxOf { (cid, cp) -> childTopEntryY(cid, cp) }
+            val parentBottom = maxOf(
+                captionBottomY(spec.anchorParentId, anchorPos.y),
+                captionBottomY(spec.originPersonId, refY)
+            ) + 6f * dp
+
+            if (spec.isConsanguineous) {
+                val descentPath = Path()
+                if (childPts.size == 1) {
+                    val (cid, cp) = childPts.first()
+                    val ty = childTopEntryY(cid, cp)
+                    if (kotlin.math.abs(midX - cp.x) < 2.5f * dp) {
+                        descentPath.moveTo(midX, midY + railHalfGap)
+                        descentPath.lineTo(cp.x, ty)
+                    } else {
+                        val stepY = ((parentBottom + ty) / 2f).coerceIn(midY + 20f * dp, maxOf(midY + 20f * dp, ty - 12f * dp))
+                        descentPath.addPath(
+                            buildCleanOrthogonalPath(
+                                listOf(midX to (midY + railHalfGap), midX to stepY, cp.x to stepY, cp.x to ty)
+                            )
+                        )
+                    }
+                } else {
+                    val sibBusY = ((parentBottom + minChildTop) / 2f)
+                        .coerceIn(midY + 24f * dp, maxOf(midY + 24f * dp, minChildTop - 12f * dp))
+                    val busL = minOf(midX, childPts.first().second.x)
+                    val busR = maxOf(midX, childPts.last().second.x)
+                    descentPath.moveTo(midX, midY + railHalfGap)
+                    descentPath.lineTo(midX, sibBusY)
+                    descentPath.moveTo(busL, sibBusY)
+                    descentPath.lineTo(busR, sibBusY)
+                    childPts.forEach { (cid, cp) ->
+                        descentPath.moveTo(cp.x, sibBusY)
+                        descentPath.lineTo(cp.x, childTopEntryY(cid, cp))
+                    }
+                }
+                val allXs = childPts.map { it.second.x } + listOf(anchorPos.x, refX)
+                precomputedLinkedRefs.add(
+                    PrecomputedLinkedReference(
+                        spec = spec,
+                        originPerson = originPerson,
+                        cx = refX,
+                        cy = refY,
+                        anchorX = anchorPos.x,
+                        anchorY = anchorPos.y,
+                        barMinX = barMinX,
+                        barMaxX = barMaxX,
+                        barY = midY,
+                        descentPath = descentPath,
+                        anchorDropPath = Path(),
+                        refDropPath = Path(),
+                        childBusPath = null,
+                        chipCx = midX,
+                        chipCy = midY,
+                        chipW = 0f,
+                        chipH = 0f,
+                        joinX = midX,
+                        joinY = midY,
+                        minX = (allXs.minOrNull() ?: refX) - CARD_W * 0.6f,
+                        maxX = (allXs.maxOrNull() ?: refX) + CARD_W * 0.6f,
+                        minY = minOf(refY, anchorPos.y) - CARD_H * 0.7f,
+                        maxY = maxOf(maxChildTop, refY) + CARD_H * 0.6f
+                    )
+                )
+            } else {
+                // Non-consanguineous distant co-parent: clean "Unmarried" chip + official biological drops (ZERO green line!)
+                val chipW = maxOf(62f * dp, pUnmarriedChipText.measureText("Unmarried") + 16f * dp)
+                val chipH = 17f * dp
+                val anchorStartY = captionBottomY(spec.anchorParentId, anchorPos.y) + 5f * dp
+                val refStartY = captionBottomY(spec.originPersonId, refY) + 5f * dp
+                val joinY = ((maxOf(anchorStartY, refStartY) + minChildTop) / 2f - (if (childPts.size >= 2) 8f * dp else 0f))
+                    .coerceIn(maxOf(anchorStartY, refStartY) + 10f * dp, maxOf(maxOf(anchorStartY, refStartY) + 10f * dp, minChildTop - 12f * dp))
+
+                val anchorDrop: Path
+                val refDrop: Path
+                val childBus: Path?
+                val joinX: Float
+                if (childPts.size == 1) {
+                    val (cid, cp) = childPts.first()
+                    val ty = childTopEntryY(cid, cp)
+                    joinX = cp.x
+                    anchorDrop = buildCleanOrthogonalPath(listOf(anchorPos.x to anchorStartY, anchorPos.x to joinY, joinX to joinY, joinX to ty), cornerR = 9f * dp)
+                    refDrop = buildCleanOrthogonalPath(listOf(refX to refStartY, refX to joinY, joinX to joinY, joinX to ty), cornerR = 9f * dp)
+                    childBus = null
+                } else {
+                    joinX = midX
+                    val sibBusY = (joinY + 11f * dp).coerceAtMost(maxOf(joinY + 7f * dp, minChildTop - 10f * dp))
+                    anchorDrop = buildCleanOrthogonalPath(listOf(anchorPos.x to anchorStartY, anchorPos.x to joinY, joinX to joinY), cornerR = 9f * dp)
+                    refDrop = buildCleanOrthogonalPath(listOf(refX to refStartY, refX to joinY, joinX to joinY), cornerR = 9f * dp)
+                    val bp = Path()
+                    val busL = minOf(joinX, childPts.first().second.x)
+                    val busR = maxOf(joinX, childPts.last().second.x)
+                    bp.moveTo(joinX, joinY)
+                    bp.lineTo(joinX, sibBusY)
+                    bp.moveTo(busL, sibBusY)
+                    bp.lineTo(busR, sibBusY)
+                    childPts.forEach { (cid, cp) ->
+                        bp.moveTo(cp.x, sibBusY)
+                        bp.lineTo(cp.x, childTopEntryY(cid, cp))
+                    }
+                    childBus = bp
+                }
+                val allXs = childPts.map { it.second.x } + listOf(anchorPos.x, refX)
+                precomputedLinkedRefs.add(
+                    PrecomputedLinkedReference(
+                        spec = spec,
+                        originPerson = originPerson,
+                        cx = refX,
+                        cy = refY,
+                        anchorX = anchorPos.x,
+                        anchorY = anchorPos.y,
+                        barMinX = barMinX,
+                        barMaxX = barMaxX,
+                        barY = midY,
+                        descentPath = Path(),
+                        anchorDropPath = anchorDrop,
+                        refDropPath = refDrop,
+                        childBusPath = childBus,
+                        chipCx = midX,
+                        chipCy = midY,
+                        chipW = chipW,
+                        chipH = chipH,
+                        joinX = joinX,
+                        joinY = joinY,
+                        minX = (allXs.minOrNull() ?: refX) - CARD_W * 0.6f,
+                        maxX = (allXs.maxOrNull() ?: refX) + CARD_W * 0.6f,
+                        minY = minOf(refY, anchorPos.y) - CARD_H * 0.7f,
+                        maxY = maxOf(maxChildTop, refY) + CARD_H * 0.6f
+                    )
+                )
+            }
+            deferredLinkedRefHitAreas.add(
+                HitArea(refX, refY, MEDALLION_R + 14f * dp, "linkedRef:${spec.originPersonId}", w = CARD_W, h = CARD_H + 16f * dp)
+            )
+        }
+        // Also register clickable "● Linked (N)" pill hit areas above primary origin cards in Gen 1..N!
+        res.linkedRefCountByOriginId.forEach { (originId, count) ->
+            if (count <= 0) return@forEach
+            val pos = posMap[originId] ?: return@forEach
+            val cached = cardDisplayCache[originId]
+            val hasKinPill = showKinshipLabels && !cached?.shortKinshipLabel.isNullOrEmpty()
+            val avatarCy = medallionCenterY(pos.y)
+            val pillCy = if (hasKinPill) avatarCy - MEDALLION_R - 31f * dp else avatarCy - MEDALLION_R - 14f * dp
+            val label = if (count == 1) "● Linked" else "● Linked ($count)"
+            val pw = maxOf(50f * dp, pLinkedRefBadgeTxt.measureText(label) + 14f * dp)
+            deferredLinkedRefHitAreas.add(
+                HitArea(pos.x, pillCy, 14f * dp, "linkedOrigin:$originId", w = pw + 10f * dp, h = 20f * dp)
+            )
+        }
 
         // 1c. Unmarried Co-Parent Unions (BOTH bio parents visible, NO ♥ heart, ALWAYS shows "Unmarried" chip +
         // dedicated "+N"/"−" fold bubble under "Unmarried", inner-offset stems clear of solo bubbles, and unified planar shelf!)
@@ -7353,7 +7841,17 @@ class FamilyTreeView @JvmOverloads constructor(
                 val w = pClanCtaText.measureText(label) + 22f * dp + iconPad
                 val h = 24f * dp
                 val avatarTop = medallionCenterY(pos.y) - MEDALLION_R
-                val pillCy = avatarTop - 44f * dp
+                // Stop dashed stem cleanly ABOVE any kinship title pill ("Mother", etc.) and/or ● Linked badge
+                val cached = cardDisplayCache[gn.person.id]
+                val hasKinPill = showKinshipLabels && !cached?.shortKinshipLabel.isNullOrEmpty()
+                val hasLinkedPill = (res.linkedRefCountByOriginId[gn.person.id] ?: 0) > 0
+                val topBadgeClearance = when {
+                    hasKinPill && hasLinkedPill -> 41f * dp
+                    hasKinPill || hasLinkedPill -> 25f * dp
+                    else -> 4f * dp
+                }
+                val stubBottom = avatarTop - topBadgeClearance
+                val pillCy = minOf(avatarTop - 44f * dp, stubBottom - 26f * dp)
                 val dualInfo = dualFoldedMidByPersonId[gn.person.id]
                 val pillCx = if (dualInfo != null) {
                     val (midX, isLeft) = dualInfo
@@ -7362,7 +7860,6 @@ class FamilyTreeView @JvmOverloads constructor(
                 } else {
                     pos.x
                 }
-                val stubBottom = avatarTop - 4f * dp
                 val stubTop = pillCy + h / 2f
                 val stubPath = if (kotlin.math.abs(pillCx - pos.x) > 2f * dp) {
                     val elbowY = (stubTop + stubBottom) / 2f
@@ -7646,9 +8143,10 @@ class FamilyTreeView @JvmOverloads constructor(
             val pos = posMap[p.id] ?: return@forEach
             hitAreas.add(HitArea(pos.x, pos.y, MEDALLION_R + 10f * dp, p.id, w = CARD_W, h = CARD_H))
         }
-        // Register clan unfold, pagination pills, AND fold bubbles (+N / −) AFTER cards so tapping them ALWAYS wins cleanly!
+        // Register clan unfold, pagination pills, fold bubbles (+N / −), AND Linked Reference cards AFTER cards so tapping them ALWAYS wins cleanly!
         hitAreas.addAll(deferredFoldHitAreas)
         hitAreas.addAll(deferredClanHitAreas)
+        hitAreas.addAll(deferredLinkedRefHitAreas)
 
         // 4. Portrait Rim Quick-Add Child Buttons (registered after cards so hitAreas.reversed() checks them first)
         if (mode == "MAIN" && (!isViewerMode) && !isExportMode) {
@@ -7881,6 +8379,66 @@ class FamilyTreeView @JvmOverloads constructor(
                     }
                 }
             }
+
+            // Floating Linked Reference Spotlight Banner (Jump to Gen N / Profile / Close)
+            val linkedId = activeLinkedOriginId
+            if (linkedId != null && !isTraceMode) {
+                val originNode = res?.nodeByPersonId?.get(linkedId)
+                val originPerson = originNode?.person ?: displayPersons.firstOrNull { it.id == linkedId }
+                if (originPerson != null) {
+                    val genNum = (originNode?.genRow ?: 0) + 1
+                    val shortName = "${originPerson.firstName} ${originPerson.lastName}".trim().let {
+                        if (it.length > 18) it.take(17) + "…" else it
+                    }
+                    val title = "↗ Gen $genNum · $shortName"
+                    val jumpLabel = "Jump"
+                    val profLabel = "Profile"
+                    val closeW = 28f * dp
+                    val jumpW = maxOf(46f * dp, pLinkedBannerBtnTxt.measureText(jumpLabel) + 14f * dp)
+                    val profW = maxOf(52f * dp, pLinkedBannerBtnTxt.measureText(profLabel) + 14f * dp)
+                    val textW = pLinkedBannerTxt.measureText(title)
+                    val bannerW = minOf(width - 24f * dp, textW + jumpW + profW + closeW + 46f * dp)
+                    val bannerH = 40f * dp
+                    val bx = (width - bannerW) / 2f
+                    val by = (height - 134f * dp).coerceAtLeast(16f * dp)
+                    linkedBannerRect.set(bx, by, bx + bannerW, by + bannerH)
+                    canvas.drawRoundRect(linkedBannerRect, bannerH / 2f, bannerH / 2f, pLinkedBannerBg)
+                    canvas.drawRoundRect(linkedBannerRect, bannerH / 2f, bannerH / 2f, pLinkedBannerBorder)
+
+                    val fmT = pLinkedBannerTxt.fontMetrics
+                    val textY = by + bannerH / 2f - (fmT.ascent + fmT.descent) / 2f
+                    canvas.drawText(title, bx + 14f * dp, textY, pLinkedBannerTxt)
+
+                    val btnH = 26f * dp
+                    val btnTop = by + (bannerH - btnH) / 2f
+                    var cursorR = bx + bannerW - 8f * dp
+
+                    // Close X
+                    linkedCloseBtnRect.set(cursorR - closeW, btnTop, cursorR, btnTop + btnH)
+                    val fmB = pLinkedBannerBtnTxt.fontMetrics
+                    val btnTextY = btnTop + btnH / 2f - (fmB.ascent + fmB.descent) / 2f
+                    pLinkedBannerTxt.textAlign = Paint.Align.CENTER
+                    canvas.drawText("✕", linkedCloseBtnRect.centerX(), btnTextY, pLinkedBannerTxt)
+                    pLinkedBannerTxt.textAlign = Paint.Align.LEFT
+                    cursorR -= closeW + 4f * dp
+
+                    // Profile button
+                    linkedProfileBtnRect.set(cursorR - profW, btnTop, cursorR, btnTop + btnH)
+                    canvas.drawRoundRect(linkedProfileBtnRect, btnH / 2f, btnH / 2f, pLinkedRefBadgeBg)
+                    canvas.drawRoundRect(linkedProfileBtnRect, btnH / 2f, btnH / 2f, pLinkedRefBadgeBorder)
+                    canvas.drawText(profLabel, linkedProfileBtnRect.centerX(), btnTextY, pLinkedRefBadgeTxt)
+                    cursorR -= profW + 6f * dp
+
+                    // Jump to Gen N primary button
+                    linkedJumpBtnRect.set(cursorR - jumpW, btnTop, cursorR, btnTop + btnH)
+                    canvas.drawRoundRect(linkedJumpBtnRect, btnH / 2f, btnH / 2f, pLinkedBannerBtnBg)
+                    canvas.drawText(jumpLabel, linkedJumpBtnRect.centerX(), btnTextY, pLinkedBannerBtnTxt)
+                } else {
+                    linkedBannerRect.setEmpty()
+                }
+            } else {
+                linkedBannerRect.setEmpty()
+            }
         }
     }
 
@@ -7935,6 +8493,21 @@ class FamilyTreeView @JvmOverloads constructor(
     // ── Drawing: Main Downward Tree & Concept A Medallions ────────────
     private fun drawMainTree(canvas: Canvas, isTraceMode: Boolean, cullLeft: Float, cullRight: Float, cullTop: Float, cullBottom: Float) {
         val res = gridResult
+
+        // Precompute Linked Reference Focus Spotlight targets BEFORE drawing lines so unrelated branches softly dim!
+        val linkedSpotlightOrigin = if (!isTraceMode && !isExportMode) activeLinkedOriginId else null
+        val linkedTargetsMutable = mutableSetOf<String>()
+        if (linkedSpotlightOrigin != null) {
+            linkedTargetsMutable.add(linkedSpotlightOrigin)
+            for (lr in precomputedLinkedRefs) {
+                if (lr.spec.originPersonId == linkedSpotlightOrigin) {
+                    linkedTargetsMutable.add(lr.spec.anchorParentId)
+                    linkedTargetsMutable.addAll(lr.spec.childIds)
+                }
+            }
+        }
+        activeLinkedFocusTargets = linkedTargetsMutable
+        val isLinkedSpotlightActive = linkedSpotlightOrigin != null && linkedTargetsMutable.isNotEmpty()
 
         // 0. Alternating Horizontal Generation Bands + Organize Mode Grid Column Guides
         if (res != null) {
@@ -8017,12 +8590,15 @@ class FamilyTreeView @JvmOverloads constructor(
             val isLensDimmedPair = !isTraceMode && activeBloodlineLens != "ALL" &&
                 (cardDisplayCache[m.primaryId]?.isDimmedByLens == true) &&
                 (cardDisplayCache[m.spouseId]?.isDimmedByLens == true)
+            val isLinkedDimPair = isLinkedSpotlightActive &&
+                m.primaryId !in activeLinkedFocusTargets &&
+                m.spouseId !in activeLinkedFocusTargets
 
             val mPaint = when {
                 isMaritalTrace -> pGoldPathLine
-                (isTraceMode || isLensDimmedPair) && m.unionStyle == "WIDOWED" -> pSpouseLineWidowedDim
-                (isTraceMode || isLensDimmedPair) && m.unionStyle == "ENDED" -> pSpouseLineEndedDim
-                isTraceMode || isLensDimmedPair -> pSpouseLineDim
+                (isTraceMode || isLensDimmedPair || isLinkedDimPair) && m.unionStyle == "WIDOWED" -> pSpouseLineWidowedDim
+                (isTraceMode || isLensDimmedPair || isLinkedDimPair) && m.unionStyle == "ENDED" -> pSpouseLineEndedDim
+                isTraceMode || isLensDimmedPair || isLinkedDimPair -> pSpouseLineDim
                 m.unionStyle == "WIDOWED" -> pSpouseLineWidowed
                 m.unionStyle == "ENDED" -> pSpouseLineEnded
                 else -> pSpouseLine
@@ -8106,7 +8682,12 @@ class FamilyTreeView @JvmOverloads constructor(
                 allBusChildren.isNotEmpty() &&
                 allBusChildren.all { cardDisplayCache[it.childId]?.isDimmedByLens == true }
 
-            val busBasePaint = if (isTraceMode || isParentDimmedByLens || allChildrenDimmedByLens) pLineDim else pLine
+            val isBusDimmedByLinked = isLinkedSpotlightActive &&
+                bus.primaryId !in activeLinkedFocusTargets &&
+                (bus.spouseId == null || bus.spouseId !in activeLinkedFocusTargets) &&
+                allBusChildren.none { it.childId in activeLinkedFocusTargets }
+
+            val busBasePaint = if (isTraceMode || isParentDimmedByLens || allChildrenDimmedByLens || isBusDimmedByLinked) pLineDim else pLine
             canvas.drawLine(bus.dropX, bus.dropStartY, bus.dropX, bus.yBus, busBasePaint)
 
             if (bus.busRight > bus.busLeft) {
@@ -8133,9 +8714,12 @@ class FamilyTreeView @JvmOverloads constructor(
                     canvas.drawPath(sharedTracePath, pGoldPathGlow)
                     canvas.drawPath(sharedTracePath, pGoldPathLine)
                 } else {
+                    val isDropDimmedByLinked = isLinkedSpotlightActive &&
+                        drop.childId !in activeLinkedFocusTargets &&
+                        bus.primaryId !in activeLinkedFocusTargets
                     val cLinePaint = when {
-                        drop.isNonBiological -> if (isTraceMode || isChildLensDimmed) pLineAdoptiveDim else pLineAdoptive
-                        isTraceMode || isChildLensDimmed -> pLineDim
+                        drop.isNonBiological -> if (isTraceMode || isChildLensDimmed || isDropDimmedByLinked) pLineAdoptiveDim else pLineAdoptive
+                        isTraceMode || isChildLensDimmed || isDropDimmedByLinked -> pLineDim
                         else -> pLine
                     }
                     canvas.drawLine(drop.x, drop.yBus, drop.x, drop.targetY, cLinePaint)
@@ -8361,7 +8945,9 @@ class FamilyTreeView @JvmOverloads constructor(
             val prevChipBgAlpha = pUnmarriedChipBg.alpha
             val prevChipBorderAlpha = pUnmarriedChipBorder.alpha
             val prevChipTextAlpha = pUnmarriedChipText.alpha
-            if (isTraceMode && !fatherTrace && !motherTrace) {
+            if ((isTraceMode && !fatherTrace && !motherTrace) ||
+                (isLinkedSpotlightActive && uu.fatherId !in activeLinkedFocusTargets && uu.motherId !in activeLinkedFocusTargets)
+            ) {
                 pUnmarriedChipBg.alpha = 90
                 pUnmarriedChipBorder.alpha = 90
                 pUnmarriedChipText.alpha = 90
@@ -8373,6 +8959,93 @@ class FamilyTreeView @JvmOverloads constructor(
             pUnmarriedChipBg.alpha = prevChipBgAlpha
             pUnmarriedChipBorder.alpha = prevChipBorderAlpha
             pUnmarriedChipText.alpha = prevChipTextAlpha
+        }
+
+        // 2e. Zero-Crossing Linked Reference Connectors (NSGC Horizontal Double Solid Red Bar ══ OR Unmarried Biological Pair)
+        for (i in 0 until precomputedLinkedRefs.size) {
+            val lr = precomputedLinkedRefs[i]
+            if (lr.maxX < cullLeft || lr.minX > cullRight || lr.maxY < cullTop || lr.minY > cullBottom) continue
+
+            val originOnTrace = isTraceMode && (highlightIds.contains(lr.spec.originPersonId) || lr.spec.originPersonId == mrcaPersonId || mrcaPersonIds.contains(lr.spec.originPersonId))
+            val anchorOnTrace = isTraceMode && (highlightIds.contains(lr.spec.anchorParentId) || lr.spec.anchorParentId == mrcaPersonId || mrcaPersonIds.contains(lr.spec.anchorParentId))
+            val anyChildOnTrace = isTraceMode && lr.spec.childIds.any { highlightIds.contains(it) || it == mrcaPersonId || mrcaPersonIds.contains(it) }
+            val isRefTrace = anyChildOnTrace && (originOnTrace || anchorOnTrace)
+            val isRefLensDim = !isTraceMode && activeBloodlineLens != "ALL" &&
+                (cardDisplayCache[lr.spec.originPersonId]?.isDimmedByLens == true) &&
+                (cardDisplayCache[lr.spec.anchorParentId]?.isDimmedByLens == true)
+            val isRefLinkedDim = isLinkedSpotlightActive && lr.spec.originPersonId != linkedSpotlightOrigin
+            val isDim = (isTraceMode && !isRefTrace) || isRefLensDim || isRefLinkedDim
+
+            if (lr.spec.isConsanguineous) {
+                val stemPaint = when {
+                    isRefTrace -> pGoldPathLine
+                    isDim -> pLineConsangDim
+                    else -> pLineConsang
+                }
+                val railPaint = when {
+                    isRefTrace -> pGoldPathLine
+                    isDim -> pLineConsangDim
+                    else -> pLineConsangRail
+                }
+                val glowPaint = if (isRefTrace) pGoldPathGlow else pLineConsangGlow
+                if (lr.barMaxX > lr.barMinX + 1f) {
+                    if (!isDim) canvas.drawLine(lr.barMinX, lr.barY, lr.barMaxX, lr.barY, glowPaint)
+                    canvas.drawLine(lr.barMinX, lr.barY, lr.barMaxX, lr.barY, pLineConsangClear)
+                    canvas.drawLine(lr.barMinX, lr.barY - railHalfGapDraw, lr.barMaxX, lr.barY - railHalfGapDraw, railPaint)
+                    canvas.drawLine(lr.barMinX, lr.barY + railHalfGapDraw, lr.barMaxX, lr.barY + railHalfGapDraw, railPaint)
+                }
+                if (!isDim) canvas.drawPath(lr.descentPath, glowPaint)
+                canvas.drawPath(lr.descentPath, stemPaint)
+            } else {
+                // Non-consanguineous unmarried co-parent pair: subtle dotted tether + "Unmarried" chip + official solid bio lines
+                if (lr.barMaxX > lr.barMinX + 1f) {
+                    val prevTA = pLinkedUnmarriedTether.alpha
+                    if (isDim) pLinkedUnmarriedTether.alpha = 55
+                    canvas.drawLine(lr.barMinX, lr.barY, lr.barMaxX, lr.barY, pLinkedUnmarriedTether)
+                    pLinkedUnmarriedTether.alpha = prevTA
+                }
+                val bioPaint = when {
+                    isRefTrace -> pGoldPathLine
+                    isDim -> pLineDim
+                    else -> pUnmarriedFatherLine
+                }
+                if (isRefTrace) {
+                    canvas.drawPath(lr.anchorDropPath, pGoldPathGlow)
+                    canvas.drawPath(lr.refDropPath, pGoldPathGlow)
+                }
+                canvas.drawPath(lr.anchorDropPath, bioPaint)
+                canvas.drawPath(lr.refDropPath, bioPaint)
+                lr.childBusPath?.let { bp ->
+                    if (isRefTrace) canvas.drawPath(bp, pGoldPathGlow)
+                    canvas.drawPath(bp, bioPaint)
+                }
+                if (!isDim) {
+                    canvas.drawCircle(lr.joinX, lr.joinY, 3.6f * dp, pUnmarriedDotFill)
+                }
+                if (lr.chipW > 1f) {
+                    tempClanPillRect.set(
+                        lr.chipCx - lr.chipW / 2f,
+                        lr.chipCy - lr.chipH / 2f,
+                        lr.chipCx + lr.chipW / 2f,
+                        lr.chipCy + lr.chipH / 2f
+                    )
+                    val prevBg = pUnmarriedChipBg.alpha
+                    val prevBd = pUnmarriedChipBorder.alpha
+                    val prevTx = pUnmarriedChipText.alpha
+                    if (isDim) {
+                        pUnmarriedChipBg.alpha = 85
+                        pUnmarriedChipBorder.alpha = 85
+                        pUnmarriedChipText.alpha = 85
+                    }
+                    val cr = lr.chipH / 2f
+                    canvas.drawRoundRect(tempClanPillRect, cr, cr, pUnmarriedChipBg)
+                    canvas.drawRoundRect(tempClanPillRect, cr, cr, pUnmarriedChipBorder)
+                    canvas.drawText("Unmarried", lr.chipCx, lr.chipCy + 3.0f * dp, pUnmarriedChipText)
+                    pUnmarriedChipBg.alpha = prevBg
+                    pUnmarriedChipBorder.alpha = prevBd
+                    pUnmarriedChipText.alpha = prevTx
+                }
+            }
         }
 
         if (isOrganizeMode) {
@@ -8458,6 +9131,20 @@ class FamilyTreeView @JvmOverloads constructor(
                     pAddIcon.alpha = prevIconAlpha
                 }
             }
+        }
+
+        // 4b. Zero-Crossing Linked Reference Medallions (Dashed Ring + "↗ Gen N" Pill Badge)
+        for (i in 0 until precomputedLinkedRefs.size) {
+            val lr = precomputedLinkedRefs[i]
+            if (lr.cx + CARD_W < cullLeft || lr.cx - CARD_W > cullRight ||
+                lr.cy + CARD_H < cullTop || lr.cy - CARD_H > cullBottom
+            ) continue
+            drawLinkedReferenceCard(canvas, lr, isTraceMode, linkedSpotlightOrigin)
+        }
+
+        // 4c. Direction 1: Clean Obstacle-Free Tap-to-Trace Solid Glowing Gold Arc (ONLY when spotlight active!)
+        if (linkedSpotlightOrigin != null && !isTraceMode && !isExportMode) {
+            drawCleanLinkedTraceArcs(canvas, linkedSpotlightOrigin)
         }
 
         // Direction 1 (RA 11642): Obstacle-aware uncovered dashed gold adoptive arcs.
@@ -8683,7 +9370,7 @@ class FamilyTreeView @JvmOverloads constructor(
         for (i in 0 until precomputedClanPills.size) {
             val cp = precomputedClanPills[i]
             if (cp.cx + cp.w / 2f + 24f * dp < cullLeft || cp.cx - cp.w / 2f - 24f * dp > cullRight ||
-                cp.cy + cp.h / 2f + 48f * dp < cullTop || cp.cy - cp.h / 2f - 12f * dp > cullBottom
+                cp.cy + cp.h / 2f + 72f * dp < cullTop || cp.cy - cp.h / 2f - 12f * dp > cullBottom
             ) {
                 continue
             }
@@ -8871,7 +9558,9 @@ class FamilyTreeView @JvmOverloads constructor(
         val isFocal = p.id == focalPersonId
         val cached = cardDisplayCache[p.id]
         val isDimmedByAdoptiveFocus = !isTraceMode && activeAdoptiveFocusTargets.isNotEmpty() && p.id !in activeAdoptiveFocusTargets
-        val shouldDim = (isTraceMode && !isOnPath) || (!isTraceMode && (cached?.isDimmedByLens == true || isDimmedByAdoptiveFocus))
+        val isDimmedByLinkedFocus = !isTraceMode && activeLinkedFocusTargets.isNotEmpty() && p.id !in activeLinkedFocusTargets
+        val isLinkedHotOrigin = !isTraceMode && activeLinkedOriginId == p.id
+        val shouldDim = (isTraceMode && !isOnPath) || (!isTraceMode && (cached?.isDimmedByLens == true || isDimmedByAdoptiveFocus || isDimmedByLinkedFocus))
         val avatarCy = medallionCenterY(cy)
         val r = MEDALLION_R
 
@@ -8889,8 +9578,10 @@ class FamilyTreeView @JvmOverloads constructor(
             canvas.drawCircle(cx, avatarCy, r + 4.0f * dp, pConsangRing)
         }
 
-        // Outer Gold Halo Rings (Focal / Shared Ancestor / Trace Path) keeping Male/Female inner ring clear
-        if (isMrca) {
+        // Outer Gold Halo Rings (Focal / Shared Ancestor / Trace Path / Active Linked Spotlight) keeping Male/Female inner ring clear
+        if (isLinkedHotOrigin) {
+            canvas.drawCircle(cx, avatarCy, r + 5.2f * dp, pMrcaGoldHalo)
+        } else if (isMrca) {
             canvas.drawCircle(cx, avatarCy, r + 4.5f * dp, pMrcaGoldHalo)
         } else if (isOnPath && isTraceMode) {
             canvas.drawCircle(cx, avatarCy, r + 3.6f * dp, pGoldHighlightBorder)
@@ -9145,6 +9836,292 @@ class FamilyTreeView @JvmOverloads constructor(
             val txtY = (nextBadgeTop + boBot) / 2f - (fm.ascent + fm.descent) / 2f
             canvas.drawText(birthOrderText, cx, txtY, pBirthOrderPillTxt)
         }
+
+        // Clickable "● Linked (N)" badge above primary origin cards that also appear as Linked Reference Cards below
+        val linkedCount = gridResult?.linkedRefCountByOriginId?.get(p.id) ?: 0
+        if (linkedCount > 0 && !isTraceMode) {
+            val label = if (linkedCount == 1) "● Linked" else "● Linked ($linkedCount)"
+            val hasKinAbove = showKinshipLabels && shortLabel.isNotEmpty()
+            val pillCy = if (hasKinAbove) avatarCy - r - 31f * dp else avatarCy - r - 14f * dp
+            val pillH = 14.5f * dp
+            val halfW = maxOf(25f * dp, pLinkedRefBadgeTxt.measureText(label) / 2f + 7f * dp)
+            tempLensRect.set(cx - halfW, pillCy - pillH / 2f, cx + halfW, pillCy + pillH / 2f)
+            val isHot = activeLinkedOriginId == p.id
+            val bgP = if (isHot) pLinkedRefBadgeActiveBg else pLinkedRefBadgeBg
+            val txtP = if (isHot) pLinkedRefBadgeActiveTxt else pLinkedRefBadgeTxt
+            val prevBgA = bgP.alpha; val prevBdA = pLinkedRefBadgeBorder.alpha; val prevTxA = txtP.alpha
+            if (shouldDim && !isHot) {
+                bgP.alpha = 90; pLinkedRefBadgeBorder.alpha = 90; txtP.alpha = 90
+            }
+            canvas.drawRoundRect(tempLensRect, pillH / 2f, pillH / 2f, bgP)
+            if (!isHot) canvas.drawRoundRect(tempLensRect, pillH / 2f, pillH / 2f, pLinkedRefBadgeBorder)
+            val fmL = txtP.fontMetrics
+            canvas.drawText(label, cx, pillCy - (fmL.ascent + fmL.descent) / 2f, txtP)
+            bgP.alpha = prevBgA; pLinkedRefBadgeBorder.alpha = prevBdA; txtP.alpha = prevTxA
+        }
+    }
+
+    private fun drawLinkedReferenceCard(
+        canvas: Canvas,
+        lr: PrecomputedLinkedReference,
+        isTraceMode: Boolean,
+        linkedSpotlightOrigin: String?
+    ) {
+        val p = lr.originPerson
+        val cached = cardDisplayCache[p.id]
+        val isHot = linkedSpotlightOrigin == p.id
+        val isOnTrace = isTraceMode && (highlightIds.contains(p.id) || p.id == mrcaPersonId || mrcaPersonIds.contains(p.id))
+        val shouldDim = (isTraceMode && !isOnTrace) ||
+            (!isTraceMode && cached?.isDimmedByLens == true) ||
+            (linkedSpotlightOrigin != null && !isHot)
+        val cx = lr.cx
+        val avatarCy = medallionCenterY(lr.cy)
+        val r = MEDALLION_R - 1.5f * dp
+
+        val paints = resolveGenderNodePaints(p, TreeGridLayoutEngine.NodeColorRole.PRIMARY_CLAN, shouldDim)
+        val baseRingPaint = paints[0]!!
+        val fillPaint = paints[1]!!
+        val monoPaint = paints[2]!!
+
+        canvas.drawCircle(cx, avatarCy + 2.0f * dp, r + 1.0f * dp, pNodeShadow)
+        if (isHot) {
+            canvas.drawCircle(cx, avatarCy, r + 5.2f * dp, pMrcaGoldHalo)
+        } else if (isOnTrace) {
+            canvas.drawCircle(cx, avatarCy, r + 3.6f * dp, pGoldHighlightBorder)
+        }
+
+        canvas.drawCircle(cx, avatarCy, r, fillPaint)
+        val initials = cached?.initials ?: p.avatarMonogram
+        val prevA = monoPaint.alpha; val prevSz = monoPaint.textSize
+        if (shouldDim) monoPaint.alpha = 100
+        if (initials.length >= 3) monoPaint.textSize = prevSz * 0.85f
+        canvas.drawText(initials, cx, avatarCy + monoPaint.textSize * 0.34f, monoPaint)
+        monoPaint.textSize = prevSz; monoPaint.alpha = prevA
+
+        pLinkedRefDashRing.color = baseRingPaint.color
+        pLinkedRefDashRing.alpha = if (shouldDim) 105 else 255
+        canvas.drawCircle(cx, avatarCy, r, pLinkedRefDashRing)
+
+        // Crisp "↗ Gen N" jump-link badge directly above reference medallion
+        val genLabel = "↗ Gen ${lr.spec.originGenNumber}"
+        val pillCy = avatarCy - r - 13.5f * dp
+        val pillH = 14.5f * dp
+        val halfW = maxOf(25f * dp, pLinkedRefBadgeTxt.measureText(genLabel) / 2f + 7f * dp)
+        tempLensRect.set(cx - halfW, pillCy - pillH / 2f, cx + halfW, pillCy + pillH / 2f)
+        val bgP = if (isHot) pLinkedRefBadgeActiveBg else pLinkedRefBadgeBg
+        val txtP = if (isHot) pLinkedRefBadgeActiveTxt else pLinkedRefBadgeTxt
+        val prevBgA = bgP.alpha; val prevBdA = pLinkedRefBadgeBorder.alpha; val prevTxA = txtP.alpha
+        if (shouldDim) {
+            bgP.alpha = 90; pLinkedRefBadgeBorder.alpha = 90; txtP.alpha = 90
+        }
+        canvas.drawRoundRect(tempLensRect, pillH / 2f, pillH / 2f, bgP)
+        if (!isHot) canvas.drawRoundRect(tempLensRect, pillH / 2f, pillH / 2f, pLinkedRefBadgeBorder)
+        val fmL = txtP.fontMetrics
+        canvas.drawText(genLabel, cx, pillCy - (fmL.ascent + fmL.descent) / 2f, txtP)
+        bgP.alpha = prevBgA; pLinkedRefBadgeBorder.alpha = prevBdA; txtP.alpha = prevTxA
+
+        val capName = cached?.displayFullName ?: p.firstName
+        val firstP = if (shouldDim) pFirstNameDim else pFirstName
+        val yearP = if (shouldDim) pYearDim else pYear
+        canvas.drawText(capName, cx, avatarCy + r + 15f * dp, firstP)
+        canvas.drawText("Same as Gen ${lr.spec.originGenNumber}", cx, avatarCy + r + 27f * dp, yearP)
+    }
+
+    /**
+     * Direction 1 Tap-to-Trace Glowing Gold Arc:
+     * Routes cleanly around the open outer left/right margin of the intermediate tree rows (with
+     * staggered lanes if an origin has 2+ linked refs) so the glowing golden link NEVER slices
+     * across intermediate circles, captions, or busy horizontal family buses!
+     */
+    private fun drawCleanLinkedTraceArcs(canvas: Canvas, originId: String) {
+        val originPos = posMap[originId] ?: return
+        val matchingRefs = precomputedLinkedRefs.filter { it.spec.originPersonId == originId }
+        if (matchingRefs.isEmpty()) return
+
+        val origAy = medallionCenterY(originPos.y)
+        val rimOff = MEDALLION_R + 5f * dp
+        val crownClearY = MEDALLION_R + 24f * dp
+
+        // Compute true global canvas bounds across ALL real nodes + linked ref cards
+        var globalMinX = originPos.x
+        var globalMaxX = originPos.x
+        var globalMinY = origAy
+        var globalMaxY = origAy
+        for ((_, nPos) in posMap) {
+            val nAy = medallionCenterY(nPos.y)
+            if (nPos.x < globalMinX) globalMinX = nPos.x
+            if (nPos.x > globalMaxX) globalMaxX = nPos.x
+            if (nAy < globalMinY) globalMinY = nAy
+            if (nAy > globalMaxY) globalMaxY = nAy
+        }
+        for (otherRef in precomputedLinkedRefs) {
+            val rAy = medallionCenterY(otherRef.cy)
+            if (otherRef.cx < globalMinX) globalMinX = otherRef.cx
+            if (otherRef.cx > globalMaxX) globalMaxX = otherRef.cx
+            if (rAy < globalMinY) globalMinY = rAy
+            if (rAy > globalMaxY) globalMaxY = rAy
+        }
+
+        data class ArcCandidate(
+            val path: Path,
+            val sx: Float,
+            val sy: Float,
+            val ex: Float,
+            val ey: Float,
+            val preferencePenalty: Float = 0f
+        )
+
+        val samplePt = FloatArray(2)
+        val pathMeasure = android.graphics.PathMeasure()
+
+        matchingRefs.forEachIndexed { laneIdx, lr ->
+            val refAy = medallionCenterY(lr.cy)
+            val laneOff = laneIdx * 18f * dp
+            val skyY = globalMinY - CARD_H * 0.62f - laneOff
+            val floorY = globalMaxY + CARD_H * 0.72f + laneOff
+            val outerRightX = globalMaxX + CARD_W * 0.92f + laneOff
+            val outerLeftX = globalMinX - CARD_W * 0.92f - laneOff
+
+            // Obstacles: every real node and linked ref except our exact start (originId) and end (lr.spec.refId)
+            val obstacles = ArrayList<Pair<Float, Float>>(posMap.size + precomputedLinkedRefs.size)
+            for ((nid, nPos) in posMap) {
+                if (nid != originId) obstacles.add(nPos.x to medallionCenterY(nPos.y))
+            }
+            for (otherRef in precomputedLinkedRefs) {
+                if (otherRef.spec.refId != lr.spec.refId) {
+                    obstacles.add(otherRef.cx to medallionCenterY(otherRef.cy))
+                }
+            }
+
+            fun scoreCandidate(cand: ArcCandidate): Double {
+                pathMeasure.setPath(cand.path, false)
+                val totalLen = pathMeasure.length
+                if (totalLen <= 1f) return Double.MAX_VALUE
+                var hits = 0
+                val samples = 44
+                val rxPad = MEDALLION_R + 20f * dp
+                val ryTopPad = MEDALLION_R + 22f * dp
+                val ryBotPad = MEDALLION_R + 30f * dp
+                for (i in 3..(samples - 3)) {
+                    val dist = totalLen * (i.toFloat() / samples.toFloat())
+                    if (pathMeasure.getPosTan(dist, samplePt, null)) {
+                        val px = samplePt[0]
+                        val py = samplePt[1]
+                        for (o in obstacles) {
+                            if (kotlin.math.abs(px - o.first) < rxPad &&
+                                py >= o.second - ryTopPad &&
+                                py <= o.second + ryBotPad
+                            ) {
+                                hits++
+                                break
+                            }
+                        }
+                    }
+                }
+                return hits * 1_000_000.0 + totalLen.toDouble() + cand.preferencePenalty.toDouble()
+            }
+
+            val candidates = mutableListOf<ArcCandidate>()
+
+            // Candidate 1: Open Sky Arch (TOP of origin -> open sky above Gen 1 -> TOP of ref card)
+            run {
+                val sx = originPos.x
+                val sy = origAy - crownClearY
+                val ex = lr.cx
+                val ey = refAy - crownClearY
+                val archY = minOf(sy, ey, skyY) - 18f * dp
+                val p = Path().apply {
+                    moveTo(sx, sy)
+                    cubicTo(sx, archY, ex, archY, ex, ey)
+                }
+                candidates.add(ArcCandidate(p, sx, sy, ex, ey, preferencePenalty = 0f))
+            }
+
+            // Candidate 2: Open Interior Valley S-Curve (through widest clear X-corridor between intermediate rows)
+            val minYMid = minOf(origAy, refAy) + MEDALLION_R
+            val maxYMid = maxOf(origAy, refAy) - MEDALLION_R
+            if (maxYMid > minYMid + 10f * dp) {
+                val midRowXs = obstacles
+                    .filter { (_, oy) -> oy in (minYMid - 20f * dp)..(maxYMid + 20f * dp) }
+                    .map { it.first }
+                    .sorted()
+                val valleyMidXs = mutableListOf<Float>()
+                for (i in 0 until midRowXs.size - 1) {
+                    if (midRowXs[i + 1] - midRowXs[i] >= CARD_W * 1.15f) {
+                        valleyMidXs.add((midRowXs[i] + midRowXs[i + 1]) / 2f)
+                    }
+                }
+                val pairMidX = (originPos.x + lr.cx) / 2f
+                valleyMidXs.sortedBy { kotlin.math.abs(it - pairMidX) }.take(2).forEach { vx ->
+                    val goRight = vx >= originPos.x
+                    val sx = originPos.x + (if (goRight) rimOff else -rimOff)
+                    val sy = origAy
+                    val ex = lr.cx
+                    val ey = refAy - crownClearY
+                    val midY = (origAy + refAy) / 2f
+                    val p = Path().apply {
+                        moveTo(sx, sy)
+                        cubicTo(vx, sy, vx, sy + (midY - sy) * 0.45f, vx, midY)
+                        cubicTo(vx, ey - (ey - midY) * 0.25f, ex, ey - 32f * dp, ex, ey)
+                    }
+                    candidates.add(ArcCandidate(p, sx, sy, ex, ey, preferencePenalty = 10f))
+                }
+            }
+
+            // Candidate 3: Wide Outer-Right Perimeter Sweep (TOP -> sky -> past globalMaxX -> right rim of ref)
+            run {
+                val sx = originPos.x + MEDALLION_R * 0.42f
+                val sy = origAy - MEDALLION_R * 0.92f
+                val ex = lr.cx + rimOff
+                val ey = refAy
+                val turnY = minOf(sy - 26f * dp, skyY)
+                val p = Path().apply {
+                    moveTo(sx, sy)
+                    cubicTo(sx, turnY, outerRightX, turnY, outerRightX, (turnY + ey) * 0.5f)
+                    cubicTo(outerRightX, ey, ex + 48f * dp, ey, ex, ey)
+                }
+                candidates.add(ArcCandidate(p, sx, sy, ex, ey, preferencePenalty = 25f))
+            }
+
+            // Candidate 4: Wide Outer-Left Perimeter Sweep (TOP -> sky -> past globalMinX -> left rim of ref)
+            run {
+                val sx = originPos.x - MEDALLION_R * 0.42f
+                val sy = origAy - MEDALLION_R * 0.92f
+                val ex = lr.cx - rimOff
+                val ey = refAy
+                val turnY = minOf(sy - 26f * dp, skyY)
+                val p = Path().apply {
+                    moveTo(sx, sy)
+                    cubicTo(sx, turnY, outerLeftX, turnY, outerLeftX, (turnY + ey) * 0.5f)
+                    cubicTo(outerLeftX, ey, ex - 48f * dp, ey, ex, ey)
+                }
+                candidates.add(ArcCandidate(p, sx, sy, ex, ey, preferencePenalty = 25f))
+            }
+
+            // Candidate 5: Outer Perimeter + Bottom Corridor (guaranteed zero-hit fallback for buried inner targets)
+            run {
+                val useRight = (outerRightX - lr.cx) <= (lr.cx - outerLeftX)
+                val flankX = if (useRight) outerRightX else outerLeftX
+                val sx = originPos.x + (if (useRight) MEDALLION_R * 0.42f else -MEDALLION_R * 0.42f)
+                val sy = origAy - MEDALLION_R * 0.92f
+                val ex = lr.cx
+                val ey = refAy + MEDALLION_R + 34f * dp
+                val turnY = minOf(sy - 26f * dp, skyY)
+                val botY = maxOf(ey + 24f * dp, floorY)
+                val p = Path().apply {
+                    moveTo(sx, sy)
+                    cubicTo(sx, turnY, flankX, turnY, flankX, (turnY + botY) * 0.5f)
+                    cubicTo(flankX, botY, ex, botY, ex, ey)
+                }
+                candidates.add(ArcCandidate(p, sx, sy, ex, ey, preferencePenalty = 120f))
+            }
+
+            val best = candidates.minByOrNull { scoreCandidate(it) } ?: candidates.first()
+            canvas.drawPath(best.path, pLinkedTraceArcGlow)
+            canvas.drawPath(best.path, pLinkedTraceArc)
+            canvas.drawCircle(best.sx, best.sy, 4.2f * dp, pLinkedTraceDot)
+            canvas.drawCircle(best.ex, best.ey, 4.2f * dp, pLinkedTraceDot)
+        }
     }
 
     // ── Helper: Render Pedigree Circular Node ─────────────────────────
@@ -9366,8 +10343,31 @@ class FamilyTreeView @JvmOverloads constructor(
             }
         }
 
+        val action = event.actionMasked
+        when (action) {
+            MotionEvent.ACTION_DOWN -> {
+                hadMultiTouchInGesture = false
+                parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                hadMultiTouchInGesture = true
+                parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                lastPinchEndMs = SystemClock.uptimeMillis()
+            }
+        }
+
         scaleDetector.onTouchEvent(event)
+        // Always forward to GestureDetector so its internal pointer anchor stays continuously
+        // synchronized across pointer add/lift while onScroll/tap guards suppress drag during pinch.
         gestureDetector.onTouchEvent(event)
+
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            isPinchScaling = false
+            hadMultiTouchInGesture = false
+            parent?.requestDisallowInterceptTouchEvent(false)
+        }
         return true
     }
 
@@ -9465,6 +10465,27 @@ class FamilyTreeView @JvmOverloads constructor(
         }
 
         if (mode != "PEDIGREE" && !isExportMode) {
+            // Check Floating Linked Reference Spotlight Banner buttons first (screen space!)
+            val activeOrigin = activeLinkedOriginId
+            if (activeOrigin != null && !linkedBannerRect.isEmpty && linkedBannerRect.contains(screenX, screenY)) {
+                when {
+                    linkedJumpBtnRect.contains(screenX, screenY) -> {
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        centerOnPerson(activeOrigin, animate = true, updateFocal = false)
+                    }
+                    linkedProfileBtnRect.contains(screenX, screenY) -> {
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        activeLinkedOriginId = null
+                        invalidate()
+                        onOpenPerson(activeOrigin)
+                    }
+                    linkedCloseBtnRect.contains(screenX, screenY) -> {
+                        activeLinkedOriginId = null
+                        invalidate()
+                    }
+                }
+                return
+            }
             val rulerHit = stickyRulerHitRects.firstOrNull { (_, rect) -> rect.contains(screenX, screenY) }
             if (rulerHit != null) {
                 scrollToGeneration(rulerHit.first)
@@ -9490,6 +10511,18 @@ class FamilyTreeView @JvmOverloads constructor(
             }
             if (isInside) {
                 when {
+                    h.tag.startsWith("linkedRef:") -> {
+                        val originId = h.tag.removePrefix("linkedRef:")
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        activeLinkedOriginId = if (activeLinkedOriginId == originId) null else originId
+                        invalidate()
+                    }
+                    h.tag.startsWith("linkedOrigin:") -> {
+                        val originId = h.tag.removePrefix("linkedOrigin:")
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        activeLinkedOriginId = if (activeLinkedOriginId == originId) null else originId
+                        invalidate()
+                    }
                     h.tag.startsWith("homeClan:") -> {
                         val homeKey = h.tag.removePrefix("homeClan:")
                         if (!foldedHomeClanKeys.remove(homeKey)) {
@@ -9658,6 +10691,10 @@ class FamilyTreeView @JvmOverloads constructor(
                 }
                 return
             }
+        }
+        if (activeLinkedOriginId != null) {
+            activeLinkedOriginId = null
+            invalidate()
         }
         if (adoptiveFocusPersonId != null) {
             setAdoptiveFocusPerson(null)
@@ -10117,6 +11154,12 @@ class FamilyTreeView @JvmOverloads constructor(
             maxX = maxOf(maxX, it.x + CARD_W * 0.72f)
             minY = minOf(minY, it.y - CARD_H * 0.72f)
             maxY = maxOf(maxY, it.y + CARD_H * 0.72f)
+        }
+        precomputedLinkedRefs.forEach { lr ->
+            minX = minOf(minX, lr.cx - CARD_W * 0.72f)
+            maxX = maxOf(maxX, lr.cx + CARD_W * 0.72f)
+            minY = minOf(minY, lr.cy - CARD_H * 0.72f)
+            maxY = maxOf(maxY, lr.cy + CARD_H * 0.72f)
         }
         return floatArrayOf(minX, minY, maxX, maxY)
     }

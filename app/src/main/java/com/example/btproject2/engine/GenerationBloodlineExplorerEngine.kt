@@ -359,6 +359,22 @@ object GenerationBloodlineExplorerEngine {
             if (sp != null) kids.addAll(getBioChildIds(sp, snapshot))
             val sortedKids = kids.sortedWith(
                 compareBy<String>(
+                    { kidId ->
+                        // Exit-Port Child Grouping: Left-parent solo kids strictly LEFT, shared ♥ couple kids CENTER,
+                        // Right-parent solo kids strictly RIGHT — eliminates half-sibling X-crossings before drawing!
+                        if (sp == null) 1
+                        else {
+                            val parents = getBioParentIds(kidId, snapshot)
+                            val hasLeft = parents.contains(id)
+                            val hasRight = parents.contains(sp)
+                            when {
+                                hasLeft && !hasRight -> 0
+                                hasLeft && hasRight -> 1
+                                !hasLeft && hasRight -> 2
+                                else -> 1
+                            }
+                        }
+                    },
                     { snapshot.personById[it]?.birthOrder ?: Int.MAX_VALUE },
                     { FamilyLinkValidator.extractYear(snapshot.personById[it]?.birthDate ?: "") ?: Int.MAX_VALUE },
                     { snapshot.personById[it]?.firstName?.lowercase(Locale.ROOT) ?: it },

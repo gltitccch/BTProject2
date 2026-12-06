@@ -133,7 +133,15 @@ class AdminPortalActivity : AppCompatActivity() {
     private lateinit var layoutRestoredHistoryList: LinearLayout
     private lateinit var tvNoDeletedMembers: TextView
     private lateinit var cardMergeCollision: View
+    private lateinit var tvCollisionCountBadge: TextView
+    private lateinit var tabCollisionPending: TextView
+    private lateinit var tabCollisionArchive: TextView
+    private lateinit var etSearchCollisions: EditText
+    private lateinit var btnResolveAllCollisions: Button
+    private lateinit var tvCollisionFlashBanner: TextView
+    private lateinit var scrollCollisionVault: androidx.core.widget.NestedScrollView
     private lateinit var layoutCollisionDocketsList: LinearLayout
+    private lateinit var layoutCollisionResolvedList: LinearLayout
     private lateinit var tvNoCollisions: TextView
     private lateinit var btnSeedDemoClan: Button
     private lateinit var tvSeedStatus: TextView
@@ -167,6 +175,11 @@ class AdminPortalActivity : AppCompatActivity() {
     private val cachedPendingQuotaList = mutableListOf<FirestoreHelper.TreeQuotaStatus>()
     private val cachedApprovedQuotaHistoryList = mutableListOf<FirestoreHelper.TreeQuotaStatus>()
     private var currentQuotaSearchQuery = ""
+    private var isShowingCollisionArchive = false
+    private val cachedOpenCollisionGroups = mutableListOf<MergeCollisionRecord.GroupedDocket>()
+    private val cachedResolvedCollisions = mutableListOf<MergeCollisionRecord>()
+    private var currentCollisionSearchQuery = ""
+    private var currentHighlightCollisionId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -325,7 +338,15 @@ class AdminPortalActivity : AppCompatActivity() {
         layoutRestoredHistoryList = findViewById(R.id.layoutRestoredHistoryList)
         tvNoDeletedMembers = findViewById(R.id.tvNoDeletedMembers)
         cardMergeCollision = findViewById(R.id.cardMergeCollision)
+        tvCollisionCountBadge = findViewById(R.id.tvCollisionCountBadge)
+        tabCollisionPending = findViewById(R.id.tabCollisionPending)
+        tabCollisionArchive = findViewById(R.id.tabCollisionArchive)
+        etSearchCollisions = findViewById(R.id.etSearchCollisions)
+        btnResolveAllCollisions = findViewById(R.id.btnResolveAllCollisions)
+        tvCollisionFlashBanner = findViewById(R.id.tvCollisionFlashBanner)
+        scrollCollisionVault = findViewById(R.id.scrollCollisionVault)
         layoutCollisionDocketsList = findViewById(R.id.layoutCollisionDocketsList)
+        layoutCollisionResolvedList = findViewById(R.id.layoutCollisionResolvedList)
         tvNoCollisions = findViewById(R.id.tvNoCollisions)
         btnSeedDemoClan = findViewById(R.id.btnSeedDemoClan)
         tvSeedStatus = findViewById(R.id.tvSeedStatus)
@@ -999,6 +1020,81 @@ class AdminPortalActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) {}
         })
 
+        // Allow smooth finger scrolling inside the fixed-height Escalation Vault
+        scrollCollisionVault.setOnTouchListener { v, _ ->
+            v.parent.requestDisallowInterceptTouchEvent(true)
+            false
+        }
+
+        tabCollisionPending.setOnClickListener {
+            isShowingCollisionArchive = false
+            tvCollisionFlashBanner.visibility = View.GONE
+            renderCollisionEscalationVault()
+        }
+
+        tabCollisionArchive.setOnClickListener {
+            isShowingCollisionArchive = true
+            tvCollisionFlashBanner.visibility = View.GONE
+            renderCollisionEscalationVault()
+        }
+
+        tvCollisionFlashBanner.setOnClickListener {
+            isShowingCollisionArchive = true
+            tvCollisionFlashBanner.visibility = View.GONE
+            renderCollisionEscalationVault()
+        }
+
+        etSearchCollisions.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                currentCollisionSearchQuery = s?.toString()?.trim()?.lowercase().orEmpty()
+                renderCollisionEscalationVault()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        btnResolveAllCollisions.setOnClickListener {
+            val allOpenIds = cachedOpenCollisionGroups.flatMap { it.allIds }.distinct()
+            val uniqueCount = cachedOpenCollisionGroups.size
+            if (allOpenIds.isEmpty()) return@setOnClickListener
+
+            com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
+                .setTitle("Resolve All Pending Conflicts?")
+                .setMessage("Mark all $uniqueCount unique conflict(s) (${allOpenIds.size} escalation record(s)) as resolved and move them to the Resolved Archive?")
+                .setPositiveButton("Resolve All") { _, _ ->
+                    btnResolveAllCollisions.isEnabled = false
+                    btnResolveAllCollisions.text = "⏳..."
+                    val adminEmail = authHelper.getCurrentUser()?.email ?: "admin@kintrace.ph"
+                    val bulkNote = "Batch resolved by System Admin via Escalation Desk."
+                    firestoreHelper.resolveMergeCollisionsBatch(
+                        collisionIds = allOpenIds,
+                        resolutionNote = bulkNote,
+                        resolvedBy = adminEmail,
+                        onSuccess = {
+                            runOnUiThread {
+                                btnResolveAllCollisions.isEnabled = true
+                                btnResolveAllCollisions.text = "✓ Resolve All"
+                                tvCollisionFlashBanner.text = "✅ Resolved $uniqueCount conflict(s) & moved to Resolved Archive. Tap to view."
+                                tvCollisionFlashBanner.visibility = View.VISIBLE
+                                recordAudit("COLLISION_BATCH_RESOLVED", "merge_collisions", "Batch resolved $uniqueCount unique conflicts (${allOpenIds.size} records)")
+                                loadMergeCollisions(null)
+                                loadLiveTelemetry()
+                                KinTraceAlert.conflict(this, "Escalations Cleared", "All $uniqueCount conflict(s) moved to Resolved Archive.", "CANONICAL")
+                            }
+                        },
+                        onFailure = { err ->
+                            runOnUiThread {
+                                btnResolveAllCollisions.isEnabled = true
+                                btnResolveAllCollisions.text = "✓ Resolve All"
+                                KinTraceAlert.warning(this, "Batch Resolve Failed", err.message ?: "Could not resolve collisions.")
+                            }
+                        }
+                    )
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+
         loadArchivedDeletedMembers(highlightMemberId)
         loadMergeCollisions(highlightCollisionId)
 
@@ -1621,123 +1717,20 @@ class AdminPortalActivity : AppCompatActivity() {
     }
 
     private fun loadMergeCollisions(highlightCollisionId: String? = null) {
-        layoutCollisionDocketsList.removeAllViews()
-        firestoreHelper.getOpenMergeCollisions(
-            onSuccess = { list ->
+        currentHighlightCollisionId = highlightCollisionId
+        firestoreHelper.getAllMergeCollisions(
+            onSuccess = { openList, resolvedList ->
                 runOnUiThread {
-                    if (list.isEmpty()) {
-                        tvNoCollisions.visibility = View.VISIBLE
-                        tvNoCollisions.text = "⚖️ No unresolved merge collisions. All clan branches synthesized."
-                        tvNoCollisions.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
-                        layoutCollisionDocketsList.visibility = View.GONE
-                    } else {
-                        tvNoCollisions.visibility = View.GONE
-                        layoutCollisionDocketsList.visibility = View.VISIBLE
-
-                        for (docket in list) {
-                            val itemView = layoutInflater.inflate(R.layout.item_collision_docket, layoutCollisionDocketsList, false)
-                            val tvTitle = itemView.findViewById<TextView>(R.id.tvDocketTitle)
-                            val tvSubtitle = itemView.findViewById<TextView>(R.id.tvDocketSubtitle)
-                            val tvDocketBadge = itemView.findViewById<TextView>(R.id.tvDocketBadge)
-                            val btnReport = itemView.findViewById<Button>(R.id.btnViewDocketReport)
-                            val btnResolve = itemView.findViewById<Button>(R.id.btnResolveDocket)
-                            val tvStatus = itemView.findViewById<TextView>(R.id.tvDocketStatus)
-                            val rootCard = itemView.findViewById<View>(R.id.cardCollisionDocketRoot)
-
-                            val docketNumber = docket.id.takeLast(4).uppercase()
-                            tvTitle.text = "Escalation #$docketNumber: ${docket.personAName} Conflict"
-                            tvSubtitle.text = docket.conflictSummary.ifBlank { "${docket.sourceTree1Name} ⇄ ${docket.sourceTree2Name}" }
-
-                            if (docket.status == MergeCollisionRecord.STATUS_RESOLVED) {
-                                tvDocketBadge.text = "RESOLVED"
-                                tvDocketBadge.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
-                                tvStatus.text = "✅ Conflict resolved. Canonical record established."
-                                tvStatus.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
-                                btnResolve.visibility = View.GONE
-                                btnReport.text = "📄 View Resolved Dossier"
-                            } else {
-                                tvDocketBadge.text = "BLOCKED"
-                                tvDocketBadge.setTextColor(ContextCompat.getColor(this, R.color.warning))
-                                tvStatus.text = "Branch conflict unresolved."
-                                tvStatus.setTextColor(ContextCompat.getColor(this, R.color.warning))
-                                btnResolve.visibility = View.VISIBLE
-                                btnReport.text = "📄 View Full Report"
-                            }
-
-                            if (docket.id.equals(highlightCollisionId, ignoreCase = true)) {
-                                rootCard.setBackgroundResource(R.drawable.bg_card_highlight_gold)
-                                rootCard.postDelayed({
-                                    rootCard.setBackgroundResource(R.drawable.bg_admin_code_box)
-                                }, 3500)
-                            }
-
-                            val effectiveResolution = docket.suggestedResolution.ifBlank { "Canonical lineage record established" }
-                            btnReport.setOnClickListener {
-                                showCollisionReportDialog(docket) {
-                                    tvStatus.text = "✅ Conflict resolved! $effectiveResolution"
-                                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
-                                    tvDocketBadge.text = "RESOLVED"
-                                    tvDocketBadge.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
-                                    btnResolve.visibility = View.GONE
-                                    btnReport.text = "📄 View Resolved Dossier"
-                                    loadLiveTelemetry()
-
-                                    val remainingUnresolved = (0 until layoutCollisionDocketsList.childCount)
-                                        .map { layoutCollisionDocketsList.getChildAt(it) }
-                                        .count { it.findViewById<Button>(R.id.btnResolveDocket)?.visibility == View.VISIBLE }
-                                    if (remainingUnresolved == 0) {
-                                        tvNoCollisions.visibility = View.VISIBLE
-                                        tvNoCollisions.text = "⚖️ No unresolved merge collisions. All clan branches synthesized."
-                                        tvNoCollisions.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
-                                    }
-                                }
-                            }
-
-                            btnResolve.setOnClickListener {
-                                btnResolve.isEnabled = false
-                                tvStatus.text = "⏳ Resolving conflict in Firestore..."
-                                firestoreHelper.resolveMergeCollision(
-                                    collisionId = docket.id,
-                                    resolutionNote = effectiveResolution,
-                                    resolvedBy = authHelper.getCurrentUser()?.email ?: "admin@kintrace.ph",
-                                    onSuccess = {
-                                        runOnUiThread {
-                                            tvStatus.text = "✅ Conflict resolved! $effectiveResolution"
-                                            tvStatus.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
-                                            tvDocketBadge.text = "RESOLVED"
-                                            tvDocketBadge.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
-                                            btnResolve.visibility = View.GONE
-                                            btnReport.text = "📄 View Resolved Dossier"
-                                            recordAudit("COLLISION_RESOLVED", docket.id, "Escalation #${docketNumber} resolved: $effectiveResolution")
-                                            loadLiveTelemetry()
-                                            KinTraceAlert.conflict(this, "Escalation Resolved", "Branch conflict resolved successfully!", "CANONICAL")
-
-                                            val remainingUnresolved = (0 until layoutCollisionDocketsList.childCount)
-                                                .map { layoutCollisionDocketsList.getChildAt(it) }
-                                                .count { it.findViewById<Button>(R.id.btnResolveDocket)?.visibility == View.VISIBLE }
-                                            if (remainingUnresolved == 0) {
-                                                tvNoCollisions.visibility = View.VISIBLE
-                                                tvNoCollisions.text = "⚖️ No unresolved merge collisions. All clan branches synthesized."
-                                                tvNoCollisions.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
-                                            }
-                                        }
-                                    },
-                                    onFailure = { err ->
-                                        runOnUiThread {
-                                            tvStatus.text = "⚠️ Resolution failed: ${err.message}"
-                                            btnResolve.isEnabled = true
-                                        }
-                                    }
-                                )
-                            }
-
-                            layoutCollisionDocketsList.addView(itemView)
-                        }
-                    }
+                    cachedOpenCollisionGroups.clear()
+                    cachedOpenCollisionGroups.addAll(MergeCollisionRecord.groupDuplicates(openList))
+                    cachedResolvedCollisions.clear()
+                    cachedResolvedCollisions.addAll(resolvedList)
+                    renderCollisionEscalationVault()
                 }
             },
             onFailure = {
                 runOnUiThread {
+                    scrollCollisionVault.visibility = View.GONE
                     tvNoCollisions.visibility = View.VISIBLE
                     tvNoCollisions.text = "⚠️ Unable to load merge collisions: ${it.message}"
                     tvNoCollisions.setTextColor(ContextCompat.getColor(this, R.color.warning))
@@ -1746,7 +1739,230 @@ class AdminPortalActivity : AppCompatActivity() {
         )
     }
 
-    private fun showCollisionReportDialog(docket: MergeCollisionRecord? = null, onResolved: (() -> Unit)? = null) {
+    private fun renderCollisionEscalationVault() {
+        val activeBg = ContextCompat.getDrawable(this, R.drawable.bg_admin_tab_active)
+        val activeColor = ContextCompat.getColor(this, R.color.white)
+        val inactiveColor = ContextCompat.getColor(this, R.color.text_secondary)
+
+        tabCollisionPending.text = "⚖️ Pending Conflicts (${cachedOpenCollisionGroups.size})"
+        tabCollisionArchive.text = "📜 Resolved Archive (${cachedResolvedCollisions.size})"
+
+        if (!isShowingCollisionArchive) {
+            tabCollisionPending.background = activeBg
+            tabCollisionPending.setTextColor(activeColor)
+            tabCollisionArchive.setBackgroundResource(android.R.color.transparent)
+            tabCollisionArchive.setTextColor(inactiveColor)
+
+            tvCollisionCountBadge.text = "${cachedOpenCollisionGroups.size} Pending"
+            tvCollisionCountBadge.setTextColor(
+                ContextCompat.getColor(
+                    this,
+                    if (cachedOpenCollisionGroups.isEmpty()) R.color.mint_text else R.color.warning
+                )
+            )
+            btnResolveAllCollisions.visibility = if (cachedOpenCollisionGroups.isNotEmpty()) View.VISIBLE else View.GONE
+        } else {
+            tabCollisionArchive.background = activeBg
+            tabCollisionArchive.setTextColor(activeColor)
+            tabCollisionPending.setBackgroundResource(android.R.color.transparent)
+            tabCollisionPending.setTextColor(inactiveColor)
+
+            tvCollisionCountBadge.text = "${cachedResolvedCollisions.size} Resolved"
+            tvCollisionCountBadge.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
+            btnResolveAllCollisions.visibility = View.GONE
+        }
+
+        val q = currentCollisionSearchQuery
+        val filteredPending = if (q.isBlank()) {
+            cachedOpenCollisionGroups.toList()
+        } else {
+            cachedOpenCollisionGroups.filter { group ->
+                val d = group.primary
+                d.personAName.lowercase().contains(q) ||
+                    d.personBName.lowercase().contains(q) ||
+                    d.sourceTree1Name.lowercase().contains(q) ||
+                    d.sourceTree2Name.lowercase().contains(q) ||
+                    d.conflictSummary.lowercase().contains(q) ||
+                    d.id.lowercase().contains(q)
+            }
+        }
+
+        val filteredResolved = if (q.isBlank()) {
+            cachedResolvedCollisions.toList()
+        } else {
+            cachedResolvedCollisions.filter { d ->
+                d.personAName.lowercase().contains(q) ||
+                    d.personBName.lowercase().contains(q) ||
+                    d.sourceTree1Name.lowercase().contains(q) ||
+                    d.sourceTree2Name.lowercase().contains(q) ||
+                    d.conflictSummary.lowercase().contains(q) ||
+                    d.resolvedBy.lowercase().contains(q) ||
+                    d.id.lowercase().contains(q)
+            }
+        }
+
+        layoutCollisionDocketsList.removeAllViews()
+        layoutCollisionResolvedList.removeAllViews()
+
+        val activeListSize = if (!isShowingCollisionArchive) filteredPending.size else filteredResolved.size
+        if (activeListSize == 0) {
+            scrollCollisionVault.visibility = View.GONE
+            tvNoCollisions.visibility = View.VISIBLE
+            tvNoCollisions.text = if (!isShowingCollisionArchive) {
+                if (q.isNotBlank()) "🔍 No pending merge conflicts match \"$q\"."
+                else "⚖️ No unresolved merge collisions. All clan branches synthesized."
+            } else {
+                if (q.isNotBlank()) "🔍 No resolved conflict archive matches \"$q\"."
+                else "📜 No resolved merge conflicts yet. Resolved dockets will appear here with date & time."
+            }
+            tvNoCollisions.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
+            return
+        }
+
+        tvNoCollisions.visibility = View.GONE
+        scrollCollisionVault.visibility = View.VISIBLE
+
+        // Fixed-Height Cap: lock to 260dp when 2+ escalation cards exist so Ops & Recovery never floods!
+        val lp = scrollCollisionVault.layoutParams
+        lp.height = if (activeListSize >= 2) {
+            (260 * resources.displayMetrics.density).toInt()
+        } else {
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        }
+        scrollCollisionVault.layoutParams = lp
+
+        if (!isShowingCollisionArchive) {
+            layoutCollisionDocketsList.visibility = View.VISIBLE
+            layoutCollisionResolvedList.visibility = View.GONE
+
+            for (group in filteredPending) {
+                val docket = group.primary
+                val itemView = layoutInflater.inflate(R.layout.item_collision_docket, layoutCollisionDocketsList, false)
+                val tvTitle = itemView.findViewById<TextView>(R.id.tvDocketTitle)
+                val tvSubtitle = itemView.findViewById<TextView>(R.id.tvDocketSubtitle)
+                val tvDocketBadge = itemView.findViewById<TextView>(R.id.tvDocketBadge)
+                val btnReport = itemView.findViewById<Button>(R.id.btnViewDocketReport)
+                val btnResolve = itemView.findViewById<Button>(R.id.btnResolveDocket)
+                val tvStatus = itemView.findViewById<TextView>(R.id.tvDocketStatus)
+                val rootCard = itemView.findViewById<View>(R.id.cardCollisionDocketRoot)
+
+                val docketNumber = docket.id.takeLast(4).uppercase()
+                val subjectName = docket.personAName.ifBlank { "Branch Merge" }
+                tvTitle.text = "Escalation #$docketNumber: $subjectName Conflict"
+                tvSubtitle.text = docket.conflictSummary.ifBlank { "${docket.sourceTree1Name} ⇄ ${docket.sourceTree2Name}" }
+
+                tvDocketBadge.text = if (group.totalOccurrences > 1) {
+                    "BLOCKED · ×${group.totalOccurrences}"
+                } else {
+                    "BLOCKED"
+                }
+                tvDocketBadge.setTextColor(ContextCompat.getColor(this, R.color.warning))
+
+                val treePairLabel = listOf(docket.sourceTree1Name, docket.sourceTree2Name)
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .joinToString(" ⇄ ")
+                tvStatus.text = if (group.totalOccurrences > 1) {
+                    "Repeated ${group.totalOccurrences}× • ${treePairLabel.ifBlank { "Branch conflict unresolved." }}"
+                } else {
+                    treePairLabel.ifBlank { "Branch conflict unresolved." }
+                }
+                tvStatus.setTextColor(ContextCompat.getColor(this, R.color.warning))
+                btnResolve.visibility = View.VISIBLE
+                btnReport.text = "📄 View Full Report"
+
+                if (group.allIds.any { it.equals(currentHighlightCollisionId, ignoreCase = true) }) {
+                    rootCard.setBackgroundResource(R.drawable.bg_card_highlight_gold)
+                    rootCard.postDelayed({
+                        rootCard.setBackgroundResource(R.drawable.bg_admin_code_box)
+                    }, 3500)
+                }
+
+                val effectiveResolution = docket.suggestedResolution.ifBlank { "Canonical lineage record established" }
+                btnReport.setOnClickListener {
+                    showCollisionReportDialog(docket, group.allIds) {
+                        tvCollisionFlashBanner.text = "✅ Escalation #$docketNumber resolved & moved to Resolved Archive. Tap to view."
+                        tvCollisionFlashBanner.visibility = View.VISIBLE
+                        loadMergeCollisions(null)
+                        loadLiveTelemetry()
+                    }
+                }
+
+                btnResolve.setOnClickListener {
+                    btnResolve.isEnabled = false
+                    tvStatus.text = "⏳ Resolving conflict in Firestore..."
+                    firestoreHelper.resolveMergeCollisionsBatch(
+                        collisionIds = group.allIds,
+                        resolutionNote = effectiveResolution,
+                        resolvedBy = authHelper.getCurrentUser()?.email ?: "admin@kintrace.ph",
+                        onSuccess = {
+                            runOnUiThread {
+                                tvCollisionFlashBanner.text = "✅ Escalation #$docketNumber resolved & moved to Resolved Archive. Tap to view."
+                                tvCollisionFlashBanner.visibility = View.VISIBLE
+                                recordAudit(
+                                    "COLLISION_RESOLVED",
+                                    docket.id,
+                                    "Escalation #$docketNumber (${group.allIds.size} record(s)) resolved: $effectiveResolution"
+                                )
+                                loadMergeCollisions(null)
+                                loadLiveTelemetry()
+                                KinTraceAlert.conflict(this, "Escalation Resolved", "Branch conflict moved to Resolved Archive!", "CANONICAL")
+                            }
+                        },
+                        onFailure = { err ->
+                            runOnUiThread {
+                                tvStatus.text = "⚠️ Resolution failed: ${err.message}"
+                                btnResolve.isEnabled = true
+                            }
+                        }
+                    )
+                }
+
+                layoutCollisionDocketsList.addView(itemView)
+            }
+        } else {
+            layoutCollisionDocketsList.visibility = View.GONE
+            layoutCollisionResolvedList.visibility = View.VISIBLE
+
+            val dateFmt = SimpleDateFormat("MMM dd, yyyy • h:mm a", Locale.getDefault())
+            for (docket in filteredResolved) {
+                val itemView = layoutInflater.inflate(R.layout.item_collision_docket, layoutCollisionResolvedList, false)
+                val tvTitle = itemView.findViewById<TextView>(R.id.tvDocketTitle)
+                val tvSubtitle = itemView.findViewById<TextView>(R.id.tvDocketSubtitle)
+                val tvDocketBadge = itemView.findViewById<TextView>(R.id.tvDocketBadge)
+                val btnReport = itemView.findViewById<Button>(R.id.btnViewDocketReport)
+                val btnResolve = itemView.findViewById<Button>(R.id.btnResolveDocket)
+                val tvStatus = itemView.findViewById<TextView>(R.id.tvDocketStatus)
+
+                val docketNumber = docket.id.takeLast(4).uppercase()
+                val subjectName = docket.personAName.ifBlank { "Branch Merge" }
+                tvTitle.text = "Escalation #$docketNumber: $subjectName Conflict"
+                tvSubtitle.text = docket.conflictSummary.ifBlank { "${docket.sourceTree1Name} ⇄ ${docket.sourceTree2Name}" }
+
+                tvDocketBadge.text = "RESOLVED"
+                tvDocketBadge.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
+
+                val resolvedTime = if (docket.resolvedAt > 0L) dateFmt.format(Date(docket.resolvedAt)) else "Resolved"
+                val byLabel = docket.resolvedBy.ifBlank { "System Admin" }
+                tvStatus.text = "✅ Resolved $resolvedTime • By $byLabel"
+                tvStatus.setTextColor(ContextCompat.getColor(this, R.color.mint_text))
+
+                btnResolve.visibility = View.GONE
+                btnReport.text = "📄 View Resolved Dossier"
+                btnReport.setOnClickListener {
+                    showCollisionReportDialog(docket, listOf(docket.id))
+                }
+
+                layoutCollisionResolvedList.addView(itemView)
+            }
+        }
+    }
+
+    private fun showCollisionReportDialog(
+        docket: MergeCollisionRecord? = null,
+        allIdsToResolve: List<String> = listOfNotNull(docket?.id?.takeIf { it.isNotBlank() }),
+        onResolved: (() -> Unit)? = null
+    ) {
         val dialogView = layoutInflater.inflate(R.layout.dialog_merge_collision_report, null)
         val dialog = AlertDialog.Builder(this)
             .setView(dialogView)
@@ -1801,15 +2017,17 @@ class AdminPortalActivity : AppCompatActivity() {
         btnDialogResolve.setOnClickListener {
             btnDialogResolve.isEnabled = false
             dialog.dismiss()
-            val docketId = docket?.id?.takeIf { it.isNotBlank() } ?: return@setOnClickListener
-            firestoreHelper.resolveMergeCollision(
-                collisionId = docketId,
+            val targetIds = allIdsToResolve.ifEmpty { listOfNotNull(docket?.id?.takeIf { it.isNotBlank() }) }
+            if (targetIds.isEmpty()) return@setOnClickListener
+            val docketId = targetIds.first()
+            firestoreHelper.resolveMergeCollisionsBatch(
+                collisionIds = targetIds,
                 resolutionNote = resolutionText,
                 resolvedBy = authHelper.getCurrentUser()?.email ?: "admin@kintrace.ph",
                 onSuccess = {
                     runOnUiThread {
                         onResolved?.invoke()
-                        recordAudit("COLLISION_RESOLVED", docketId, "Escalation #$docketNum resolved via forensic dossier: $resolutionText")
+                        recordAudit("COLLISION_RESOLVED", docketId, "Escalation #$docketNum (${targetIds.size} record(s)) resolved via forensic dossier: $resolutionText")
                         KinTraceAlert.conflict(this, "Canonical Resolution", "Branch conflict resolved via Canonical Dossier!", "CANONICAL")
                     }
                 },

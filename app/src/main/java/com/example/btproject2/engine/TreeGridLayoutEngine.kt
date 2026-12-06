@@ -197,13 +197,34 @@ object TreeGridLayoutEngine {
         val farParentId: String,
         val isSameGenParents: Boolean,
         val isPedigreeCollapse: Boolean,
-        val badgeLabel: String
+        val badgeLabel: String,
+        val linkedRefId: String? = null
     )
 
     data class SecondaryBioParentEdge(
         val parentId: String,
         val childId: String,
-        val isProhibitedUnmarried: Boolean = false
+        val isProhibitedUnmarried: Boolean = false,
+        val linkedRefId: String? = null
+    )
+
+    /**
+     * Industry-standard (Ancestry / Family Echo / NSGC Clinical Pedigree) Linked Reference Card
+     * placed cleanly beside an anchor parent whenever the second biological parent lives on a
+     * different generation row or across unrelated branches — eliminating long crossing wires
+     * while preserving ONE single underlying database record (`originPersonId`).
+     */
+    data class LinkedReferenceNodeSpec(
+        val refId: String,
+        val originPersonId: String,
+        val originGenNumber: Int,
+        val anchorParentId: String,
+        val genRow: Int,
+        val colSlot: Float,
+        val attachSide: WingSide,
+        val isConsanguineous: Boolean,
+        val childIds: List<String>,
+        val badgeLabel: String = ""
     )
 
     /**
@@ -571,7 +592,9 @@ object TreeGridLayoutEngine {
         val clanPaginationControls: List<ClanPaginationControlSpec> = emptyList(),
         val connectedClans: List<ConnectedClanSummary> = emptyList(),
         val extraCoParentWings: List<ExtraCoParentWingSpec> = emptyList(),
-        val activeFoldedHomeClans: Set<String> = emptySet()
+        val activeFoldedHomeClans: Set<String> = emptySet(),
+        val linkedReferenceNodes: List<LinkedReferenceNodeSpec> = emptyList(),
+        val linkedRefCountByOriginId: Map<String, Int> = emptyMap()
     )
 
     private data class InternalUnit(
@@ -984,7 +1007,8 @@ object TreeGridLayoutEngine {
         focalPersonId: String? = null,
         foldedHomeClanKeys: Set<String> = emptySet(),
         activeCoParentIndexByHub: Map<String, Int> = emptyMap(),
-        fullExpandedClanKeys: Set<String> = emptySet()
+        fullExpandedClanKeys: Set<String> = emptySet(),
+        enableMergedClanFolding: Boolean = autoCollapseUnclaimedInLaws
     ): GridLayoutResult {
         if (persons.isEmpty()) {
             return GridLayoutResult(
@@ -1121,14 +1145,17 @@ object TreeGridLayoutEngine {
         val unmarriedBridgeByPrimaryUnit = graph.unmarriedCoParentBridges.associateBy { it.primaryUnitId }
         val unmarriedBridgeByOtherUnit = graph.unmarriedCoParentBridges.associateBy { it.otherUnitId }
 
+        val effectiveAutoCollapseInLaws = autoCollapseUnclaimedInLaws && enableMergedClanFolding
+        val effectivePaginateClans = paginateUnfoldedClans && enableMergedClanFolding
+
         // Precompute progressive pagination plans for unfolded merged/in-law clans when paginateUnfoldedClans is active
         val paginatedPlanByClanKey = linkedMapOf<String, ClanPaginationPlan>()
         val paginatedPlanByBridgeUnit = linkedMapOf<String, ClanPaginationPlan>()
         val paginatedAncestorUnits = mutableSetOf<String>()
 
-        if (paginateUnfoldedClans) {
+        if (effectivePaginateClans) {
             graph.inLawClans.forEach { clan ->
-                val shouldShow = !autoCollapseUnclaimedInLaws || clan.clanKey in unfoldedClanKeys
+                val shouldShow = !effectiveAutoCollapseInLaws || clan.clanKey in unfoldedClanKeys
                 if (!shouldShow) return@forEach
                 if (clan.clanKey in fullExpandedClanKeys) {
                     // User tapped "Show All (+N More)" — reveal EVERY member & branch of this clan with zero hidden ghosts!
@@ -1186,7 +1213,7 @@ object TreeGridLayoutEngine {
 
         // Determine visible roots & visible units (supporting independent Home-Clan folding as well as external clans!)
         val homeSpec = graph.homeClanSpec
-        val isHomeClanFolded = homeSpec != null && autoCollapseUnclaimedInLaws && homeSpec.clanKey in foldedHomeClanKeys
+        val isHomeClanFolded = homeSpec != null && effectiveAutoCollapseInLaws && homeSpec.clanKey in foldedHomeClanKeys
 
         val visibleUnitSet = mutableSetOf<String>()
         fun collectVisibleSubtree(unitId: String) {
@@ -1221,7 +1248,7 @@ object TreeGridLayoutEngine {
         val activeClanBoxesRaw = mutableListOf<ActiveClanBoxSeed>()
         val attachedInLawSideByPrimaryChild = mutableMapOf<String, Pair<MutableList<String>, MutableList<String>>>()
         graph.inLawClans.forEach { clan ->
-            val shouldShow = !autoCollapseUnclaimedInLaws || clan.clanKey in unfoldedClanKeys
+            val shouldShow = !effectiveAutoCollapseInLaws || clan.clanKey in unfoldedClanKeys
             if (shouldShow) {
                 val plan = paginatedPlanByClanKey[clan.clanKey]
                 if (plan != null) {
@@ -1229,7 +1256,7 @@ object TreeGridLayoutEngine {
                     plan.visibleAncestorUnits.forEach { ancUid -> visibleUnitSet.add(ancUid) }
                     plan.visibleSiblingUnits.forEach { sibUid -> collectVisibleSubtree(sibUid) }
                 } else {
-                    // Full clan unfolding (default for legacy callers & export)
+                    // Full clan unfolding (default for legacy callers, personal trees & export)
                     clan.rootUnitIds.forEach { rid -> collectVisibleSubtree(rid) }
                     val listPair = attachedInLawSideByPrimaryChild.getOrPut(clan.bridgeUnitId) {
                         mutableListOf<String>() to mutableListOf()
@@ -1240,16 +1267,18 @@ object TreeGridLayoutEngine {
                         listPair.first.addAll(clan.rootUnitIds)
                     }
                 }
-                val clanMemberUnits = clan.memberUnitIds.filter { it in visibleUnitSet }.toMutableSet()
-                activeClanBoxesRaw.add(
-                    ActiveClanBoxSeed(
-                        clanKey = clan.clanKey,
-                        label = "${clan.surname} Clan",
-                        memberUnits = clanMemberUnits,
-                        bridgePersonId = clan.bridgePersonId,
-                        attachSide = if (clan.attachSide == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT
+                if (enableMergedClanFolding) {
+                    val clanMemberUnits = clan.memberUnitIds.filter { it in visibleUnitSet }.toMutableSet()
+                    activeClanBoxesRaw.add(
+                        ActiveClanBoxSeed(
+                            clanKey = clan.clanKey,
+                            label = "${clan.surname} Clan",
+                            memberUnits = clanMemberUnits,
+                            bridgePersonId = clan.bridgePersonId,
+                            attachSide = if (clan.attachSide == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT
+                        )
                     )
-                )
+                }
             }
         }
 
@@ -1269,7 +1298,7 @@ object TreeGridLayoutEngine {
         }
         // Fallback: if an unpaginated in-law root's bridge wasn't reached via primary (e.g. folded away), render at top level if unfolded
         graph.inLawClans.forEach { clan ->
-            if (clan.clanKey !in paginatedPlanByClanKey && (!autoCollapseUnclaimedInLaws || clan.clanKey in unfoldedClanKeys)) {
+            if (clan.clanKey !in paginatedPlanByClanKey && (!effectiveAutoCollapseInLaws || clan.clanKey in unfoldedClanKeys)) {
                 clan.rootUnitIds.forEach { rid ->
                     if (rid in visibleUnitSet && rid !in alreadyAttachedInLawRoots && rid !in visibleRootsOrdered) {
                         visibleRootsOrdered.add(rid)
@@ -1312,13 +1341,140 @@ object TreeGridLayoutEngine {
             u.orderedPersonIds.addAll(ordered.distinct())
         }
 
+        // ── Pre-plan Zero-Crossing Linked Reference Cards (Ancestry / Family Echo / NSGC Standard) ──
+        // Reserve clean horizontal wing slots on anchor units BEFORE measuring/assigning subtrees so
+        // every neighboring branch and parent-child column stays 100% aligned with ZERO crossing wires!
+        data class PlannedLinkedRef(
+            val refId: String,
+            val anchorParentId: String,
+            val anchorCanon: String,
+            val anchorUnitId: String,
+            val originParentId: String,
+            val originCanon: String,
+            val originUnitId: String,
+            val side: AttachSide,
+            val slotGap: Float,
+            var isConsanguineous: Boolean,
+            val childIds: MutableList<String> = mutableListOf()
+        )
+        val preUnitByCanon = mutableMapOf<String, String>()
+        visibleUnitSet.forEach { uid ->
+            val u = graph.unitsById[uid] ?: return@forEach
+            u.orderedPersonIds.forEach { pCanon -> preUnitByCanon[pCanon] = uid }
+        }
+        val unmarriedBridgePairKeys = graph.unmarriedCoParentBridges
+            .filter { it.primaryUnitId in visibleUnitSet && it.otherUnitId in visibleUnitSet }
+            .map { br ->
+                val a = canon(br.primaryParent.id)
+                val b = canon(br.otherParent.id)
+                if (a <= b) "$a|$b" else "$b|$a"
+            }.toSet()
+
+        fun areNaturallyAdjacentSingleSiblings(uidA: String, uidB: String): Boolean {
+            val uA = graph.unitsById[uidA] ?: return false
+            val uB = graph.unitsById[uidB] ?: return false
+            if (uA.spouse != null || uB.spouse != null) return false
+            visibleUnitSet.forEach { pUid ->
+                val pu = graph.unitsById[pUid] ?: return@forEach
+                pu.childUnitIdsByUnion.values.forEach { kids ->
+                    val iA = kids.indexOf(uidA)
+                    val iB = kids.indexOf(uidB)
+                    if (iA >= 0 && iB >= 0 && kotlin.math.abs(iA - iB) == 1) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        val plannedRefsByPairKey = linkedMapOf<String, PlannedLinkedRef>()
+        preUnitByCanon.keys.forEach { cCanon ->
+            val child = graph.byCanonId[cCanon] ?: return@forEach
+            val fRaw = child.effectiveBiologicalFatherId()
+            val mRaw = child.effectiveBiologicalMotherId()
+            val fCanon = canon(fRaw)
+            val mCanon = canon(mRaw)
+            if (fCanon.isEmpty() || mCanon.isEmpty() || fCanon == mCanon) return@forEach
+            val fUid = preUnitByCanon[fCanon] ?: return@forEach
+            val mUid = preUnitByCanon[mCanon] ?: return@forEach
+            if (fUid == mUid) return@forEach
+            val unorderedPairKey = if (fCanon <= mCanon) "$fCanon|$mCanon" else "$mCanon|$fCanon"
+            if (unorderedPairKey in unmarriedBridgePairKeys) return@forEach
+
+            val fUnit = graph.unitsById[fUid] ?: return@forEach
+            val mUnit = graph.unitsById[mUid] ?: return@forEach
+            if (fUnit.genRow == mUnit.genRow && areNaturallyAdjacentSingleSiblings(fUid, mUid)) {
+                return@forEach
+            }
+
+            // Pick closer-generation parent as anchor (so reference card sits on anchor's row!)
+            val (anchorCanon, anchorUid, originCanon, originUid) = when {
+                fUnit.genRow > mUnit.genRow -> listOf(fCanon, fUid, mCanon, mUid)
+                mUnit.genRow > fUnit.genRow -> listOf(mCanon, mUid, fCanon, fUid)
+                else -> {
+                    val fOwns = fUnit.directChildIdsByUnion.values.any { list -> list.any { canon(it) == cCanon } }
+                    val mOwns = mUnit.directChildIdsByUnion.values.any { list -> list.any { canon(it) == cCanon } }
+                    if (mOwns && !fOwns) listOf(mCanon, mUid, fCanon, fUid)
+                    else listOf(fCanon, fUid, mCanon, mUid)
+                }
+            }
+
+            val anchorPerson = graph.byCanonId[anchorCanon] ?: return@forEach
+            val originPerson = graph.byCanonId[originCanon] ?: return@forEach
+            val anchorUnit = graph.unitsById[anchorUid] ?: return@forEach
+
+            val directedKey = "$anchorCanon|$originCanon"
+            val existing = plannedRefsByPairKey[directedKey]
+            if (existing != null) {
+                if (child.isVerifiedConsanguineousBirth) existing.isConsanguineous = true
+                if (child.id !in existing.childIds) existing.childIds.add(child.id)
+            } else {
+                val side = when {
+                    anchorUnit.orderedPersonIds.size >= 2 && anchorUnit.orderedPersonIds.first() == anchorCanon -> AttachSide.LEFT
+                    anchorUnit.orderedPersonIds.size >= 2 && anchorUnit.orderedPersonIds.last() == anchorCanon -> AttachSide.RIGHT
+                    anchorCanon in collapsedRightPillHubCanons && anchorCanon !in collapsedLeftPillHubCanons -> AttachSide.LEFT
+                    else -> AttachSide.RIGHT
+                }
+                val isConsang = child.isVerifiedConsanguineousBirth
+                plannedRefsByPairKey[directedKey] = PlannedLinkedRef(
+                    refId = "ref:${originPerson.id}:${anchorPerson.id}",
+                    anchorParentId = anchorPerson.id,
+                    anchorCanon = anchorCanon,
+                    anchorUnitId = anchorUid,
+                    originParentId = originPerson.id,
+                    originCanon = originCanon,
+                    originUnitId = originUid,
+                    side = side,
+                    slotGap = if (isConsang) 1.08f else 1.48f,
+                    isConsanguineous = isConsang,
+                    childIds = mutableListOf(child.id)
+                )
+            }
+        }
+
+        val linkedRefLeftPadByUnitId = mutableMapOf<String, Float>()
+        val linkedRefRightPadByUnitId = mutableMapOf<String, Float>()
+        val linkedRefLeftPadByPersonCanon = mutableMapOf<String, Float>()
+        val linkedRefRightPadByPersonCanon = mutableMapOf<String, Float>()
+        plannedRefsByPairKey.values.forEach { plan ->
+            if (plan.side == AttachSide.LEFT) {
+                linkedRefLeftPadByUnitId[plan.anchorUnitId] = (linkedRefLeftPadByUnitId[plan.anchorUnitId] ?: 0f) + plan.slotGap
+                linkedRefLeftPadByPersonCanon[plan.anchorCanon] = (linkedRefLeftPadByPersonCanon[plan.anchorCanon] ?: 0f) + plan.slotGap
+            } else {
+                linkedRefRightPadByUnitId[plan.anchorUnitId] = (linkedRefRightPadByUnitId[plan.anchorUnitId] ?: 0f) + plan.slotGap
+                linkedRefRightPadByPersonCanon[plan.anchorCanon] = (linkedRefRightPadByPersonCanon[plan.anchorCanon] ?: 0f) + plan.slotGap
+            }
+        }
+
         // ── Measure logical Grid Column spans cleanly (zero Tier-2 sibling drop, split-wing unmarried co-parents & paginated clans!) ──
         val UNMARRIED_PAIR_GAP = 0.55f
         val unitSpanMemo = mutableMapOf<String, Float>()
         fun unitWingPads(u: InternalUnit): Pair<Float, Float> {
-            val leftPad = if (canon(u.primary.id) in collapsedLeftPillHubCanons) 0.65f else 0f
+            val leftPad = (if (canon(u.primary.id) in collapsedLeftPillHubCanons) 0.65f else 0f) +
+                (linkedRefLeftPadByUnitId[u.unitId] ?: 0f)
             val rightHubCanon = canon((u.spouse ?: u.primary).id)
-            val rightPad = if (rightHubCanon in collapsedRightPillHubCanons) 0.65f else 0f
+            val rightPad = (if (rightHubCanon in collapsedRightPillHubCanons) 0.65f else 0f) +
+                (linkedRefRightPadByUnitId[u.unitId] ?: 0f)
             return leftPad to rightPad
         }
 
@@ -1957,6 +2113,8 @@ object TreeGridLayoutEngine {
                 val curCol = personColSlot[curId] ?: 0f
                 val extraPad = (if (prevId in collapsedRightPillHubCanons) 0.65f else 0f) +
                     (if (curId in collapsedLeftPillHubCanons) 0.65f else 0f) +
+                    (linkedRefRightPadByPersonCanon[prevId] ?: 0f) +
+                    (linkedRefLeftPadByPersonCanon[curId] ?: 0f) +
                     (if ((prevId to curId) in unmarriedPairGapPairs) UNMARRIED_PAIR_GAP else 0f)
                 val minReqGap = 1.0f + extraPad
                 if (curCol - prevCol < minReqGap) {
@@ -1975,7 +2133,9 @@ object TreeGridLayoutEngine {
             paginatedPlanByClanKey[cKey]?.clan?.attachSide == AttachSide.LEFT &&
                 colAndGen.first < (personColSlot.values.minOrNull() ?: 0f)
         }
+        val leftmostRefPad = leftmostCanon?.let { linkedRefLeftPadByPersonCanon[it] } ?: 0f
         val targetMinCol = when {
+            leftmostRefPad > 0f -> 0.55f + leftmostRefPad
             leftmostCanon != null && leftmostCanon in collapsedLeftPillHubCanons -> 1.15f
             hasLeftFoldedSibPill -> 1.35f
             else -> 0.5f
@@ -1988,41 +2148,43 @@ object TreeGridLayoutEngine {
             }
         }
 
-        // Build final Clan Pills & Bridge maps (including folded Home Clan pill when Home Clan is folded!)
+        // Build final Clan Pills & Bridge maps strictly when Merged Clan folding is enabled
         val clanPillByPersonCanon = mutableMapOf<String, ClanUnfoldPill>()
         val clanKeysByBridgePerson = mutableMapOf<String, String>()
-        if (isHomeClanFolded && homeSpec != null) {
-            val hCanon = canon(homeSpec.bridgePersonId)
-            val hObj = graph.byCanonId[hCanon]
-            if (hObj != null) {
-                clanKeysByBridgePerson[hObj.id] = homeSpec.clanKey
-                clanKeysByBridgePerson[hCanon] = homeSpec.clanKey
-                clanPillByPersonCanon[hCanon] = ClanUnfoldPill(
-                    clanKey = homeSpec.clanKey,
-                    surname = homeSpec.surname,
-                    memberCount = homeSpec.outerAncestorCount,
-                    bridgePersonId = hObj.id,
-                    isUnfolded = false,
-                    attachSide = homeSpec.attachSide,
-                    isHomeClan = true
-                )
+        if (enableMergedClanFolding) {
+            if (isHomeClanFolded && homeSpec != null) {
+                val hCanon = canon(homeSpec.bridgePersonId)
+                val hObj = graph.byCanonId[hCanon]
+                if (hObj != null) {
+                    clanKeysByBridgePerson[hObj.id] = homeSpec.clanKey
+                    clanKeysByBridgePerson[hCanon] = homeSpec.clanKey
+                    clanPillByPersonCanon[hCanon] = ClanUnfoldPill(
+                        clanKey = homeSpec.clanKey,
+                        surname = homeSpec.surname,
+                        memberCount = homeSpec.outerAncestorCount,
+                        bridgePersonId = hObj.id,
+                        isUnfolded = false,
+                        attachSide = homeSpec.attachSide,
+                        isHomeClan = true
+                    )
+                }
             }
-        }
-        graph.inLawClans.forEach { clan ->
-            val bCanon = canon(clan.bridgePersonId)
-            val bObj = graph.byCanonId[bCanon]
-            if (bObj != null) {
-                clanKeysByBridgePerson[bObj.id] = clan.clanKey
-                clanKeysByBridgePerson[bCanon] = clan.clanKey
-                clanPillByPersonCanon[bCanon] = ClanUnfoldPill(
-                    clanKey = clan.clanKey,
-                    surname = clan.surname,
-                    memberCount = clan.memberCount,
-                    bridgePersonId = bObj.id,
-                    isUnfolded = clan.clanKey in unfoldedClanKeys,
-                    attachSide = if (clan.attachSide == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT,
-                    isHomeClan = false
-                )
+            graph.inLawClans.forEach { clan ->
+                val bCanon = canon(clan.bridgePersonId)
+                val bObj = graph.byCanonId[bCanon]
+                if (bObj != null) {
+                    clanKeysByBridgePerson[bObj.id] = clan.clanKey
+                    clanKeysByBridgePerson[bCanon] = clan.clanKey
+                    clanPillByPersonCanon[bCanon] = ClanUnfoldPill(
+                        clanKey = clan.clanKey,
+                        surname = clan.surname,
+                        memberCount = clan.memberCount,
+                        bridgePersonId = bObj.id,
+                        isUnfolded = clan.clanKey in unfoldedClanKeys,
+                        attachSide = if (clan.attachSide == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT,
+                        isHomeClan = false
+                    )
+                }
             }
         }
 
@@ -2048,8 +2210,8 @@ object TreeGridLayoutEngine {
             val role = when {
                 !pObj.isLiving || pObj.deathDate.isNotBlank() -> NodeColorRole.DECEASED
                 isFormerMember -> NodeColorRole.FORMER_UNION
-                uid in mergedCoupleChildUnitIds -> NodeColorRole.MERGED_DESCENDANT
-                clanKey != null || graph.bridgePersonToClan.containsKey(pCanon) || uid in graph.promotedUnmarriedOtherUnits -> NodeColorRole.IN_LAW_CLAN
+                enableMergedClanFolding && uid in mergedCoupleChildUnitIds -> NodeColorRole.MERGED_DESCENDANT
+                enableMergedClanFolding && (clanKey != null || graph.bridgePersonToClan.containsKey(pCanon) || uid in graph.promotedUnmarriedOtherUnits) -> NodeColorRole.IN_LAW_CLAN
                 else -> NodeColorRole.PRIMARY_CLAN
             }
 
@@ -2356,9 +2518,9 @@ object TreeGridLayoutEngine {
             )
         }
         // Emit a Compact toggle control for every unfolded clan currently in Full Expanded mode ("Show All")
-        if (paginateUnfoldedClans) {
+        if (effectivePaginateClans) {
             graph.inLawClans.forEach { clan ->
-                val shouldShow = !autoCollapseUnclaimedInLaws || clan.clanKey in unfoldedClanKeys
+                val shouldShow = !effectiveAutoCollapseInLaws || clan.clanKey in unfoldedClanKeys
                 if (!shouldShow || clan.clanKey !in fullExpandedClanKeys) return@forEach
                 val shownInClan = nodePlacements.count { it.unitId in clan.memberUnitIds }
                 clanPaginationControls.add(
@@ -2390,10 +2552,65 @@ object TreeGridLayoutEngine {
             }
         }
 
-        // Precompute Official NSGC Consanguineous Unions (Double Solid Red Line ══) AND
-        // Secondary Biological Parent Edges (ensures BOTH biological parents are ALWAYS solidly connected!)
+        // Precompute Official NSGC Consanguineous Unions (Double Solid Red Line ══),
+        // Zero-Crossing Linked Reference Cards, and Secondary Biological Parent Edges
         val fullPersonMap = persons.associateBy { it.id }
         val bioSnapshot = BloodlineStateEngine.BloodlineGraphSnapshot.fromPersonMap(fullPersonMap)
+
+        // Materialize LinkedReferenceNodeSpecs at their exact reserved slots beside each anchor parent
+        val linkedReferenceNodes = mutableListOf<LinkedReferenceNodeSpec>()
+        val linkedRefByDirectedKey = mutableMapOf<String, LinkedReferenceNodeSpec>()
+        val linkedRefHandledChildCanonsByAnchor = mutableMapOf<String, MutableSet<String>>()
+        val leftCursorByAnchor = mutableMapOf<String, Float>()
+        val rightCursorByAnchor = mutableMapOf<String, Float>()
+
+        plannedRefsByPairKey.values.forEach { plan ->
+            val anchorNode = nodeByPersonId[plan.anchorParentId] ?: nodeByPersonId[plan.anchorCanon] ?: return@forEach
+            val originNode = nodeByPersonId[plan.originParentId] ?: nodeByPersonId[plan.originCanon] ?: return@forEach
+            val visibleRefChildren = plan.childIds.filter { cid -> nodeByPersonId.containsKey(cid) }
+            if (visibleRefChildren.isEmpty()) return@forEach
+
+            val refCol = if (plan.side == AttachSide.LEFT) {
+                val nextOff = (leftCursorByAnchor[plan.anchorCanon] ?: 0f) + plan.slotGap
+                leftCursorByAnchor[plan.anchorCanon] = nextOff
+                anchorNode.colSlot - nextOff
+            } else {
+                val nextOff = (rightCursorByAnchor[plan.anchorCanon] ?: 0f) + plan.slotGap
+                rightCursorByAnchor[plan.anchorCanon] = nextOff
+                anchorNode.colSlot + nextOff
+            }
+            val anyCollapse = visibleRefChildren.any { cid ->
+                val cObj = fullPersonMap[cid] ?: graph.byCanonId[canon(cid)]
+                cObj != null && FamilyLinkValidator.isPedigreeCollapseBirth(cObj, fullPersonMap, bioSnapshot)
+            }
+            val badge = when {
+                plan.isConsanguineous && anyCollapse -> "PEDIGREE COLLAPSE"
+                plan.isConsanguineous -> "UNMARRIED · PROHIBITED"
+                else -> "Unmarried"
+            }
+            val spec = LinkedReferenceNodeSpec(
+                refId = plan.refId,
+                originPersonId = originNode.person.id,
+                originGenNumber = originNode.genRow + 1,
+                anchorParentId = anchorNode.person.id,
+                genRow = anchorNode.genRow,
+                colSlot = refCol,
+                attachSide = if (plan.side == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT,
+                isConsanguineous = plan.isConsanguineous,
+                childIds = visibleRefChildren,
+                badgeLabel = badge
+            )
+            linkedReferenceNodes.add(spec)
+            linkedRefByDirectedKey["${plan.anchorCanon}|${plan.originCanon}"] = spec
+            linkedRefByDirectedKey["${plan.originCanon}|${plan.anchorCanon}"] = spec
+            val handledSet = linkedRefHandledChildCanonsByAnchor.getOrPut(plan.anchorCanon) { mutableSetOf() }
+            visibleRefChildren.forEach { handledSet.add(canon(it)) }
+        }
+
+        val linkedRefCountByOriginId = linkedReferenceNodes
+            .groupingBy { it.originPersonId }
+            .eachCount()
+
         val claimedParentsByChildCanon = mutableMapOf<String, MutableSet<String>>()
         unionPlacements.forEach { up ->
             if (up.isFolded) return@forEach
@@ -2438,6 +2655,7 @@ object TreeGridLayoutEngine {
                     fNode.colSlot <= mNode.colSlot -> fNode to mNode
                     else -> mNode to fNode
                 }
+                val matchedRef = linkedRefByDirectedKey["${canon(closeNode.person.id)}|${canon(farNode.person.id)}"]
                 val isCollapse = FamilyLinkValidator.isPedigreeCollapseBirth(child, fullPersonMap, bioSnapshot)
                 val badge = if (isCollapse) "PEDIGREE COLLAPSE" else "UNMARRIED · PROHIBITED"
                 consanguineousUnions.add(
@@ -2447,7 +2665,8 @@ object TreeGridLayoutEngine {
                         farParentId = farNode.person.id,
                         isSameGenParents = sameGen,
                         isPedigreeCollapse = isCollapse,
-                        badgeLabel = badge
+                        badgeLabel = badge,
+                        linkedRefId = matchedRef?.refId
                     )
                 )
                 consangChildCanons.add(cCanon)
@@ -2458,7 +2677,8 @@ object TreeGridLayoutEngine {
                             SecondaryBioParentEdge(
                                 parentId = pid,
                                 childId = child.id,
-                                isProhibitedUnmarried = true
+                                isProhibitedUnmarried = true,
+                                linkedRefId = matchedRef?.refId
                             )
                         )
                     }
@@ -2467,13 +2687,17 @@ object TreeGridLayoutEngine {
                 // Non-consanguineous child whose biological second parent is visible in a different household unit
                 // (e.g., unmarried or separated co-parents) — ensure BOTH biological parents still have solid lines!
                 val claimed = claimedParentsByChildCanon[cCanon].orEmpty()
+                val matchedRef = if (fNode != null && mNode != null) {
+                    linkedRefByDirectedKey["${canon(fNode.person.id)}|${canon(mNode.person.id)}"]
+                } else null
                 listOfNotNull(fNode?.person?.id, mNode?.person?.id).distinctBy { canon(it) }.forEach { pid ->
                     if (canon(pid) !in claimed) {
                         secondaryBioParentEdges.add(
                             SecondaryBioParentEdge(
                                 parentId = pid,
                                 childId = child.id,
-                                isProhibitedUnmarried = child.isVerifiedConsanguineousBirth
+                                isProhibitedUnmarried = child.isVerifiedConsanguineousBirth,
+                                linkedRefId = matchedRef?.refId
                             )
                         )
                     }
@@ -2486,39 +2710,41 @@ object TreeGridLayoutEngine {
             w.copy(genRow = hubNode.genRow)
         }
 
-        // Build unified Connected Families list (Home Clan + all merged/unmarried parent clans) — Single Source of Truth!
+        // Build unified Connected Families list strictly in Merged Clan Space (never on standalone personal trees)
         val connectedClans = mutableListOf<ConnectedClanSummary>()
-        if (homeSpec != null && graph.inLawClans.isNotEmpty()) {
-            val hPerson = graph.byCanonId[canon(homeSpec.bridgePersonId)]
-            connectedClans.add(
-                ConnectedClanSummary(
-                    clanKey = homeSpec.clanKey,
-                    surname = homeSpec.surname,
-                    memberCount = homeSpec.totalMemberCount,
-                    bridgePersonId = homeSpec.bridgePersonId,
-                    bridgePersonName = hPerson?.let { "${it.firstName} ${it.lastName}".trim() } ?: homeSpec.surname,
-                    isHomeClan = true,
-                    isOpen = !isHomeClanFolded,
-                    attachSide = homeSpec.attachSide,
-                    isUnmarriedCoParentClan = graph.unmarriedCoParentBridges.any { it.primaryUnitId == homeSpec.bridgeUnitId }
+        if (enableMergedClanFolding) {
+            if (homeSpec != null && graph.inLawClans.isNotEmpty()) {
+                val hPerson = graph.byCanonId[canon(homeSpec.bridgePersonId)]
+                connectedClans.add(
+                    ConnectedClanSummary(
+                        clanKey = homeSpec.clanKey,
+                        surname = homeSpec.surname,
+                        memberCount = homeSpec.totalMemberCount,
+                        bridgePersonId = homeSpec.bridgePersonId,
+                        bridgePersonName = hPerson?.let { "${it.firstName} ${it.lastName}".trim() } ?: homeSpec.surname,
+                        isHomeClan = true,
+                        isOpen = !isHomeClanFolded,
+                        attachSide = homeSpec.attachSide,
+                        isUnmarriedCoParentClan = graph.unmarriedCoParentBridges.any { it.primaryUnitId == homeSpec.bridgeUnitId }
+                    )
                 )
-            )
-        }
-        graph.inLawClans.forEach { clan ->
-            val bPerson = graph.byCanonId[canon(clan.bridgePersonId)]
-            connectedClans.add(
-                ConnectedClanSummary(
-                    clanKey = clan.clanKey,
-                    surname = clan.surname,
-                    memberCount = clan.memberCount,
-                    bridgePersonId = clan.bridgePersonId,
-                    bridgePersonName = bPerson?.let { "${it.firstName} ${it.lastName}".trim() } ?: clan.surname,
-                    isHomeClan = false,
-                    isOpen = !autoCollapseUnclaimedInLaws || clan.clanKey in unfoldedClanKeys,
-                    attachSide = if (clan.attachSide == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT,
-                    isUnmarriedCoParentClan = clan.isUnmarriedCoParentClan
+            }
+            graph.inLawClans.forEach { clan ->
+                val bPerson = graph.byCanonId[canon(clan.bridgePersonId)]
+                connectedClans.add(
+                    ConnectedClanSummary(
+                        clanKey = clan.clanKey,
+                        surname = clan.surname,
+                        memberCount = clan.memberCount,
+                        bridgePersonId = clan.bridgePersonId,
+                        bridgePersonName = bPerson?.let { "${it.firstName} ${it.lastName}".trim() } ?: clan.surname,
+                        isHomeClan = false,
+                        isOpen = !effectiveAutoCollapseInLaws || clan.clanKey in unfoldedClanKeys,
+                        attachSide = if (clan.attachSide == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT,
+                        isUnmarriedCoParentClan = clan.isUnmarriedCoParentClan
+                    )
                 )
-            )
+            }
         }
 
         // Build Scenario-5 Extra Unmarried Co-Parent Switcher Wings (when 1 person has 2+ unmarried partners / one-night stands)
@@ -2556,12 +2782,15 @@ object TreeGridLayoutEngine {
 
         val maxGen = nodePlacements.maxOfOrNull { it.genRow } ?: 0
         val maxSibPillCol = clanPaginationControls.mapNotNull { it.siblingPillCol }.maxOrNull()?.plus(0.9f) ?: 0f
+        val maxRefCol = linkedReferenceNodes.maxOfOrNull { it.colSlot + 0.7f } ?: 0f
         val maxCol = maxOf(
             nodePlacements.maxOfOrNull { node ->
-                val pad = if (canon(node.person.id) in collapsedRightPillHubCanons) 1.1f else 0.6f
+                val pad = (if (canon(node.person.id) in collapsedRightPillHubCanons) 1.1f else 0.6f) +
+                    (linkedRefRightPadByPersonCanon[canon(node.person.id)] ?: 0f)
                 node.colSlot + pad
             } ?: 1f,
             maxSibPillCol,
+            maxRefCol,
             1f
         )
 
@@ -2584,7 +2813,9 @@ object TreeGridLayoutEngine {
             clanPaginationControls = clanPaginationControls,
             connectedClans = connectedClans,
             extraCoParentWings = extraCoParentWings,
-            activeFoldedHomeClans = if (isHomeClanFolded && homeSpec != null) setOf(homeSpec.clanKey) else emptySet()
+            activeFoldedHomeClans = if (isHomeClanFolded && homeSpec != null) setOf(homeSpec.clanKey) else emptySet(),
+            linkedReferenceNodes = linkedReferenceNodes,
+            linkedRefCountByOriginId = linkedRefCountByOriginId
         )
     }
 

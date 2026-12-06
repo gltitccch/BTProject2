@@ -424,6 +424,90 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- Unmarried Co-Parents Chip -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="10dp">
+
+                <TextView
+                    android:layout_width="48dp"
+                    android:layout_height="20dp"
+                    android:background="@drawable/bg_passport_chip_idle"
+                    android:gravity="center"
+                    android:text="Unmarried"
+                    android:textSize="8sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/gold_accent" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="12dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Unmarried Co-Parents Chip"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Two unmarried biological parents (no marriage heart); both drop solid biological lines to their shared child(ren)"
+                        android:textSize="11sp"
+                        android:textColor="@color/text_secondary" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Linked Reference Card (Zero-Crossing Jump Link) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="10dp">
+
+                <TextView
+                    android:layout_width="48dp"
+                    android:layout_height="20dp"
+                    android:background="@drawable/bg_passport_chip_idle"
+                    android:gravity="center"
+                    android:text="↗ Gen 1"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/gold_accent" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="12dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Linked Reference Card (↗ Gen N)"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/gold_accent" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Same single person placed beside a cross-generation or distant partner to prevent crossing wires. Tap to trace with a glowing golden arc or jump straight to their primary row."
+                        android:textSize="11sp"
+                        android:textColor="@color/text_secondary" />
+                </LinearLayout>
+            </LinearLayout>
+
             <!-- Adoptive / Step Line -->
             <LinearLayout
                 android:layout_width="match_parent"
@@ -729,7 +813,7 @@
                 android:id="@+id/tvLegendGesturesSummary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="• Pinch to Zoom: Two fingers to zoom between 0.15x and 3.5x.\n• Drag to Pan: One finger to navigate across generations; tap GEN pills on the left or top bar to jump straight to any generation.\n• Inline Clan Pills (↗ Surname Clan): Tap to unfold or fold a married-in family directly on matching generation rows.\n• Branch Collapse (+N / −): Tap under any union badge to tuck or expand descendant branches.\n• Tap Member Medallion: Inspect personal timeline, dates, and biography, or tap '+' below to add a child."
+                android:text="• Pinch to Zoom: Two fingers to zoom between 0.15x and 3.5x.\n• Drag to Pan: One finger to navigate across generations; tap GEN pills on the left or top bar to jump straight to any generation.\n• Merged Clan Pills (Open Surname Tree): In Merged Clan Space, tap to unfold or fold a connected family directly on matching generation rows.\n• Branch Collapse (+N / −): Tap under any union badge to tuck or expand descendant branches.\n• Tap Member Medallion: Inspect personal timeline, dates, and biography, or tap '+' below to add a child."
                 android:textSize="12sp"
                 android:textColor="@color/text_secondary"
                 android:lineSpacingExtra="3dp"

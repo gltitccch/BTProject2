@@ -2,6 +2,7 @@ package com.example.btproject2.ui.views
 
 import android.content.Context
 import android.graphics.*
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
@@ -9,6 +10,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import com.example.btproject2.engine.*
+import com.example.btproject2.utils.CanvasCameraMath
 import com.example.btproject2.utils.ThemePreferences
 import kotlin.math.abs
 import kotlin.math.exp
@@ -73,6 +75,11 @@ class BloodlineFlowCanvasView @JvmOverloads constructor(
     private var userTookCameraControl = false
     private var hasInitializedCamera = false
     private var isDraggingScrollbar = false
+    private var isScaling = false
+    private var hadMultiTouchInGesture = false
+    private var lastScaleEndMs = 0L
+    private var lastFocusX = 0f
+    private var lastFocusY = 0f
 
     // Theme palette colors (Light Linen & Warm Obsidian)
     private var isDarkMode = true
@@ -272,14 +279,16 @@ class BloodlineFlowCanvasView @JvmOverloads constructor(
                 updateContinuousDropletCameraTarget(m)
             }
             val lerp = 1f - exp(-7.5f * (dt / 1000f))
-            val camMoving = abs(targetCamPanX - cameraPanX) > 0.35f ||
+            val camMoving = !isScaling && (
+                abs(targetCamPanX - cameraPanX) > 0.35f ||
                 abs(targetCamPanY - cameraPanY) > 0.35f ||
                 abs(targetCamScale - cameraScale) > 0.002f
+            )
             if (camMoving) {
                 cameraPanX += (targetCamPanX - cameraPanX) * lerp
                 cameraPanY += (targetCamPanY - cameraPanY) * lerp
                 cameraScale += (targetCamScale - cameraScale) * lerp
-            } else {
+            } else if (!isScaling) {
                 cameraPanX = targetCamPanX
                 cameraPanY = targetCamPanY
                 cameraScale = targetCamScale
@@ -306,32 +315,65 @@ class BloodlineFlowCanvasView @JvmOverloads constructor(
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
             if (isPreviewPlateMode) return false
+            isScaling = true
+            hadMultiTouchInGesture = true
+            lastFocusX = detector.focusX
+            lastFocusY = detector.focusY
+            // Freeze any in-flight follow glide so it never fights the pinch
+            targetCamPanX = cameraPanX
+            targetCamPanY = cameraPanY
+            targetCamScale = cameraScale
             setInternalUserCameraControl(true)
             return true
         }
 
         override fun onScale(detector: ScaleGestureDetector): Boolean {
-            if (isPreviewPlateMode) return false
-            val prev = cameraScale
-            val next = (cameraScale * detector.scaleFactor).coerceIn(0.35f * density, 2.2f * density)
-            val factor = next / prev
-            cameraPanX = detector.focusX - (detector.focusX - cameraPanX) * factor
-            cameraPanY = detector.focusY - (detector.focusY - cameraPanY) * factor
-            cameraScale = next
-            targetCamScale = next
-            clampPan()
+            if (isPreviewPlateMode || width <= 0 || height <= 0) return false
+            val m = model ?: return false
+            val bounds = computeContentBounds(m)
+            val updated = CanvasCameraMath.applyPanScalePinchZoom(
+                camera = CanvasCameraMath.PanScaleCamera(cameraPanX, cameraPanY, cameraScale),
+                viewWidth = width.toFloat(),
+                viewHeight = height.toFloat(),
+                prevFocusX = lastFocusX,
+                prevFocusY = lastFocusY,
+                focusX = detector.focusX,
+                focusY = detector.focusY,
+                rawScaleFactor = detector.scaleFactor,
+                minScale = 0.28f * density,
+                maxScale = 2.2f * density,
+                contentLeft = bounds.left,
+                contentTop = bounds.top,
+                contentRight = bounds.right,
+                contentBottom = bounds.bottom
+            )
+            cameraPanX = updated.panX
+            cameraPanY = updated.panY
+            cameraScale = updated.scale
             targetCamPanX = cameraPanX
             targetCamPanY = cameraPanY
+            targetCamScale = cameraScale
+            lastFocusX = detector.focusX
+            lastFocusY = detector.focusY
             invalidate()
             return true
         }
-    })
+
+        override fun onScaleEnd(detector: ScaleGestureDetector) {
+            isScaling = false
+            lastScaleEndMs = SystemClock.uptimeMillis()
+        }
+    }).apply {
+        isQuickScaleEnabled = false
+    }
 
     private val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean = !isPreviewPlateMode
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
             if (isPreviewPlateMode || isDraggingScrollbar) return false
+            if (isScaling || scaleDetector.isInProgress || e2.pointerCount > 1) return false
+            if (SystemClock.uptimeMillis() - lastScaleEndMs < CanvasCameraMath.POST_SCALE_PAN_COOLDOWN_MS) return false
             setInternalUserCameraControl(true)
             cameraPanX -= distanceX
             cameraPanY -= distanceY
@@ -343,13 +385,14 @@ class BloodlineFlowCanvasView @JvmOverloads constructor(
         }
 
         override fun onDoubleTap(e: MotionEvent): Boolean {
-            if (isPreviewPlateMode) return false
+            if (isPreviewPlateMode || hadMultiTouchInGesture) return false
             fitToScreen()
             return true
         }
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
-            if (isPreviewPlateMode) return false
+            if (isPreviewPlateMode || hadMultiTouchInGesture || isScaling) return false
+            if (SystemClock.uptimeMillis() - lastScaleEndMs < 120L) return false
             val m = model ?: return false
             val wx = (e.x - cameraPanX) / cameraScale
             val wy = (e.y - cameraPanY) / cameraScale
@@ -501,12 +544,73 @@ class BloodlineFlowCanvasView @JvmOverloads constructor(
         val measures = ArrayList<PathMeasure>(newModel.edges.size)
         val lengths = FloatArray(newModel.edges.size)
 
+        // Schedule collision-free multi-lane bus Y per generation gap using shared BloodlinePipeNetworkEngine!
+        val laneRequests = ArrayList<com.example.btproject2.engine.BloodlinePipeNetworkEngine.HorizontalChannelRequest>()
+        val groupKeyByEdgeIdx = HashMap<Int, String>(newModel.edges.size)
+        val spanByGroupKey = LinkedHashMap<String, Pair<Float, Float>>()
+        val metaByGroupKey = LinkedHashMap<String, Triple<String, Float, Pair<Float, Float>>>() // gapKey, prefY, (minY, maxY)
+        newModel.edges.forEachIndexed { idx, edge ->
+            if (edge.kind == FlowEdgeKind.LEGAL_ADOPTION_OVERLAY || edge.kind == FlowEdgeKind.MARRIAGE_BRIDGE) return@forEachIndexed
+            val n1 = cachedNodeLookup[edge.fromId] ?: return@forEachIndexed
+            val n2 = cachedNodeLookup[edge.toId] ?: return@forEachIndexed
+            if (abs(n2.y - n1.y) < 18f) return@forEachIndexed
+            val upper = if (n1.y < n2.y) n1 else n2
+            val lower = if (n1.y < n2.y) n2 else n1
+            val parentUnion = newModel.coupleUnions.firstOrNull { u ->
+                !u.isMarriageBridge && (u.leftNodeId == upper.id || u.rightNodeId == upper.id)
+            }
+            val upperX = parentUnion?.unionX ?: upper.x
+            val upperY = if (parentUnion != null) parentUnion.unionY + 8f else upper.y + 50f
+            val lowerY = lower.y - 23f
+            val maxInterBot = newModel.primaryNodes
+                .filter { it.id != upper.id && it.id != lower.id && it.y > upper.y + 24f && it.y < lower.y - 24f }
+                .maxOfOrNull { it.y + 52f }
+            val prefY = com.example.btproject2.engine.TreeGridLayoutEngine.computeSafeCrossGenBusY(
+                startY = upperY,
+                endY = lowerY,
+                maxIntermediateBottomY = maxInterBot,
+                topMargin = 14f,
+                bottomMargin = 14f
+            )
+            val srcKey = parentUnion?.let { "U:${minOf(it.leftNodeId, it.rightNodeId)}|${maxOf(it.leftNodeId, it.rightNodeId)}" } ?: "P:${upper.id}"
+            val gapKey = "${(upper.y / 60f).toInt()}->${(lower.y / 60f).toInt()}"
+            val gKey = "$srcKey:$gapKey"
+            groupKeyByEdgeIdx[idx] = gKey
+            val eMin = min(upperX, lower.x)
+            val eMax = max(upperX, lower.x)
+            val prev = spanByGroupKey[gKey]
+            spanByGroupKey[gKey] = if (prev == null) eMin to eMax else min(prev.first, eMin) to max(prev.second, eMax)
+            if (!metaByGroupKey.containsKey(gKey)) {
+                val minAllow = (maxInterBot ?: upperY) + 10f
+                val maxAllow = max(minAllow, lowerY - 10f)
+                metaByGroupKey[gKey] = Triple(gapKey, prefY, minAllow to maxAllow)
+            }
+        }
+        for ((gKey, span) in spanByGroupKey) {
+            val (gapKey, prefY, bounds) = metaByGroupKey[gKey] ?: continue
+            laneRequests.add(
+                com.example.btproject2.engine.BloodlinePipeNetworkEngine.HorizontalChannelRequest(
+                    id = gKey,
+                    gapKey = gapKey,
+                    minX = span.first,
+                    maxX = span.second,
+                    preferredY = prefY,
+                    minAllowedY = bounds.first,
+                    maxAllowedY = bounds.second,
+                    laneSpacing = 14f,
+                    horizontalCushion = 10f
+                )
+            )
+        }
+        val scheduledMidYByGroup = com.example.btproject2.engine.BloodlinePipeNetworkEngine.assignHorizontalLanes(laneRequests)
+
         newModel.edges.forEachIndexed { idx, edge ->
             val n1 = cachedNodeLookup[edge.fromId]
             val n2 = cachedNodeLookup[edge.toId]
             val path = Path()
             if (n1 != null && n2 != null) {
-                buildWorldEdgePath(newModel, n1, n2, edge, path)
+                val forcedMidY = groupKeyByEdgeIdx[idx]?.let { scheduledMidYByGroup[it] }
+                buildWorldEdgePath(newModel, n1, n2, edge, path, forcedMidY)
             }
             val pm = PathMeasure(path, false)
             paths.add(path)
@@ -736,15 +840,29 @@ class BloodlineFlowCanvasView @JvmOverloads constructor(
     private fun adjustZoomBy(factor: Float) {
         val m = model ?: return
         if (width <= 0 || height <= 0) return
-        val next = (targetCamScale * factor).coerceIn(0.35f * density, 2.2f * density)
+        val next = (targetCamScale * factor).coerceIn(0.28f * density, 2.2f * density)
         val cx = (width * 0.5f - targetCamPanX) / targetCamScale.coerceAtLeast(0.01f)
         val cy = (height * 0.45f - targetCamPanY) / targetCamScale.coerceAtLeast(0.01f)
         targetCamScale = next
         if (cameraFollowing && !userTookCameraControl) {
             updateContinuousDropletCameraTarget(m)
         } else {
-            targetCamPanX = width * 0.5f - cx * targetCamScale
-            targetCamPanY = height * 0.45f - cy * targetCamScale
+            val bounds = computeContentBounds(m)
+            val clamped = CanvasCameraMath.clampPanScaleCamera(
+                camera = CanvasCameraMath.PanScaleCamera(
+                    panX = width * 0.5f - cx * targetCamScale,
+                    panY = height * 0.45f - cy * targetCamScale,
+                    scale = targetCamScale
+                ),
+                viewWidth = width.toFloat(),
+                viewHeight = height.toFloat(),
+                contentLeft = bounds.left,
+                contentTop = bounds.top,
+                contentRight = bounds.right,
+                contentBottom = bounds.bottom
+            )
+            targetCamPanX = clamped.panX
+            targetCamPanY = clamped.panY
         }
         removeCallbacks(frameRunnable)
         postOnAnimation(frameRunnable)
@@ -925,10 +1043,14 @@ class BloodlineFlowCanvasView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (isPreviewPlateMode) return false
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
         val m = model
         if (m != null && shouldShowScrollbar(m)) {
             val stripLeft = width - 28f * density
-            when (event.actionMasked) {
+            when (action) {
                 MotionEvent.ACTION_DOWN -> {
                     if (event.x >= stripLeft) {
                         isDraggingScrollbar = true
@@ -946,14 +1068,30 @@ class BloodlineFlowCanvasView @JvmOverloads constructor(
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (isDraggingScrollbar) {
                         isDraggingScrollbar = false
+                        parent?.requestDisallowInterceptTouchEvent(false)
                         invalidate()
                         return true
                     }
                 }
             }
         }
+
+        when (action) {
+            MotionEvent.ACTION_DOWN -> hadMultiTouchInGesture = false
+            MotionEvent.ACTION_POINTER_DOWN -> hadMultiTouchInGesture = true
+            MotionEvent.ACTION_POINTER_UP -> lastScaleEndMs = SystemClock.uptimeMillis()
+        }
+
         scaleDetector.onTouchEvent(event)
+        // Always forward to GestureDetector so its internal pointer anchor (mLastFocusX/Y)
+        // stays continuously synced across pointer add/lift; onScroll/tap guards block any drag during pinch.
         gestureDetector.onTouchEvent(event)
+
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            isScaling = false
+            hadMultiTouchInGesture = false
+            parent?.requestDisallowInterceptTouchEvent(false)
+        }
         return true
     }
 
@@ -971,13 +1109,19 @@ class BloodlineFlowCanvasView @JvmOverloads constructor(
 
     private fun clampPan() {
         val m = model ?: return
+        if (width <= 0 || height <= 0) return
         val bounds = computeContentBounds(m)
-        val minPanX = width * 0.25f - bounds.right * cameraScale
-        val maxPanX = width * 0.75f - bounds.left * cameraScale
-        val minPanY = height * 0.25f - bounds.bottom * cameraScale
-        val maxPanY = height * 0.75f - bounds.top * cameraScale
-        cameraPanX = cameraPanX.coerceIn(min(minPanX, maxPanX), max(minPanX, maxPanX))
-        cameraPanY = cameraPanY.coerceIn(min(minPanY, maxPanY), max(minPanY, maxPanY))
+        val clamped = CanvasCameraMath.clampPanScaleCamera(
+            camera = CanvasCameraMath.PanScaleCamera(cameraPanX, cameraPanY, cameraScale),
+            viewWidth = width.toFloat(),
+            viewHeight = height.toFloat(),
+            contentLeft = bounds.left,
+            contentTop = bounds.top,
+            contentRight = bounds.right,
+            contentBottom = bounds.bottom
+        )
+        cameraPanX = clamped.panX
+        cameraPanY = clamped.panY
     }
 
     private fun shouldShowScrollbar(m: FlowGraphModel): Boolean {
@@ -1074,7 +1218,14 @@ class BloodlineFlowCanvasView @JvmOverloads constructor(
             marriageHeartActiveIds.isNotEmpty()
     }
 
-    private fun buildWorldEdgePath(m: FlowGraphModel?, n1: FlowNode, n2: FlowNode, edge: FlowEdge, out: Path) {
+    private fun buildWorldEdgePath(
+        m: FlowGraphModel?,
+        n1: FlowNode,
+        n2: FlowNode,
+        edge: FlowEdge,
+        out: Path,
+        overrideMidY: Float? = null
+    ) {
         out.reset()
         if (edge.kind == FlowEdgeKind.LEGAL_ADOPTION_OVERLAY) {
             val bowX = max(n1.x, n2.x) + 112f
@@ -1112,7 +1263,7 @@ class BloodlineFlowCanvasView @JvmOverloads constructor(
         val maxIntermediateBottomY = m?.primaryNodes
             ?.filter { it.id != upper.id && it.id != lower.id && it.y > upper.y + 24f && it.y < lower.y - 24f }
             ?.maxOfOrNull { it.y + 52f }
-        val midY = com.example.btproject2.engine.TreeGridLayoutEngine.computeSafeCrossGenBusY(
+        val midY = overrideMidY ?: com.example.btproject2.engine.TreeGridLayoutEngine.computeSafeCrossGenBusY(
             startY = upperY,
             endY = lowerY,
             maxIntermediateBottomY = maxIntermediateBottomY,

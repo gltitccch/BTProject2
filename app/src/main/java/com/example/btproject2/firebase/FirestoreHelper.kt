@@ -8942,45 +8942,84 @@ class FirestoreHelper {
         onSuccess: (String) -> Unit = {},
         onFailure: (Exception) -> Unit = {}
     ) {
-        val docRef = if (collision.id.isNotBlank()) db.collection("merge_collisions").document(collision.id)
-                     else db.collection("merge_collisions").document()
-        val record = collision.copy(id = docRef.id)
+        val docId = collision.id.ifBlank { MergeCollisionRecord.buildDeterministicDocId(collision) }
+        val docRef = db.collection("merge_collisions").document(docId)
 
-        docRef.set(record)
-            .addOnSuccessListener {
-                val currentUser = FirebaseAuth.getInstance().currentUser
-                val activity = ActivityRecord(
-                    id = java.util.UUID.randomUUID().toString(),
-                    treeId = record.sourceTree1Id,
-                    userId = currentUser?.uid.orEmpty(),
-                    userName = currentUser?.displayName ?: currentUser?.email ?: "Tree Owner",
-                    type = "MERGE_COLLISION_BLOCKED",
-                    description = "Merge Collision Blocked: ${record.conflictSummary}. Escalated to System Admin Citadel.",
-                    targetId = record.id,
-                    targetName = "Escalation #${record.id.takeLast(4)}",
-                    timestamp = System.currentTimeMillis()
+        docRef.get()
+            .addOnSuccessListener { existingSnap ->
+                val existing = existingSnap.toObject(MergeCollisionRecord::class.java)
+                val nextCount = if (existingSnap.exists() && existing != null) {
+                    existing.occurrenceCount.coerceAtLeast(1) + 1
+                } else {
+                    collision.occurrenceCount.coerceAtLeast(1)
+                }
+                val record = collision.copy(
+                    id = docId,
+                    status = MergeCollisionRecord.STATUS_OPEN,
+                    resolvedAt = 0L,
+                    resolvedBy = "",
+                    createdAt = System.currentTimeMillis(),
+                    occurrenceCount = nextCount
                 )
-                logActivity(activity, onSuccess = {}, onFailure = {})
-                onSuccess(record.id)
+
+                docRef.set(record)
+                    .addOnSuccessListener {
+                        val currentUser = FirebaseAuth.getInstance().currentUser
+                        val activity = ActivityRecord(
+                            id = java.util.UUID.randomUUID().toString(),
+                            treeId = record.sourceTree1Id,
+                            userId = currentUser?.uid.orEmpty(),
+                            userName = currentUser?.displayName ?: currentUser?.email ?: "Tree Owner",
+                            type = "MERGE_COLLISION_BLOCKED",
+                            description = "Merge Collision Blocked: ${record.conflictSummary}. Escalated to System Admin Citadel.",
+                            targetId = record.id,
+                            targetName = "Escalation #${record.id.takeLast(4)}",
+                            timestamp = System.currentTimeMillis()
+                        )
+                        logActivity(activity, onSuccess = {}, onFailure = {})
+                        onSuccess(record.id)
+                    }
+                    .addOnFailureListener { onFailure(it) }
             }
-            .addOnFailureListener { onFailure(it) }
+            .addOnFailureListener {
+                // Fallback direct write with deterministic ID if read fails
+                val record = collision.copy(id = docId, occurrenceCount = collision.occurrenceCount.coerceAtLeast(1))
+                docRef.set(record)
+                    .addOnSuccessListener { onSuccess(record.id) }
+                    .addOnFailureListener { err -> onFailure(err) }
+            }
     }
 
     fun getOpenMergeCollisions(
         onSuccess: (List<MergeCollisionRecord>) -> Unit,
         onFailure: (Exception) -> Unit
     ) {
+        getAllMergeCollisions(
+            onSuccess = { openList, _ -> onSuccess(openList) },
+            onFailure = onFailure
+        )
+    }
+
+    fun getAllMergeCollisions(
+        onSuccess: (openList: List<MergeCollisionRecord>, resolvedList: List<MergeCollisionRecord>) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
         db.collection("merge_collisions")
             .get()
             .addOnSuccessListener { snapshot ->
                 if (snapshot.isEmpty) {
-                    onSuccess(emptyList())
+                    onSuccess(emptyList(), emptyList())
                 } else {
-                    val openList = snapshot.documents.mapNotNull { doc ->
+                    val allRecords = snapshot.documents.mapNotNull { doc ->
                         doc.toObject(MergeCollisionRecord::class.java)?.copy(id = doc.id)
-                    }.filter { it.status == MergeCollisionRecord.STATUS_OPEN }
-                     .sortedByDescending { it.createdAt }
-                    onSuccess(openList)
+                    }
+                    val openList = allRecords
+                        .filter { it.status != MergeCollisionRecord.STATUS_RESOLVED }
+                        .sortedByDescending { it.createdAt }
+                    val resolvedList = allRecords
+                        .filter { it.status == MergeCollisionRecord.STATUS_RESOLVED }
+                        .sortedByDescending { if (it.resolvedAt > 0L) it.resolvedAt else it.createdAt }
+                    onSuccess(openList, resolvedList)
                 }
             }
             .addOnFailureListener { onFailure(it) }
@@ -8993,28 +9032,50 @@ class FirestoreHelper {
         onSuccess: () -> Unit,
         onFailure: (Exception) -> Unit
     ) {
-        db.collection("merge_collisions").document(collisionId)
-            .update(
-                mapOf(
-                    "status" to MergeCollisionRecord.STATUS_RESOLVED,
-                    "resolvedAt" to System.currentTimeMillis(),
-                    "resolvedBy" to resolvedBy,
-                    "suggestedResolution" to resolutionNote
-                )
-            )
-            .addOnSuccessListener { onSuccess() }
-            .addOnFailureListener {
-                val fallbackResolved = MergeCollisionRecord(
-                    id = collisionId,
-                    status = MergeCollisionRecord.STATUS_RESOLVED,
-                    resolvedAt = System.currentTimeMillis(),
-                    resolvedBy = resolvedBy,
-                    suggestedResolution = resolutionNote
-                )
-                db.collection("merge_collisions").document(collisionId).set(fallbackResolved)
-                    .addOnSuccessListener { onSuccess() }
-                    .addOnFailureListener { onFailure(it) }
+        resolveMergeCollisionsBatch(
+            collisionIds = listOf(collisionId),
+            resolutionNote = resolutionNote,
+            resolvedBy = resolvedBy,
+            onSuccess = onSuccess,
+            onFailure = onFailure
+        )
+    }
+
+    fun resolveMergeCollisionsBatch(
+        collisionIds: List<String>,
+        resolutionNote: String,
+        resolvedBy: String,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        val distinctIds = collisionIds.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (distinctIds.isEmpty()) {
+            onSuccess()
+            return
+        }
+        val now = System.currentTimeMillis()
+        val payload = mapOf(
+            "status" to MergeCollisionRecord.STATUS_RESOLVED,
+            "resolvedAt" to now,
+            "resolvedBy" to resolvedBy,
+            "suggestedResolution" to resolutionNote
+        )
+        val chunks = distinctIds.chunked(450)
+        fun commitChunk(index: Int) {
+            if (index >= chunks.size) {
+                onSuccess()
+                return
             }
+            val batch = db.batch()
+            for (id in chunks[index]) {
+                val docRef = db.collection("merge_collisions").document(id)
+                batch.set(docRef, payload, com.google.firebase.firestore.SetOptions.merge())
+            }
+            batch.commit()
+                .addOnSuccessListener { commitChunk(index + 1) }
+                .addOnFailureListener { onFailure(it) }
+        }
+        commitChunk(0)
     }
 
     // ══════════════════════════════════════════════════════════════
