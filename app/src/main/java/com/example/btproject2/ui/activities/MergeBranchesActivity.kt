@@ -36,6 +36,7 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDialog
 import androidx.core.content.ContextCompat
@@ -127,6 +128,16 @@ class MergeBranchesActivity : AppCompatActivity() {
 
     private var pendingRequestsRegistration: ListenerRegistration? = null
     private var sentRequestsRegistration: ListenerRegistration? = null
+
+    private var onMergeBridgeMemberResult: ((createdOrUpdatedPersonId: String?) -> Unit)? = null
+    private val mergeBridgeMemberLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val returnedId = result.data?.getStringExtra(AddMemberActivity.EXTRA_CREATED_PERSON_ID)
+                    ?: result.data?.getStringExtra("updatedPersonId")
+                onMergeBridgeMemberResult?.invoke(returnedId)
+            }
+        }
 
     // Workspace Views
     private lateinit var layoutMainWorkspace: View
@@ -2171,6 +2182,14 @@ class MergeBranchesActivity : AppCompatActivity() {
         val tvChangeAnchorB = view.findViewById<TextView>(R.id.tvChangeAnchorB)
         val cardPickAnchorA = view.findViewById<View>(R.id.cardPickAnchorA)
         val cardPickAnchorB = view.findViewById<View>(R.id.cardPickAnchorB)
+        val layoutSpouseMatchCard = view.findViewById<LinearLayout>(R.id.layoutSpouseMatchCard)
+        val tvSpouseMatchTitle = view.findViewById<TextView>(R.id.tvSpouseMatchTitle)
+        val tvSpouseMatchBadge = view.findViewById<TextView>(R.id.tvSpouseMatchBadge)
+        val tvSpouseMatchSummary = view.findViewById<TextView>(R.id.tvSpouseMatchSummary)
+        val layoutSpouseDiffRows = view.findViewById<LinearLayout>(R.id.layoutSpouseDiffRows)
+        val layoutSpouseMatchActions = view.findViewById<LinearLayout>(R.id.layoutSpouseMatchActions)
+        val btnSpouseEditCopy = view.findViewById<TextView>(R.id.btnSpouseEditCopy)
+        val btnSpouseCreateAction = view.findViewById<TextView>(R.id.btnSpouseCreateAction)
         val tvStep2GuideBanner = view.findViewById<TextView>(R.id.tvStep2GuideBanner)
         val guardClanSynthesis = view.findViewById<LiveFieldGuardView>(R.id.guardClanSynthesis)
 
@@ -2201,7 +2220,7 @@ class MergeBranchesActivity : AppCompatActivity() {
 
         tvTitle.text = if (isAppendMode) "Add Family to Hub" else "Combine Family Trees"
         tvSub.text = when {
-            startedAtStep2FromApproval -> "Approved · ${preloadedTreeA!!.name} ↔ ${preloadedTreeB!!.name}"
+            startedAtStep2FromApproval -> "Approved (No Expiry) · ${preloadedTreeA!!.name} ↔ ${preloadedTreeB!!.name}"
             isAppendMode -> "Growing ${appendTargetClan!!.name}"
             else -> "Originals stay 100% untouched"
         }
@@ -2232,6 +2251,8 @@ class MergeBranchesActivity : AppCompatActivity() {
         var parentIsTreeB = false
         var parentIsAdoptive = false
         var pedigreeCollapseConfirmed = false
+        var marriagePrimaryIsSideB = false
+        var activeSpouseResolution: MergeBridgeValidator.RecordedSpouseResolution? = null
         var suppressModeReset = false
         var nameEditedManually = false
 
@@ -2470,6 +2491,131 @@ class MergeBranchesActivity : AppCompatActivity() {
             tvChangeAnchorA.text = if (a != null) "Change" else "Pick ▸"
             tvChangeAnchorB.text = if (b != null) "Change" else "Pick ▸"
 
+            // MARRIAGE UNION ONLY: render auto-locked spouse styling + profile Match / Mismatch verification card
+            cardPickAnchorA.setBackgroundResource(R.drawable.bg_folio_surface)
+            cardPickAnchorB.setBackgroundResource(R.drawable.bg_folio_surface)
+            val spouseRes = if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION) activeSpouseResolution else null
+            if (spouseRes != null) {
+                val ownTree = if (marriagePrimaryIsSideB) sourceTreeB else sourceTreeA
+                val oppTree = if (marriagePrimaryIsSideB) sourceTreeA else sourceTreeB
+                val ownTreeName = ownTree?.name ?: "your family tree"
+                val oppTreeName = oppTree?.name ?: "connecting family"
+                val lockedIsB = !marriagePrimaryIsSideB
+                val canEditOwn = ownTree != null && ownTree.treeType != FamilyTree.TREE_TYPE_MERGED_CLAN && run {
+                    val uid = authHelper.getCurrentUserId().orEmpty()
+                    uid.isNotBlank() && (ownTree.ownerId.isBlank() || ownTree.ownerId == uid ||
+                        allPersonalTrees.any { it.id == ownTree.id && (it.ownerId.isBlank() || it.ownerId == uid) })
+                }
+
+                layoutSpouseMatchCard.visibility = View.VISIBLE
+                layoutSpouseDiffRows.removeAllViews()
+                layoutSpouseDiffRows.visibility = View.GONE
+                layoutSpouseMatchActions.visibility = View.GONE
+                btnSpouseEditCopy.visibility = View.GONE
+                btnSpouseCreateAction.visibility = View.GONE
+
+                when (spouseRes.status) {
+                    MergeBridgeValidator.SpouseMatchStatus.MATCHED_EXACT -> {
+                        if (lockedIsB) {
+                            cardPickAnchorB.setBackgroundResource(R.drawable.bg_merge_card_selected)
+                            tvChangeAnchorB.text = "Locked"
+                        } else {
+                            cardPickAnchorA.setBackgroundResource(R.drawable.bg_merge_card_selected)
+                            tvChangeAnchorA.text = "Locked"
+                        }
+                        layoutSpouseMatchCard.setBackgroundResource(R.drawable.bg_merge_guard_ok)
+                        tvSpouseMatchTitle.text = "✓ Spouse Profiles Match"
+                        tvSpouseMatchTitle.setTextColor(ContextCompat.getColor(this, R.color.folio_ok_ink))
+                        tvSpouseMatchBadge.text = "VERIFIED"
+                        tvSpouseMatchBadge.setBackgroundResource(R.drawable.bg_merge_pill_ok)
+                        tvSpouseMatchBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_ok_ink))
+                        val recName = spouseRes.recordedSpouseInOwnTree?.let { "${it.firstName} ${it.lastName}".trim() } ?: "Recorded spouse"
+                        val matchedName = spouseRes.matchedOppositePerson?.let { "${it.firstName} ${it.lastName}".trim() } ?: "Matched spouse"
+                        tvSpouseMatchSummary.text = "$recName in $ownTreeName matches $matchedName in $oppTreeName. Opposite picker is locked (all others restricted) and both records will unite cleanly into one person."
+                    }
+                    MergeBridgeValidator.SpouseMatchStatus.MATCHED_WITH_MISMATCH -> {
+                        if (lockedIsB) {
+                            cardPickAnchorB.setBackgroundResource(R.drawable.bg_merge_card_selected)
+                            tvChangeAnchorB.text = "Locked"
+                        } else {
+                            cardPickAnchorA.setBackgroundResource(R.drawable.bg_merge_card_selected)
+                            tvChangeAnchorA.text = "Locked"
+                        }
+                        layoutSpouseMatchCard.setBackgroundResource(R.drawable.bg_merge_card_review)
+                        tvSpouseMatchTitle.text = "⚠ Small Profile Mismatch Warning"
+                        tvSpouseMatchTitle.setTextColor(ContextCompat.getColor(this, R.color.folio_warn_ink))
+                        val n = spouseRes.mismatches.size
+                        tvSpouseMatchBadge.text = "$n ${if (n == 1) "DIFF" else "DIFFS"}"
+                        tvSpouseMatchBadge.setBackgroundResource(R.drawable.bg_merge_pill_warn)
+                        tvSpouseMatchBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_warn_ink))
+                        tvSpouseMatchSummary.text = "Your recorded spouse in $ownTreeName has details that differ from $oppTreeName. Please verify it is the same person or update the record:"
+                        layoutSpouseDiffRows.visibility = View.VISIBLE
+                        for (diff in spouseRes.mismatches) {
+                            val row = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                setBackgroundResource(R.drawable.bg_folio_tonal_chip)
+                                setPadding(dp(10), dp(6), dp(10), dp(6))
+                                layoutParams = LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.MATCH_PARENT,
+                                    LinearLayout.LayoutParams.WRAP_CONTENT
+                                ).apply { topMargin = dp(4) }
+                            }
+                            row.addView(TextView(this).apply {
+                                text = diff.fieldLabel
+                                textSize = 11f
+                                setTypeface(typeface, Typeface.BOLD)
+                                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f)
+                            })
+                            row.addView(TextView(this).apply {
+                                text = "${diff.recordedValue}  vs  ${diff.oppositeValue}"
+                                textSize = 11f
+                                gravity = Gravity.END
+                                setTypeface(typeface, Typeface.BOLD)
+                                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_warn_ink))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f)
+                            })
+                            layoutSpouseDiffRows.addView(row)
+                        }
+                        if (canEditOwn && spouseRes.recordedSpouseInOwnTree != null) {
+                            layoutSpouseMatchActions.visibility = View.VISIBLE
+                            btnSpouseEditCopy.visibility = View.VISIBLE
+                            btnSpouseEditCopy.text = "Edit Spouse in $ownTreeName"
+                        }
+                    }
+                    MergeBridgeValidator.SpouseMatchStatus.NO_RECORDED_SPOUSE -> {
+                        layoutSpouseMatchCard.setBackgroundResource(R.drawable.bg_merge_card_review)
+                        tvSpouseMatchTitle.text = "No Recorded Spouse Yet"
+                        tvSpouseMatchTitle.setTextColor(ContextCompat.getColor(this, R.color.folio_warn_ink))
+                        tvSpouseMatchBadge.text = "REQUIRED"
+                        tvSpouseMatchBadge.setBackgroundResource(R.drawable.bg_merge_pill_warn)
+                        tvSpouseMatchBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_warn_ink))
+                        tvSpouseMatchSummary.text = "${spouseRes.anchorPerson.firstName} ${spouseRes.anchorPerson.lastName} needs a recorded spouse in $ownTreeName for Marriage Union. Your bridge link stays open with no expiration."
+                        if (canEditOwn) {
+                            layoutSpouseMatchActions.visibility = View.VISIBLE
+                            btnSpouseCreateAction.visibility = View.VISIBLE
+                        }
+                    }
+                    MergeBridgeValidator.SpouseMatchStatus.RECORDED_SPOUSE_NOT_IN_OTHER -> {
+                        layoutSpouseMatchCard.setBackgroundResource(R.drawable.bg_merge_guard_danger)
+                        tvSpouseMatchTitle.text = "⚠ Profile Does Not Match"
+                        tvSpouseMatchTitle.setTextColor(ContextCompat.getColor(this, R.color.folio_danger))
+                        tvSpouseMatchBadge.text = "NO MATCH"
+                        tvSpouseMatchBadge.setBackgroundResource(R.drawable.bg_merge_pill_danger)
+                        tvSpouseMatchBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_danger))
+                        tvSpouseMatchSummary.text = spouseRes.summary
+                        if (canEditOwn && spouseRes.recordedSpouseInOwnTree != null) {
+                            layoutSpouseMatchActions.visibility = View.VISIBLE
+                            btnSpouseEditCopy.visibility = View.VISIBLE
+                            btnSpouseEditCopy.text = "Edit Recorded Spouse"
+                        }
+                    }
+                }
+            } else {
+                layoutSpouseMatchCard.visibility = View.GONE
+            }
+
             if (modeNow == MergeBridgeValidator.BridgeMode.PARENT_CHILD) {
                 layoutParentKindToggle.visibility = View.VISIBLE
                 updateParentKindToggleStyles()
@@ -2493,6 +2639,7 @@ class MergeBranchesActivity : AppCompatActivity() {
             val snapSelB = selectedAnchorB
             val snapParentIsTreeB = parentIsTreeB
             val snapAdoptive = parentIsAdoptive
+            val snapPrimaryIsB = marriagePrimaryIsSideB
             val gen = wizardComputeGen.incrementAndGet()
             val sugKey = "${sourceTreeA?.id}:${snapA.size}|${sourceTreeB?.id}:${snapB.size}"
 
@@ -2504,6 +2651,8 @@ class MergeBranchesActivity : AppCompatActivity() {
             }
 
             wizardComputeExecutor.execute {
+                val otherForPartA = if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION && !snapPrimaryIsB) null else snapSelB
+                val otherForPartB = if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION && snapPrimaryIsB) null else snapSelA
                 val partA = bridgeValidator.partitionBridgeCandidates(
                     sideMembers = snapA,
                     oppositeMembers = snapB,
@@ -2511,7 +2660,7 @@ class MergeBranchesActivity : AppCompatActivity() {
                     mode = modeNow,
                     parentIsTreeB = snapParentIsTreeB,
                     isAdoptiveParent = snapAdoptive,
-                    otherSelected = snapSelB
+                    otherSelected = otherForPartA
                 )
                 val partB = bridgeValidator.partitionBridgeCandidates(
                     sideMembers = snapB,
@@ -2520,7 +2669,7 @@ class MergeBranchesActivity : AppCompatActivity() {
                     mode = modeNow,
                     parentIsTreeB = snapParentIsTreeB,
                     isAdoptiveParent = snapAdoptive,
-                    otherSelected = snapSelA
+                    otherSelected = otherForPartB
                 )
                 val suggestions = if (snapA.isNotEmpty() && snapB.isNotEmpty()) {
                     if (latestSuggestionsKey == sugKey) cachedSuggestions
@@ -2537,8 +2686,32 @@ class MergeBranchesActivity : AppCompatActivity() {
                     latestPartA = partA
                     latestPartB = partB
                     latestPartGen = gen
-                    tvAnchorAEligibleBadge.text = "${partA.selectableCount} of ${partA.totalCount} eligible"
-                    tvAnchorBEligibleBadge.text = "${partB.selectableCount} of ${partB.totalCount} eligible"
+                    val isMarriageLockedB = modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION &&
+                        !marriagePrimaryIsSideB &&
+                        (activeSpouseResolution?.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_EXACT ||
+                            activeSpouseResolution?.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_WITH_MISMATCH)
+                    val isMarriageLockedA = modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION &&
+                        marriagePrimaryIsSideB &&
+                        (activeSpouseResolution?.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_EXACT ||
+                            activeSpouseResolution?.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_WITH_MISMATCH)
+                    if (isMarriageLockedA) {
+                        tvAnchorAEligibleBadge.text = "AUTO-LOCKED · ${partA.excluded.size} RESTRICTED"
+                        tvAnchorAEligibleBadge.setBackgroundResource(R.drawable.bg_merge_pill_copper)
+                        tvAnchorAEligibleBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_accent))
+                    } else {
+                        tvAnchorAEligibleBadge.text = "${partA.selectableCount} of ${partA.totalCount} eligible"
+                        tvAnchorAEligibleBadge.setBackgroundResource(R.drawable.bg_merge_pill_ok)
+                        tvAnchorAEligibleBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_ok_ink))
+                    }
+                    if (isMarriageLockedB) {
+                        tvAnchorBEligibleBadge.text = "AUTO-LOCKED · ${partB.excluded.size} RESTRICTED"
+                        tvAnchorBEligibleBadge.setBackgroundResource(R.drawable.bg_merge_pill_copper)
+                        tvAnchorBEligibleBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_accent))
+                    } else {
+                        tvAnchorBEligibleBadge.text = "${partB.selectableCount} of ${partB.totalCount} eligible"
+                        tvAnchorBEligibleBadge.setBackgroundResource(R.drawable.bg_merge_pill_teal)
+                        tvAnchorBEligibleBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_teal_ink))
+                    }
 
                     layoutSmartMatchSuggestions.removeAllViews()
                     if (suggestions.isNotEmpty()) {
@@ -2566,8 +2739,28 @@ class MergeBranchesActivity : AppCompatActivity() {
                                     MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR -> rbBridgeSharedAncestor.isChecked = true
                                     MergeBridgeValidator.BridgeMode.SIBLING_LINEAGE -> rbBridgeSharedAncestor.isChecked = true
                                 }
-                                selectedAnchorA = sug.personA
-                                selectedAnchorB = sug.personB
+                                if (sug.mode == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION) {
+                                    marriagePrimaryIsSideB = false
+                                    val res = bridgeValidator.resolveRecordedSpouseForMarriageUnion(
+                                        anchor = sug.personA,
+                                        ownTreeMembers = personsA,
+                                        oppositeTreeMembers = personsB
+                                    )
+                                    activeSpouseResolution = res
+                                    selectedAnchorA = sug.personA
+                                    selectedAnchorB = if (res.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_EXACT ||
+                                        res.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_WITH_MISMATCH
+                                    ) {
+                                        res.matchedOppositePerson
+                                    } else {
+                                        null
+                                    }
+                                } else {
+                                    activeSpouseResolution = null
+                                    marriagePrimaryIsSideB = false
+                                    selectedAnchorA = sug.personA
+                                    selectedAnchorB = sug.personB
+                                }
                                 suppressModeReset = false
                                 populateStep2MatchAndPickers()
                                 syncStepFooter()
@@ -2622,8 +2815,228 @@ class MergeBranchesActivity : AppCompatActivity() {
             selectedAnchorA = null
             selectedAnchorB = null
             pedigreeCollapseConfirmed = false
+            marriagePrimaryIsSideB = false
+            activeSpouseResolution = null
             populateStep2MatchAndPickers()
             syncStepFooter()
+        }
+
+        fun canCurrentUserEditTree(tree: FamilyTree?): Boolean {
+            if (tree == null || tree.treeType == FamilyTree.TREE_TYPE_MERGED_CLAN) return false
+            val uid = authHelper.getCurrentUserId().orEmpty()
+            if (uid.isBlank()) return false
+            return tree.ownerId.isBlank() ||
+                tree.ownerId == uid ||
+                allPersonalTrees.any { it.id == tree.id && (it.ownerId.isBlank() || it.ownerId == uid) }
+        }
+
+        fun reEvaluateMarriageAfterMemberReturn(anchorId: String, anchorIsSideB: Boolean) {
+            val idA = sourceTreeA?.id.orEmpty()
+            val idB = sourceTreeB?.id.orEmpty()
+            var loadedA = idA.isBlank()
+            var loadedB = idB.isBlank()
+
+            fun finishReloadCheck() {
+                if (!loadedA || !loadedB) return
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || !wizardDialog.isShowing) return@runOnUiThread
+                    val ownList = if (anchorIsSideB) personsB else personsA
+                    val oppList = if (anchorIsSideB) personsA else personsB
+                    val refreshedAnchor = ownList.firstOrNull { FamilyLinkValidator.isSameId(it.id, anchorId) }
+                    if (refreshedAnchor == null) {
+                        populateStep2MatchAndPickers()
+                        syncStepFooter()
+                        return@runOnUiThread
+                    }
+                    marriagePrimaryIsSideB = anchorIsSideB
+                    val res = bridgeValidator.resolveRecordedSpouseForMarriageUnion(
+                        anchor = refreshedAnchor,
+                        ownTreeMembers = ownList,
+                        oppositeTreeMembers = oppList
+                    )
+                    activeSpouseResolution = res
+                    if (!anchorIsSideB) {
+                        selectedAnchorA = refreshedAnchor
+                        selectedAnchorB = if (res.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_EXACT ||
+                            res.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_WITH_MISMATCH
+                        ) {
+                            res.matchedOppositePerson
+                        } else {
+                            null
+                        }
+                    } else {
+                        selectedAnchorB = refreshedAnchor
+                        selectedAnchorA = if (res.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_EXACT ||
+                            res.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_WITH_MISMATCH
+                        ) {
+                            res.matchedOppositePerson
+                        } else {
+                            null
+                        }
+                    }
+                    populateStep2MatchAndPickers()
+                    syncStepFooter()
+                    when (res.status) {
+                        MergeBridgeValidator.SpouseMatchStatus.MATCHED_EXACT ->
+                            KinTraceAlert.show(
+                                this,
+                                "Spouse created and matched with ${res.matchedOppositePerson?.firstName ?: "connecting tree"}!"
+                            )
+                        MergeBridgeValidator.SpouseMatchStatus.MATCHED_WITH_MISMATCH ->
+                            KinTraceAlert.show(
+                                this,
+                                "Spouse matched, but ${res.mismatches.size} profile detail(s) differ. Please review the warning."
+                            )
+                        MergeBridgeValidator.SpouseMatchStatus.RECORDED_SPOUSE_NOT_IN_OTHER ->
+                            KinTraceAlert.show(
+                                this,
+                                "Created spouse did not match anyone in the connecting tree. Tap 'Edit Recorded Spouse' to fix details."
+                            )
+                        MergeBridgeValidator.SpouseMatchStatus.NO_RECORDED_SPOUSE -> Unit
+                    }
+                }
+            }
+
+            if (idA.isNotBlank()) {
+                firestoreHelper.getPersonsByTree(
+                    idA,
+                    onSuccess = { list ->
+                        personsA = FirestoreHelper.planTreeDeduplication(list).cleanedMembers
+                            .sortedBy { "${it.firstName} ${it.lastName}".lowercase() }
+                        loadedA = true
+                        finishReloadCheck()
+                    },
+                    onFailure = {
+                        loadedA = true
+                        finishReloadCheck()
+                    }
+                )
+            }
+            if (idB.isNotBlank()) {
+                firestoreHelper.getPersonsByTree(
+                    idB,
+                    onSuccess = { list ->
+                        personsB = FirestoreHelper.planTreeDeduplication(list).cleanedMembers
+                            .sortedBy { "${it.firstName} ${it.lastName}".lowercase() }
+                        loadedB = true
+                        finishReloadCheck()
+                    },
+                    onFailure = {
+                        loadedB = true
+                        finishReloadCheck()
+                    }
+                )
+            }
+        }
+
+        fun launchCreateSpouseFromBridge(anchor: Person, anchorIsSideB: Boolean) {
+            val anchorTree = if (anchorIsSideB) sourceTreeB else sourceTreeA
+            val oppositeTree = if (anchorIsSideB) sourceTreeA else sourceTreeB
+            if (anchorTree == null || !canCurrentUserEditTree(anchorTree)) {
+                KinTraceAlert.show(this, "You can only create a spouse inside a family tree you own.")
+                return
+            }
+            onMergeBridgeMemberResult = { _ ->
+                reEvaluateMarriageAfterMemberReturn(anchor.id, anchorIsSideB)
+            }
+            val intent = Intent(this, AddMemberActivity::class.java).apply {
+                putExtra("TREE_ID", anchorTree.id)
+                putExtra("treeId", anchorTree.id)
+                putExtra("presetSpouseId", anchor.id)
+                putExtra(AddMemberActivity.EXTRA_FROM_MERGE_BRIDGE, true)
+                putExtra(AddMemberActivity.EXTRA_MERGE_BRIDGE_TARGET_TREE_NAME, oppositeTree?.name.orEmpty())
+            }
+            mergeBridgeMemberLauncher.launch(intent)
+        }
+
+        fun launchEditRecordedSpouseFromBridge(spouseCopy: Person, anchor: Person, anchorIsSideB: Boolean) {
+            val anchorTree = if (anchorIsSideB) sourceTreeB else sourceTreeA
+            if (anchorTree == null || !canCurrentUserEditTree(anchorTree)) {
+                KinTraceAlert.show(this, "Only the tree owner can edit this spouse record.")
+                return
+            }
+            onMergeBridgeMemberResult = { _ ->
+                reEvaluateMarriageAfterMemberReturn(anchor.id, anchorIsSideB)
+            }
+            val intent = Intent(this, EditMemberActivity::class.java).apply {
+                putExtra("personId", spouseCopy.id)
+                putExtra("PERSON_ID", spouseCopy.id)
+                putExtra("TREE_ID", anchorTree.id)
+                putExtra("treeId", anchorTree.id)
+            }
+            mergeBridgeMemberLauncher.launch(intent)
+        }
+
+        fun showNoRecordedSpousePopup(anchor: Person, anchorIsSideB: Boolean) {
+            val anchorTree = if (anchorIsSideB) sourceTreeB else sourceTreeA
+            val otherTree = if (anchorIsSideB) sourceTreeA else sourceTreeB
+            val anchorName = "${anchor.firstName} ${anchor.lastName}".trim()
+            val treeName = anchorTree?.name ?: "this family tree"
+            if (canCurrentUserEditTree(anchorTree)) {
+                KinTraceModalDialog.Builder(this)
+                    .setTitle("No Recorded Spouse Yet")
+                    .setMessage(
+                        "$anchorName does not have a recorded spouse inside $treeName yet.\n\n" +
+                            "For Marriage Union, please create and link a spouse first. The new spouse will appear right away on the interactive family tree, and this bridge link stays open with no expiration."
+                    )
+                    .setPositiveButton("Create Spouse") { d, _ ->
+                        d.dismiss()
+                        launchCreateSpouseFromBridge(anchor, anchorIsSideB)
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            } else {
+                KinTraceModalDialog.Builder(this)
+                    .setTitle("No Recorded Spouse Yet")
+                    .setMessage(
+                        "$anchorName does not have a recorded spouse in $treeName yet, and that tree belongs to another owner.\n\n" +
+                            "Please pick your member in ${otherTree?.name ?: "your family tree"} first to create and link their spouse inside your own tree. Your bridge link stays open with no expiration."
+                    )
+                    .setPositiveButton("Understood", null)
+                    .show()
+            }
+        }
+
+        fun applyMarriageAnchorSelection(chosen: Person, isSideB: Boolean, showPopupIfMissing: Boolean) {
+            marriagePrimaryIsSideB = isSideB
+            val ownList = if (isSideB) personsB else personsA
+            val oppList = if (isSideB) personsA else personsB
+            val res = bridgeValidator.resolveRecordedSpouseForMarriageUnion(
+                anchor = chosen,
+                ownTreeMembers = ownList,
+                oppositeTreeMembers = oppList
+            )
+            activeSpouseResolution = res
+            val matched = if (res.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_EXACT ||
+                res.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_WITH_MISMATCH
+            ) {
+                res.matchedOppositePerson
+            } else {
+                null
+            }
+            if (!isSideB) {
+                selectedAnchorA = chosen
+                selectedAnchorB = matched
+            } else {
+                selectedAnchorB = chosen
+                selectedAnchorA = matched
+            }
+            pedigreeCollapseConfirmed = false
+            populateStep2MatchAndPickers()
+            syncStepFooter()
+            if (res.status == MergeBridgeValidator.SpouseMatchStatus.NO_RECORDED_SPOUSE && showPopupIfMissing) {
+                showNoRecordedSpousePopup(chosen, isSideB)
+            }
+        }
+
+        btnSpouseCreateAction.setOnClickListener {
+            val res = activeSpouseResolution ?: return@setOnClickListener
+            launchCreateSpouseFromBridge(res.anchorPerson, marriagePrimaryIsSideB)
+        }
+        btnSpouseEditCopy.setOnClickListener {
+            val res = activeSpouseResolution ?: return@setOnClickListener
+            val copy = res.recordedSpouseInOwnTree ?: return@setOnClickListener
+            launchEditRecordedSpouseFromBridge(copy, res.anchorPerson, marriagePrimaryIsSideB)
         }
 
         fun renderPersonalSourceCards() {
@@ -3019,57 +3432,130 @@ class MergeBranchesActivity : AppCompatActivity() {
             clearSelectionsForRuleChange()
         }
         cardPickAnchorA.setOnClickListener {
-            val partA = if (latestPartGen == wizardComputeGen.get() && latestPartA.totalCount == personsA.size) {
+            val modeNow = currentBridgeMode()
+            val isLockedSideA = modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION &&
+                marriagePrimaryIsSideB &&
+                activeSpouseResolution != null &&
+                (activeSpouseResolution!!.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_EXACT ||
+                    activeSpouseResolution!!.status == MergeBridgeValidator.SpouseMatchStatus.MATCHED_WITH_MISMATCH)
+            val allMembersMap = (personsA + personsB).filter { it.id.isNotBlank() }.associateBy { it.id.trim() }
+
+            if (isLockedSideA) {
+                val res = activeSpouseResolution!!
+                val lockedPart = bridgeValidator.partitionLockedOppositeForRecordedSpouse(personsA, res)
+                val anchorName = "${res.anchorPerson.firstName} ${res.anchorPerson.lastName}".trim()
+                val matchedName = res.matchedOppositePerson?.let { "${it.firstName} ${it.lastName}".trim() } ?: "their spouse"
+                showSmartFilteredMemberPicker(
+                    treeName = sourceTreeA?.name ?: "Starting Tree",
+                    partition = lockedPart,
+                    currentlySelectedId = selectedAnchorA?.id,
+                    allMembersMap = allMembersMap,
+                    autoExpandExcluded = true,
+                    emptyEligibleTitle = "No other relatives available (Spouse Locked)",
+                    emptyEligibleSubtitle = "$anchorName already has $matchedName recorded as their spouse. All other relatives are restricted to prevent bigamy."
+                ) { _, _ -> }
+                return@setOnClickListener
+            }
+
+            // In Marriage Union mode, allow picking/changing Side A freely (pass otherSelected = null when re-picking primary anchor)
+            val effectiveOtherForA = if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION) null else selectedAnchorB
+            val partA = if (effectiveOtherForA == selectedAnchorB && latestPartGen == wizardComputeGen.get() && latestPartA.totalCount == personsA.size) {
                 latestPartA
             } else {
                 bridgeValidator.partitionBridgeCandidates(
                     sideMembers = personsA,
                     oppositeMembers = personsB,
                     isSideA = true,
-                    mode = currentBridgeMode(),
+                    mode = modeNow,
                     parentIsTreeB = parentIsTreeB,
                     isAdoptiveParent = parentIsAdoptive,
-                    otherSelected = selectedAnchorB
+                    otherSelected = effectiveOtherForA
                 )
             }
-            val allMembersMap = (personsA + personsB).filter { it.id.isNotBlank() }.associateBy { it.id.trim() }
             showSmartFilteredMemberPicker(
                 treeName = sourceTreeA?.name ?: "Starting Tree",
                 partition = partA,
                 currentlySelectedId = selectedAnchorA?.id,
                 allMembersMap = allMembersMap
             ) { chosen, confirmedPolicy1 ->
-                selectedAnchorA = chosen
-                pedigreeCollapseConfirmed = confirmedPolicy1
-                populateStep2MatchAndPickers()
-                syncStepFooter()
+                if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION) {
+                    applyMarriageAnchorSelection(chosen, isSideB = false, showPopupIfMissing = true)
+                } else {
+                    selectedAnchorA = chosen
+                    pedigreeCollapseConfirmed = confirmedPolicy1
+                    populateStep2MatchAndPickers()
+                    syncStepFooter()
+                }
             }
         }
         cardPickAnchorB.setOnClickListener {
-            val partB = if (latestPartGen == wizardComputeGen.get() && latestPartB.totalCount == personsB.size) {
+            val modeNow = currentBridgeMode()
+            val allMembersMap = (personsA + personsB).filter { it.id.isNotBlank() }.associateBy { it.id.trim() }
+
+            if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION && !marriagePrimaryIsSideB && selectedAnchorA != null) {
+                val res = activeSpouseResolution ?: bridgeValidator.resolveRecordedSpouseForMarriageUnion(
+                    anchor = selectedAnchorA!!,
+                    ownTreeMembers = personsA,
+                    oppositeTreeMembers = personsB
+                )
+                activeSpouseResolution = res
+                if (res.status == MergeBridgeValidator.SpouseMatchStatus.NO_RECORDED_SPOUSE) {
+                    showNoRecordedSpousePopup(selectedAnchorA!!, anchorIsSideB = false)
+                    return@setOnClickListener
+                }
+                val lockedPart = bridgeValidator.partitionLockedOppositeForRecordedSpouse(personsB, res)
+                val anchorName = "${res.anchorPerson.firstName} ${res.anchorPerson.lastName}".trim()
+                val matchedName = res.matchedOppositePerson?.let { "${it.firstName} ${it.lastName}".trim() }
+                    ?: res.recordedSpouseInOwnTree?.let { "${it.firstName} ${it.lastName}".trim() }
+                    ?: "their recorded spouse"
+                showSmartFilteredMemberPicker(
+                    treeName = sourceTreeB?.name ?: "Connecting Family",
+                    partition = lockedPart,
+                    currentlySelectedId = selectedAnchorB?.id,
+                    allMembersMap = allMembersMap,
+                    autoExpandExcluded = true,
+                    emptyEligibleTitle = if (res.matchedOppositePerson != null) {
+                        "No other relatives available (Spouse Locked)"
+                    } else {
+                        "No matching spouse found in ${sourceTreeB?.name ?: "this tree"}"
+                    },
+                    emptyEligibleSubtitle = if (res.matchedOppositePerson != null) {
+                        "$anchorName already has $matchedName recorded as their spouse. All other relatives are restricted to prevent bigamy."
+                    } else {
+                        res.summary
+                    }
+                ) { _, _ -> }
+                return@setOnClickListener
+            }
+
+            val effectiveOtherForB = if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION) null else selectedAnchorA
+            val partB = if (effectiveOtherForB == selectedAnchorA && latestPartGen == wizardComputeGen.get() && latestPartB.totalCount == personsB.size) {
                 latestPartB
             } else {
                 bridgeValidator.partitionBridgeCandidates(
                     sideMembers = personsB,
                     oppositeMembers = personsA,
                     isSideA = false,
-                    mode = currentBridgeMode(),
+                    mode = modeNow,
                     parentIsTreeB = parentIsTreeB,
                     isAdoptiveParent = parentIsAdoptive,
-                    otherSelected = selectedAnchorA
+                    otherSelected = effectiveOtherForB
                 )
             }
-            val allMembersMap = (personsA + personsB).filter { it.id.isNotBlank() }.associateBy { it.id.trim() }
             showSmartFilteredMemberPicker(
                 treeName = sourceTreeB?.name ?: "Connecting Family",
                 partition = partB,
                 currentlySelectedId = selectedAnchorB?.id,
                 allMembersMap = allMembersMap
             ) { chosen, confirmedPolicy1 ->
-                selectedAnchorB = chosen
-                pedigreeCollapseConfirmed = confirmedPolicy1
-                populateStep2MatchAndPickers()
-                syncStepFooter()
+                if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION) {
+                    applyMarriageAnchorSelection(chosen, isSideB = true, showPopupIfMissing = true)
+                } else {
+                    selectedAnchorB = chosen
+                    pedigreeCollapseConfirmed = confirmedPolicy1
+                    populateStep2MatchAndPickers()
+                    syncStepFooter()
+                }
             }
         }
 
@@ -3273,6 +3759,7 @@ class MergeBranchesActivity : AppCompatActivity() {
         }
 
         wizardDialog.setOnDismissListener {
+            onMergeBridgeMemberResult = null
             requestRegistration?.remove()
             requestRegistration = null
             wizardComputeGen.incrementAndGet()
@@ -3354,6 +3841,9 @@ class MergeBranchesActivity : AppCompatActivity() {
         partition: MergeBridgeValidator.BridgeCandidatePartition,
         currentlySelectedId: String?,
         allMembersMap: Map<String, Person>,
+        autoExpandExcluded: Boolean = false,
+        emptyEligibleTitle: String = "No eligible relatives found",
+        emptyEligibleSubtitle: String = "Try switching between Biological / Adoptive, tapping Swap direction, or choosing a different bridge type.",
         onChosen: (Person, Boolean) -> Unit
     ) {
         if (partition.totalCount == 0) {
@@ -3408,7 +3898,7 @@ class MergeBranchesActivity : AppCompatActivity() {
             .setNegativeButton("Close", null)
             .create()
 
-        var showExcludedDrawer = false
+        var showExcludedDrawer = autoExpandExcluded
 
         fun buildMemberSubtitle(p: Person): String {
             val parts = mutableListOf<String>()
@@ -3558,13 +4048,13 @@ class MergeBranchesActivity : AppCompatActivity() {
 
             if (elHits.isEmpty() && rvHits.isEmpty()) {
                 val emptyCard = createSurfaceCard(
-                    "No eligible relatives found",
-                    "Try switching between Biological / Adoptive, tapping Swap direction, or choosing a different bridge type."
+                    emptyEligibleTitle,
+                    emptyEligibleSubtitle
                 )
                 listLayout.addView(emptyCard)
             }
 
-            // Tier 3: Collapsible "Why were X relatives hidden?" Drawer
+            // Tier 3: Collapsible "Why were X relatives hidden?" / "Restricted Members" Drawer
             if (exHits.isNotEmpty()) {
                 val toggleRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -3584,7 +4074,11 @@ class MergeBranchesActivity : AppCompatActivity() {
                 }
                 toggleRow.addView(TextView(this).apply {
                     val countWord = if (exHits.size == 1) "relative" else "relatives"
-                    text = "Why were ${exHits.size} $countWord hidden?"
+                    text = if (autoExpandExcluded && elHits.isEmpty() && rvHits.isEmpty()) {
+                        "Restricted Members (${exHits.size})"
+                    } else {
+                        "Why were ${exHits.size} $countWord hidden?"
+                    }
                     textSize = 11.5f
                     setTypeface(typeface, Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink_secondary))

@@ -166,7 +166,7 @@ object CsvExporter {
                 childrenNames,
                 p.documents.size.toString(),
                 p.voiceCapsules.size.toString(),
-                if (p.isVerifiedConsanguineousBirth) "Yes" else "No",
+                if (com.example.btproject2.engine.FamilyLinkValidator.isActivelyProhibitedBirth(p, personMap)) "Yes" else "No",
                 bioCell,
                 privacyFlag,
                 treeId

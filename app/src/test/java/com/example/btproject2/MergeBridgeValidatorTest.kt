@@ -2,7 +2,9 @@ package com.example.btproject2
 
 import com.example.btproject2.engine.MergeBridgeValidator
 import com.example.btproject2.models.Person
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -313,5 +315,185 @@ class MergeBridgeValidatorTest {
         val result = validator.validateSiblingBridge(grandmother, granddaughter, map)
         assertFalse(result.isAllowed)
         assertTrue(result.reason.contains("Generational Leap", ignoreCase = true))
+    }
+
+    // =========================================================================
+    // 5. MARRIAGE UNION ONLY — RECORDED SPOUSE AUTO-SELECT, RESTRICTED LOCK,
+    //    NO-SPOUSE DETECTION, PROFILE MISMATCH & PARENT+CHILD ZERO FILTERING
+    // =========================================================================
+
+    @Test
+    fun testMarriageUnion_recordedSpouseExactMatch_autoSelectsAndLocksAllOthersAsRestricted() {
+        val carmella = Person(
+            id = "s_carmella", treeId = "tree_santos",
+            firstName = "Carmella", middleName = "C.", lastName = "Santos",
+            gender = "Female", birthDate = "1998-04-12",
+            spouseId = "s_leon_copy", maritalStatus = "Married"
+        )
+        val leonCopyInSantos = Person(
+            id = "s_leon_copy", treeId = "tree_santos",
+            firstName = "Leon", middleName = "C.", lastName = "Cremen",
+            gender = "Male", birthDate = "1995-07-18",
+            spouseId = "s_carmella", maritalStatus = "Married"
+        )
+        val robertoInSantos = Person(
+            id = "s_roberto", treeId = "tree_santos",
+            firstName = "Roberto", lastName = "Santos",
+            gender = "Male", birthDate = "1993-02-10",
+            spouseId = "s_elena", maritalStatus = "Married"
+        )
+        val elenaInSantos = Person(
+            id = "s_elena", treeId = "tree_santos",
+            firstName = "Elena", lastName = "Reyes",
+            gender = "Female", birthDate = "1994-06-15",
+            spouseId = "s_roberto", maritalStatus = "Married"
+        )
+
+        val leonRealInCremen = Person(
+            id = "c_leon_real", treeId = "tree_cremen",
+            firstName = "Leon", middleName = "C.", lastName = "Cremen",
+            gender = "Male", birthDate = "1995-07-18",
+            maritalStatus = "Single"
+        )
+        val paoloInCremen = Person(
+            id = "c_paolo", treeId = "tree_cremen",
+            firstName = "Paolo", middleName = "C.", lastName = "Cremen",
+            gender = "Male", birthDate = "1991-03-20",
+            maritalStatus = "Single"
+        )
+        val marcoInCremen = Person(
+            id = "c_marco", treeId = "tree_cremen",
+            firstName = "Marco", middleName = "C.", lastName = "Cremen",
+            gender = "Male", birthDate = "1993-09-10",
+            maritalStatus = "Single"
+        )
+
+        val santos = listOf(carmella, leonCopyInSantos, robertoInSantos, elenaInSantos)
+        val cremen = listOf(leonRealInCremen, paoloInCremen, marcoInCremen)
+
+        val resolution = validator.resolveRecordedSpouseForMarriageUnion(carmella, santos, cremen)
+        assertEquals(MergeBridgeValidator.SpouseMatchStatus.MATCHED_EXACT, resolution.status)
+        assertEquals(leonRealInCremen.id, resolution.matchedOppositePerson?.id)
+        assertTrue("Exact matching spouse must report 0 profile mismatches", resolution.mismatches.isEmpty())
+
+        // Picker A must mark Carmella eligible (matched spouse) while excluding Roberto (married to Elena who is not in Cremen)
+        val partA = validator.partitionBridgeCandidates(
+            sideMembers = santos,
+            oppositeMembers = cremen,
+            isSideA = true,
+            mode = MergeBridgeValidator.BridgeMode.SPOUSAL_UNION,
+            otherSelected = null
+        )
+        assertTrue("Carmella must be eligible in Picker A", partA.eligible.any { it.person.id == carmella.id })
+        assertTrue("Roberto married to Elena (not in Cremen) must stay excluded", partA.excluded.any { it.person.id == robertoInSantos.id })
+
+        // Picker B when Carmella is selected must have 0 selectable people and ALL Cremen members under Restricted
+        val partB = validator.partitionBridgeCandidates(
+            sideMembers = cremen,
+            oppositeMembers = santos,
+            isSideA = false,
+            mode = MergeBridgeValidator.BridgeMode.SPOUSAL_UNION,
+            otherSelected = carmella
+        )
+        assertEquals("Locked opposite picker must have 0 eligible people", 0, partB.eligible.size)
+        assertEquals("Locked opposite picker must have 0 review people", 0, partB.review.size)
+        assertEquals("All Cremen members must be listed in Restricted", cremen.size, partB.excluded.size)
+    }
+
+    @Test
+    fun testMarriageUnion_noRecordedSpouse_flaggedForCreateSpousePopup() {
+        val carmellaSingle = Person(
+            id = "s_carmella", treeId = "tree_santos",
+            firstName = "Carmella", lastName = "Santos",
+            gender = "Female", birthDate = "1998-04-12",
+            maritalStatus = "Single"
+        )
+        val leonReal = Person(
+            id = "c_leon", treeId = "tree_cremen",
+            firstName = "Leon", lastName = "Cremen",
+            gender = "Male", birthDate = "1995-07-18",
+            maritalStatus = "Single"
+        )
+
+        val resolution = validator.resolveRecordedSpouseForMarriageUnion(
+            anchor = carmellaSingle,
+            ownTreeMembers = listOf(carmellaSingle),
+            oppositeTreeMembers = listOf(leonReal)
+        )
+        assertEquals(MergeBridgeValidator.SpouseMatchStatus.NO_RECORDED_SPOUSE, resolution.status)
+        assertNull(resolution.recordedSpouseInOwnTree)
+        assertNull(resolution.matchedOppositePerson)
+    }
+
+    @Test
+    fun testMarriageUnion_createdSpouseProfileMismatch_reportsExactFieldDifferences() {
+        val carmella = Person(
+            id = "s_carmella", treeId = "tree_santos",
+            firstName = "Carmella", lastName = "Santos",
+            gender = "Female", birthDate = "1998-04-12",
+            spouseId = "s_leon_created", maritalStatus = "Married"
+        )
+        val leonCreatedWithMismatch = Person(
+            id = "s_leon_created", treeId = "tree_santos",
+            firstName = "Leon", middleName = "B.", lastName = "Cremen",
+            gender = "Male", birthDate = "1996-01-12",
+            spouseId = "s_carmella", maritalStatus = "Married"
+        )
+        val leonRealInCremen = Person(
+            id = "c_leon_real", treeId = "tree_cremen",
+            firstName = "Leon", middleName = "C.", lastName = "Cremen",
+            gender = "Male", birthDate = "1995-07-18",
+            maritalStatus = "Single"
+        )
+
+        val resolution = validator.resolveRecordedSpouseForMarriageUnion(
+            anchor = carmella,
+            ownTreeMembers = listOf(carmella, leonCreatedWithMismatch),
+            oppositeTreeMembers = listOf(leonRealInCremen)
+        )
+        assertEquals(MergeBridgeValidator.SpouseMatchStatus.MATCHED_WITH_MISMATCH, resolution.status)
+        assertEquals(leonRealInCremen.id, resolution.matchedOppositePerson?.id)
+        assertTrue("Must flag Middle Name mismatch", resolution.mismatches.any { it.fieldLabel == "Middle Name" })
+        assertTrue("Must flag Birth Date mismatch", resolution.mismatches.any { it.fieldLabel == "Birth Date" })
+    }
+
+    @Test
+    fun testParentChildMode_hasZeroRecordedSpouseFiltering_unmarriedCoParentsStayEligible() {
+        val carmellaUnmarried = Person(
+            id = "s_carmella", treeId = "tree_santos",
+            firstName = "Carmella", lastName = "Santos",
+            gender = "Female", birthDate = "1998-04-12",
+            maritalStatus = "Single"
+        )
+        val louissChild = Person(
+            id = "s_louiss", treeId = "tree_santos",
+            firstName = "Louiss", lastName = "Santos",
+            gender = "Male", birthDate = "2018-06-01",
+            motherId = "s_carmella"
+        )
+        val leonUnmarried = Person(
+            id = "c_leon", treeId = "tree_cremen",
+            firstName = "Leon", lastName = "Cremen",
+            gender = "Male", birthDate = "1995-07-18",
+            maritalStatus = "Single"
+        )
+        val paoloUnmarried = Person(
+            id = "c_paolo", treeId = "tree_cremen",
+            firstName = "Paolo", lastName = "Cremen",
+            gender = "Male", birthDate = "1991-03-20",
+            maritalStatus = "Single"
+        )
+
+        val partParents = validator.partitionBridgeCandidates(
+            sideMembers = listOf(leonUnmarried, paoloUnmarried),
+            oppositeMembers = listOf(carmellaUnmarried, louissChild),
+            isSideA = false,
+            mode = MergeBridgeValidator.BridgeMode.PARENT_CHILD,
+            parentIsTreeB = true,
+            isAdoptiveParent = false,
+            otherSelected = louissChild
+        )
+        assertEquals("Parent & Child must NOT lock out unmarried parents", 2, partParents.eligible.size)
+        assertEquals(0, partParents.excluded.size)
     }
 }

@@ -297,6 +297,96 @@ class MergeSimulationEngineTest {
         )
         assertFalse(snapshot.rolledBack)
         assertEquals(220, snapshot.combinedMemberCount)
+    }
+
+    @Test
+    fun testSimulate_spousalUnion_withRecordedSpouseCopy_foldsIntoOnePersonWithZeroDuplicates() {
+        val juanito = Person(id = "c_dad", treeId = "tree_cremen", firstName = "Juanito", lastName = "Cremen", gender = "Male", birthDate = "1958-01-01", spouseId = "c_mom", maritalStatus = "Married")
+        val patricia = Person(id = "c_mom", treeId = "tree_cremen", firstName = "Ma Patricia", lastName = "Cremen", gender = "Female", birthDate = "1954-01-01", spouseId = "c_dad", maritalStatus = "Married")
+        val leonReal = Person(
+            id = "c_leon", treeId = "tree_cremen",
+            firstName = "Leon", middleName = "C.", lastName = "Cremen",
+            gender = "Male", birthDate = "1995-07-18",
+            fatherId = "c_dad", motherId = "c_mom",
+            maritalStatus = "Single"
+        )
+
+        val carmella = Person(
+            id = "s_carmella", treeId = "tree_santos",
+            firstName = "Carmella", middleName = "C.", lastName = "Santos",
+            gender = "Female", birthDate = "1998-04-12",
+            spouseId = "s_leon_copy", maritalStatus = "Married"
+        )
+        val leonCopyInSantos = Person(
+            id = "s_leon_copy", treeId = "tree_santos",
+            firstName = "Leon", middleName = "C.", lastName = "Cremen",
+            gender = "Male", birthDate = "1995-07-18",
+            spouseId = "s_carmella", maritalStatus = "Married",
+            biography = "Added in Santos before merging"
+        )
+        val louissChild = Person(
+            id = "s_louiss", treeId = "tree_santos",
+            firstName = "Louiss", middleName = "S.", lastName = "Cremen",
+            gender = "Male", birthDate = "2018-06-01",
+            fatherId = "s_leon_copy", motherId = "s_carmella"
+        )
+
+        val sim = simulationEngine.simulate(
+            tree1Members = listOf(carmella, leonCopyInSantos, louissChild),
+            tree2Members = listOf(juanito, patricia, leonReal),
+            config = MergeSimulationEngine.BridgeConfig(
+                mode = MergeBridgeValidator.BridgeMode.SPOUSAL_UNION,
+                personAId = carmella.id,
+                personBId = leonReal.id,
+                masterTreeId = "master_santos_cremen",
+                sourceTreeAId = "tree_santos",
+                sourceTreeBId = "tree_cremen"
+            )
+        )
+
+        assertTrue("Recorded-spouse Marriage Union merge must succeed cleanly: ${sim.blockReason}", sim.isSafe)
+        assertEquals("Duplicate created Leon copy must fold cleanly into real Leon", 5, sim.simulatedMembers.size)
+        val leons = sim.simulatedMembers.filter { it.firstName == "Leon" }
+        assertEquals("Exactly ONE Leon must remain after folding", 1, leons.size)
+        val mergedLeon = leons.first()
+        val mergedCarmella = sim.simulatedMembers.first { it.firstName == "Carmella" }
+        val mergedLouiss = sim.simulatedMembers.first { it.firstName == "Louiss" }
+
+        assertNotNull("Real Leon must retain his Cremen father", mergedLeon.fatherId)
+        assertNotNull("Real Leon must retain his Cremen mother", mergedLeon.motherId)
+        assertEquals("Louiss must re-point his fatherId from deleted copy to real Leon", mergedLeon.id, mergedLouiss.fatherId)
+        assertEquals("Louiss must keep Carmella as mother", mergedCarmella.id, mergedLouiss.motherId)
+        assertEquals("Carmella and real Leon must be spouses", mergedLeon.id, mergedCarmella.spouseId)
+        assertEquals("Real Leon and Carmella must be spouses", mergedCarmella.id, mergedLeon.spouseId)
+    }
+
+    @Test
+    fun testClanMergeRequest_approvedAndPendingBridgeLinks_neverExpire() {
+        val tenDaysAgo = System.currentTimeMillis() - (10L * 24L * 60L * 60L * 1000L)
+        val oldApproved = com.example.btproject2.models.ClanMergeRequest(
+            id = "req_old_approved",
+            status = com.example.btproject2.models.ClanMergeRequest.STATUS_APPROVED,
+            createdAt = tenDaysAgo,
+            expiresAt = tenDaysAgo + 1000L
+        )
+        val oldPending = com.example.btproject2.models.ClanMergeRequest(
+            id = "req_old_pending",
+            status = com.example.btproject2.models.ClanMergeRequest.STATUS_PENDING,
+            createdAt = tenDaysAgo,
+            expiresAt = tenDaysAgo + 1000L
+        )
+        val explicitExpired = com.example.btproject2.models.ClanMergeRequest(
+            id = "req_explicit_expired",
+            status = com.example.btproject2.models.ClanMergeRequest.STATUS_EXPIRED
+        )
+
+        assertFalse("Approved bridge link must never auto-expire", oldApproved.isExpired())
+        assertTrue("Approved bridge link must remain unlocked for synthesis", oldApproved.canUnlockSynthesis())
+        assertFalse("Pending bridge link must stay open until accepted/cancelled", oldPending.isExpired())
+        assertTrue("Explicitly EXPIRED status remains expired", explicitExpired.isExpired())
+    }
+
+    private fun noopEndMarker() {
         if (false) assertTrue(true)
     }
 }

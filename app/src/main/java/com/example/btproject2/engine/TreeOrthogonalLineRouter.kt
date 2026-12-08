@@ -207,6 +207,42 @@ object TreeOrthogonalLineRouter {
         val crossingCount: Int
     )
 
+    data class CrossGenMarriageRouteRequest(
+        val id: String,
+        val upperSpouseId: String,
+        val lowerSpouseId: String,
+        val upperGenRow: Int,
+        val lowerGenRow: Int,
+        val upperX: Float,
+        val upperCenterY: Float,
+        val upperBottomStartY: Float,
+        val lowerX: Float,
+        val lowerCenterY: Float,
+        val lowerBottomStartY: Float,
+        val sharedChildTargets: List<Pair<String, Point2D>> = emptyList(),
+        val pillLabel: String,
+        val pillWidthPx: Float,
+        val marriageStatus: String = "ACTIVE",
+        val isLegallyMarried: Boolean = true,
+        val upperLeftMidBlocked: Boolean = false,
+        val upperRightMidBlocked: Boolean = false,
+        val lowerLeftMidBlocked: Boolean = false,
+        val lowerRightMidBlocked: Boolean = false
+    )
+
+    data class RoutedCrossGenMarriagePath(
+        val request: CrossGenMarriageRouteRequest,
+        val marriagePoints: List<Point2D>,
+        val childDescentPolylines: List<List<Point2D>>,
+        val heartCenterX: Float,
+        val heartCenterY: Float,
+        val pillCenterX: Float,
+        val pillCenterY: Float,
+        val channelIndex: Int,
+        val horizontalSegments: List<HSegment>,
+        val verticalSegments: List<VSegment>
+    )
+
     data class RoutingAuditReport(
         val nonOrthogonalSegments: List<String>,
         val horizontalOverlaps: List<String>,
@@ -1000,6 +1036,342 @@ object TreeOrthogonalLineRouter {
             medallionRadiusPx = medallionRadiusPx,
             dp = dp
         )
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // STAGE 3b: ADAPTIVE DIRECTION D CROSS-GEN GOLD ♥ MARRIAGE CORRIDOR ROUTER
+    // ─────────────────────────────────────────────────────────────────────────────
+    /**
+     * Books a first-class `CrossGenMarriageTrack` into `Channel[lowerGenRow]` (and a child bus
+     * track into `Channel[lowerGenRow + 1]` when shared children exist) inside the EXACT SAME
+     * Unified Channel Scheduler used by biological buses & RA 11642 adoptive highways —
+     * guaranteeing >= 26dp vertical clearance and automatic Stage-4 row stretching!
+     */
+    fun buildCrossGenMarriageChannelTrackRequests(
+        requests: List<CrossGenMarriageRouteRequest>,
+        medallionRadiusPx: Float,
+        dp: Float
+    ): List<CorridorTrackRequest> {
+        if (requests.isEmpty()) return emptyList()
+        val out = mutableListOf<CorridorTrackRequest>()
+        val badgedH = BADGED_LANE_GAP_DP * dp
+        val bioH = BIO_LANE_GAP_DP * dp
+
+        requests.forEach { req ->
+            val padX = max(req.pillWidthPx * 0.35f, medallionRadiusPx + 32f * dp)
+            val lo = min(req.upperX, req.lowerX) - padX
+            val hi = max(req.upperX, req.lowerX) + padX
+            val chIdx = req.lowerGenRow.coerceAtLeast(1)
+            // Priority 1 sits strictly below Row g-1 biological buses (priority 0) and cleanly separated
+            // from RA 11642 adoptive highways (priority 2)!
+            out.add(
+                CorridorTrackRequest(
+                    trackId = req.id,
+                    corridorKey = chIdx,
+                    minX = lo,
+                    maxX = hi,
+                    laneHeightPx = badgedH,
+                    priority = 1,
+                    topPins = listOf(req.upperX),
+                    bottomPins = listOf(req.lowerX),
+                    weight = 10
+                )
+            )
+            if (req.sharedChildTargets.isNotEmpty()) {
+                val toUpperDir = if (req.upperX >= req.lowerX) 1f else -1f
+                val estHeartX = req.lowerX + toUpperDir * (medallionRadiusPx + 24f * dp)
+                val kidXs = req.sharedChildTargets.map { it.second.x }
+                val kLo = min(estHeartX, kidXs.minOrNull() ?: estHeartX)
+                val kHi = max(estHeartX, kidXs.maxOrNull() ?: estHeartX)
+                if (req.sharedChildTargets.size >= 2 || (kHi - kLo) > 4f * dp) {
+                    val childChIdx = req.lowerGenRow + 1
+                    out.add(
+                        CorridorTrackRequest(
+                            trackId = "cgmKids:${req.id}",
+                            corridorKey = childChIdx,
+                            minX = kLo,
+                            maxX = kHi,
+                            laneHeightPx = bioH,
+                            priority = 0,
+                            topPins = listOf(estHeartX),
+                            bottomPins = kidXs,
+                            weight = 16
+                        )
+                    )
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Routes every compact Adaptive Direction D cross-generation marriage/partnership as a
+     * zero-clone, 100% orthogonal 90° Gold `♥` Corridor clearing ALL cards, ALL own-name labels,
+     * ALL biological buses, and ALL RA 11642 highways — with unpierced pill sliding and full
+     * segment emission for Stage-5 overpass cutouts & Stage-6 verification.
+     */
+    fun routeCrossGenMarriageConnectorsUnified(
+        requests: List<CrossGenMarriageRouteRequest>,
+        rowLayout: DynamicRowLayout,
+        channelTrackYResolver: (channelIdx: Int, trackId: String) -> Float?,
+        obstacles: List<ObstacleBox>,
+        existingHoriz: List<HSegment>,
+        existingVerts: List<VSegment>,
+        existingPills: List<PillBox>,
+        medallionRadiusPx: Float,
+        dp: Float
+    ): List<RoutedCrossGenMarriagePath> {
+        if (requests.isEmpty()) return emptyList()
+        val allHoriz = existingHoriz.toMutableList()
+        val allVerts = existingVerts.toMutableList()
+        val allPills = existingPills.toMutableList()
+        val results = mutableListOf<RoutedCrossGenMarriagePath>()
+
+        val ordered = requests.sortedWith(
+            compareBy<CrossGenMarriageRouteRequest> { it.lowerGenRow - it.upperGenRow }
+                .thenBy { abs(it.lowerX - it.upperX) }
+                .thenBy { it.id }
+        )
+
+        ordered.forEach { req ->
+            val chIdx = req.lowerGenRow.coerceAtLeast(1)
+            val upperBox = obstacles.firstOrNull { it.id == req.upperSpouseId }
+            val lowerBox = obstacles.firstOrNull { it.id == req.lowerSpouseId }
+            val childIdSet = req.sharedChildTargets.map { it.first }.toSet()
+            val marriageExclude = setOf(req.upperSpouseId, req.lowerSpouseId, "pill:${req.id}")
+            val allExclude = marriageExclude + childIdSet
+
+            val scheduledY = channelTrackYResolver(chIdx, req.id)
+                ?: ((rowLayout.channelTop(chIdx) + rowLayout.channelBottom(chIdx)) / 2f)
+            val trackY = ensureNonCollinearHorizY(
+                preferredY = scheduledY,
+                minX = min(req.upperX, req.lowerX),
+                maxX = max(req.upperX, req.lowerX),
+                existingHoriz = allHoriz,
+                minGapPx = 25f * dp,
+                minAllowedY = rowLayout.channelTop(chIdx) + 8f * dp,
+                maxAllowedY = rowLayout.channelBottom(chIdx) - 8f * dp,
+                dp = dp
+            )
+
+            // 1. Choose clean departure from upperSpouse (Clara / Liza):
+            //    - Adjacent row (e.g. G1 -> G2): straight bottom drop if completely clear; else open outer rim hallway.
+            //    - Multi-row span (e.g. G1 -> G3): open outer rim -> clear vertical outer hallway past intermediate rows!
+            val isAdjacentRow = (req.lowerGenRow - req.upperGenRow) <= 1
+            val directBottomClear = isAdjacentRow &&
+                isVerticalSegmentClearOfObstacles(req.upperX, req.upperBottomStartY, trackY, marriageExclude, obstacles, dp) &&
+                allVerts.none { v ->
+                    abs(v.x - req.upperX) < VERTICAL_PERSONAL_SPACE_DP * dp &&
+                        max(min(req.upperBottomStartY, trackY), v.minY) < min(max(req.upperBottomStartY, trackY), v.maxY)
+                }
+
+            val departPts = mutableListOf<Point2D>()
+            val departX: Float
+            if (directBottomClear) {
+                departX = req.upperX
+                departPts.add(Point2D(req.upperX, req.upperBottomStartY))
+                departPts.add(Point2D(req.upperX, trackY))
+            } else {
+                val outerDir = when {
+                    !req.upperRightMidBlocked && req.upperLeftMidBlocked -> 1f
+                    !req.upperLeftMidBlocked && req.upperRightMidBlocked -> -1f
+                    req.upperX >= req.lowerX -> 1f
+                    else -> -1f
+                }
+                val ownNameHalfW = upperBox?.let { max(abs(it.nameRight - req.upperX), abs(req.upperX - it.nameLeft)) } ?: (34f * dp)
+                val sideStartX = req.upperX + outerDir * (medallionRadiusPx + 3f * dp)
+                val preferredHallX = req.upperX + outerDir * (ownNameHalfW + 14f * dp)
+                val hallX = findOpenVerticalHallwayX(
+                    preferredX = preferredHallX,
+                    dir = outerDir,
+                    yTop = req.upperCenterY,
+                    yBottom = trackY,
+                    excludeIds = marriageExclude,
+                    adopterBox = upperBox,
+                    obstacles = obstacles,
+                    existingVerts = allVerts,
+                    dp = dp,
+                    horizontalStubY = req.upperCenterY,
+                    horizontalStubAnchorX = sideStartX
+                )
+                val sideClear = isHorizontalSegmentClearOfObstacles(
+                    sideStartX, hallX, req.upperCenterY, marriageExclude, obstacles, dp
+                )
+                if (sideClear && ((outerDir > 0f && !req.upperRightMidBlocked) || (outerDir < 0f && !req.upperLeftMidBlocked))) {
+                    departX = hallX
+                    departPts.add(Point2D(sideStartX, req.upperCenterY))
+                    departPts.add(Point2D(hallX, req.upperCenterY))
+                    departPts.add(Point2D(hallX, trackY))
+                } else {
+                    val botHallX = findOpenVerticalHallwayX(
+                        preferredX = req.upperX + outerDir * 16f * dp,
+                        dir = outerDir,
+                        yTop = req.upperBottomStartY,
+                        yBottom = trackY,
+                        excludeIds = marriageExclude,
+                        adopterBox = upperBox,
+                        obstacles = obstacles,
+                        existingVerts = allVerts,
+                        dp = dp
+                    )
+                    departX = botHallX
+                    val stubY = min(req.upperBottomStartY + 6f * dp, trackY)
+                    departPts.add(Point2D(req.upperX, req.upperBottomStartY))
+                    if (abs(botHallX - req.upperX) > 1f) {
+                        departPts.add(Point2D(req.upperX, stubY))
+                        departPts.add(Point2D(botHallX, stubY))
+                    }
+                    departPts.add(Point2D(botHallX, trackY))
+                }
+            }
+
+            // 2. Choose arrival side & clear heartX beside lowerSpouse (Pedro / Carlo)
+            val preferredArrivalDir = if (req.upperX >= req.lowerX) 1f else -1f
+            val arrivalDir = when {
+                preferredArrivalDir > 0f && !req.lowerRightMidBlocked -> 1f
+                preferredArrivalDir < 0f && !req.lowerLeftMidBlocked -> -1f
+                !req.lowerRightMidBlocked -> 1f
+                !req.lowerLeftMidBlocked -> -1f
+                else -> preferredArrivalDir
+            }
+            val lowerRimX = req.lowerX + arrivalDir * (medallionRadiusPx + 2.5f * dp)
+            val lowerOwnHalfW = lowerBox?.let { max(abs(it.nameRight - req.lowerX), abs(req.lowerX - it.nameLeft)) } ?: (30f * dp)
+            val minHeartOffset = if (req.sharedChildTargets.isNotEmpty()) {
+                max(medallionRadiusPx + 22f * dp, lowerOwnHalfW + 10f * dp)
+            } else {
+                medallionRadiusPx + 22f * dp
+            }
+            val preferredHeartX = req.lowerX + arrivalDir * minHeartOffset
+            val heartDropBottomY = if (req.sharedChildTargets.isNotEmpty()) {
+                rowLayout.channelTop(req.lowerGenRow + 1) + 12f * dp
+            } else {
+                req.lowerCenterY
+            }
+            val heartX = findOpenVerticalHallwayX(
+                preferredX = preferredHeartX,
+                dir = arrivalDir,
+                yTop = trackY,
+                yBottom = heartDropBottomY,
+                excludeIds = allExclude,
+                adopterBox = lowerBox,
+                obstacles = obstacles,
+                existingVerts = allVerts,
+                dp = dp,
+                horizontalStubY = req.lowerCenterY,
+                horizontalStubAnchorX = lowerRimX
+            )
+
+            val marriageRaw = mutableListOf<Point2D>()
+            marriageRaw.addAll(departPts)
+            marriageRaw.add(Point2D(heartX, trackY))
+            marriageRaw.add(Point2D(heartX, req.lowerCenterY))
+            marriageRaw.add(Point2D(lowerRimX, req.lowerCenterY))
+            val marriagePts = simplifyOrthogonalPoints(marriageRaw)
+
+            val myHoriz = mutableListOf<HSegment>()
+            val myVerts = mutableListOf<VSegment>()
+            extractSegmentsFromPolyline(
+                ownerKey = req.id,
+                groupKey = req.id,
+                points = marriagePts,
+                horizOut = myHoriz,
+                vertOut = myVerts,
+                isBadged = true,
+                excludeObs = marriageExclude,
+                pillY = trackY
+            )
+
+            // 3. Route shared children (e.g. Ana / Nico) cleanly out of the Gold ♥ badge bottom
+            val childPolylines = mutableListOf<List<Point2D>>()
+            if (req.sharedChildTargets.isNotEmpty()) {
+                val sortedKids = req.sharedChildTargets.sortedBy { it.second.x }
+                val heartBottomY = req.lowerCenterY + 11f * dp
+                val childCh = req.lowerGenRow + 1
+                val childBusYRaw = channelTrackYResolver(childCh, "cgmKids:${req.id}")
+                    ?: ((rowLayout.channelTop(childCh) + rowLayout.channelBottom(childCh)) / 2f)
+                val kidXs = sortedKids.map { it.second.x }
+                val childBusY = ensureNonCollinearHorizY(
+                    preferredY = childBusYRaw,
+                    minX = min(heartX, kidXs.minOrNull() ?: heartX),
+                    maxX = max(heartX, kidXs.maxOrNull() ?: heartX),
+                    existingHoriz = allHoriz + myHoriz,
+                    minGapPx = 16f * dp,
+                    minAllowedY = rowLayout.channelTop(childCh) + 4f * dp,
+                    maxAllowedY = rowLayout.channelBottom(childCh) - 4f * dp,
+                    dp = dp
+                )
+                val childOwner = "cgmKids:${req.id}"
+                if (sortedKids.size == 1) {
+                    val (cid, pt) = sortedKids.first()
+                    val pts = if (abs(heartX - pt.x) <= 2.5f * dp) {
+                        listOf(Point2D(heartX, heartBottomY), Point2D(pt.x, pt.y))
+                    } else {
+                        simplifyOrthogonalPoints(
+                            listOf(
+                                Point2D(heartX, heartBottomY),
+                                Point2D(heartX, childBusY),
+                                Point2D(pt.x, childBusY),
+                                Point2D(pt.x, pt.y)
+                            )
+                        )
+                    }
+                    childPolylines.add(pts)
+                    extractSegmentsFromPolyline(childOwner, req.id, pts, myHoriz, myVerts, excludeObs = allExclude)
+                } else {
+                    val trunk = listOf(Point2D(heartX, heartBottomY), Point2D(heartX, childBusY))
+                    val busL = min(heartX, sortedKids.first().second.x)
+                    val busR = max(heartX, sortedKids.last().second.x)
+                    val bus = listOf(Point2D(busL, childBusY), Point2D(busR, childBusY))
+                    childPolylines.add(trunk)
+                    childPolylines.add(bus)
+                    extractSegmentsFromPolyline(childOwner, req.id, trunk, myHoriz, myVerts, excludeObs = allExclude)
+                    extractSegmentsFromPolyline(childOwner, req.id, bus, myHoriz, myVerts, excludeObs = allExclude)
+                    sortedKids.forEach { (_, pt) ->
+                        val drop = listOf(Point2D(pt.x, childBusY), Point2D(pt.x, pt.y))
+                        childPolylines.add(drop)
+                        extractSegmentsFromPolyline(childOwner, req.id, drop, myHoriz, myVerts, excludeObs = allExclude)
+                    }
+                }
+            }
+
+            // 4. Unpierced pill sliding along the marriage horizontal track
+            val otherVerts = allVerts.filter { it.groupKey != req.id }
+            val (pillX, pillY) = pickUnpiercedPillCenter(
+                pts = marriagePts,
+                pillWidthPx = req.pillWidthPx,
+                existingVerts = otherVerts,
+                existingPills = allPills,
+                obstacles = obstacles,
+                dp = dp
+            )
+            allPills.add(
+                PillBox(
+                    groupKey = req.id,
+                    left = pillX - req.pillWidthPx / 2f,
+                    top = pillY - 10f * dp,
+                    right = pillX + req.pillWidthPx / 2f,
+                    bottom = pillY + 10f * dp
+                )
+            )
+            allHoriz.addAll(myHoriz)
+            allVerts.addAll(myVerts)
+
+            results.add(
+                RoutedCrossGenMarriagePath(
+                    request = req,
+                    marriagePoints = marriagePts,
+                    childDescentPolylines = childPolylines,
+                    heartCenterX = heartX,
+                    heartCenterY = req.lowerCenterY,
+                    pillCenterX = pillX,
+                    pillCenterY = pillY,
+                    channelIndex = chIdx,
+                    horizontalSegments = myHoriz,
+                    verticalSegments = myVerts
+                )
+            )
+        }
+        return results
     }
 
     // ── Helper A: Underneath-Child Bottom Highway Route (User's 0-Crossing Path!) ──

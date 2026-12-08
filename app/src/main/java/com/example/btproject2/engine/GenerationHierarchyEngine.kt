@@ -23,6 +23,181 @@ import com.example.btproject2.models.Person
 object GenerationHierarchyEngine {
 
     /**
+     * Represents a cross-generation marriage/union created by Adaptive Direction D:
+     * a non-lineal in-law co-parent ([upperSpouseId], e.g. Clara or Liza) sits side-by-side
+     * with their earlier biological co-parent ([coParentAnchorId], e.g. Juan on Gen 1) so
+     * their shared child stays on the exact same bloodline row as half-siblings, while remaining
+     * legally married to [lowerSpouseId] (e.g. Pedro on Gen 2 or Carlo on Gen 3).
+     */
+    data class CrossGenInLawMarriage(
+        val upperSpouseId: String,
+        val lowerSpouseId: String,
+        val coParentAnchorId: String,
+        val upperGen1Based: Int,
+        val lowerGen1Based: Int
+    )
+
+    private fun canonicalPairKey(a: String, b: String): String =
+        if (a <= b) "$a|$b" else "$b|$a"
+
+    /**
+     * Detects every cross-generation in-law marriage pair under Adaptive Direction D:
+     * Person M (e.g. Clara or Liza, gender-neutral) is explicitly married to S_late (e.g. Pedro
+     * or Carlo), AND also shares a biological child with P_early (e.g. Juan), where P_early is
+     * a direct biological ancestor of S_late AND M is NOT a direct biological descendant/ancestor
+     * of P_early (non-lineal in-law!).
+     *
+     * Returns:
+     *  - `excludedSpousePairs`: (M, S_late) marriage edges that must NOT pull M down to S_late's row
+     *  - `anchoredCoParentPairs`: (M, P_early) pairs that MUST align horizontally on P_early's row
+     *  - `liftedUpperByLowerChildPairs`: map of excludedPairKey -> (upperInLawCanon, lowerSpouseCanon)
+     */
+    private data class DirectionDAnchorPlan(
+        val excludedSpousePairs: Set<String>,
+        val anchoredCoParentPairs: List<Pair<String, String>>,
+        val upperInLawCanons: Set<String>,
+        val lowerByUpperAndPair: Map<String, Pair<String, String>>, // pairKey -> (upperM, lowerS)
+        val anchorCoParentByUpper: Map<String, String> // upperM -> earliest P_early
+    )
+
+    private fun computeDirectionDAnchorPlan(
+        persons: List<Person>,
+        byCanonId: Map<String, Person>,
+        explicitMarriageAdj: Map<String, Set<String>>,
+        bioCoParentAdj: Map<String, Set<String>>
+    ): DirectionDAnchorPlan {
+        val excludedSpousePairs = mutableSetOf<String>()
+        val anchoredCoParentPairs = mutableListOf<Pair<String, String>>()
+        val upperInLawCanons = mutableSetOf<String>()
+        val lowerByUpperAndPair = mutableMapOf<String, Pair<String, String>>()
+        val anchorCoParentByUpper = mutableMapOf<String, String>()
+
+        // Depth helper to choose the EARLIEST ancestor P_early when M has multiple co-parents
+        fun ancestorCount(id: String, seen: MutableSet<String> = mutableSetOf()): Int {
+            if (!seen.add(id)) return 0
+            val p = byCanonId[id] ?: return 0
+            val f = p.fatherId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != id && byCanonId.containsKey(it) }
+            val m = p.motherId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != id && byCanonId.containsKey(it) }
+            var best = 0
+            if (f != null) best = maxOf(best, 1 + ancestorCount(f, seen))
+            if (m != null) best = maxOf(best, 1 + ancestorCount(m, seen))
+            seen.remove(id)
+            return best
+        }
+
+        // Check whether a partner/spouse S_late is strictly below P_early via biological ancestry
+        for ((mCanon, bioPartners) in bioCoParentAdj) {
+            if (bioPartners.isEmpty()) continue
+            val allKnownPartners = (explicitMarriageAdj[mCanon].orEmpty() + bioPartners)
+                .filter { it != mCanon && byCanonId.containsKey(it) }
+            if (allKnownPartners.size < 2) continue
+
+            // Find all non-lineal biological co-parents P_early who are ancestors of another partner S_late of M
+            val validEarlyAnchors = bioPartners.filter { pEarly ->
+                pEarly != mCanon &&
+                    byCanonId.containsKey(pEarly) &&
+                    !isDirectAnyAncestor(pEarly, mCanon, byCanonId) &&
+                    !isDirectAnyAncestor(mCanon, pEarly, byCanonId) &&
+                    allKnownPartners.any { sLate ->
+                        sLate != pEarly &&
+                            !isDirectAnyAncestor(sLate, mCanon, byCanonId) &&
+                            !isDirectAnyAncestor(mCanon, sLate, byCanonId) &&
+                            isDirectAnyAncestor(pEarly, sLate, byCanonId)
+                    }
+            }
+            if (validEarlyAnchors.isEmpty()) continue
+
+            // Pick the earliest (highest/most ancestral) biological co-parent P_early
+            val chosenEarly = validEarlyAnchors.minWithOrNull(
+                compareBy<String> { ancestorCount(it) }.thenBy { it }
+            ) ?: continue
+
+            upperInLawCanons.add(mCanon)
+            anchorCoParentByUpper[mCanon] = chosenEarly
+            anchoredCoParentPairs.add(mCanon to chosenEarly)
+
+            // Every partner S_late who is a descendant of chosenEarly becomes a cross-gen marriage/union
+            // (do NOT equalize M down to S_late's row!)
+            allKnownPartners.forEach { sLate ->
+                if (sLate != chosenEarly && isDirectAnyAncestor(chosenEarly, sLate, byCanonId)) {
+                    val pk = canonicalPairKey(mCanon, sLate)
+                    excludedSpousePairs.add(pk)
+                    lowerByUpperAndPair[pk] = mCanon to sLate
+                }
+            }
+        }
+
+        return DirectionDAnchorPlan(
+            excludedSpousePairs = excludedSpousePairs,
+            anchoredCoParentPairs = anchoredCoParentPairs,
+            upperInLawCanons = upperInLawCanons,
+            lowerByUpperAndPair = lowerByUpperAndPair,
+            anchorCoParentByUpper = anchorCoParentByUpper
+        )
+    }
+
+    /**
+     * Public single-source-of-truth query returning every Adaptive Direction D cross-generation
+     * marriage/partnership where [upperSpouseId] was anchored beside [coParentAnchorId] while
+     * remaining married/partnered to [lowerSpouseId] on a deeper generation row.
+     */
+    fun findCrossGenAnchoredInLawMarriages(
+        persons: List<Person>,
+        gen1Map: Map<String, Int> = computeGenerations1Based(persons)
+    ): List<CrossGenInLawMarriage> {
+        if (persons.isEmpty()) return emptyList()
+        fun canon(id: String?): String = id?.trim()?.lowercase().orEmpty()
+        val byCanonId = persons.associateBy { canon(it.id) }
+        val explicitMarriageAdj = mutableMapOf<String, MutableSet<String>>()
+        val bioCoParentAdj = mutableMapOf<String, MutableSet<String>>()
+
+        persons.forEach { p ->
+            val pId = canon(p.id)
+            if (pId.isEmpty()) return@forEach
+            val combinedSpouses = (p.allSpouseIds() + p.marriageRecords.map { it.spouseId })
+                .map { canon(it) }
+                .filter { it.isNotEmpty() && it != pId && byCanonId.containsKey(it) }
+                .distinct()
+            combinedSpouses.forEach { sId ->
+                explicitMarriageAdj.getOrPut(pId) { mutableSetOf() }.add(sId)
+                explicitMarriageAdj.getOrPut(sId) { mutableSetOf() }.add(pId)
+            }
+            val fId = canon(p.fatherId).takeIf { it.isNotEmpty() && it != pId && byCanonId.containsKey(it) }
+            val mId = canon(p.motherId).takeIf { it.isNotEmpty() && it != pId && byCanonId.containsKey(it) }
+            if (fId != null && mId != null && fId != mId) {
+                bioCoParentAdj.getOrPut(fId) { mutableSetOf() }.add(mId)
+                bioCoParentAdj.getOrPut(mId) { mutableSetOf() }.add(fId)
+            }
+        }
+
+        val plan = computeDirectionDAnchorPlan(persons, byCanonId, explicitMarriageAdj, bioCoParentAdj)
+        val out = mutableListOf<CrossGenInLawMarriage>()
+        val seenKeys = mutableSetOf<String>()
+        plan.lowerByUpperAndPair.forEach { (pk, pair) ->
+            if (!seenKeys.add(pk)) return@forEach
+            val (upperC, lowerC) = pair
+            val upperObj = byCanonId[upperC] ?: return@forEach
+            val lowerObj = byCanonId[lowerC] ?: return@forEach
+            val anchorC = plan.anchorCoParentByUpper[upperC] ?: return@forEach
+            val anchorObj = byCanonId[anchorC] ?: return@forEach
+            val uGen = getGeneration(gen1Map, upperObj.id) ?: return@forEach
+            val lGen = getGeneration(gen1Map, lowerObj.id) ?: return@forEach
+            if (lGen > uGen) {
+                out.add(
+                    CrossGenInLawMarriage(
+                        upperSpouseId = upperObj.id,
+                        lowerSpouseId = lowerObj.id,
+                        coParentAnchorId = anchorObj.id,
+                        upperGen1Based = uGen,
+                        lowerGen1Based = lGen
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    /**
      * Computes 0-based generation indices for the Interactive Family Tree canvas.
      * Generation 0 = topmost founding ancestors / roots.
      * Generation 1 = children of roots.
@@ -53,12 +228,16 @@ object GenerationHierarchyEngine {
 
         val byCanonId = persons.associateBy { canon(it.id) }
 
-        // Comprehensive spouse and co-parent mapping (supports multi-spouse remarriage triads)
+        // Comprehensive spouse and co-parent mapping (supports multi-spouse remarriage triads + Adaptive Direction D)
         val spouseMultiMap = mutableMapOf<String, MutableSet<String>>()
+        val explicitMarriageAdj = mutableMapOf<String, MutableSet<String>>()
+        val bioCoParentAdj = mutableMapOf<String, MutableSet<String>>()
+
         fun linkSpouses(id1: String, id2: String) {
             if (id1.isNotBlank() && id2.isNotBlank() && id1 != id2 &&
                 !isDirectAnyAncestor(id1, id2, byCanonId) &&
-                !isDirectAnyAncestor(id2, id1, byCanonId)
+                !isDirectAnyAncestor(id2, id1, byCanonId) &&
+                !isCrossGenBloodRelativePair(id1, id2, byCanonId)
             ) {
                 spouseMultiMap.getOrPut(id1) { mutableSetOf() }.add(id2)
                 spouseMultiMap.getOrPut(id2) { mutableSetOf() }.add(id1)
@@ -68,7 +247,10 @@ object GenerationHierarchyEngine {
             if (k.isNotBlank() && v.isNotBlank()) {
                 val ck = canon(k)
                 val cv = canon(v)
-                linkSpouses(ck, cv)
+                if (ck != cv && byCanonId.containsKey(ck) && byCanonId.containsKey(cv)) {
+                    explicitMarriageAdj.getOrPut(ck) { mutableSetOf() }.add(cv)
+                    explicitMarriageAdj.getOrPut(cv) { mutableSetOf() }.add(ck)
+                }
             }
         }
         val rawCoParentPairs = mutableListOf<Pair<String, String>>()
@@ -80,41 +262,68 @@ object GenerationHierarchyEngine {
                 .distinct()
             combinedSpouses.forEach { sId ->
                 if (byCanonId.containsKey(sId)) {
-                    linkSpouses(pId, sId)
+                    explicitMarriageAdj.getOrPut(pId) { mutableSetOf() }.add(sId)
+                    explicitMarriageAdj.getOrPut(sId) { mutableSetOf() }.add(pId)
                 }
             }
             val fId = canon(p.fatherId).takeIf { it != pId }.orEmpty()
             val mId = canon(p.motherId).takeIf { it != pId }.orEmpty()
             if (fId.isNotEmpty() && mId.isNotEmpty() && fId != mId && byCanonId.containsKey(fId) && byCanonId.containsKey(mId)) {
-                // Only align father & mother on the same generation row when they are NOT
-                // cross-generation consanguineous parents (e.g., Father+Daughter or Grandfather+Granddaughter).
-                val fatherObj = byCanonId[fId]
-                val motherObj = byCanonId[mId]
-                val isLinealConsangPair = p.isVerifiedConsanguineousBirth ||
-                    (fatherObj != null && motherObj != null &&
-                        (isDirectAnyAncestor(fId, mId, byCanonId) || isDirectAnyAncestor(mId, fId, byCanonId)))
-                if (!isLinealConsangPair) {
+                // Only treat as true lineal consanguineous (cannot share a row) when one biological parent
+                // is literally a direct biological ancestor of the other (e.g. Father+Daughter, Grandfather+Granddaughter).
+                // Non-lineal affinity pairs (e.g. Father-in-law Juan + Daughter-in-law Clara/Liza) CAN share a row!
+                val isTrueLinealPair = isDirectAnyAncestor(fId, mId, byCanonId) || isDirectAnyAncestor(mId, fId, byCanonId)
+                if (!isTrueLinealPair) {
+                    bioCoParentAdj.getOrPut(fId) { mutableSetOf() }.add(mId)
+                    bioCoParentAdj.getOrPut(mId) { mutableSetOf() }.add(fId)
                     rawCoParentPairs.add(fId to mId)
                 }
             }
         }
-        // Build partner adjacency so cross-generation triangles (e.g. a partner sharing children with
-        // BOTH a mother in Gen 1 AND her daughter in Gen 2) align with the descendant's generation
-        // instead of creating a Gen-equalization feedback loop between Gen 1 and Gen 2!
+
+        // Adaptive Direction D: detect non-lineal in-law co-parents (e.g. Clara married to Pedro or Liza married
+        // to Carlo, who also shares a biological child with ancestor Juan) so Clara/Liza anchors side-by-side
+        // with Juan on Gen 1 (and her own outside parents Reyes Sr. & Sra. cleanly prepend ABOVE her!),
+        // while keeping her marriage to Pedro/Carlo as a cross-gen marriage without pulling Juan down!
+        val dirDPlan = computeDirectionDAnchorPlan(persons, byCanonId, explicitMarriageAdj, bioCoParentAdj)
+
+        // Link explicit marriages EXCEPT cross-gen in-law marriages excluded by Adaptive Direction D
+        explicitMarriageAdj.forEach { (u, partners) ->
+            partners.forEach { v ->
+                if (canonicalPairKey(u, v) !in dirDPlan.excludedSpousePairs) {
+                    linkSpouses(u, v)
+                }
+            }
+        }
+
+        // Link Direction D anchored co-parent pairs (e.g. Clara <-> Juan, Liza <-> Juan) on the same row!
+        dirDPlan.anchoredCoParentPairs.forEach { (mCanon, earlyAnchor) ->
+            linkSpouses(mCanon, earlyAnchor)
+        }
+
+        // Build partner adjacency so remaining cross-generation triangles don't create feedback loops,
+        // and prevent unmarried non-triangle cross-gen co-parents from pulling an earlier ancestor down!
         val allPartnerAdj = mutableMapOf<String, MutableSet<String>>()
-        spouseMultiMap.forEach { (k, v) -> allPartnerAdj.getOrPut(k) { mutableSetOf() }.addAll(v) }
+        explicitMarriageAdj.forEach { (k, v) -> allPartnerAdj.getOrPut(k) { mutableSetOf() }.addAll(v) }
         rawCoParentPairs.forEach { (a, b) ->
             allPartnerAdj.getOrPut(a) { mutableSetOf() }.add(b)
             allPartnerAdj.getOrPut(b) { mutableSetOf() }.add(a)
         }
         rawCoParentPairs.forEach { (fId, mId) ->
+            val pk = canonicalPairKey(fId, mId)
+            if (pk in dirDPlan.excludedSpousePairs) return@forEach
             val isExplicitMarriage = spouseMultiMap[fId]?.contains(mId) == true
             val isCrossGenTriangle = !isExplicitMarriage && (
                 allPartnerAdj[fId].orEmpty().any { other -> other != mId && isDirectAnyAncestor(mId, other, byCanonId) } ||
                     allPartnerAdj[mId].orEmpty().any { other -> other != fId && isDirectAnyAncestor(fId, other, byCanonId) }
                 )
             if (!isCrossGenTriangle) {
-                linkSpouses(fId, mId)
+                // Guard against non-triangle cross-gen unmarried co-parents dragging an ancestor down:
+                // check if both already sit at different biological depths from a common ancestor.
+                val sharesLineageMismatch = isCrossGenBloodRelativePair(fId, mId, byCanonId)
+                if (!sharesLineageMismatch) {
+                    linkSpouses(fId, mId)
+                }
             }
         }
 
@@ -191,11 +400,33 @@ object GenerationHierarchyEngine {
             val mId = pm?.takeIf {
                 it.isNotEmpty() && it != cId && byCanonId.containsKey(it) && !(cId in cycleNodes && it in cycleNodes)
             }
-            if (fId != null) {
+            // 1. If child's parents are a Direction D cross-gen marriage pair (e.g. Pedro Gen 2 ♥ Clara lifted to Gen 1 -> Ana Gen 3),
+            //    only traverse the closer parent (Pedro <-> Ana) during bidirectional BFS so Ana -> Clara (-1) never pulls Clara
+            //    back down onto Pedro's row!
+            // 2. Real-time generation-lane auto-adjuster: if child's two biological parents are cross-generation blood relatives
+            //    (e.g., Uncle Tomas Gen 2 + Niece Lorna Gen 3, or Grandfather Juan Gen 1 + Granddaughter Sofia Gen 3, or
+            //    Gen-3 Grace newly linked as Gen-1 Juan's daughter -> Gen 2 Aunt + Gen 3 Nephew Carlo), traverse ONLY the deeper
+            //    biological parent's ±1 BFS edge so the child never pulls the shallower-generation parent down onto the deeper row!
+            //    The strict relaxation loop still enforces gen[child] >= max(parents) + 1.
+            val crossGenPair = if (fId != null && mId != null) {
+                dirDPlan.lowerByUpperAndPair[canonicalPairKey(fId, mId)]
+            } else null
+            val isBloodCrossGenParents = fId != null && mId != null && (
+                isDirectAnyAncestor(fId, mId, byCanonId) ||
+                    isDirectAnyAncestor(mId, fId, byCanonId) ||
+                    isCrossGenBloodRelativePair(fId, mId, byCanonId)
+                )
+            val fDepth = fId?.let { genMap[it] ?: 1 } ?: 0
+            val mDepth = mId?.let { genMap[it] ?: 1 } ?: 0
+            val skipFatherBfs = (crossGenPair != null && crossGenPair.first == fId) ||
+                (isBloodCrossGenParents && fDepth < mDepth)
+            val skipMotherBfs = (crossGenPair != null && crossGenPair.first == mId) ||
+                (isBloodCrossGenParents && mDepth < fDepth)
+            if (fId != null && !skipFatherBfs) {
                 adj[fId]?.add(BidirectionalEdge(cId, +1))
                 adj[cId]?.add(BidirectionalEdge(fId, -1))
             }
-            if (mId != null) {
+            if (mId != null && !skipMotherBfs) {
                 adj[mId]?.add(BidirectionalEdge(cId, +1))
                 adj[cId]?.add(BidirectionalEdge(mId, -1))
             }
@@ -347,15 +578,24 @@ object GenerationHierarchyEngine {
     ): Map<Int, String> {
         if (persons.isEmpty()) return emptyMap()
         val maxGen = gen1Map.values.maxOrNull() ?: 1
+        // Exclude cross-gen lifted in-law spouses (e.g. b. 2005 Liza lifted beside b. 1955 Juan) from skewing
+        // their row's decade era label whenever other members on that same row have recorded birth years!
+        val liftedInLawCanonIds = findCrossGenAnchoredInLawMarriages(persons, gen1Map)
+            .map { it.upperSpouseId.trim().lowercase() }
+            .toSet()
         val yearsByGen = mutableMapOf<Int, MutableList<Int>>()
+        val fallbackYearsByGen = mutableMapOf<Int, MutableList<Int>>()
         persons.forEach { p ->
             val g = getGeneration(gen1Map, p.id) ?: return@forEach
             val yr = FamilyLinkValidator.extractYear(p.birthDate) ?: return@forEach
-            yearsByGen.getOrPut(g) { mutableListOf() }.add(yr)
+            fallbackYearsByGen.getOrPut(g) { mutableListOf() }.add(yr)
+            if (p.id.trim().lowercase() !in liftedInLawCanonIds) {
+                yearsByGen.getOrPut(g) { mutableListOf() }.add(yr)
+            }
         }
         val labels = linkedMapOf<Int, String>()
         for (g in 1..maxGen) {
-            val yrs = yearsByGen[g]?.sorted().orEmpty()
+            val yrs = (yearsByGen[g]?.takeIf { it.isNotEmpty() } ?: fallbackYearsByGen[g])?.sorted().orEmpty()
             labels[g] = if (yrs.isNotEmpty()) {
                 val median = yrs[yrs.size / 2]
                 val decade = (median / 10) * 10
@@ -399,7 +639,48 @@ object GenerationHierarchyEngine {
         return true
     }
 
-    private fun isDirectAnyAncestor(
+    /**
+     * Returns true when [a] and [b] share a common biological ancestor at DIFFERENT generational distances
+     * (e.g. Uncle Gen 2 + Niece Gen 3, Aunt Gen 2 + Nephew Gen 3, or Great-Uncle Gen 1 + Grand-Niece Gen 3),
+     * so neither a marriage link nor a shared-child edge can drag the earlier-generation blood relative down
+     * onto the younger generation's row.
+     */
+    private fun isCrossGenBloodRelativePair(
+        a: String,
+        b: String,
+        byCanonId: Map<String, Person>
+    ): Boolean {
+        fun ancestorDists(start: String): Map<String, Int> {
+            val dist = mutableMapOf(start to 0)
+            val q = ArrayDeque<String>()
+            q.add(start)
+            while (q.isNotEmpty()) {
+                val cur = q.removeFirst()
+                val d = dist[cur] ?: continue
+                if (d >= 12) continue
+                val p = byCanonId[cur] ?: continue
+                val f = p.fatherId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != cur && byCanonId.containsKey(it) }
+                val m = p.motherId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != cur && byCanonId.containsKey(it) }
+                if (f != null && f !in dist) { dist[f] = d + 1; q.add(f) }
+                if (m != null && m !in dist) { dist[m] = d + 1; q.add(m) }
+            }
+            return dist
+        }
+        val dA = ancestorDists(a)
+        val dB = ancestorDists(b)
+        var bestSum = Int.MAX_VALUE
+        var bestDiff = 0
+        for ((anc, da) in dA) {
+            val db = dB[anc] ?: continue
+            if (da + db < bestSum) {
+                bestSum = da + db
+                bestDiff = kotlin.math.abs(da - db)
+            }
+        }
+        return bestSum < Int.MAX_VALUE && bestDiff > 0
+    }
+
+    internal fun isDirectAnyAncestor(
         candidateAncestorCanonId: String,
         descendantCanonId: String,
         byCanonId: Map<String, Person>,

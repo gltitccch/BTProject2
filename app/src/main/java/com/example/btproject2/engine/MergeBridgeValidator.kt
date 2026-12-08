@@ -52,6 +52,28 @@ class MergeBridgeValidator(
         val totalCount: Int get() = eligible.size + review.size + excluded.size
     }
 
+    enum class SpouseMatchStatus {
+        NO_RECORDED_SPOUSE,
+        MATCHED_EXACT,
+        MATCHED_WITH_MISMATCH,
+        RECORDED_SPOUSE_NOT_IN_OTHER
+    }
+
+    data class ProfileFieldMismatch(
+        val fieldLabel: String,
+        val recordedValue: String,
+        val oppositeValue: String
+    )
+
+    data class RecordedSpouseResolution(
+        val anchorPerson: Person,
+        val status: SpouseMatchStatus,
+        val recordedSpouseInOwnTree: Person? = null,
+        val matchedOppositePerson: Person? = null,
+        val mismatches: List<ProfileFieldMismatch> = emptyList(),
+        val summary: String = ""
+    )
+
     data class ValidationResult(
         val isAllowed: Boolean,
         val reason: String,
@@ -135,18 +157,44 @@ class MergeBridgeValidator(
         val aHasSpouse = isCurrentlyMarried(personA, combinedMap)
         val bHasSpouse = isCurrentlyMarried(personB, combinedMap)
 
-        if (aHasSpouse || bHasSpouse) {
+        val aSeparated = personA.maritalStatus.equals("Separated", ignoreCase = true)
+        val bSeparated = personB.maritalStatus.equals("Separated", ignoreCase = true)
+
+        // Allow cross-tree marriage reconciliation when a person already recorded their exact same spouse
+        // as a copy inside their own tree (Marriage Union recorded-spouse matching — never permits bigamy).
+        val sameTreeBothKnown = personA.treeId.isNotBlank() &&
+            personB.treeId.isNotBlank() &&
+            personA.treeId.equals(personB.treeId, ignoreCase = true) &&
+            personA.mergedOriginTreeId.equals(personB.mergedOriginTreeId, ignoreCase = true)
+
+        val aRecordedSpouse = if (aHasSpouse) resolveActiveSpouseFromMap(personA, combinedMap) else null
+        val bRecordedSpouse = if (bHasSpouse) resolveActiveSpouseFromMap(personB, combinedMap) else null
+
+        val aMatchedCrossTreeCopy = aHasSpouse &&
+            !aSeparated &&
+            !sameTreeBothKnown &&
+            aRecordedSpouse != null &&
+            isSameRecordedCrossTreeSpouseCopy(aRecordedSpouse, personB)
+
+        val bMatchedCrossTreeCopy = bHasSpouse &&
+            !bSeparated &&
+            !sameTreeBothKnown &&
+            bRecordedSpouse != null &&
+            isSameRecordedCrossTreeSpouseCopy(bRecordedSpouse, personA)
+
+        val aBlockedByMarriage = aHasSpouse && !aMatchedCrossTreeCopy
+        val bBlockedByMarriage = bHasSpouse && !bMatchedCrossTreeCopy
+
+        if (aBlockedByMarriage || bBlockedByMarriage) {
             val spouseAName = resolveSpouseName(personA, combinedMap)
             val spouseBName = resolveSpouseName(personB, combinedMap)
-            val aSeparated = personA.maritalStatus.equals("Separated", ignoreCase = true)
-            val bSeparated = personB.maritalStatus.equals("Separated", ignoreCase = true)
 
             val msg = when {
-                aHasSpouse && bHasSpouse ->
+                aBlockedByMarriage && bBlockedByMarriage ->
                     "Both ${personA.firstName} ${personA.lastName} (${if (aSeparated) "legally separated from" else "married to"} $spouseAName) and ${personB.firstName} ${personB.lastName} (${if (bSeparated) "legally separated from" else "married to"} $spouseBName) still have active marriage bonds. Under Articles 35(4) and 63(1) of the Family Code of the Philippines, a new marriage cannot be contracted while an existing bond has not ended."
-                aHasSpouse && aSeparated ->
+                aBlockedByMarriage && aSeparated ->
                     "${personA.firstName} ${personA.lastName} is legally separated ($spouseAName). Under Article 63(1) of the Family Code of the Philippines, Legal Separation separates spouses without ending the marriage bond, so neither spouse can marry someone else while the bond remains active."
-                aHasSpouse ->
+                aBlockedByMarriage ->
                     "${personA.firstName} ${personA.lastName} is already married to $spouseAName. Under Article 35(4) of the Family Code of the Philippines, entering into a new marriage while a prior bond remains active is bigamous and void from the beginning."
                 bSeparated ->
                     "${personB.firstName} ${personB.lastName} is legally separated ($spouseBName). Under Article 63(1) of the Family Code of the Philippines, Legal Separation separates spouses without ending the marriage bond, so neither spouse can marry someone else while the bond remains active."
@@ -154,8 +202,8 @@ class MergeBridgeValidator(
                     "${personB.firstName} ${personB.lastName} is already married to $spouseBName. Under Article 35(4) of the Family Code of the Philippines, entering into a new marriage while a prior bond remains active is bigamous and void from the beginning."
             }
             val short = when {
-                aHasSpouse && aSeparated -> "Legally separated ($spouseAName)"
-                aHasSpouse -> "Already married to $spouseAName"
+                aBlockedByMarriage && aSeparated -> "Legally separated ($spouseAName)"
+                aBlockedByMarriage -> "Already married to $spouseAName"
                 bSeparated -> "Legally separated ($spouseBName)"
                 else -> "Already married to $spouseBName"
             }
@@ -207,7 +255,47 @@ class MergeBridgeValidator(
 
         // Consanguinity, Affinity & Family Code Prohibitions via MarriageValidationEngine
         val safeMap = ensureBothInMap(personA, personB, combinedMap)
-        val mveResult = marriageEngine.validateSpouseConnection(personA.id, personB.id, safeMap)
+        val mveMap = if (aMatchedCrossTreeCopy || bMatchedCrossTreeCopy) {
+            val cleaned = LinkedHashMap(safeMap)
+            if (aMatchedCrossTreeCopy) {
+                val recA = aRecordedSpouse!!
+                cleaned[personA.id.trim()] = personA.copy(
+                    spouseId = null,
+                    maritalStatus = "Single",
+                    marriageRecords = personA.marriageRecords.filterNot {
+                        FamilyLinkValidator.isSameId(it.spouseId, recA.id)
+                    }
+                )
+                cleaned[recA.id.trim()] = recA.copy(
+                    spouseId = null,
+                    maritalStatus = "Single",
+                    marriageRecords = recA.marriageRecords.filterNot {
+                        FamilyLinkValidator.isSameId(it.spouseId, personA.id)
+                    }
+                )
+            }
+            if (bMatchedCrossTreeCopy) {
+                val recB = bRecordedSpouse!!
+                cleaned[personB.id.trim()] = personB.copy(
+                    spouseId = null,
+                    maritalStatus = "Single",
+                    marriageRecords = personB.marriageRecords.filterNot {
+                        FamilyLinkValidator.isSameId(it.spouseId, recB.id)
+                    }
+                )
+                cleaned[recB.id.trim()] = recB.copy(
+                    spouseId = null,
+                    maritalStatus = "Single",
+                    marriageRecords = recB.marriageRecords.filterNot {
+                        FamilyLinkValidator.isSameId(it.spouseId, personB.id)
+                    }
+                )
+            }
+            cleaned
+        } else {
+            safeMap
+        }
+        val mveResult = marriageEngine.validateSpouseConnection(personA.id, personB.id, mveMap)
         if (!mveResult.isAllowed) {
             val short = when {
                 mveResult.failedValidations.contains(MarriageValidationEngine.SpouseValidationFailureReason.GENDER_NOT_ALLOWED) ->
@@ -701,6 +789,17 @@ class MergeBridgeValidator(
             if (isSideA) oppositeMembers else sideMembers
         )
 
+        // MARRIAGE UNION ONLY: when one anchor is already chosen, lock the opposite picker strictly
+        // to that person's recorded spouse so 0 other members are selectable (all placed in Restricted).
+        if (mode == BridgeMode.SPOUSAL_UNION && otherSelected != null) {
+            val resolution = resolveRecordedSpouseForMarriageUnion(
+                anchor = otherSelected,
+                ownTreeMembers = oppositeMembers,
+                oppositeTreeMembers = sideMembers
+            )
+            return partitionLockedOppositeForRecordedSpouse(sideMembers, resolution)
+        }
+
         // Pre-filter opposite members once when no partner is selected yet to keep partitioning O(N) fast
         val effectiveOpposite = if (otherSelected == null && oppositeMembers.isNotEmpty()) {
             when (mode) {
@@ -708,7 +807,7 @@ class MergeBridgeValidator(
                     val g = opp.gender.trim()
                     val gOk = g.equals("Male", ignoreCase = true) || g.equals("Female", ignoreCase = true)
                     val oppAge = FamilyLinkValidator.calculateAgeYears(opp.birthDate, opp.deathDate.takeIf { !opp.isLiving })
-                    gOk && (oppAge == null || oppAge >= 18) && !isCurrentlyMarried(opp, combinedMap)
+                    gOk && (oppAge == null || oppAge >= 18)
                 }
                 BridgeMode.PARENT_CHILD -> {
                     val isParentRole = (isSideA && !parentIsTreeB) || (!isSideA && parentIsTreeB)
@@ -745,6 +844,7 @@ class MergeBridgeValidator(
         for (candidate in sideMembers) {
             val eval = evaluateSingleCandidate(
                 candidate = candidate,
+                ownTreeMembers = sideMembers,
                 oppositeMembers = effectiveOpposite,
                 hadAnyOppositeMembers = oppositeMembers.isNotEmpty(),
                 isSideA = isSideA,
@@ -770,6 +870,7 @@ class MergeBridgeValidator(
 
     private fun evaluateSingleCandidate(
         candidate: Person,
+        ownTreeMembers: List<Person>,
         oppositeMembers: List<Person>,
         hadAnyOppositeMembers: Boolean,
         isSideA: Boolean,
@@ -796,8 +897,24 @@ class MergeBridgeValidator(
                     return BridgeCandidateEvaluation(candidate, CandidateTier.EXCLUDED, "", "Under 18 (age $age)")
                 }
                 if (isCurrentlyMarried(candidate, combinedMap)) {
-                    val spName = resolveSpouseName(candidate, combinedMap)
                     val isSep = candidate.maritalStatus.equals("Separated", ignoreCase = true)
+                    if (!isSep && hadAnyOppositeMembers) {
+                        val res = resolveRecordedSpouseForMarriageUnion(
+                            anchor = candidate,
+                            ownTreeMembers = ownTreeMembers,
+                            oppositeTreeMembers = oppositeMembers
+                        )
+                        if (res.status == SpouseMatchStatus.MATCHED_EXACT || res.status == SpouseMatchStatus.MATCHED_WITH_MISMATCH) {
+                            val matched = res.matchedOppositePerson!!
+                            val badge = if (res.status == SpouseMatchStatus.MATCHED_EXACT) {
+                                "Spouse Match · ${matched.firstName} ${matched.lastName}".trim()
+                            } else {
+                                "Spouse Match (Check Details)"
+                            }
+                            return BridgeCandidateEvaluation(candidate, CandidateTier.ELIGIBLE, badge, "")
+                        }
+                    }
+                    val spName = resolveSpouseName(candidate, combinedMap)
                     val why = if (isSep) "Legally separated ($spName)" else "Already married to $spName"
                     return BridgeCandidateEvaluation(candidate, CandidateTier.EXCLUDED, "", why)
                 }
@@ -983,6 +1100,345 @@ class MergeBridgeValidator(
                 return BridgeCandidateEvaluation(candidate, CandidateTier.ELIGIBLE, badge, "")
             }
         }
+    }
+
+    // =========================================================================
+    // 6. RECORDED-SPOUSE MATCHING, AUTO-LOCKING & PROFILE DIFF (MARRIAGE UNION ONLY)
+    // =========================================================================
+
+    fun resolveActiveSpouseFromMap(person: Person, personMap: Map<String, Person>): Person? {
+        val dissolved = setOf("divorced", "annulled", "widowed")
+        if (person.maritalStatus.equals("Single", ignoreCase = true) ||
+            person.maritalStatus.trim().lowercase() in dissolved
+        ) {
+            return null
+        }
+
+        val sId = person.spouseId?.trim().orEmpty()
+        if (sId.isNotEmpty()) {
+            val pairRec = person.marriageRecordFor(sId)
+            val pairDissolved = pairRec != null &&
+                (pairRec.status.trim().lowercase() in dissolved || pairRec.endDate.isNotBlank())
+            if (!pairDissolved) {
+                val spouse = resolveById(sId, personMap)
+                if (spouse != null &&
+                    spouse.isLiving &&
+                    spouse.deathDate.isBlank() &&
+                    spouse.maritalStatus.trim().lowercase() !in dissolved
+                ) {
+                    return spouse
+                }
+            }
+        }
+
+        for (rec in person.marriageRecords) {
+            val rStat = rec.status.trim().lowercase()
+            if (rStat in dissolved || rec.endDate.isNotBlank()) continue
+            if (rStat in setOf("active", "married", "separated") || rStat.isBlank()) {
+                val spouse = resolveById(rec.spouseId, personMap)
+                if (spouse != null &&
+                    spouse.isLiving &&
+                    spouse.deathDate.isBlank() &&
+                    spouse.maritalStatus.trim().lowercase() !in dissolved
+                ) {
+                    return spouse
+                }
+            }
+        }
+
+        return personMap.values.firstOrNull { candidate ->
+            !FamilyLinkValidator.isSameId(candidate.id, person.id) &&
+                !candidate.spouseId.isNullOrBlank() &&
+                FamilyLinkValidator.isSameId(candidate.spouseId, person.id) &&
+                candidate.isLiving &&
+                candidate.deathDate.isBlank() &&
+                candidate.maritalStatus.trim().lowercase() !in dissolved &&
+                candidate.marriageRecordFor(person.id)?.let { r ->
+                    r.status.trim().lowercase() !in dissolved && r.endDate.isBlank()
+                } != false
+        }
+    }
+
+    fun findActiveRecordedSpouseInTree(person: Person, ownTreeMembers: List<Person>): Person? {
+        val ownMap = ownTreeMembers.filter { it.id.isNotBlank() }.associateBy { it.id.trim() }
+        return resolveActiveSpouseFromMap(person, ownMap)
+    }
+
+    fun isSameRecordedCrossTreeSpouseCopy(recordedCopy: Person, oppositePerson: Person): Boolean {
+        if (FamilyLinkValidator.isSameId(recordedCopy.id, oppositePerson.id)) return false
+        return scoreRecordedSpouseProfileMatch(recordedCopy, oppositePerson) >= 45
+    }
+
+    private fun scoreRecordedSpouseProfileMatch(recordedCopy: Person, oppositePerson: Person): Int {
+        val gA = recordedCopy.gender.trim()
+        val gB = oppositePerson.gender.trim()
+        if (gA.isNotBlank() && gB.isNotBlank() && !gA.equals(gB, ignoreCase = true)) {
+            return 0
+        }
+
+        // Prevent cross-generation false match (e.g. Juan Sr. 1960 vs Juan Jr. 1995)
+        val birthA = FamilyLinkValidator.extractYear(recordedCopy.birthDate)
+        val birthB = FamilyLinkValidator.extractYear(oppositePerson.birthDate)
+        if (birthA != null && birthB != null && abs(birthA - birthB) > 12) {
+            return 0
+        }
+
+        val firstA = normalizeName(recordedCopy.firstName)
+        val firstB = normalizeName(oppositePerson.firstName)
+        val lastA = normalizeName(recordedCopy.lastName)
+        val lastB = normalizeName(oppositePerson.lastName)
+        val maidenA = normalizeName(recordedCopy.maidenName)
+        val maidenB = normalizeName(oppositePerson.maidenName)
+
+        if (firstA.isBlank() || firstB.isBlank()) return 0
+
+        val exactFirst = firstA == firstB
+        val compatFirst = exactFirst || areFirstNamesCompatible(recordedCopy.firstName, oppositePerson.firstName)
+        if (!compatFirst) return 0
+
+        val exactSurname = lastA.isNotBlank() && lastB.isNotBlank() && (
+            lastA == lastB ||
+                (maidenA.isNotBlank() && (maidenA == lastB || maidenA == maidenB)) ||
+                (maidenB.isNotBlank() && maidenB == lastA)
+            )
+        val closeSurname = exactSurname ||
+            (lastA.isNotBlank() && lastB.isNotBlank() && levenshteinDistance(lastA, lastB) <= 2)
+
+        var score = when {
+            exactFirst && exactSurname -> 100
+            compatFirst && exactSurname -> 85
+            exactFirst && closeSurname -> 80
+            compatFirst && closeSurname -> 70
+            // Married woman recorded under husband's surname in one tree and maiden surname in her own tree
+            (gA.equals("Female", ignoreCase = true) || gB.equals("Female", ignoreCase = true)) && exactFirst -> 65
+            (gA.equals("Female", ignoreCase = true) || gB.equals("Female", ignoreCase = true)) && compatFirst -> 50
+            // Exact first name + matching/close birth year when surname had a typo or was left blank
+            exactFirst && (lastA.isBlank() || lastB.isBlank() || (birthA != null && birthB != null && abs(birthA - birthB) <= 3)) -> 55
+            else -> 0
+        }
+
+        if (score > 0 && birthA != null && birthB != null) {
+            if (birthA == birthB) score += 10
+            else if (abs(birthA - birthB) <= 2) score += 4
+        }
+        return score
+    }
+
+    fun compareSpouseProfiles(recordedCopy: Person, oppositePerson: Person): List<ProfileFieldMismatch> {
+        val diffs = mutableListOf<ProfileFieldMismatch>()
+
+        val firstA = normalizeName(recordedCopy.firstName)
+        val firstB = normalizeName(oppositePerson.firstName)
+        if (firstA != firstB) {
+            diffs.add(
+                ProfileFieldMismatch(
+                    fieldLabel = "First Name",
+                    recordedValue = recordedCopy.firstName.trim().ifBlank { "Not set" },
+                    oppositeValue = oppositePerson.firstName.trim().ifBlank { "Not set" }
+                )
+            )
+        }
+
+        val midA = normalizeName(recordedCopy.middleName)
+        val midB = normalizeName(oppositePerson.middleName)
+        val middleMatches = midA == midB ||
+            (midA.length == 1 && midB.isNotEmpty() && midB.startsWith(midA)) ||
+            (midB.length == 1 && midA.isNotEmpty() && midA.startsWith(midB))
+        if (!middleMatches) {
+            diffs.add(
+                ProfileFieldMismatch(
+                    fieldLabel = "Middle Name",
+                    recordedValue = recordedCopy.middleName.trim().ifBlank { "Not set" },
+                    oppositeValue = oppositePerson.middleName.trim().ifBlank { "Not set" }
+                )
+            )
+        }
+
+        val lastA = normalizeName(recordedCopy.lastName)
+        val lastB = normalizeName(oppositePerson.lastName)
+        val maidenA = normalizeName(recordedCopy.maidenName)
+        val maidenB = normalizeName(oppositePerson.maidenName)
+        val surnameMatches = lastA == lastB ||
+            (maidenA.isNotBlank() && (maidenA == lastB || maidenA == maidenB)) ||
+            (maidenB.isNotBlank() && maidenB == lastA)
+        if (!surnameMatches) {
+            diffs.add(
+                ProfileFieldMismatch(
+                    fieldLabel = "Last Name",
+                    recordedValue = recordedCopy.lastName.trim().ifBlank { "Not set" },
+                    oppositeValue = oppositePerson.lastName.trim().ifBlank { "Not set" }
+                )
+            )
+        }
+
+        val dobA = recordedCopy.birthDate.trim()
+        val dobB = oppositePerson.birthDate.trim()
+        if (!dobA.equals(dobB, ignoreCase = true)) {
+            diffs.add(
+                ProfileFieldMismatch(
+                    fieldLabel = "Birth Date",
+                    recordedValue = dobA.ifBlank { "Not set" },
+                    oppositeValue = dobB.ifBlank { "Not set" }
+                )
+            )
+        }
+
+        val genA = recordedCopy.gender.trim()
+        val genB = oppositePerson.gender.trim()
+        if (genA.isNotBlank() && genB.isNotBlank() && !genA.equals(genB, ignoreCase = true)) {
+            diffs.add(
+                ProfileFieldMismatch(
+                    fieldLabel = "Gender",
+                    recordedValue = genA,
+                    oppositeValue = genB
+                )
+            )
+        }
+
+        if (recordedCopy.isLiving != oppositePerson.isLiving) {
+            diffs.add(
+                ProfileFieldMismatch(
+                    fieldLabel = "Status",
+                    recordedValue = if (recordedCopy.isLiving) "Living" else "Deceased",
+                    oppositeValue = if (oppositePerson.isLiving) "Living" else "Deceased"
+                )
+            )
+        } else if (!recordedCopy.isLiving && !oppositePerson.isLiving) {
+            val ddA = recordedCopy.deathDate.trim()
+            val ddB = oppositePerson.deathDate.trim()
+            if (!ddA.equals(ddB, ignoreCase = true)) {
+                diffs.add(
+                    ProfileFieldMismatch(
+                        fieldLabel = "Death Date",
+                        recordedValue = ddA.ifBlank { "Not set" },
+                        oppositeValue = ddB.ifBlank { "Not set" }
+                    )
+                )
+            }
+        }
+
+        return diffs
+    }
+
+    /**
+     * Resolves [anchor]'s recorded spouse inside [ownTreeMembers] and locates their counterpart
+     * inside [oppositeTreeMembers]. Used strictly for [BridgeMode.SPOUSAL_UNION].
+     */
+    fun resolveRecordedSpouseForMarriageUnion(
+        anchor: Person,
+        ownTreeMembers: List<Person>,
+        oppositeTreeMembers: List<Person>
+    ): RecordedSpouseResolution {
+        val ownMap = ownTreeMembers.filter { it.id.isNotBlank() }.associateBy { it.id.trim() }
+        val anchorName = "${anchor.firstName} ${anchor.lastName}".trim()
+
+        if (anchor.maritalStatus.equals("Separated", ignoreCase = true)) {
+            val sepSpouse = resolveActiveSpouseFromMap(anchor, ownMap)
+            val spLabel = sepSpouse?.let { "${it.firstName} ${it.lastName}".trim() } ?: "their spouse"
+            return RecordedSpouseResolution(
+                anchorPerson = anchor,
+                status = SpouseMatchStatus.RECORDED_SPOUSE_NOT_IN_OTHER,
+                recordedSpouseInOwnTree = sepSpouse,
+                summary = "$anchorName is legally separated from $spLabel and cannot enter a new marriage bridge."
+            )
+        }
+
+        val recordedSpouse = findActiveRecordedSpouseInTree(anchor, ownTreeMembers)
+        if (recordedSpouse == null) {
+            return RecordedSpouseResolution(
+                anchorPerson = anchor,
+                status = SpouseMatchStatus.NO_RECORDED_SPOUSE,
+                summary = "$anchorName does not have a recorded spouse in their family tree yet."
+            )
+        }
+
+        val combinedMap = buildSafeCombinedMap(ownTreeMembers, oppositeTreeMembers)
+        val anchorGender = anchor.gender.trim()
+        val bestMatch = oppositeTreeMembers
+            .asSequence()
+            .filter { cand ->
+                !FamilyLinkValidator.isSameId(cand.id, anchor.id) &&
+                    cand.gender.trim().let { g ->
+                        (g.equals("Male", ignoreCase = true) || g.equals("Female", ignoreCase = true)) &&
+                            !g.equals(anchorGender, ignoreCase = true)
+                    }
+            }
+            .map { cand -> cand to scoreRecordedSpouseProfileMatch(recordedSpouse, cand) }
+            .filter { (_, score) -> score >= 45 }
+            .sortedByDescending { (_, score) -> score }
+            .map { (cand, _) -> cand }
+            .firstOrNull { cand ->
+                validateSpousalUnion(anchor, cand, combinedMap).isAllowed
+            }
+
+        val recName = "${recordedSpouse.firstName} ${recordedSpouse.lastName}".trim()
+        if (bestMatch == null) {
+            return RecordedSpouseResolution(
+                anchorPerson = anchor,
+                status = SpouseMatchStatus.RECORDED_SPOUSE_NOT_IN_OTHER,
+                recordedSpouseInOwnTree = recordedSpouse,
+                summary = "$anchorName has recorded spouse $recName, who does not match any eligible member in the connecting family tree."
+            )
+        }
+
+        val mismatches = compareSpouseProfiles(recordedSpouse, bestMatch)
+        val matchedName = "${bestMatch.firstName} ${bestMatch.lastName}".trim()
+        return if (mismatches.isEmpty()) {
+            RecordedSpouseResolution(
+                anchorPerson = anchor,
+                status = SpouseMatchStatus.MATCHED_EXACT,
+                recordedSpouseInOwnTree = recordedSpouse,
+                matchedOppositePerson = bestMatch,
+                mismatches = emptyList(),
+                summary = "Recorded spouse $recName matches $matchedName cleanly."
+            )
+        } else {
+            RecordedSpouseResolution(
+                anchorPerson = anchor,
+                status = SpouseMatchStatus.MATCHED_WITH_MISMATCH,
+                recordedSpouseInOwnTree = recordedSpouse,
+                matchedOppositePerson = bestMatch,
+                mismatches = mismatches,
+                summary = "Recorded spouse $recName matched $matchedName with ${mismatches.size} profile difference(s)."
+            )
+        }
+    }
+
+    /**
+     * Produces a strict 0-eligible / All-Restricted partition for the opposite picker in Marriage Union
+     * whenever the anchor person's recorded spouse is auto-locked (or requires creating a spouse first).
+     */
+    fun partitionLockedOppositeForRecordedSpouse(
+        oppositeMembers: List<Person>,
+        resolution: RecordedSpouseResolution
+    ): BridgeCandidatePartition {
+        val anchorName = "${resolution.anchorPerson.firstName} ${resolution.anchorPerson.lastName}".trim()
+        val lockedPartner = resolution.matchedOppositePerson
+        val recordedSpouse = resolution.recordedSpouseInOwnTree
+
+        val excluded = oppositeMembers.map { candidate ->
+            val reason = when {
+                lockedPartner != null && FamilyLinkValidator.isSameId(candidate.id, lockedPartner.id) ->
+                    "Auto-selected & locked as $anchorName's recorded spouse"
+                lockedPartner != null ->
+                    "Locked: $anchorName is already married to ${lockedPartner.firstName} ${lockedPartner.lastName}".trim()
+                recordedSpouse != null ->
+                    "Locked: $anchorName is already married to ${recordedSpouse.firstName} ${recordedSpouse.lastName}".trim()
+                else ->
+                    "Create & link a spouse for $anchorName first"
+            }
+            BridgeCandidateEvaluation(
+                person = candidate,
+                tier = CandidateTier.EXCLUDED,
+                badge = "",
+                reason = reason
+            )
+        }
+        return BridgeCandidatePartition(
+            eligible = emptyList(),
+            review = emptyList(),
+            excluded = excluded
+        )
     }
 
     // =========================================================================

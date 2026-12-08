@@ -104,8 +104,9 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
     private var lastLoggedTracePairKey: String = ""
     private var pendingNonBioDeepLinkTrace: com.example.btproject2.models.TraceResult? = null
 
-    // Playback scrubber user-drag guard
+    // Playback scrubber user-drag guard & live-sync resume guard
     private var isScrubbingSeekBar: Boolean = false
+    private var hasStoppedSinceStart: Boolean = false
 
     // Views — Screen 1 (Start)
     private lateinit var screenStart: View
@@ -514,6 +515,7 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
     }
 
     override fun onStop() {
+        hasStoppedSinceStart = true
         accessGuard.detach()
         CentralTreeSynchronizer.getInstance().unregisterListener(this)
         super.onStop()
@@ -523,11 +525,62 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
         super.onResume()
         FloatingNavigationCoordinator.updateGuideCrestVisibility(this)
         bloodlineCanvas.refreshThemeColors()
+        syncWithLatestActiveTreeAndCache()
         if (!isMapScreenOpen && familyMembers.isNotEmpty()) {
             KinTraceSpotlightManager.showTutorialIfNotSeen(
                 this,
                 KinTraceSpotlightManager.TutorialFeatureKey.TRACE_BLOODLINE,
                 treeId = treeId
+            )
+        }
+    }
+
+    private fun computeMembersSyncSignature(members: List<Person>): String {
+        if (members.isEmpty()) return ""
+        return members.sortedBy { it.id }.joinToString(";") { p ->
+            "${p.id}|${p.firstName}|${p.lastName}|${p.fatherId.orEmpty()}|${p.motherId.orEmpty()}|" +
+                "${p.spouseId.orEmpty()}|${p.fatherRelationshipType}|${p.motherRelationshipType}|" +
+                "${p.isVerifiedConsanguineousBirth}|${p.formerSpouseIds.joinToString(",")}|${p.birthDate}"
+        }
+    }
+
+    private fun syncWithLatestActiveTreeAndCache() {
+        val activePrefTreeId = TreePreferences.getActiveTreeId(this)
+        if (!launchedWithPreselection && activePrefTreeId.isNotBlank() && activePrefTreeId != treeId) {
+            treeId = activePrefTreeId
+            hasAppliedInitialIntent = false
+            selectedAnchorId = ""
+            selectedDirection = null
+            selectedGenDepth = null
+            focusedTargetId = null
+            CentralTreeSynchronizer.getInstance().startRealtimeListener(treeId)
+            accessGuard.detach()
+            accessGuard.attach(this, treeId) { recreate() }
+            loadTreeRoleAndPrivacy()
+            loadFamilyTree(forceRefresh = true)
+            return
+        }
+
+        if (treeId.isBlank()) return
+        val cached = FirestoreHelper.getCachedPersons(treeId)
+        val currentSig = computeMembersSyncSignature(familyMembers)
+        if (!cached.isNullOrEmpty() && computeMembersSyncSignature(cached) != currentSig) {
+            onFamilyMembersLoaded(cached, isRealtimeUpdate = true)
+        }
+        if (hasStoppedSinceStart) {
+            hasStoppedSinceStart = false
+            firestoreHelper.loadEntireTree(
+                treeId = treeId,
+                onSuccess = { personMap ->
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        val freshList = personMap.values.toList()
+                        if (computeMembersSyncSignature(freshList) != computeMembersSyncSignature(familyMembers)) {
+                            onFamilyMembersLoaded(freshList, isRealtimeUpdate = true)
+                        }
+                    }
+                },
+                onFailure = {}
             )
         }
     }

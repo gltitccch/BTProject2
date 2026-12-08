@@ -399,7 +399,7 @@ object AddChildBiologicalParentDialogHelper {
                     val tag = if (FamilyLinkValidator.areCoParentsBloodRelated(f, m, allMembers)) {
                         "Pedigree Collapse"
                     } else {
-                        "Legally Unacceptable"
+                        "Family Code Art. 38"
                     }
                     "$baseName\n   (⚠ Legally Unacceptable · $tag)"
                 } else {

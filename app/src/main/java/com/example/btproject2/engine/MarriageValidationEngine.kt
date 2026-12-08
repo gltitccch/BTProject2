@@ -596,16 +596,35 @@ class MarriageValidationEngine(
             legalBases.add("Article 38 (2), Family Code of the Philippines")
         }
 
-        // Parent-in-Law (Art. 38(3)) — skip duplicating Art. 38(6) adoptive spouse bar
-        val isBChildInLawOfA = !isAdopterAndSpouseOfAdopted && personMap.values.any {
-            it.hasBiologicalParent(personA.id) && isNonAnnulledSpouseForAffinity(it, personB)
+        // Lineal In-Law Affinity (Art. 38(3) — Parent-in-Law, Grandparent-in-Law, or any direct lineal ascendant/descendant by affinity)
+        // Skip duplicating Art. 38(6) adoptive spouse bar.
+        val directChildInLawOfA = !isAdopterAndSpouseOfAdopted && personMap.values.any {
+            !isSameId(it.id, personA.id) && !isSameId(it.id, personB.id) &&
+                it.hasBiologicalParent(personA.id) && isNonAnnulledSpouseForAffinity(it, personB)
         }
-        val isAChildInLawOfB = !isAdopterAndSpouseOfAdopted && personMap.values.any {
-            it.hasBiologicalParent(personB.id) && isNonAnnulledSpouseForAffinity(it, personA)
+        val directChildInLawOfB = !isAdopterAndSpouseOfAdopted && personMap.values.any {
+            !isSameId(it.id, personA.id) && !isSameId(it.id, personB.id) &&
+                it.hasBiologicalParent(personB.id) && isNonAnnulledSpouseForAffinity(it, personA)
         }
-        if (isBChildInLawOfA || isAChildInLawOfB) {
+        val isBLinealInLawOfA = directChildInLawOfA || (!isAdopterAndSpouseOfAdopted && personMap.values.any {
+            !isSameId(it.id, personA.id) && !isSameId(it.id, personB.id) &&
+                isNonAnnulledSpouseForAffinity(it, personB) &&
+                isBiologicalDescendantOf(it, personA.id, personMap)
+        })
+        val isALinealInLawOfB = directChildInLawOfB || (!isAdopterAndSpouseOfAdopted && personMap.values.any {
+            !isSameId(it.id, personA.id) && !isSameId(it.id, personB.id) &&
+                isNonAnnulledSpouseForAffinity(it, personA) &&
+                isBiologicalDescendantOf(it, personB.id, personMap)
+        })
+        if (isBLinealInLawOfA || isALinealInLawOfB) {
+            val isDirectParentInLaw = directChildInLawOfA || directChildInLawOfB
+            val rolePhrase = if (isDirectParentInLaw) {
+                "parent-in-law and child-in-law"
+            } else {
+                "direct lineal in-laws (such as grandparent-in-law and grandchild-in-law)"
+            }
             failures.add(SpouseValidationFailureReason.AFFINITY_IN_LAW)
-            failureMessages.add("${personA.firstName} and ${personB.firstName} cannot be listed as husband and wife because they are parent-in-law and child-in-law.\n\nLegal Note: Under Article 38 (3) of the Family Code of the Philippines, marriage between parents-in-law and children-in-law is not allowed for public policy and is void from the beginning.")
+            failureMessages.add("${personA.firstName} and ${personB.firstName} cannot be listed as husband and wife because they are $rolePhrase.\n\nLegal Note: Under Article 38 (3) of the Family Code of the Philippines, marriage between direct lineal parents-in-law/ascendants-in-law and children-in-law/descendants-in-law is not allowed for public policy and is void from the beginning.")
             legalBases.add("Article 38 (3), Family Code of the Philippines")
         }
 
@@ -1220,6 +1239,36 @@ class MarriageValidationEngine(
         }
 
         return null
+    }
+
+    private fun isBiologicalDescendantOf(
+        descendant: Person,
+        ancestorId: String,
+        personMap: Map<String, Person>
+    ): Boolean {
+        if (ancestorId.isBlank() || isSameId(descendant.id, ancestorId)) return false
+        val visited = HashSet<String>()
+        val queue = ArrayDeque<Person>()
+        queue.add(descendant)
+        visited.add(descendant.id.trim().lowercase())
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            val bioParentIds = listOfNotNull(
+                current.effectiveBiologicalFatherId(),
+                current.effectiveBiologicalMotherId()
+            )
+            for (pid in bioParentIds) {
+                if (isSameId(pid, ancestorId)) return true
+                val parent = personMap[pid] ?: personMap[pid.trim()]
+                    ?: personMap.values.firstOrNull { isSameId(it.id, pid) }
+                    ?: continue
+                val key = parent.id.trim().lowercase()
+                if (visited.add(key)) {
+                    queue.add(parent)
+                }
+            }
+        }
+        return false
     }
 
     private fun isFullSibling(a: Person, b: Person): Boolean {

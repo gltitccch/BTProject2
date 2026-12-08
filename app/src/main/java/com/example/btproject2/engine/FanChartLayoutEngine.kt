@@ -193,6 +193,10 @@ object FanChartLayoutEngine {
                 .thenBy { it.id }
         )
 
+        val liftedCrossGenByUpperId = GenerationHierarchyEngine
+            .findCrossGenAnchoredInLawMarriages(persons, genMap)
+            .associate { it.upperSpouseId to it.coParentAnchorId }
+
         sortedByGen.forEach { p ->
             val f = p.fatherId?.takeIf { it != p.id && byId.containsKey(it) }
             val m = p.motherId?.takeIf { it != p.id && byId.containsKey(it) }
@@ -203,9 +207,16 @@ object FanChartLayoutEngine {
                     val fGen = genMap[f] ?: 1
                     val mGen = genMap[m] ?: 1
                     when {
+                        // Adaptive Direction D: if one co-parent is a lifted in-law and the other is their
+                        // bloodline co-parent anchor (e.g. Juan + Clara -> Laon), keep Laon on Juan's branch
+                        // alongside half-siblings Pedro/Marco even if Clara has outside parents (Reyes Sr. & Sra.)!
+                        fGen == mGen && liftedCrossGenByUpperId[m] == f -> f
+                        fGen == mGen && liftedCrossGenByUpperId[f] == m -> m
+                        // Pedigree collapse / cross-gen bloodline descendant (e.g. Juan Gen 1 + Ana Gen 3 -> Miguel Gen 4):
+                        // ALWAYS anchor Miguel under his deeper/closer parent Ana (Gen 3) instead of collapsing into Ring 0!
+                        fGen != mGen -> if (fGen > mGen) f else m
                         fDepth > mDepth -> f
                         mDepth > fDepth -> m
-                        fGen != mGen -> if (fGen < mGen) f else m
                         else -> f
                     }
                 }
@@ -550,9 +561,35 @@ object FanChartLayoutEngine {
     ): FanLayoutResult {
         val visited = HashSet<String>().apply { add(rootPerson.id) }
 
+        // Precompute all biological descendants reachable from rootPerson so cross-gen pedigree-collapse
+        // children (e.g. Juan Gen 1 + Ana Gen 3 -> Miguel Gen 4) wait to attach under their deeper parent Ana!
+        val reachableFromRoot = HashSet<String>()
+        run {
+            val rq = ArrayDeque<String>()
+            rq.add(rootPerson.id)
+            reachableFromRoot.add(rootPerson.id)
+            while (rq.isNotEmpty()) {
+                val cur = rq.removeFirst()
+                persons.forEach { ch ->
+                    if ((ch.fatherId == cur || ch.motherId == cur) && reachableFromRoot.add(ch.id)) {
+                        rq.add(ch.id)
+                    }
+                }
+            }
+        }
+
         fun buildDescUnit(person: Person, isAdoptive: Boolean): SpanningUnit {
+            val myGen = genMap[person.id] ?: 1
             val rawChildren = persons.filter { ch ->
-                ch.id != person.id && !visited.contains(ch.id) && (ch.fatherId == person.id || ch.motherId == person.id)
+                if (ch.id == person.id || visited.contains(ch.id)) return@filter false
+                if (ch.fatherId != person.id && ch.motherId != person.id) return@filter false
+                val otherParentId = if (ch.fatherId == person.id) ch.motherId else ch.fatherId
+                val otherGen = otherParentId?.let { genMap[it] }
+                val deferToDeeperReachableParent = otherParentId != null &&
+                    otherParentId in reachableFromRoot &&
+                    otherGen != null &&
+                    otherGen > myGen
+                !deferToDeeperReachableParent
             }.sortedWith(
                 compareBy<Person> { it.birthDate.ifBlank { "9999" } }
                     .thenBy { it.firstName }

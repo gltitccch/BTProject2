@@ -21,7 +21,7 @@ data class ClanMergeRequest(
     val targetOwnerName: String = "",
     val status: String = STATUS_PENDING,
     val createdAt: Long = System.currentTimeMillis(),
-    val expiresAt: Long = System.currentTimeMillis() + DEFAULT_EXPIRY_MILLIS,
+    val expiresAt: Long = NO_EXPIRY,
     val updatedAt: Long = System.currentTimeMillis(),
     val createdMasterTreeId: String = ""
 ) {
@@ -34,13 +34,15 @@ data class ClanMergeRequest(
         const val STATUS_COMPLETED = "COMPLETED"
         const val STATUS_FAILED = "FAILED"
 
-        // 48 hours validity by default
+        // Bridge links do not auto-expire so users can create/link a spouse and return anytime
+        const val NO_EXPIRY = 0L
         const val DEFAULT_EXPIRY_MILLIS = 48L * 60L * 60L * 1000L
     }
 
     @Exclude
     fun isExpired(): Boolean {
-        return status == STATUS_EXPIRED || (expiresAt > 0 && System.currentTimeMillis() > expiresAt)
+        if (status == STATUS_APPROVED || status == STATUS_PENDING) return false
+        return status == STATUS_EXPIRED
     }
 
     @Exclude

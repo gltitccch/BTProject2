@@ -55,7 +55,8 @@ object GenerationBloodlineExplorerEngine {
         val descendantsByRelGen: Map<Int, List<String>>,
         val ancestorsByRelGen: Map<Int, List<String>>,
         val totalDescendantsCount: Int,
-        val totalDirectAncestorsCount: Int
+        val totalDirectAncestorsCount: Int,
+        val directMaxUpDepth: Int = maxUpDepth
     ) {
         val hasBothDirections: Boolean get() = hasDescendants && hasAscendants
     }
@@ -214,7 +215,8 @@ object GenerationBloodlineExplorerEngine {
 
     fun getDirectionAvailability(
         anchorId: String,
-        snapshot: BloodlineStateEngine.BloodlineGraphSnapshot
+        snapshot: BloodlineStateEngine.BloodlineGraphSnapshot,
+        treeGenById: Map<String, Int>? = null
     ): DirectionAvailability {
         val resolved = snapshot.resolveId(anchorId) ?: anchorId
 
@@ -253,7 +255,53 @@ object GenerationBloodlineExplorerEngine {
         }
 
         val maxDown = descByRel.keys.maxOrNull() ?: 1
-        val maxUp = ancByRel.keys.maxOrNull() ?: 1
+        val directMaxUp = ancByRel.keys.maxOrNull() ?: 1
+
+        // Collateral sibling-line depth (Art. 966): when anchor's siblings/half-siblings have
+        // younger blood descendants (nephews/nieces at 3rd degree, grandnephews/grandnieces at 4th degree),
+        // extend upward explorer depth so members whose parents are founding elders (like Nozel) unlock
+        // 3rd Gen and 4th Gen tabs cleanly without leaking any 0%-blood in-laws.
+        var maxCollateralSteps = 0
+        val immediateParentIds = ancByRel[2].orEmpty().toSet()
+        if (immediateParentIds.isNotEmpty()) {
+            val anchorGen = treeGenById?.get(resolved)
+            val immediateChildren = LinkedHashSet<String>()
+            for (pid in immediateParentIds) {
+                immediateChildren.addAll(getBioChildIds(pid, snapshot))
+            }
+            val siblingSeeds = immediateChildren.filter { it != resolved }
+            val seenCollat = HashSet<String>().apply {
+                add(resolved)
+                addAll(immediateParentIds)
+                addAll(siblingSeeds)
+            }
+            val qCollat = ArrayDeque<Pair<String, Int>>()
+            for (sib in siblingSeeds) {
+                qCollat.add(sib to 0)
+            }
+            while (qCollat.isNotEmpty()) {
+                val (cur, hop) = qCollat.removeFirst()
+                if (directMaxUp + hop >= BloodlineStateEngine.MAX_GENERATION_DEPTH) continue
+                for (childId in getBioChildIds(cur, snapshot)) {
+                    if (childId == resolved || childId in immediateChildren) continue
+                    if (seenCollat.add(childId)) {
+                        val nextHop = hop + 1
+                        val relStep = if (anchorGen != null) {
+                            val cGen = treeGenById[childId]
+                            if (cGen != null && cGen > anchorGen) (cGen - anchorGen) else 0
+                        } else {
+                            nextHop
+                        }
+                        if (relStep > maxCollateralSteps) {
+                            maxCollateralSteps = relStep
+                        }
+                        qCollat.add(childId to nextHop)
+                    }
+                }
+            }
+        }
+
+        val maxUp = minOf(BloodlineStateEngine.MAX_GENERATION_DEPTH, directMaxUp + maxCollateralSteps)
         val totalDesc = descByRel.filterKeys { it > 1 }.values.sumOf { it.size }
         val totalAnc = ancByRel.filterKeys { it > 1 }.values.sumOf { it.size }
 
@@ -265,19 +313,19 @@ object GenerationBloodlineExplorerEngine {
             descendantsByRelGen = descByRel,
             ancestorsByRelGen = ancByRel,
             totalDescendantsCount = totalDesc,
-            totalDirectAncestorsCount = totalAnc
+            totalDirectAncestorsCount = totalAnc,
+            directMaxUpDepth = directMaxUp
         )
     }
 
     /**
      * Exact Philippine Civil Code Art. 966 Upward Bloodline Closure up to `depth`.
      *
-     * Climbs `2..depth` ancestor levels from `anchorId`, then collects ALL biological descendants
-     * of every reached ancestor down to `anchorTreeGen`. Because every descendant of a biological
-     * ancestor shares real biological blood with `anchorId`, ZERO 0%-blood in-law spouses can enter,
-     * while Parents + Full/Half Siblings (2nd Gen), Grandparents + Aunts/Uncles + 1st Cousins (3rd Gen),
-     * and Great-Grandparents + Great-Aunts/Uncles + 1st Cousins 1x Removed + 2nd Cousins (4th Gen)
-     * are all unlocked cleanly at the exact generation bridge that connects them.
+     * Climbs `2..min(depth, directMaxUpDepth)` ancestor levels from `anchorId`, then collects ALL
+     * biological descendants of every reached ancestor down to `anchorTreeGen`. When `depth` extends
+     * beyond the highest recorded direct ancestor (`depth > directMaxUpDepth`), also descends sibling
+     * and half-sibling lines to unlock collateral blood relatives (nephews/nieces at 3rd degree,
+     * grandnephews/grandnieces at 4th degree) while keeping ZERO 0%-blood in-law spouses on the map.
      */
     fun getUpwardBloodlineUpToDepth(
         anchorId: String,
@@ -290,8 +338,10 @@ object GenerationBloodlineExplorerEngine {
         val visible = LinkedHashSet<String>()
         visible.add(anchorId)
 
+        val directMaxUp = availability.directMaxUpDepth
+        val climbMax = minOf(depth, directMaxUp)
         val reachedAncestors = ArrayList<String>()
-        for (r in 2..depth) {
+        for (r in 2..climbMax) {
             val ancList = availability.ancestorsByRelGen[r].orEmpty()
             for (aid in ancList) {
                 visible.add(aid)
@@ -300,6 +350,9 @@ object GenerationBloodlineExplorerEngine {
         }
 
         // Collect all biological descendants of every reached ancestor, capped at anchor's generation
+        // — EXCEPT direct biological children of reached immediate parents (half-siblings, including
+        // pedigree-collapse half-siblings like Miguel Gen 4 for Pedro Gen 2!) are ALWAYS kept visible!
+        val immediateParentIds = availability.ancestorsByRelGen[2].orEmpty().toSet()
         for (aid in reachedAncestors) {
             val q = ArrayDeque<String>()
             val seen = HashSet<String>()
@@ -307,13 +360,52 @@ object GenerationBloodlineExplorerEngine {
             seen.add(aid)
             while (q.isNotEmpty()) {
                 val cur = q.removeFirst()
+                val isImmediateParent = cur in immediateParentIds
                 for (childId in getBioChildIds(cur, snapshot)) {
                     if (seen.add(childId)) {
                         val childGen = treeGenById[childId] ?: Int.MAX_VALUE
                         if (childGen <= anchorGen) {
                             visible.add(childId)
                             q.add(childId)
+                        } else if (isImmediateParent) {
+                            visible.add(childId)
                         }
+                    }
+                }
+            }
+        }
+
+        // When depth steps beyond recorded direct ancestors (e.g., Gen 2 child of Gen 1 founders tapping
+        // 3rd Gen / 4th Gen), unlock collateral descendants of siblings/half-siblings down to anchorGen + extraSteps!
+        if (depth > directMaxUp && immediateParentIds.isNotEmpty()) {
+            val maxCollateralGen = anchorGen + (depth - directMaxUp)
+            val siblingSeeds = LinkedHashSet<String>()
+            for (pid in immediateParentIds) {
+                for (sibId in getBioChildIds(pid, snapshot)) {
+                    if (sibId != anchorId) {
+                        siblingSeeds.add(sibId)
+                    }
+                }
+            }
+            val qCollat = ArrayDeque<String>()
+            val seenCollat = HashSet<String>().apply {
+                add(anchorId)
+                addAll(immediateParentIds)
+            }
+            for (sib in siblingSeeds) {
+                if (seenCollat.add(sib)) {
+                    visible.add(sib)
+                    qCollat.add(sib)
+                }
+            }
+            while (qCollat.isNotEmpty()) {
+                val cur = qCollat.removeFirst()
+                for (childId in getBioChildIds(cur, snapshot)) {
+                    if (childId == anchorId) continue
+                    val childGen = treeGenById[childId] ?: Int.MAX_VALUE
+                    if (childGen <= maxCollateralGen && seenCollat.add(childId)) {
+                        visible.add(childId)
+                        qCollat.add(childId)
                     }
                 }
             }
@@ -427,7 +519,7 @@ object GenerationBloodlineExplorerEngine {
 
         val treeGenById = GenerationHierarchyEngine.computeGenerations1Based(snapshot.personById.values.toList())
         val anchorTreeGen = treeGenById[resolvedAnchorId] ?: 1
-        val avail = getDirectionAvailability(resolvedAnchorId, snapshot)
+        val avail = getDirectionAvailability(resolvedAnchorId, snapshot, treeGenById)
 
         // Resolve valid direction (auto-fallback if requested direction has no relatives)
         val direction = when {
@@ -568,7 +660,7 @@ object GenerationBloodlineExplorerEngine {
         }
         val hasHighlight = activeDirectedEdges.isNotEmpty()
 
-        // Layout visible nodes in FamilyTreeView-identical row geometry (zero overlaps, bottom-up centered)
+        // Layout visible nodes in FamilyTreeView-identical row geometry (zero overlaps, co-parent proximity, bottom-up centered)
         val canonicalOrder = computeCanonicalBranchOrder(snapshot.personById.values.toList(), treeGenById, snapshot)
         val rowsByGen = TreeMapIntList()
         for (id in visibleIds) {
@@ -580,24 +672,125 @@ object GenerationBloodlineExplorerEngine {
             rowsByGen[g]?.sortBy { canonicalOrder[it] ?: Int.MAX_VALUE }
         }
 
+        // Precompute visible biological children per visible parent for co-parent proximity & barycenter ordering
+        val visChildrenByParent = HashMap<String, List<String>>(visibleIds.size)
+        for (id in visibleIds) {
+            val kids = getBioChildIds(id, snapshot).filter { visibleIds.contains(it) }
+            if (kids.isNotEmpty()) visChildrenByParent[id] = kids
+        }
+
         val posX = HashMap<String, Float>()
         val posY = HashMap<String, Float>()
+        val rowRankById = HashMap<String, Int>(visibleIds.size)
         val maxRowCount = visibleTreeGens.maxOfOrNull { rowsByGen[it]?.size ?: 1 } ?: 1
         val worldW = maxOf(480f, maxRowCount * 116f + 120f)
 
         visibleTreeGens.forEachIndexed { rowIdx, g ->
             val y = TOP_Y_DP + rowIdx * ROW_PITCH_Y_DP
             val raw = rowsByGen[g].orEmpty()
-            val ordered = ArrayList<String>(raw.size)
+
+            // Step A: Group explicitly married visible spouses on this row into atomic units (never split ♥ couples!)
+            val rowUnits = ArrayList<MutableList<String>>(raw.size)
             val placed = HashSet<String>()
             for (id in raw) {
                 if (!placed.add(id)) continue
-                ordered.add(id)
                 val sp = getPrimaryVisibleSpouseId(id, visibleIds, treeGenById, snapshot)
                 if (sp != null && raw.contains(sp) && placed.add(sp)) {
-                    ordered.add(sp)
+                    rowUnits.add(mutableListOf(id, sp))
+                } else {
+                    rowUnits.add(mutableListOf(id))
                 }
             }
+
+            // Step B: Parent-Order Barycenter Sort on child rows (rowIdx > 0) so every child unit sits
+            // in the exact left-to-right order of its visible biological parents on upper rows!
+            if (rowIdx > 0 && rowUnits.size > 1) {
+                rowUnits.sortWith(
+                    compareBy<MutableList<String>>(
+                        { u ->
+                            val ranks = u.flatMap { uid ->
+                                getBioParentIds(uid, snapshot)
+                                    .filter { visibleIds.contains(it) }
+                                    .mapNotNull { rowRankById[it] }
+                            }
+                            if (ranks.isNotEmpty()) ranks.average() else Double.MAX_VALUE
+                        },
+                        { u -> u.minOfOrNull { canonicalOrder[it] ?: Int.MAX_VALUE } ?: Int.MAX_VALUE }
+                    )
+                )
+            }
+
+            // Step C: Same-Row Unmarried/Prohibited Co-Parent Adjacency — pull co-parents who share a visible
+            // child (e.g., Grace + Juan -> Nozel; Tomas + Luna -> Darius) immediately side-by-side so no
+            // unrelated sibling (like Carmella) is ever trapped between them and zero parent trunks cross!
+            if (rowUnits.size > 1) {
+                val movedIds = HashSet<String>()
+                var changed = true
+                var passGuard = 0
+                while (changed && passGuard < rowUnits.size * 2) {
+                    changed = false
+                    passGuard++
+                    outer@ for (i in rowUnits.indices) {
+                        val uA = rowUnits[i]
+                        if (uA.size != 1) continue // Only move single-person units (never disturb married ♥ couples)
+                        val idA = uA.first()
+                        if (idA in movedIds) continue
+                        val kidsA = visChildrenByParent[idA].orEmpty()
+                        if (kidsA.isEmpty()) continue
+                        // Find another unit on this same row that shares at least one visible biological child with idA
+                        var partnerUnitIdx = -1
+                        var partnerMemberId: String? = null
+                        var bestSharedCount = 0
+                        for (j in rowUnits.indices) {
+                            if (j == i) continue
+                            for (mId in rowUnits[j]) {
+                                val sharedCount = kidsA.count { kid ->
+                                    getBioParentIds(kid, snapshot).contains(mId)
+                                }
+                                if (sharedCount > bestSharedCount) {
+                                    bestSharedCount = sharedCount
+                                    partnerUnitIdx = j
+                                    partnerMemberId = mId
+                                }
+                            }
+                        }
+                        if (partnerUnitIdx < 0 || partnerMemberId == null) continue
+                        val partnerKidsCount = visChildrenByParent[partnerMemberId].orEmpty().size
+                        val isAlreadyAdjacent = kotlin.math.abs(i - partnerUnitIdx) == 1
+                        val partnerUnit = rowUnits[partnerUnitIdx]
+                        // Decide preferred side of partnerUnit:
+                        // - If partnerUnit is a married couple [L, R], attach on partnerMemberId's outer edge (LEFT if L, RIGHT if R)
+                        // - If idA is a root/unmarried co-parent with fewer kids than partner (e.g., Grace beside Juan),
+                        //   place LEFT of partner (1-to-1 parity with Interactive Tree: Grace — Juan ♥ Maria)!
+                        // - If both are siblings on a child row (e.g., Tomas & Luna), pull the later one adjacent on RIGHT of the earlier one!
+                        val preferLeftOfPartner = when {
+                            partnerUnit.size == 2 -> partnerUnit.first() == partnerMemberId
+                            rowIdx == 0 && kidsA.size < partnerKidsCount -> true
+                            rowIdx == 0 && kidsA.size == partnerKidsCount -> i < partnerUnitIdx
+                            else -> i < partnerUnitIdx
+                        }
+                        val desiredAdj = if (preferLeftOfPartner) partnerUnitIdx - 1 else partnerUnitIdx + 1
+                        if (isAlreadyAdjacent && ((preferLeftOfPartner && i == partnerUnitIdx - 1) || (!preferLeftOfPartner && i == partnerUnitIdx + 1))) {
+                            movedIds.add(idA)
+                            continue
+                        }
+                        // Only move idA if idA has fewer or equal children than partner (keep the main trunk anchored!)
+                        if (kidsA.size <= partnerKidsCount) {
+                            val removed = rowUnits.removeAt(i)
+                            val newPartnerIdx = rowUnits.indexOf(partnerUnit)
+                            val insertIdx = if (preferLeftOfPartner) newPartnerIdx else newPartnerIdx + 1
+                            rowUnits.add(insertIdx.coerceIn(0, rowUnits.size), removed)
+                            movedIds.add(idA)
+                            changed = true
+                            break@outer
+                        }
+                    }
+                }
+            }
+
+            val ordered = ArrayList<String>(raw.size)
+            for (u in rowUnits) ordered.addAll(u)
+            ordered.forEachIndexed { idx, id -> rowRankById[id] = idx }
 
             var curX = 0f
             val rawXs = HashMap<String, Float>(ordered.size)
@@ -617,7 +810,8 @@ object GenerationBloodlineExplorerEngine {
             }
         }
 
-        // Bottom-up parent-couple centering directly over their visible children (preserving order + min gap!)
+        // Bottom-up parent-couple centering directly over their visible children (preserving order + min gap
+        // AND keeping adjacent sole-child co-parents like Grace beside Juan or Luna beside Tomas within crisp ══ reach!)
         for (rowIdx in (visibleTreeGens.size - 2) downTo 0) {
             val g = visibleTreeGens[rowIdx]
             val rowIds = visibleIds.filter { (treeGenById[it] ?: 1) == g }.sortedBy { posX[it] ?: 0f }
@@ -648,6 +842,31 @@ object GenerationBloodlineExplorerEngine {
                 if (visKids.isNotEmpty()) {
                     desiredCenters[idx] = visKids.map { posX[it] ?: 0f }.average().toFloat()
                     hasKids[idx] = true
+                }
+            }
+
+            // Keep an adjacent solo co-parent (e.g., Grace beside Juan, or Luna beside Tomas) docked cleanly
+            // at SIBLING_SPACING_DP when ALL of its visible children are shared with the adjacent unit!
+            for (idx in units.indices) {
+                val u = units[idx]
+                if (u.size != 1 || !hasKids[idx]) continue
+                val uid = u.first()
+                val myKids = visChildrenByParent[uid].orEmpty()
+                if (myKids.isEmpty()) continue
+                val rightAdj = if (idx + 1 < units.size) units[idx + 1] else null
+                val leftAdj = if (idx - 1 >= 0) units[idx - 1] else null
+                val sharesAllWithRight = rightAdj != null && hasKids[idx + 1] &&
+                    myKids.all { k -> getBioParentIds(k, snapshot).any { it in rightAdj } } &&
+                    rightAdj.flatMap { visChildrenByParent[it].orEmpty() }.distinct().size > myKids.size
+                val sharesAllWithLeft = leftAdj != null && hasKids[idx - 1] &&
+                    myKids.all { k -> getBioParentIds(k, snapshot).any { it in leftAdj } } &&
+                    leftAdj.flatMap { visChildrenByParent[it].orEmpty() }.distinct().size > myKids.size
+                if (sharesAllWithRight) {
+                    val rightEdge = if (rightAdj!!.size == 2) desiredCenters[idx + 1] - SPOUSE_SPACING_DP / 2f else desiredCenters[idx + 1]
+                    desiredCenters[idx] = rightEdge - SIBLING_SPACING_DP
+                } else if (sharesAllWithLeft) {
+                    val leftEdge = if (leftAdj!!.size == 2) desiredCenters[idx - 1] + SPOUSE_SPACING_DP / 2f else desiredCenters[idx - 1]
+                    desiredCenters[idx] = leftEdge + SIBLING_SPACING_DP
                 }
             }
 
@@ -704,7 +923,9 @@ object GenerationBloodlineExplorerEngine {
                     u.any { pid -> parents.contains(pid) }
                 }
                 if (hasVisKidsBelow) continue
-                val shouldSnapToClosestParent = primaryPerson?.isVerifiedConsanguineousBirth == true || units.size == 1
+                val isActiveProhibited = primaryPerson != null &&
+                    FamilyLinkValidator.isActivelyProhibitedBirth(primaryPerson, snapshot.personById, snapshot)
+                val shouldSnapToClosestParent = isActiveProhibited || units.size == 1
                 if (!shouldSnapToClosestParent) continue
 
                 val visParents = getBioParentIds(primaryId, snapshot).filter { visibleIds.contains(it) }
@@ -739,14 +960,25 @@ object GenerationBloodlineExplorerEngine {
             }
         }
 
-        // Build Official NSGC Consanguineous Unions (Double Parallel Solid Red Line ══)
+        // Build Official NSGC Consanguineous / Prohibited Unions (Double Parallel Solid Red Line ══)
         val consanguineousUnions = ArrayList<GenerationConsangUnion>()
         val consangBadgeById = HashMap<String, String>()
+        val activeProhibitedIds = HashSet<String>()
+        val prohibitedBadgePairCache = HashMap<String, String>()
         for (id in visibleIds) {
             val p = snapshot.personById[id] ?: continue
-            if (!p.isVerifiedConsanguineousBirth) continue
-            val badge = FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(p, snapshot.personById, snapshot)
-                ?: "PEDIGREE COLLAPSE"
+            val fBio = p.effectiveBiologicalFatherId()?.trim().orEmpty()
+            val mBio = p.effectiveBiologicalMotherId()?.trim().orEmpty()
+            if (fBio.isEmpty() || mBio.isEmpty() || FamilyLinkValidator.isSameId(fBio, mBio)) continue
+            val pairKey = if (fBio.lowercase() <= mBio.lowercase()) {
+                "${fBio.lowercase()}|${mBio.lowercase()}"
+            } else {
+                "${mBio.lowercase()}|${fBio.lowercase()}"
+            }
+            val badge = prohibitedBadgePairCache.getOrPut(pairKey) {
+                FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(p, snapshot.personById, snapshot).orEmpty()
+            }.takeIf { it.isNotEmpty() } ?: continue
+            activeProhibitedIds.add(id)
             consangBadgeById[id] = badge
             val visParents = getBioParentIds(id, snapshot).filter { visibleIds.contains(it) }
             if (visParents.size >= 2) {
@@ -854,7 +1086,7 @@ object GenerationBloodlineExplorerEngine {
                     val ck = "D:${if (uId < sp) "$uId+$sp" else "$sp+$uId"}->$vId"
                     if (!renderedCoupleStems.add(ck)) continue
                 }
-                val isConsangChild = snapshot.personById[vId]?.isVerifiedConsanguineousBirth == true
+                val isConsangChild = vId in activeProhibitedIds
                 animatedEdges.add(
                     GenerationAnimatedEdge(
                         uId = uId,
@@ -868,7 +1100,7 @@ object GenerationBloodlineExplorerEngine {
                     )
                 )
             } else {
-                val isConsangChild = snapshot.personById[uId]?.isVerifiedConsanguineousBirth == true
+                val isConsangChild = uId in activeProhibitedIds
                 val sp = getPrimaryVisibleSpouseId(vId, visibleIds, treeGenById, snapshot)
                 val uParents = getBioParentIds(uId, snapshot)
                 val spouseIsCoParentOfChild = !isConsangChild && sp != null && uParents.contains(sp)
@@ -944,7 +1176,7 @@ object GenerationBloodlineExplorerEngine {
                 isActive = isHit,
                 isNewlyUnlocked = isNew,
                 isCoParentSpouse = isCoParent,
-                isVerifiedConsanguineousBirth = p.isVerifiedConsanguineousBirth,
+                isVerifiedConsanguineousBirth = id in activeProhibitedIds,
                 prohibitedBadgeText = consangBadgeById[id],
                 brokenLinkTag = brokenLinkTagByNodeId[id]
             )
@@ -966,7 +1198,11 @@ object GenerationBloodlineExplorerEngine {
         }
 
         val secondGenHint = if (direction == TraceDirection.ASCENDANTS && selectedGenDepth == 2 && avail.maxUpDepth >= 3) {
-            "Showing parents & siblings connected through your parents. Tap 3rd Gen to climb to grandparents and include aunts, uncles, and 1st cousins."
+            if (avail.directMaxUpDepth >= 3) {
+                "Showing parents & siblings connected through your parents. Tap 3rd Gen to climb to grandparents and include aunts, uncles, and 1st cousins."
+            } else {
+                "Showing parents & siblings connected through your parents. Tap 3rd Gen to follow your siblings' branches to nieces, nephews, and grandnephews."
+            }
         } else null
 
         return GenerationExplorerState(

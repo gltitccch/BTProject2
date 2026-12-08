@@ -610,10 +610,10 @@ class FirestoreHelper {
                         isLiving = updated.isLiving,
                         isPrivate = if (isFullProfileUpdate) updated.isPrivate else existing.isPrivate,
                         spouseId = if (updated.spouseId != null || updated.firstName.isNotEmpty() || updated.maritalStatus == "Single") updated.spouseId else existing.spouseId,
-                        formerSpouseIds = if (isFullProfileUpdate || updated.formerSpouseIds.isNotEmpty()) updated.formerSpouseIds else existing.formerSpouseIds,
-                        marriageRecords = if (isFullProfileUpdate || updated.marriageRecords.isNotEmpty()) updated.marriageRecords else existing.marriageRecords,
+                        formerSpouseIds = if (isFullProfileUpdate || updated.formerSpouseIds.isNotEmpty() || (updated.spouseId == null && updated.maritalStatus.equals("Single", ignoreCase = true))) updated.formerSpouseIds else existing.formerSpouseIds,
+                        marriageRecords = if (isFullProfileUpdate || updated.marriageRecords.isNotEmpty() || (updated.spouseId == null && updated.maritalStatus.equals("Single", ignoreCase = true))) updated.marriageRecords else existing.marriageRecords,
                         maritalStatus = if (updated.maritalStatus.isNotEmpty()) updated.maritalStatus else existing.maritalStatus,
-                        marriageDate = if (isFullProfileUpdate || updated.marriageDate.isNotEmpty()) updated.marriageDate else existing.marriageDate,
+                        marriageDate = if (isFullProfileUpdate || updated.marriageDate.isNotEmpty() || (updated.spouseId == null && updated.maritalStatus.equals("Single", ignoreCase = true))) updated.marriageDate else existing.marriageDate,
                         fatherId = if (updated.fatherId != null || updated.firstName.isNotEmpty()) updated.fatherId else existing.fatherId,
                         fatherRelationshipType = if (updated.fatherRelationshipType.isNotEmpty()) updated.fatherRelationshipType else existing.fatherRelationshipType,
                         motherId = if (updated.motherId != null || updated.firstName.isNotEmpty()) updated.motherId else existing.motherId,
@@ -1366,7 +1366,7 @@ class FirestoreHelper {
             val targetOwnerName = (data["targetOwnerName"] as? String) ?: "Owner"
             val status = (data["status"] as? String) ?: ClanMergeRequest.STATUS_PENDING
             val createdAt = (data["createdAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
-            val expiresAt = (data["expiresAt"] as? Number)?.toLong() ?: (createdAt + ClanMergeRequest.DEFAULT_EXPIRY_MILLIS)
+            val expiresAt = (data["expiresAt"] as? Number)?.toLong() ?: ClanMergeRequest.NO_EXPIRY
             val updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: createdAt
             val createdMasterTreeId = (data["createdMasterTreeId"] as? String) ?: ""
 
@@ -1564,6 +1564,7 @@ class FirestoreHelper {
                 }
                 touchTreeUpdatedAt(personWithId.treeId)
                 CentralTreeSynchronizer.getInstance().notifyMemberAdded(personWithId, sourceScreen = "AddMember")
+                reconcileTreeConsanguineousBirthFlags(personWithId.treeId, sourceScreen = "AddMember")
                 if (!personWithId.spouseId.isNullOrBlank()) {
                     updateSpouse(
                         personWithId.id,
@@ -1611,6 +1612,67 @@ class FirestoreHelper {
         db.collection("trees").document(treeId)
             .update("memberCount", liveCount)
             .addOnFailureListener { /* Ignore if tree doc is virtual or user lacks write access */ }
+    }
+
+    /**
+     * Real-Time Pedigree Collapse & Prohibited Co-Parent Auto-Updater:
+     * Recomputes `isVerifiedConsanguineousBirth` across all members in [treeId] whenever an ancestor,
+     * parent, spouse, adoptive link, deletion, or Fix Wizard repair changes blood or legal co-parent
+     * status — turning stale flags OFF (e.g., unlinking Lorna from Carmella) and turning newly
+     * prohibited flags ON (e.g., linking Lorna under Carmella or Grace under Juan) in real time.
+     */
+    fun reconcileTreeConsanguineousBirthFlags(
+        treeId: String?,
+        sourceScreen: String = "consanguinityAutoUpdater"
+    ) {
+        val cleanTreeId = treeId?.trim()?.ifBlank { null }
+        val members = getCachedPersons(cleanTreeId).orEmpty()
+        if (members.isEmpty()) return
+        val changes = com.example.btproject2.engine.FamilyLinkValidator
+            .computeConsanguineousBirthReconciliations(members)
+        if (changes.isEmpty()) return
+
+        val baseNow = System.currentTimeMillis()
+        val updatedPairs = changes.map { rec ->
+            val ts = maxOf(baseNow, rec.child.updatedAt + 1L)
+            val nextChild = rec.child.copy(
+                isVerifiedConsanguineousBirth = rec.shouldBeVerifiedConsanguineous,
+                consanguineousParentageNote = rec.note,
+                updatedAt = ts
+            )
+            updatePersonInCache(nextChild, allowBlankOverwrite = true)
+            rec.child to nextChild
+        }
+
+        val writeOps = updatedPairs.map { (_, nextChild) ->
+            val ref = db.collection("persons").document(nextChild.id)
+            val fields = mapOf(
+                "isVerifiedConsanguineousBirth" to nextChild.isVerifiedConsanguineousBirth,
+                "consanguineousParentageNote" to nextChild.consanguineousParentageNote,
+                "updatedAt" to nextChild.updatedAt
+            )
+            val op: (com.google.firebase.firestore.WriteBatch) -> Unit = { batch ->
+                batch.set(ref, fields, SetOptions.merge())
+            }
+            op
+        }
+
+        updatedPairs.forEach { (prevChild, nextChild) ->
+            CentralTreeSynchronizer.getInstance().notifyProfileEdited(
+                updatedPerson = nextChild,
+                previousPerson = prevChild,
+                sourceScreen = sourceScreen
+            )
+        }
+
+        commitBatchedWrites(
+            writeActions = writeOps,
+            chunkSize = 400,
+            onSuccess = {
+                if (!cleanTreeId.isNullOrBlank()) touchTreeUpdatedAt(cleanTreeId, baseNow)
+            },
+            onFailure = { /* Live validator fallback keeps UI accurate until next write */ }
+        )
     }
 
     /**
@@ -2062,6 +2124,7 @@ class FirestoreHelper {
                     sourceScreen = "updateParents"
                 )
             }
+            reconcileTreeConsanguineousBirthFlags(updated.treeId, sourceScreen = "updateParents")
             onSuccess()
         }.addOnFailureListener {
             if (previousInCache != null) {
@@ -2377,6 +2440,7 @@ class FirestoreHelper {
                     sourceScreen = sourceScreen
                 )
             }
+            reconcileTreeConsanguineousBirthFlags(updated.treeId, sourceScreen = sourceScreen)
             onSuccess()
         }.addOnFailureListener {
             if (existing != null) {
@@ -2626,6 +2690,7 @@ class FirestoreHelper {
                 updatePersonInCache(personToSave, allowBlankOverwrite = true)
                 touchTreeUpdatedAt(personToSave.treeId, now)
                 CentralTreeSynchronizer.getInstance().notifyProfileEdited(personToSave, sourceScreen = "updatePerson")
+                reconcileTreeConsanguineousBirthFlags(personToSave.treeId, sourceScreen = "updatePerson")
 
                 plan.partnerStatusUpdate?.let { (partner, status) ->
                     val updatedPartner = partner.copy(maritalStatus = status, updatedAt = now)
@@ -3437,6 +3502,7 @@ class FirestoreHelper {
                     extraAffectedRelatives = exRelatives,
                     sourceScreen = "updateSpouse"
                 )
+                reconcileTreeConsanguineousBirthFlags(pA.treeId, sourceScreen = "updateSpouse")
                 onSuccess()
             }.addOnFailureListener { err ->
                 onFailure(err)
@@ -3563,6 +3629,7 @@ class FirestoreHelper {
                     extraAffectedRelatives = exRelatives,
                     sourceScreen = "updateSpouse"
                 )
+                reconcileTreeConsanguineousBirthFlags(pA.treeId, sourceScreen = "updateSpouse")
                 onSuccess()
             }.addOnFailureListener { err ->
                 onFailure(err)
@@ -3759,6 +3826,7 @@ class FirestoreHelper {
                 isRemoval = (trimmedAdoptId == null),
                 sourceScreen = sourceScreen
             )
+            reconcileTreeConsanguineousBirthFlags(updated.treeId, sourceScreen = sourceScreen)
             onSuccess()
         }.addOnFailureListener {
             onFailure(it)
@@ -3970,6 +4038,7 @@ class FirestoreHelper {
                     sourceScreen = sourceScreen
                 )
             }
+            reconcileTreeConsanguineousBirthFlags(updatedChild.treeId, sourceScreen = sourceScreen)
             onSuccess(updatedChild)
         }.addOnFailureListener { err ->
             onFailure(err)
@@ -4424,6 +4493,7 @@ class FirestoreHelper {
                                                 affectedRelatives = affectedSet,
                                                 sourceScreen = "deletePerson"
                                             )
+                                            reconcileTreeConsanguineousBirthFlags(targetTreeId, sourceScreen = "deletePerson")
                                             onSuccess()
                                         },
                                         onFailure = { err -> onFailure(err) }
@@ -5557,7 +5627,7 @@ class FirestoreHelper {
                     targetOwnerName = targetTree.ownerName.ifBlank { previousRequest.targetOwnerName },
                     status = ClanMergeRequest.STATUS_PENDING,
                     createdAt = System.currentTimeMillis(),
-                    expiresAt = System.currentTimeMillis() + ClanMergeRequest.DEFAULT_EXPIRY_MILLIS,
+                    expiresAt = ClanMergeRequest.NO_EXPIRY,
                     updatedAt = System.currentTimeMillis(),
                     createdMasterTreeId = ""
                 )
@@ -5667,6 +5737,9 @@ class FirestoreHelper {
                 "status" to newStatus,
                 "updatedAt" to System.currentTimeMillis()
             )
+            if (newStatus == ClanMergeRequest.STATUS_APPROVED) {
+                updates["expiresAt"] = ClanMergeRequest.NO_EXPIRY
+            }
             if (effectiveTreeId.isNotBlank()) {
                 updates["createdMasterTreeId"] = effectiveTreeId
             }
@@ -7064,55 +7137,66 @@ class FirestoreHelper {
             clanTree.bridgePersonBId.isNotBlank()
 
         if (hasExactBridgeAnchors) {
-            fetchTreePersonsOnce(clanTree.sourceTree1Id, onSuccess = { src1Members ->
-                fetchTreePersonsOnce(clanTree.sourceTree2Id, onSuccess = { src2Members ->
-                    if (src1Members.isEmpty() || src2Members.isEmpty()) {
-                        onSuccess(clanTree, 0)
-                        return@fetchTreePersonsOnce
-                    }
-                    val mode = try {
-                        com.example.btproject2.engine.MergeBridgeValidator.BridgeMode.valueOf(clanTree.bridgeMode)
-                    } catch (_: Exception) {
-                        com.example.btproject2.engine.MergeBridgeValidator.BridgeMode.SPOUSAL_UNION
-                    }
-                    val engine = com.example.btproject2.engine.MergeSimulationEngine()
-                    val cfg = com.example.btproject2.engine.MergeSimulationEngine.BridgeConfig(
-                        mode = mode,
-                        personAId = clanTree.bridgePersonAId,
-                        personBId = clanTree.bridgePersonBId,
-                        masterTreeId = clanTree.id,
-                        currentUserId = clanTree.ownerId,
-                        parentIsTreeB = clanTree.bridgeParentIsTreeB,
-                        isAdoptiveParent = clanTree.bridgeParentIsAdoptive,
-                        allowPedigreeCollapseConfirmed = clanTree.bridgeAllowPedigreeCollapse,
-                        sourceTreeAId = clanTree.sourceTree1Id,
-                        sourceTreeBId = clanTree.sourceTree2Id
-                    )
-                    Thread {
-                        val simResult = engine.simulate(src1Members, src2Members, cfg)
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            if (!simResult.isSafe) {
-                                onFailure(IllegalStateException(simResult.blockReason ?: "Auto-sync skipped due to conflict"))
-                                return@post
-                            }
-                            val nowTs = System.currentTimeMillis()
-                            val delta = simResult.simulatedMembers.size - clanTree.memberCount
-                            val updatedClan = clanTree.copy(
-                                memberCount = simResult.simulatedMembers.size,
-                                memberQuota = maxOf(clanTree.effectiveQuota, simResult.simulatedMembers.size + 50, 250),
-                                bridgeDescription = simResult.bridgeDescription.ifBlank { clanTree.bridgeDescription },
-                                originalBridges = listOfNotNull(simResult.createdBridgeRecord),
-                                lastSyncedAt = nowTs,
-                                updatedAt = nowTs
-                            )
-                            replaceClanMembersAndMetadata(
-                                clanTree = updatedClan,
-                                updatedMembers = simResult.simulatedMembers,
-                                onSuccess = { saved -> onSuccess(saved, delta) },
-                                onFailure = onFailure
-                            )
+            fetchTreePersonsOnce(clanTree.id, onSuccess = { existingClanMembers ->
+                fetchTreePersonsOnce(clanTree.sourceTree1Id, onSuccess = { src1Members ->
+                    fetchTreePersonsOnce(clanTree.sourceTree2Id, onSuccess = { src2Members ->
+                        if (src1Members.isEmpty() || src2Members.isEmpty()) {
+                            onSuccess(clanTree, 0)
+                            return@fetchTreePersonsOnce
                         }
-                    }.start()
+                        val mode = try {
+                            com.example.btproject2.engine.MergeBridgeValidator.BridgeMode.valueOf(clanTree.bridgeMode)
+                        } catch (_: Exception) {
+                            com.example.btproject2.engine.MergeBridgeValidator.BridgeMode.SPOUSAL_UNION
+                        }
+                        val engine = com.example.btproject2.engine.MergeSimulationEngine()
+                        val cfg = com.example.btproject2.engine.MergeSimulationEngine.BridgeConfig(
+                            mode = mode,
+                            personAId = clanTree.bridgePersonAId,
+                            personBId = clanTree.bridgePersonBId,
+                            masterTreeId = clanTree.id,
+                            currentUserId = clanTree.ownerId,
+                            parentIsTreeB = clanTree.bridgeParentIsTreeB,
+                            isAdoptiveParent = clanTree.bridgeParentIsAdoptive,
+                            allowPedigreeCollapseConfirmed = clanTree.bridgeAllowPedigreeCollapse,
+                            sourceTreeAId = clanTree.sourceTree1Id,
+                            sourceTreeBId = clanTree.sourceTree2Id
+                        )
+                        Thread {
+                            val simResult = engine.simulate(src1Members, src2Members, cfg)
+                            val preserved = if (simResult.isSafe) {
+                                engine.reconcileResyncPreservingClanNativeMembers(
+                                    simulatedMembers = simResult.simulatedMembers,
+                                    existingClanMembers = existingClanMembers,
+                                    createdBridgeRecord = simResult.createdBridgeRecord,
+                                    masterTreeId = clanTree.id,
+                                    sourceTreeIds = sourceIds.toSet()
+                                )
+                            } else null
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                if (!simResult.isSafe || preserved == null) {
+                                    onFailure(IllegalStateException(simResult.blockReason ?: "Auto-sync skipped due to conflict"))
+                                    return@post
+                                }
+                                val nowTs = System.currentTimeMillis()
+                                val delta = preserved.mergedMembers.size - clanTree.memberCount
+                                val updatedClan = clanTree.copy(
+                                    memberCount = preserved.mergedMembers.size,
+                                    memberQuota = maxOf(clanTree.effectiveQuota, preserved.mergedMembers.size + 50, 250),
+                                    bridgeDescription = simResult.bridgeDescription.ifBlank { clanTree.bridgeDescription },
+                                    originalBridges = listOfNotNull(preserved.updatedBridgeRecord),
+                                    lastSyncedAt = nowTs,
+                                    updatedAt = nowTs
+                                )
+                                replaceClanMembersAndMetadata(
+                                    clanTree = updatedClan,
+                                    updatedMembers = preserved.mergedMembers,
+                                    onSuccess = { saved -> onSuccess(saved, delta) },
+                                    onFailure = onFailure
+                                )
+                            }
+                        }.start()
+                    }, onFailure = onFailure)
                 }, onFailure = onFailure)
             }, onFailure = onFailure)
             return
@@ -10169,32 +10253,59 @@ class FirestoreHelper {
                                 it.isNotBlank() && !com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, person.id)
                             }
                         }
+                        val cleanedRecords = if (targetSpouseId.isNotBlank()) {
+                            person.marriageRecords.filterNot {
+                                com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, targetSpouseId)
+                            }
+                        } else {
+                            person.marriageRecords.filterNot {
+                                com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, person.id)
+                            }
+                        }
                         updates["formerSpouseIds"] = cleanedFormer
-                        updatedPerson = updatedPerson.copy(formerSpouseIds = cleanedFormer)
+                        updates["marriageRecords"] = cleanedRecords
+                        updatedPerson = updatedPerson.copy(
+                            formerSpouseIds = cleanedFormer,
+                            marriageRecords = cleanedRecords
+                        )
                     }
                     "spouseId" -> {
                         val targetSpouseId = conflict.relatedPersonId.ifBlank { person.spouseId.orEmpty() }
                         val oldSpouse = allPersons.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, targetSpouseId) }
                         val cleanedFormer = person.formerSpouseIds.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, targetSpouseId) }
+                        val cleanedRecords = person.marriageRecords.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, targetSpouseId) }
                         val newActiveSpouseId = if (com.example.btproject2.engine.FamilyLinkValidator.isSameId(person.spouseId, targetSpouseId)) null else person.spouseId
                         val newMaritalStatus = if (newActiveSpouseId == null) "Single" else person.maritalStatus
+                        val newMarriageDate = if (newActiveSpouseId == null) "" else person.marriageDate
                         updates["spouseId"] = newActiveSpouseId
                         updates["formerSpouseIds"] = cleanedFormer
+                        updates["marriageRecords"] = cleanedRecords
                         updates["maritalStatus"] = newMaritalStatus
+                        updates["marriageDate"] = newMarriageDate
                         updatedPerson = updatedPerson.copy(
                             spouseId = newActiveSpouseId,
                             formerSpouseIds = cleanedFormer,
-                            maritalStatus = newMaritalStatus
+                            marriageRecords = cleanedRecords,
+                            maritalStatus = newMaritalStatus,
+                            marriageDate = newMarriageDate
                         )
 
-                        if (oldSpouse != null && oldSpouse.hasSpouseId(person.id)) {
+                        val otherHasAnyMaritalLink = oldSpouse != null && (
+                            oldSpouse.hasSpouseId(person.id) ||
+                                oldSpouse.marriageRecords.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, person.id) }
+                            )
+                        if (otherHasAnyMaritalLink && oldSpouse != null) {
                             val cleanedOtherFormer = oldSpouse.formerSpouseIds.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, person.id) }
+                            val cleanedOtherRecords = oldSpouse.marriageRecords.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, person.id) }
                             val newOtherSpouseId = if (com.example.btproject2.engine.FamilyLinkValidator.isSameId(oldSpouse.spouseId, person.id)) null else oldSpouse.spouseId
                             val newOtherStatus = if (newOtherSpouseId == null) "Single" else oldSpouse.maritalStatus
+                            val newOtherMarriageDate = if (newOtherSpouseId == null) "" else oldSpouse.marriageDate
                             val updatedSpouse = oldSpouse.copy(
                                 spouseId = newOtherSpouseId,
                                 formerSpouseIds = cleanedOtherFormer,
+                                marriageRecords = cleanedOtherRecords,
                                 maritalStatus = newOtherStatus,
+                                marriageDate = newOtherMarriageDate,
                                 updatedAt = now
                             )
                             updatePersonInCache(updatedSpouse)
@@ -10202,7 +10313,9 @@ class FirestoreHelper {
                                 .set(mapOf(
                                     "spouseId" to newOtherSpouseId,
                                     "formerSpouseIds" to cleanedOtherFormer,
+                                    "marriageRecords" to cleanedOtherRecords,
                                     "maritalStatus" to newOtherStatus,
+                                    "marriageDate" to newOtherMarriageDate,
                                     "updatedAt" to now
                                 ), SetOptions.merge())
                                 .addOnSuccessListener {
@@ -10237,6 +10350,7 @@ class FirestoreHelper {
                     previousPerson = person,
                     sourceScreen = "GuidedFamilyHelper"
                 )
+                reconcileTreeConsanguineousBirthFlags(updatedPerson.treeId, sourceScreen = "GuidedFamilyHelper")
                 onSuccess(updatedPerson)
             }
             .addOnFailureListener { err ->
@@ -10320,8 +10434,11 @@ class FirestoreHelper {
                         modifiedPersons[spouse.id] = (personById[spouse.id] ?: spouse) to updatedSpouse
                         repairedCount++
                     } else {
-                        queueDocUpdate(current.id, mapOf("spouseId" to null, "maritalStatus" to "Single", "marriageDate" to ""))
-                        val updated = current.copy(spouseId = null, maritalStatus = "Single", marriageDate = "", updatedAt = now)
+                        val cleanedRecs = current.marriageRecords.filterNot {
+                            com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, conflict.relatedPersonId)
+                        }
+                        queueDocUpdate(current.id, mapOf("spouseId" to null, "maritalStatus" to "Single", "marriageDate" to "", "marriageRecords" to cleanedRecs))
+                        val updated = current.copy(spouseId = null, maritalStatus = "Single", marriageDate = "", marriageRecords = cleanedRecs, updatedAt = now)
                         modifiedPersons[current.id] = (personById[current.id] ?: current) to updated
                         repairedCount++
                     }
@@ -10373,21 +10490,77 @@ class FirestoreHelper {
                             it.isNotBlank() && !com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, current.id)
                         }
                     }
-                    queueDocUpdate(current.id, mapOf("formerSpouseIds" to cleanedFormer))
-                    val updated = current.copy(formerSpouseIds = cleanedFormer, updatedAt = now)
+                    val cleanedRecs = if (badSpouseId.isNotBlank()) {
+                        current.marriageRecords.filterNot {
+                            com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, badSpouseId)
+                        }
+                    } else {
+                        current.marriageRecords.filterNot {
+                            com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, current.id)
+                        }
+                    }
+                    queueDocUpdate(current.id, mapOf("formerSpouseIds" to cleanedFormer, "marriageRecords" to cleanedRecs))
+                    val updated = current.copy(formerSpouseIds = cleanedFormer, marriageRecords = cleanedRecs, updatedAt = now)
                     modifiedPersons[current.id] = (personById[current.id] ?: current) to updated
                     repairedCount++
                 }
                 conflict.field == "spouseId" -> {
-                    val oldSpouseId = current.spouseId ?: conflict.relatedPersonId
-                    queueDocUpdate(current.id, mapOf("spouseId" to null, "maritalStatus" to "Single", "marriageDate" to ""))
-                    val updated = current.copy(spouseId = null, maritalStatus = "Single", marriageDate = "", updatedAt = now)
+                    val oldSpouseId = conflict.relatedPersonId.ifBlank { current.spouseId.orEmpty() }
+                    val cleanedFormer = if (oldSpouseId.isNotBlank()) {
+                        current.formerSpouseIds.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, oldSpouseId) }
+                    } else current.formerSpouseIds
+                    val cleanedRecs = if (oldSpouseId.isNotBlank()) {
+                        current.marriageRecords.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, oldSpouseId) }
+                    } else current.marriageRecords
+                    queueDocUpdate(
+                        current.id,
+                        mapOf(
+                            "spouseId" to null,
+                            "formerSpouseIds" to cleanedFormer,
+                            "marriageRecords" to cleanedRecs,
+                            "maritalStatus" to "Single",
+                            "marriageDate" to ""
+                        )
+                    )
+                    val updated = current.copy(
+                        spouseId = null,
+                        formerSpouseIds = cleanedFormer,
+                        marriageRecords = cleanedRecs,
+                        maritalStatus = "Single",
+                        marriageDate = "",
+                        updatedAt = now
+                    )
                     modifiedPersons[current.id] = (personById[current.id] ?: current) to updated
                     if (oldSpouseId.isNotBlank()) {
                         val other = modifiedPersons[oldSpouseId]?.second ?: personById[oldSpouseId]
-                        if (other != null && com.example.btproject2.engine.FamilyLinkValidator.isSameId(other.spouseId, current.id)) {
-                            queueDocUpdate(other.id, mapOf("spouseId" to null, "maritalStatus" to "Single", "marriageDate" to ""))
-                            val updatedOther = other.copy(spouseId = null, maritalStatus = "Single", marriageDate = "", updatedAt = now)
+                        val otherLinked = other != null && (
+                            other.hasSpouseId(current.id) ||
+                                other.marriageRecords.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, current.id) }
+                            )
+                        if (otherLinked && other != null) {
+                            val cleanedOtherFormer = other.formerSpouseIds.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, current.id) }
+                            val cleanedOtherRecs = other.marriageRecords.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, current.id) }
+                            val newOtherSpouseId = if (com.example.btproject2.engine.FamilyLinkValidator.isSameId(other.spouseId, current.id)) null else other.spouseId
+                            val newOtherStatus = if (newOtherSpouseId == null) "Single" else other.maritalStatus
+                            val newOtherDate = if (newOtherSpouseId == null) "" else other.marriageDate
+                            queueDocUpdate(
+                                other.id,
+                                mapOf(
+                                    "spouseId" to newOtherSpouseId,
+                                    "formerSpouseIds" to cleanedOtherFormer,
+                                    "marriageRecords" to cleanedOtherRecs,
+                                    "maritalStatus" to newOtherStatus,
+                                    "marriageDate" to newOtherDate
+                                )
+                            )
+                            val updatedOther = other.copy(
+                                spouseId = newOtherSpouseId,
+                                formerSpouseIds = cleanedOtherFormer,
+                                marriageRecords = cleanedOtherRecs,
+                                maritalStatus = newOtherStatus,
+                                marriageDate = newOtherDate,
+                                updatedAt = now
+                            )
                             modifiedPersons[other.id] = (personById[other.id] ?: other) to updatedOther
                         }
                     }
@@ -10429,6 +10602,8 @@ class FirestoreHelper {
                         sourceScreen = "GuidedFamilyHelperBatch"
                     )
                 }
+                val batchTreeId = modifiedPersons.values.firstOrNull()?.second?.treeId
+                reconcileTreeConsanguineousBirthFlags(batchTreeId, sourceScreen = "GuidedFamilyHelperBatch")
                 onSuccess(repairedCount)
             },
             onFailure = { err ->

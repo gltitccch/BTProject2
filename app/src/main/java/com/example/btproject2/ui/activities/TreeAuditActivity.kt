@@ -582,7 +582,10 @@ class TreeAuditActivity : AppCompatActivity(), SyncEventListener {
                     allPersons = currentPersons,
                     onSuccess = { updatedPerson ->
                         runOnUiThread {
-                            if (updatedPerson != null) {
+                            val cachedLatest = FirestoreHelper.getCachedPersons(treeId.ifBlank { null })
+                            if (!cachedLatest.isNullOrEmpty()) {
+                                currentPersons = cachedLatest
+                            } else if (updatedPerson != null) {
                                 currentPersons = currentPersons.map { if (it.id == updatedPerson.id) updatedPerson else it }
                             }
                             activeConflicts.removeAt(currentIndex)

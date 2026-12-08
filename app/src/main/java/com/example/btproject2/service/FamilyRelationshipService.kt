@@ -1055,26 +1055,28 @@ class FamilyRelationshipService(
         }
 
         // 6. Co-Parent Compatibility with Child's Existing Other Parent (Biological links check incest/collateral 4th deg & affinity)
+        // Delegates to FamilyLinkValidator.validateCoParents (single source of truth) so biological co-parents
+        // are checked ONLY for Art. 37/38 genealogical/affinity bars and lifespan feasibility — never for bigamy
+        // or prior marriage dates belonging to an unrelated spouse.
         val otherParent = if (isFatherSlot) existingMother else existingFather
         if (isBiological && otherParent != null && !isSameId(otherParent.id, parentId) && !child.isVerifiedConsanguineousBirth) {
-            val coParentCheck = marriageEngine.validateSpouseConnection(parentId, otherParent.id, tree)
-            val relevantFailures = coParentCheck.failedValidations.filter {
-                it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.SELF_MARRIAGE ||
-                it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.LINEAL_CONSANGUINITY ||
-                it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.SIBLING_CONSANGUINITY ||
-                it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.COLLATERAL_CONSANGUINITY_4TH_DEGREE ||
-                it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.STEP_RELATIONSHIP ||
-                it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.AFFINITY_IN_LAW ||
-                it == com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.ADOPTIVE_RELATIONSHIP
-            }
-            if (relevantFailures.isNotEmpty()) {
+            val fatherForCheck = if (isFatherSlot) parent else otherParent
+            val motherForCheck = if (isFatherSlot) otherParent else parent
+            val coParentResult = linkValidator.validateCoParents(
+                father = fatherForCheck,
+                mother = motherForCheck,
+                allPersons = tree.values.toList(),
+                skipDeepTraces = false
+            )
+            if (!coParentResult.isValid) {
+                val firstErr = coParentResult.errors.first()
                 return RelationshipValidationResult(
                     isAllowed = false,
-                    reason = "Cannot register ${parent.firstName} as parent of ${child.firstName}: Prohibited co-parent relationship with child's other parent (${otherParent.firstName}). ${coParentCheck.reason}",
-                    legalBasis = coParentCheck.legalBasis,
-                    relationshipType = "Prohibited Co-Parents (${coParentCheck.relationshipType})",
-                    degree = coParentCheck.degree,
-                    familyPath = coParentCheck.familyPath
+                    reason = "Cannot register ${parent.firstName} as parent of ${child.firstName}: Prohibited co-parent relationship with child's other parent (${otherParent.firstName}). ${firstErr.message}",
+                    legalBasis = firstErr.legalArticle.ifBlank { "Articles 37 & 38, Family Code of the Philippines" },
+                    relationshipType = firstErr.title,
+                    degree = 0,
+                    familyPath = listOf(parent, otherParent)
                 )
             }
         }

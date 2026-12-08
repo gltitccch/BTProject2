@@ -327,6 +327,10 @@ class MemberDetailActivity : AppCompatActivity() {
     private lateinit var layoutBioView: LinearLayout
     private lateinit var layoutBioEdit: LinearLayout
     private lateinit var rowSpouse: LinearLayout
+    private var rowCoParent: View? = null
+    private var tvCoParentLabel: TextView? = null
+    private var tvCoParentName: TextView? = null
+    private var dividerCoParent: View? = null
     private lateinit var rowChildren: LinearLayout
     private lateinit var rowMarriageDate: LinearLayout
     private lateinit var tvStepParentsName: TextView
@@ -463,6 +467,10 @@ class MemberDetailActivity : AppCompatActivity() {
         layoutBioView       = findViewById(R.id.layoutBioView)
         layoutBioEdit       = findViewById(R.id.layoutBioEdit)
         rowSpouse           = findViewById(R.id.rowSpouse)
+        rowCoParent         = findViewById(R.id.rowCoParent)
+        tvCoParentLabel     = findViewById(R.id.tvCoParentLabel)
+        tvCoParentName      = findViewById(R.id.tvCoParentName)
+        dividerCoParent     = findViewById(R.id.dividerCoParent)
         rowChildren         = findViewById(R.id.rowChildren)
         rowMarriageDate     = findViewById(R.id.rowMarriageDate)
         btnDeleteMember     = findViewById(R.id.btnDeleteMember)
@@ -951,23 +959,22 @@ class MemberDetailActivity : AppCompatActivity() {
         }
 
         val tvTimelineConflictBadge = findViewById<TextView?>(R.id.tvTimelineConflictBadge)
-        val prohibitedBadgeLabel = if (person.isVerifiedConsanguineousBirth) {
-            com.example.btproject2.engine.FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(
-                person,
-                allMembers.associateBy { it.id }
-            ) ?: "PEDIGREE COLLAPSE"
-        } else null
-        if (person.hasTimelineConflict || person.isVerifiedConsanguineousBirth) {
+        val prohibitedBadgeLabel = com.example.btproject2.engine.FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(
+            person,
+            allMembers.associateBy { it.id }
+        )
+        val isActivelyProhibited = prohibitedBadgeLabel != null
+        if (person.hasTimelineConflict || isActivelyProhibited) {
             tvTimelineConflictBadge?.visibility = View.VISIBLE
             tvTimelineConflictBadge?.text = when {
-                person.hasTimelineConflict && person.isVerifiedConsanguineousBirth ->
+                person.hasTimelineConflict && isActivelyProhibited ->
                     "⚠ Timeline Conflict · Legally Unacceptable ($prohibitedBadgeLabel)"
-                person.isVerifiedConsanguineousBirth ->
+                isActivelyProhibited ->
                     "⚠ Legally Unacceptable · $prohibitedBadgeLabel"
                 else ->
                     "⚠️ Timeline Conflict (> 10 mos after father's death)"
             }
-            if (person.isVerifiedConsanguineousBirth) {
+            if (isActivelyProhibited) {
                 tvTimelineConflictBadge?.setBackgroundResource(R.drawable.bg_live_guard_badge_error)
                 tvTimelineConflictBadge?.setTextColor(ContextCompat.getColor(this, R.color.audit_critical_text))
                 tvTimelineConflictBadge?.isClickable = true
@@ -1087,7 +1094,7 @@ class MemberDetailActivity : AppCompatActivity() {
             val coParentCheck = com.example.btproject2.engine.FamilyLinkValidator.validateCoParents(father, mother, allMembers)
             val fatherDisp = father.standardDisplayName.ifBlank { "${father.firstName} ${father.lastName}" }
             val motherDisp = mother.standardDisplayName.ifBlank { "${mother.firstName} ${mother.lastName}" }
-            if (!coParentCheck.isValid && person.isVerifiedConsanguineousBirth) {
+            if (!coParentCheck.isValid && isActivelyProhibited) {
                 val badge = prohibitedBadgeLabel ?: "PEDIGREE COLLAPSE"
                 val crimsonColor = ContextCompat.getColor(this, R.color.audit_critical_text)
                 tvFatherName.text = "$fatherDisp ($badge · Not Married)"
@@ -1106,33 +1113,44 @@ class MemberDetailActivity : AppCompatActivity() {
             }
         }
 
-        // ── Spouse (Mutual Resolution & Self-Healing) ────────────
-        val allLinkedSpouses = com.example.btproject2.engine.FamilyLinkValidator.findLinkedSpouses(person, allMembers)
-        val spouse = resolvedSpouse ?: allLinkedSpouses.firstOrNull()
+        // ── Spouse (Strictly Explicit Marital Spouses — Never Unmarried Co-Parents) ──
+        val explicitMaritalSpouses = com.example.btproject2.engine.FamilyLinkValidator.findExplicitMaritalSpouses(person, allMembers)
+        val unmarriedCoParents = com.example.btproject2.engine.FamilyLinkValidator.findUnmarriedCoParents(person, allMembers)
+        val spouse = resolvedSpouse?.takeIf {
+            com.example.btproject2.engine.FamilyLinkValidator.isExplicitMaritalPartner(person, it)
+        } ?: explicitMaritalSpouses.firstOrNull()
         if (spouse != null) {
-            tvSpouseName.text = if (allLinkedSpouses.size > 1) {
-                allLinkedSpouses.joinToString(" · ") { sp ->
+            tvSpouseName.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+            tvSpouseName.text = if (explicitMaritalSpouses.size > 1) {
+                explicitMaritalSpouses.joinToString(" · ") { sp ->
                     val isPrimary = com.example.btproject2.engine.FamilyLinkValidator.isSameId(sp.id, person.spouseId)
-                    val tag = if (isPrimary) "" else if (!shouldHideDeceased && (!sp.isLiving || sp.deathDate.isNotBlank())) " (Late)" else " (Former)"
+                    val tag = when {
+                        isPrimary -> ""
+                        !shouldHideDeceased && (!sp.isLiving || sp.deathDate.isNotBlank()) -> " (Late)"
+                        else -> " (Former)"
+                    }
                     val spDisp = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayNameFor(sp, treePrivacy, effectiveRole)
                     "$spDisp$tag"
                 }
             } else {
                 spouse.standardDisplayName.ifBlank { "${spouse.firstName} ${spouse.lastName}" }
             }
-            // Always show marriage date row when a spouse is set
+            // Always show marriage date row when an explicit marital spouse is set
             rowMarriageDate.visibility = View.VISIBLE
             val effectiveMarriageDate = person.marriageDate.ifEmpty { spouse.marriageDate }
             tvMarriageDate.text =
                 if (effectiveMarriageDate.isNotEmpty()) effectiveMarriageDate
                 else "Tap to set date"
 
-            // Self-healing: only fill blank/Single maritalStatus on active spouse link; never revert Annulled, Divorced, Separated, or Widowed!
+            // Safe self-healing: ONLY reciprocate when an active spouseId link actually points to this member
+            // (never resurrect an unlinked marriage or convert an unmarried co-parent into Married!).
             val isHistoricalFormer = person.formerSpouseIds.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, spouse.id) } ||
                 spouse.formerSpouseIds.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, person.id) }
+            val hasActiveSpouseLink = com.example.btproject2.engine.FamilyLinkValidator.isSameId(person.spouseId, spouse.id) ||
+                com.example.btproject2.engine.FamilyLinkValidator.isSameId(spouse.spouseId, person.id)
             val preservedStatuses = setOf("married", "widowed", "separated", "annulled", "divorced")
             val statusNeedsRepair = person.maritalStatus.trim().lowercase() !in preservedStatuses
-            val needsReciprocalRepair = !isHistoricalFormer && (person.spouseId.isNullOrEmpty() ||
+            val needsReciprocalRepair = hasActiveSpouseLink && !isHistoricalFormer && (person.spouseId.isNullOrEmpty() ||
                 !com.example.btproject2.engine.FamilyLinkValidator.isSameId(person.spouseId, spouse.id) ||
                 statusNeedsRepair)
             if (!isViewer && needsReciprocalRepair) {
@@ -1147,8 +1165,49 @@ class MemberDetailActivity : AppCompatActivity() {
                 }
             }
         } else {
-            tvSpouseName.text          = "Tap to select"
+            tvSpouseName.text = "Not documented"
+            tvSpouseName.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
             rowMarriageDate.visibility = View.GONE
+        }
+
+        // ── Separate Unmarried Co-Parent Row (Shown ONLY when unmarried biological co-parent(s) exist) ──
+        if (unmarriedCoParents.isNotEmpty()) {
+            rowCoParent?.visibility = View.VISIBLE
+            dividerCoParent?.visibility = View.VISIBLE
+            tvCoParentLabel?.text = if (unmarriedCoParents.size > 1) "Co-Parents" else "Co-Parent"
+            tvCoParentName?.text = unmarriedCoParents.joinToString(" · ") { cp ->
+                val cpDisp = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayNameFor(cp, treePrivacy, effectiveRole)
+                "$cpDisp (Unmarried)"
+            }
+            rowCoParent?.setOnClickListener {
+                if (unmarriedCoParents.size == 1) {
+                    val target = unmarriedCoParents.first()
+                    startActivity(Intent(this, MemberDetailActivity::class.java).apply {
+                        putExtra("personId", target.id)
+                        if (treeId.isNotBlank()) putExtra("TREE_ID", treeId)
+                    })
+                } else {
+                    val labels = unmarriedCoParents.map { cp ->
+                        val cpDisp = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayNameFor(cp, treePrivacy, effectiveRole)
+                        "$cpDisp (Unmarried)"
+                    }.toTypedArray()
+                    com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
+                        .setTitle("Unmarried Co-Parents")
+                        .setItems(labels) { _, which ->
+                            val target = unmarriedCoParents.getOrNull(which) ?: return@setItems
+                            startActivity(Intent(this, MemberDetailActivity::class.java).apply {
+                                putExtra("personId", target.id)
+                                if (treeId.isNotBlank()) putExtra("TREE_ID", treeId)
+                            })
+                        }
+                        .setNegativeButton("Close", null)
+                        .show()
+                }
+            }
+        } else {
+            rowCoParent?.visibility = View.GONE
+            dividerCoParent?.visibility = View.GONE
+            rowCoParent?.setOnClickListener(null)
         }
 
         // ── Children (live from Firestore) ────────────────────────
@@ -2157,7 +2216,7 @@ class MemberDetailActivity : AppCompatActivity() {
                     KinTraceModalDialog.Builder(this)
                         .setTitle("Legally Unacceptable Union · $tagTitle")
                         .setMessage(msg)
-                        .setPositiveButton("Yes, Record Real Child ($tagTitle)") { _, _ ->
+                        .setPositiveButton("Yes, Record Child") { _, _ ->
                             commitFather(true, "Legally unacceptable union ($relSummary) — biological child confirmed without marriage")
                         }
                         .setNegativeButton("Go Back & Fix Names", null)
@@ -2367,7 +2426,7 @@ class MemberDetailActivity : AppCompatActivity() {
                     KinTraceModalDialog.Builder(this)
                         .setTitle("Legally Unacceptable Union · $tagTitle")
                         .setMessage(msg)
-                        .setPositiveButton("Yes, Record Real Child ($tagTitle)") { _, _ ->
+                        .setPositiveButton("Yes, Record Child") { _, _ ->
                             commitMother(true, "Legally unacceptable union ($relSummary) — biological child confirmed without marriage")
                         }
                         .setNegativeButton("Go Back & Fix Names", null)

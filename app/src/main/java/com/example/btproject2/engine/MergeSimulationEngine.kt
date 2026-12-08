@@ -195,20 +195,164 @@ class MergeSimulationEngine(
         val clonedB = clonedAnchorB
         var siblingSharedFatherId = ""
         var siblingSharedMotherId = ""
+        val foldedSpouseCopyRemap = mutableMapOf<String, String>()
+
+        fun foldRecordedSpouseCopyIntoRealAnchor(
+            copyId: String,
+            realAnchorId: String,
+            partnerAnchorId: String
+        ) {
+            if (copyId.isBlank() || realAnchorId.isBlank() || FamilyLinkValidator.isSameId(copyId, realAnchorId)) return
+            val copyIdx = clonedList.indexOfFirst { FamilyLinkValidator.isSameId(it.id, copyId) }
+            val realIdx = clonedList.indexOfFirst { FamilyLinkValidator.isSameId(it.id, realAnchorId) }
+            if (copyIdx == -1 || realIdx == -1) return
+
+            val copyP = clonedList[copyIdx]
+            val realP = clonedList[realIdx]
+            val copyMarriageToPartner = copyP.marriageRecordFor(partnerAnchorId)
+            val existingRealMarriage = realP.marriageRecordFor(partnerAnchorId)
+            val mergedPartnerMarriage = when {
+                existingRealMarriage != null && copyMarriageToPartner != null -> existingRealMarriage.copy(
+                    status = "Married",
+                    startDate = existingRealMarriage.startDate.ifBlank { copyMarriageToPartner.startDate }
+                )
+                existingRealMarriage != null -> existingRealMarriage.copy(status = "Married")
+                copyMarriageToPartner != null -> copyMarriageToPartner.copy(spouseId = partnerAnchorId, status = "Married")
+                else -> MarriageRecord(spouseId = partnerAnchorId, status = "Married")
+            }
+
+            val mergedDocs = (realP.documents + copyP.documents)
+                .distinctBy { it.id.ifBlank { it.fileUri.ifBlank { it.name } } }
+            val mergedVoice = (realP.voiceCapsules + copyP.voiceCapsules)
+                .distinctBy { it.id }
+            val mergedFormer = (realP.formerSpouseIds + copyP.formerSpouseIds)
+                .filter {
+                    it.isNotBlank() &&
+                        !FamilyLinkValidator.isSameId(it, realP.id) &&
+                        !FamilyLinkValidator.isSameId(it, copyP.id) &&
+                        !FamilyLinkValidator.isSameId(it, partnerAnchorId)
+                }
+                .distinct()
+
+            var updatedReal = realP.copy(
+                middleName = realP.middleName.ifBlank { copyP.middleName },
+                maidenName = realP.maidenName.ifBlank { copyP.maidenName },
+                birthDate = realP.birthDate.ifBlank { copyP.birthDate },
+                birthPlace = realP.birthPlace.ifBlank { copyP.birthPlace },
+                biography = realP.biography.ifBlank { copyP.biography },
+                marriageDate = realP.marriageDate.ifBlank { copyP.marriageDate },
+                photoUri = realP.photoUri.ifBlank { copyP.photoUri },
+                photoBase64 = realP.photoBase64.ifBlank { copyP.photoBase64 },
+                deathDate = realP.deathDate.ifBlank { copyP.deathDate },
+                fatherId = realP.fatherId?.takeIf { it.isNotBlank() } ?: copyP.fatherId,
+                motherId = realP.motherId?.takeIf { it.isNotBlank() } ?: copyP.motherId,
+                adoptiveFatherId = realP.adoptiveFatherId?.takeIf { it.isNotBlank() } ?: copyP.adoptiveFatherId,
+                adoptiveMotherId = realP.adoptiveMotherId?.takeIf { it.isNotBlank() } ?: copyP.adoptiveMotherId,
+                formerSpouseIds = mergedFormer,
+                documents = mergedDocs,
+                voiceCapsules = mergedVoice
+            ).withUpdatedMarriageRecord(mergedPartnerMarriage)
+
+            // Carry over any additional non-partner marriage records from copyP
+            for (extraRec in copyP.marriageRecords) {
+                if (FamilyLinkValidator.isSameId(extraRec.spouseId, partnerAnchorId)) continue
+                if (FamilyLinkValidator.isSameId(extraRec.spouseId, realP.id)) continue
+                if (updatedReal.marriageRecordFor(extraRec.spouseId) == null) {
+                    updatedReal = updatedReal.withUpdatedMarriageRecord(extraRec)
+                }
+            }
+            clonedList[realIdx] = updatedReal
+
+            // Re-point every reference across the cloned graph from copyP.id -> realP.id
+            for (i in clonedList.indices) {
+                if (i == copyIdx) continue
+                val m = clonedList[i]
+                val newFather = if (FamilyLinkValidator.isSameId(m.fatherId, copyP.id)) realP.id else m.fatherId
+                val newMother = if (FamilyLinkValidator.isSameId(m.motherId, copyP.id)) realP.id else m.motherId
+                val newAdoptFather = if (FamilyLinkValidator.isSameId(m.adoptiveFatherId, copyP.id)) realP.id else m.adoptiveFatherId
+                val newAdoptMother = if (FamilyLinkValidator.isSameId(m.adoptiveMotherId, copyP.id)) realP.id else m.adoptiveMotherId
+                val newSpouse = if (FamilyLinkValidator.isSameId(m.spouseId, copyP.id)) {
+                    if (FamilyLinkValidator.isSameId(m.id, realP.id)) m.spouseId else realP.id
+                } else {
+                    m.spouseId
+                }
+                val newFormer = m.formerSpouseIds
+                    .map { fid -> if (FamilyLinkValidator.isSameId(fid, copyP.id)) realP.id else fid }
+                    .filter { fid -> !FamilyLinkValidator.isSameId(fid, m.id) && !FamilyLinkValidator.isSameId(fid, newSpouse) }
+                    .distinct()
+                val newRecords = m.marriageRecords
+                    .map { rec ->
+                        if (FamilyLinkValidator.isSameId(rec.spouseId, copyP.id)) rec.copy(spouseId = realP.id) else rec
+                    }
+                    .filter { rec -> !FamilyLinkValidator.isSameId(rec.spouseId, m.id) }
+                    .distinctBy { it.spouseId.trim().lowercase() }
+
+                if (newFather != m.fatherId || newMother != m.motherId ||
+                    newAdoptFather != m.adoptiveFatherId || newAdoptMother != m.adoptiveMotherId ||
+                    newSpouse != m.spouseId || newFormer != m.formerSpouseIds || newRecords != m.marriageRecords
+                ) {
+                    clonedList[i] = m.copy(
+                        fatherId = newFather,
+                        motherId = newMother,
+                        adoptiveFatherId = newAdoptFather,
+                        adoptiveMotherId = newAdoptMother,
+                        spouseId = newSpouse,
+                        formerSpouseIds = newFormer,
+                        marriageRecords = newRecords
+                    )
+                }
+            }
+
+            clonedList.removeAt(copyIdx)
+            foldedSpouseCopyRemap[copyP.id] = realP.id
+        }
 
         // 3. Apply the requested Bridge in memory
         when (config.mode) {
             MergeBridgeValidator.BridgeMode.SPOUSAL_UNION -> {
-                var linkedA = clonedA.withLinkedSpouse(clonedB.id, "Married")
-                if (linkedA.marriageRecordFor(clonedB.id) == null) {
-                    linkedA = linkedA.withUpdatedMarriageRecord(MarriageRecord(spouseId = clonedB.id, status = "Married"))
+                // Fold recorded cross-tree spouse copies into their real counterparts so 0 duplicate spouse cards remain
+                val copyOfBInTreeA = bridgeValidator.resolveActiveSpouseFromMap(clonedA, clonedMap)
+                    ?.takeIf { candidate ->
+                        !FamilyLinkValidator.isSameId(candidate.id, clonedB.id) &&
+                            bridgeValidator.isSameRecordedCrossTreeSpouseCopy(candidate, clonedB)
+                    }
+                val copyOfAInTreeB = bridgeValidator.resolveActiveSpouseFromMap(clonedB, clonedMap)
+                    ?.takeIf { candidate ->
+                        !FamilyLinkValidator.isSameId(candidate.id, clonedA.id) &&
+                            bridgeValidator.isSameRecordedCrossTreeSpouseCopy(candidate, clonedA)
+                    }
+
+                if (copyOfBInTreeA != null) {
+                    foldRecordedSpouseCopyIntoRealAnchor(
+                        copyId = copyOfBInTreeA.id,
+                        realAnchorId = clonedB.id,
+                        partnerAnchorId = clonedA.id
+                    )
                 }
-                var linkedB = clonedB.withLinkedSpouse(clonedA.id, "Married")
-                if (linkedB.marriageRecordFor(clonedA.id) == null) {
-                    linkedB = linkedB.withUpdatedMarriageRecord(MarriageRecord(spouseId = clonedA.id, status = "Married"))
+                if (copyOfAInTreeB != null) {
+                    foldRecordedSpouseCopyIntoRealAnchor(
+                        copyId = copyOfAInTreeB.id,
+                        realAnchorId = clonedA.id,
+                        partnerAnchorId = clonedB.id
+                    )
                 }
-                clonedList[idxA] = linkedA
-                clonedList[idxB] = linkedB
+
+                val curIdxA = clonedList.indexOfFirst { FamilyLinkValidator.isSameId(it.id, clonedA.id) }
+                val curIdxB = clonedList.indexOfFirst { FamilyLinkValidator.isSameId(it.id, clonedB.id) }
+                if (curIdxA != -1 && curIdxB != -1) {
+                    val curA = clonedList[curIdxA]
+                    val curB = clonedList[curIdxB]
+                    var linkedA = curA.withLinkedSpouse(curB.id, "Married")
+                    if (linkedA.marriageRecordFor(curB.id) == null) {
+                        linkedA = linkedA.withUpdatedMarriageRecord(MarriageRecord(spouseId = curB.id, status = "Married"))
+                    }
+                    var linkedB = curB.withLinkedSpouse(curA.id, "Married")
+                    if (linkedB.marriageRecordFor(curA.id) == null) {
+                        linkedB = linkedB.withUpdatedMarriageRecord(MarriageRecord(spouseId = curA.id, status = "Married"))
+                    }
+                    clonedList[curIdxA] = linkedA
+                    clonedList[curIdxB] = linkedB
+                }
                 bridgeDesc = "💍 ${clonedA.firstName} ${clonedA.lastName} married to ${clonedB.firstName} ${clonedB.lastName}"
             }
 
@@ -448,9 +592,13 @@ class MergeSimulationEngine(
             }
             return cur
         }
-        val finalMapA = mapA.mapValues { (_, v) -> resolvePostDedup(v) }
+        val finalMapA = mapA.mapValues { (_, v) ->
+            val afterFold = foldedSpouseCopyRemap[v] ?: v
+            resolvePostDedup(afterFold)
+        }
         val finalMapB = mapB.mapValues { (_, v) ->
-            val afterMerge = if (config.mode == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && v == clonedB.id) clonedA.id else v
+            val afterFold = foldedSpouseCopyRemap[v] ?: v
+            val afterMerge = if (config.mode == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && afterFold == clonedB.id) clonedA.id else afterFold
             resolvePostDedup(afterMerge)
         }
         val finalAnchorAId = resolvePostDedup(clonedA.id)
@@ -493,6 +641,266 @@ class MergeSimulationEngine(
             createdBridgeRecord = createdBridgeRecord,
             remappedTreeAIds = finalMapA,
             remappedTreeBIds = finalMapB
+        )
+    }
+
+    data class ResyncPreservationResult(
+        val mergedMembers: List<Person>,
+        val updatedBridgeRecord: MasterClanBridgeRecord?,
+        val preservedClanNativeCount: Int,
+        val stableIdReuseCount: Int
+    )
+
+    /**
+     * Reconciles a freshly re-simulated 2-family merge ([simulatedMembers]) against the existing
+     * Merged Clan snapshot ([existingClanMembers]) so that:
+     * 1. Existing member IDs stay stable across auto-syncs (no random UUID churn).
+     * 2. Rich attachments added inside the Merged Clan (photos, proof documents, voice capsules,
+     *    biographies, PSA verification fields) are never lost when a source tree syncs.
+     * 3. EVERY clan-native member created directly inside the Merged Clan (such as children born
+     *    to the bridge couple, e.g. Leon ♥ Carmella → Louiss, or spouses/grandchildren added
+     *    inside the Merged Clan Space) is 100% preserved with valid remapped parent/spouse links.
+     * 4. Members intentionally deleted from a source tree (carrying that source tree's
+     *    `mergedOriginTreeId`) are still cleanly removed as expected.
+     */
+    fun reconcileResyncPreservingClanNativeMembers(
+        simulatedMembers: List<Person>,
+        existingClanMembers: List<Person>,
+        createdBridgeRecord: MasterClanBridgeRecord?,
+        masterTreeId: String,
+        sourceTreeIds: Set<String>
+    ): ResyncPreservationResult {
+        if (existingClanMembers.isEmpty()) {
+            return ResyncPreservationResult(
+                mergedMembers = simulatedMembers,
+                updatedBridgeRecord = createdBridgeRecord,
+                preservedClanNativeCount = 0,
+                stableIdReuseCount = 0
+            )
+        }
+
+        fun norm(s: String?): String = s?.trim()?.lowercase().orEmpty()
+        val normalizedSourceIds = sourceTreeIds.map { norm(it) }.filter { it.isNotEmpty() }.toSet()
+        val normMasterId = norm(masterTreeId)
+
+        // 1. Match each freshly simulated member to its existing Merged Clan member to preserve stable IDs!
+        val claimedExistingIds = mutableSetOf<String>()
+        val simToExisting = linkedMapOf<String, Person>()
+        val simIdToFinalId = mutableMapOf<String, String>()
+        val simIdToFinalIdLower = mutableMapOf<String, String>()
+
+        fun claimMatch(sim: Person, candidate: Person) {
+            claimedExistingIds.add(candidate.id)
+            simToExisting[sim.id] = candidate
+            simIdToFinalId[sim.id] = candidate.id
+            simIdToFinalIdLower[norm(sim.id)] = candidate.id
+        }
+
+        val unclaimedSim = simulatedMembers.toMutableList()
+
+        // Pass 1: Exact origin + full name (first, middle, last) + birthDate
+        unclaimedSim.toList().forEach { sim ->
+            val origin = norm(sim.mergedOriginTreeId)
+            val match = existingClanMembers.firstOrNull { ex ->
+                ex.id !in claimedExistingIds &&
+                    origin.isNotEmpty() && norm(ex.mergedOriginTreeId) == origin &&
+                    norm(ex.firstName) == norm(sim.firstName) &&
+                    norm(ex.middleName) == norm(sim.middleName) &&
+                    norm(ex.lastName) == norm(sim.lastName) &&
+                    norm(ex.birthDate) == norm(sim.birthDate)
+            }
+            if (match != null) {
+                claimMatch(sim, match)
+                unclaimedSim.remove(sim)
+            }
+        }
+
+        // Pass 2: Same origin + firstName + lastName + birthDate
+        unclaimedSim.toList().forEach { sim ->
+            val origin = norm(sim.mergedOriginTreeId)
+            val match = existingClanMembers.firstOrNull { ex ->
+                ex.id !in claimedExistingIds &&
+                    origin.isNotEmpty() && norm(ex.mergedOriginTreeId) == origin &&
+                    norm(ex.firstName) == norm(sim.firstName) &&
+                    norm(ex.lastName) == norm(sim.lastName) &&
+                    norm(ex.birthDate) == norm(sim.birthDate)
+            }
+            if (match != null) {
+                claimMatch(sim, match)
+                unclaimedSim.remove(sim)
+            }
+        }
+
+        // Pass 3: Any origin (supports legacy clans without mergedOriginTreeId) + firstName + lastName + birthDate + gender
+        unclaimedSim.toList().forEach { sim ->
+            val match = existingClanMembers.firstOrNull { ex ->
+                ex.id !in claimedExistingIds &&
+                    norm(ex.firstName) == norm(sim.firstName) &&
+                    norm(ex.lastName) == norm(sim.lastName) &&
+                    norm(ex.birthDate) == norm(sim.birthDate) &&
+                    (norm(ex.gender).isEmpty() || norm(sim.gender).isEmpty() || norm(ex.gender) == norm(sim.gender))
+            }
+            if (match != null) {
+                claimMatch(sim, match)
+                unclaimedSim.remove(sim)
+            }
+        }
+
+        // Pass 4: Unique match inside same origin by firstName + lastName + gender (handles birthDate edits in source tree)
+        unclaimedSim.toList().forEach { sim ->
+            val origin = norm(sim.mergedOriginTreeId)
+            val candidates = existingClanMembers.filter { ex ->
+                ex.id !in claimedExistingIds &&
+                    (origin.isEmpty() || norm(ex.mergedOriginTreeId).isEmpty() || norm(ex.mergedOriginTreeId) == origin) &&
+                    norm(ex.firstName) == norm(sim.firstName) &&
+                    norm(ex.lastName) == norm(sim.lastName) &&
+                    (norm(ex.gender).isEmpty() || norm(sim.gender).isEmpty() || norm(ex.gender) == norm(sim.gender))
+            }
+            if (candidates.size == 1) {
+                claimMatch(sim, candidates.first())
+                unclaimedSim.remove(sim)
+            }
+        }
+
+        // Any remaining newly added source-tree members keep their fresh simulated IDs
+        unclaimedSim.forEach { sim ->
+            simIdToFinalId[sim.id] = sim.id
+            simIdToFinalIdLower[norm(sim.id)] = sim.id
+        }
+
+        fun remapSimRef(rawId: String?): String? {
+            if (rawId.isNullOrBlank()) return null
+            return simIdToFinalId[rawId] ?: simIdToFinalIdLower[norm(rawId)] ?: rawId
+        }
+
+        // 2. Rebuild simulated members with stable IDs + preserved Merged-Clan-only rich attachments!
+        val finalMembers = mutableListOf<Person>()
+        simulatedMembers.forEach { sim ->
+            val finalId = simIdToFinalId[sim.id] ?: sim.id
+            val existing = simToExisting[sim.id]
+            val mergedDocs = if (existing != null && existing.documents.isNotEmpty()) {
+                val seen = linkedMapOf<String, com.example.btproject2.models.AttachedDocument>()
+                sim.documents.forEach { seen[it.id.ifBlank { "${it.name}|${it.uploadedAt}" }] = it }
+                existing.documents.forEach { seen.putIfAbsent(it.id.ifBlank { "${it.name}|${it.uploadedAt}" }, it) }
+                seen.values.toList()
+            } else sim.documents
+
+            val mergedVoices = if (existing != null && existing.voiceCapsules.isNotEmpty()) {
+                val seen = linkedMapOf<String, com.example.btproject2.models.VoiceCapsule>()
+                sim.voiceCapsules.forEach { seen[it.id.ifBlank { "${it.title}|${it.recordedAt}" }] = it }
+                existing.voiceCapsules.forEach { seen.putIfAbsent(it.id.ifBlank { "${it.title}|${it.recordedAt}" }, it) }
+                seen.values.toList()
+            } else sim.voiceCapsules
+
+            val remappedFormer = sim.formerSpouseIds.mapNotNull { remapSimRef(it) }.distinct()
+            val remappedMarriages = sim.marriageRecords.mapNotNull { rec ->
+                val newSpouse = remapSimRef(rec.spouseId) ?: return@mapNotNull null
+                rec.copy(spouseId = newSpouse)
+            }
+
+            finalMembers.add(
+                sim.copy(
+                    id = finalId,
+                    treeId = masterTreeId,
+                    fatherId = remapSimRef(sim.fatherId),
+                    motherId = remapSimRef(sim.motherId),
+                    spouseId = remapSimRef(sim.spouseId),
+                    formerSpouseIds = remappedFormer,
+                    marriageRecords = remappedMarriages,
+                    adoptiveFatherId = remapSimRef(sim.adoptiveFatherId),
+                    adoptiveMotherId = remapSimRef(sim.adoptiveMotherId),
+                    photoUri = sim.photoUri.ifBlank { existing?.photoUri.orEmpty() },
+                    photoBase64 = sim.photoBase64.ifBlank { existing?.photoBase64.orEmpty() },
+                    biography = sim.biography.ifBlank { existing?.biography.orEmpty() },
+                    documents = mergedDocs,
+                    voiceCapsules = mergedVoices,
+                    birthCertVerificationStatus = if (sim.birthCertVerificationStatus != "NONE") {
+                        sim.birthCertVerificationStatus
+                    } else existing?.birthCertVerificationStatus ?: "NONE",
+                    birthCertRegistryNo = sim.birthCertRegistryNo.ifBlank { existing?.birthCertRegistryNo.orEmpty() },
+                    birthCertSpellingNote = sim.birthCertSpellingNote.ifBlank { existing?.birthCertSpellingNote.orEmpty() },
+                    birthCertPhotoStored = sim.birthCertPhotoStored || (existing?.birthCertPhotoStored == true),
+                    birthCertCheckedAt = maxOf(sim.birthCertCheckedAt, existing?.birthCertCheckedAt ?: 0L),
+                    createdAt = existing?.createdAt?.takeIf { it > 0L } ?: sim.createdAt
+                )
+            )
+        }
+
+        // 3. Preserve EVERY clan-native member added directly inside the Merged Clan!
+        val preservedNative = mutableListOf<Person>()
+        existingClanMembers.forEach { ex ->
+            if (ex.id in claimedExistingIds) return@forEach
+            val origin = norm(ex.mergedOriginTreeId)
+            val isFromActiveSource = origin.isNotEmpty() && origin != normMasterId && origin in normalizedSourceIds
+            if (!isFromActiveSource) {
+                preservedNative.add(ex.copy(treeId = masterTreeId))
+            }
+        }
+
+        val allFinalIds = (finalMembers.map { it.id } + preservedNative.map { it.id }).toSet()
+        val allFinalIdsLower = allFinalIds.associateBy { norm(it) }
+        fun keepValidRef(rawId: String?): String? {
+            if (rawId.isNullOrBlank()) return null
+            if (rawId in allFinalIds) return rawId
+            return allFinalIdsLower[norm(rawId)]
+        }
+
+        val finalIndexById = mutableMapOf<String, Int>()
+        finalMembers.forEachIndexed { idx, p -> finalIndexById[p.id] = idx }
+
+        preservedNative.forEach { native ->
+            val cleanedFormer = native.formerSpouseIds.mapNotNull { keepValidRef(it) }.distinct()
+            val cleanedMarriages = native.marriageRecords.mapNotNull { rec ->
+                val validSpouse = keepValidRef(rec.spouseId) ?: return@mapNotNull null
+                rec.copy(spouseId = validSpouse)
+            }
+            val cleanedSpouse = keepValidRef(native.spouseId)
+            val sanitizedNative = native.copy(
+                treeId = masterTreeId,
+                fatherId = keepValidRef(native.fatherId),
+                motherId = keepValidRef(native.motherId),
+                spouseId = cleanedSpouse,
+                formerSpouseIds = cleanedFormer,
+                marriageRecords = cleanedMarriages,
+                adoptiveFatherId = keepValidRef(native.adoptiveFatherId),
+                adoptiveMotherId = keepValidRef(native.adoptiveMotherId)
+            )
+            finalMembers.add(sanitizedNative)
+            finalIndexById[sanitizedNative.id] = finalMembers.lastIndex
+
+            // If a clan-native spouse was married inside the Merged Clan to a source-tree member whose
+            // standalone tree has no spouse yet, restore the reciprocal marriage link cleanly!
+            if (cleanedSpouse != null) {
+                val spIdx = finalIndexById[cleanedSpouse]
+                if (spIdx != null) {
+                    val partner = finalMembers[spIdx]
+                    if (!partner.hasSpouseId(sanitizedNative.id)) {
+                        val updatedPartner = if (partner.spouseId.isNullOrBlank()) {
+                            partner.withLinkedSpouse(sanitizedNative.id, sanitizedNative.maritalStatus.ifBlank { "Married" })
+                        } else {
+                            partner.withAddedFormerSpouse(sanitizedNative.id)
+                        }
+                        finalMembers[spIdx] = updatedPartner
+                    }
+                }
+            }
+        }
+
+        // 4. Remap createdBridgeRecord to the stable reused IDs so originalBridges never drifts!
+        val updatedBridge = createdBridgeRecord?.let { br ->
+            br.copy(
+                mergedPersonAId = remapSimRef(br.mergedPersonAId) ?: br.mergedPersonAId,
+                mergedPersonBId = remapSimRef(br.mergedPersonBId) ?: br.mergedPersonBId,
+                sharedFatherId = remapSimRef(br.sharedFatherId) ?: br.sharedFatherId,
+                sharedMotherId = remapSimRef(br.sharedMotherId) ?: br.sharedMotherId
+            )
+        }
+
+        return ResyncPreservationResult(
+            mergedMembers = finalMembers,
+            updatedBridgeRecord = updatedBridge,
+            preservedClanNativeCount = preservedNative.size,
+            stableIdReuseCount = simToExisting.size
         )
     }
 }

@@ -75,23 +75,28 @@ class LinkedReferenceZeroCrossingTest {
         // 1. ZERO visual overlaps across ALL real nodes AND ALL Linked Reference Cards!
         assertZeroVisualCardOverlapsIncludingLinkedRefs(layout)
 
-        // 2. Both Pedigree Collapse cross-gen unions + cross-gen unmarried pair upgraded to Linked Reference Cards
+        // 2. True lineal Pedigree Collapse cross-gen unions (JP+JSC -> DCP, RO+PDO -> SOO) stay Linked Reference Cards,
+        //    while non-lineal married-in Felix (FS) + JSC -> PCS upgrades to Adaptive Direction D (FS beside JSC,
+        //    PCS on Rica's Gen 2 row, and intact Partner Reference Card `FS · ↗ G1` beside interior Rica!)
         val dcpRef = layout.linkedReferenceNodes.firstOrNull { it.anchorParentId == "jp" && it.originPersonId == "jsc" }
         val sooRef = layout.linkedReferenceNodes.firstOrNull { it.anchorParentId == "pdo" && it.originPersonId == "ro" }
-        val pcsRef = layout.linkedReferenceNodes.firstOrNull { it.anchorParentId == "fs" && it.originPersonId == "jsc" }
+        val fsPartnerRef = layout.linkedReferenceNodes.firstOrNull { it.anchorParentId == "rica" && it.originPersonId == "fs" }
 
         assertNotNull("JSC Linked Reference Card must sit beside JP for DCP", dcpRef)
         assertNotNull("RO Linked Reference Card must sit beside PDO for SOO", sooRef)
-        assertNotNull("JSC Linked Reference Card must sit beside FS for PCS (eliminates horizontal circle slice on JCO/FS!)", pcsRef)
+        assertNotNull("Dense multi-branch tree must place intact FS Partner Reference Card beside Rica", fsPartnerRef)
+        assertEquals("PCS must sit on exact same bloodline row as Rica (Gen 2)", layout.nodeByPersonId["rica"]!!.genRow, layout.nodeByPersonId["pcs"]!!.genRow)
 
         assertTrue("DCP linked ref must be marked consanguineous (NSGC ══)", dcpRef!!.isConsanguineous)
         assertTrue("SOO linked ref must be marked consanguineous (NSGC ══)", sooRef!!.isConsanguineous)
-        assertFalse("PCS linked ref must be non-consanguineous Unmarried", pcsRef!!.isConsanguineous)
+        assertTrue("FS Partner Reference beside Rica must be flagged as partner marriage ref", fsPartnerRef!!.isPartnerMarriageRef)
+        assertFalse("FS Partner Reference must not be consanguineous", fsPartnerRef.isConsanguineous)
 
         assertEquals("Origin generation for JSC must be Gen 1", 1, dcpRef.originGenNumber)
         assertEquals("Origin generation for RO must be Gen 1", 1, sooRef.originGenNumber)
-        assertEquals("JSC should report 2 linked branches", 2, layout.linkedRefCountByOriginId["jsc"])
+        assertEquals("JSC should report 1 linked branch (DCP; PCS is now side-by-side via Direction D!)", 1, layout.linkedRefCountByOriginId["jsc"])
         assertEquals("RO should report 1 linked branch", 1, layout.linkedRefCountByOriginId["ro"])
+        assertEquals("FS should report 1 linked partner branch (beside Rica)", 1, layout.linkedRefCountByOriginId["fs"])
 
         // 3. ZERO unlinked cross-generation crossing wires remain!
         assertTrue(
@@ -136,11 +141,11 @@ class LinkedReferenceZeroCrossingTest {
     }
 
     @Test
-    fun realWorldUnmarriedOjedaSapitan_placesJocelynOnOuterLeftAwayFromRicaAndOrdersChildrenCleanly() {
+    fun realWorldUnmarriedOjedaSapitan_appliesAdaptiveDirectionD_prependsFsDadAboveFs_zeroJscClones() {
         // EXACT reproduction of the real-world Firestore Ojeda/Sapitan tree where Felvin Sapitan and
         // Rica C. Ojeda are UNMARRIED CO-PARENTS (spouseId = null), Felvin also shares Poe with
-        // Gen 1 Jocelyn S. Compuesto, Felvin has a solo child DS, Rica has a sole daughter Lana,
-        // and Felvin legally adopted Lana (RA 11642)!
+        // Gen 1 Jocelyn S. Compuesto, Felvin has his own outside father Roberto Sapitan Sr.,
+        // Felvin has a solo child DS, Rica has a sole daughter Lana, and Felvin legally adopted Lana (RA 11642)!
         val ro = Person(id = "ro", firstName = "Rizaldy", lastName = "Ojeda Sr.", gender = "Male", spouseId = "jsc")
         val jsc = Person(id = "jsc", firstName = "Jocelyn S.", lastName = "Compuesto", gender = "Female", spouseId = "ro")
         val fsDad = Person(id = "fs_dad", firstName = "Roberto", lastName = "Sapitan Sr.", gender = "Male")
@@ -148,7 +153,6 @@ class LinkedReferenceZeroCrossingTest {
         val rica = Person(id = "rica", firstName = "Rica C.", lastName = "Ojeda", gender = "Female", fatherId = "ro", motherId = "jsc")
         val felvin = Person(id = "fs", firstName = "Felvin", lastName = "Sapitan", gender = "Male", fatherId = "fs_dad")
 
-        // Order intentionally scrambled (DS before Poe) to prove child-group ordering puts Poe on far left!
         val ds = Person(id = "ds", firstName = "D.", lastName = "Sapitan", gender = "Male", fatherId = "fs")
         val poe = Person(id = "poe", firstName = "Poe", lastName = "Sapitan", gender = "Male", fatherId = "fs", motherId = "jsc")
         val fos = Person(id = "fos", firstName = "Felvin O.", lastName = "Sapitan", gender = "Male", fatherId = "fs", motherId = "rica")
@@ -159,51 +163,52 @@ class LinkedReferenceZeroCrossingTest {
         )
 
         val family = listOf(ro, jsc, fsDad, rica, felvin, ds, poe, fos, sarah, lana)
-        val layout = TreeGridLayoutEngine.computeLayout(family)
+        val layout = TreeGridLayoutEngine.computeLayout(family, autoCollapseUnclaimedInLaws = false)
 
         // 1. ZERO card overlaps across every real node AND every Linked Reference Card
         assertZeroVisualCardOverlapsIncludingLinkedRefs(layout)
 
-        // 2. Jocelyn S. Linked Reference Card MUST NOT wedge between Felvin and Rica!
-        val felvinNode = layout.nodeByPersonId["fs"]!!
+        // 2. Adaptive Direction D: Roberto Sapitan Sr. prepends cleanly ABOVE Felvin (row 0),
+        //    Felvin sits side-by-side with Jocelyn S. (row 1), Poe & Rica sit on exact same bloodline row (row 2),
+        //    and ZERO Jocelyn S. clones are spawned!
+        assertEquals("Roberto Sapitan Sr. prepends cleanly to row 0 above Felvin", 0, layout.nodeByPersonId["fs_dad"]!!.genRow)
+        assertEquals("Felvin anchors side-by-side with Jocelyn S. on row 1", 1, layout.nodeByPersonId["fs"]!!.genRow)
+        assertEquals("Jocelyn S. sits on row 1", 1, layout.nodeByPersonId["jsc"]!!.genRow)
+        assertEquals("Poe sits on exact same bloodline row as Rica (row 2)", layout.nodeByPersonId["rica"]!!.genRow, layout.nodeByPersonId["poe"]!!.genRow)
+        assertTrue("ZERO Jocelyn S. clones should be spawned", layout.linkedReferenceNodes.none { it.originPersonId == "jsc" })
+    }
+
+    @Test
+    fun unmarriedAnchorWithLinealCrossGenLinkedRef_placesLinkedRefOnOuterSideAwayFromUnmarriedPartner() {
+        // Dense multi-branch tree where Rica (Gen 2) is an unmarried co-parent with Felvin (Gen 2) AND
+        // ALSO has a true lineal pedigree-collapse child with her own biological father RO (Gen 1) ->
+        // proves RO's Linked Reference Card sits strictly on Rica's OUTER edge away from Felvin!
+        val ro = Person(id = "ro", firstName = "Rizaldy", lastName = "Ojeda Sr.", gender = "Male", spouseId = "jsc")
+        val jsc = Person(id = "jsc", firstName = "Jocelyn S.", lastName = "Compuesto", gender = "Female", spouseId = "ro")
+        val bro1 = Person(id = "b1", firstName = "Bro1", lastName = "Ojeda", gender = "Male", fatherId = "ro", motherId = "jsc")
+        val bro2 = Person(id = "b2", firstName = "Bro2", lastName = "Ojeda", gender = "Male", fatherId = "ro", motherId = "jsc")
+        val rica = Person(id = "rica", firstName = "Rica C.", lastName = "Ojeda", gender = "Female", fatherId = "ro", motherId = "jsc")
+        val felvin = Person(id = "fs", firstName = "Felvin", lastName = "Sapitan", gender = "Male")
+        val fos = Person(id = "fos", firstName = "Felvin O.", lastName = "Sapitan", gender = "Male", fatherId = "fs", motherId = "rica")
+        val sarah = Person(id = "so", firstName = "Sarah", lastName = "Ojeda", gender = "Female", fatherId = "fs", motherId = "rica")
+        val solo = Person(id = "solo", firstName = "Solo", lastName = "Ojeda", gender = "Female", motherId = "rica")
+        val pc = Person(id = "pc", firstName = "PC", lastName = "Ojeda", gender = "Male", fatherId = "ro", motherId = "rica", isVerifiedConsanguineousBirth = true)
+        val extra1 = Person(id = "e1", firstName = "E1", lastName = "Ojeda", gender = "Male", fatherId = "b1")
+        val extra2 = Person(id = "e2", firstName = "E2", lastName = "Ojeda", gender = "Female", fatherId = "b2")
+
+        val layout = TreeGridLayoutEngine.computeLayout(listOf(ro, jsc, bro1, bro2, rica, felvin, fos, sarah, solo, pc, extra1, extra2))
+        assertZeroVisualCardOverlapsIncludingLinkedRefs(layout)
+
         val ricaNode = layout.nodeByPersonId["rica"]!!
-        val jocelynRef = layout.linkedReferenceNodes.firstOrNull { it.anchorParentId == "fs" && it.originPersonId == "jsc" }
-        val diag = "nodes=${layout.nodes.map { "${it.person.id}@g${it.genRow}:c${it.colSlot}" }}, refs=${layout.linkedReferenceNodes.map { "${it.originPersonId}->${it.anchorParentId}@g${it.genRow}:c${it.colSlot}" }}, unm=${layout.unmarriedCoParentUnions.map { "${it.fatherId}+${it.motherId}" }}"
-        assertNotNull("Jocelyn S. Linked Reference Card must exist beside Felvin. $diag", jocelynRef)
-
-        val felvinIsLeftOfRica = felvinNode.colSlot < ricaNode.colSlot
-        if (felvinIsLeftOfRica) {
-            assertTrue(
-                "Jocelyn S. (${jocelynRef!!.colSlot}) MUST sit on Felvin's OUTER LEFT (${felvinNode.colSlot}), NEVER wedged between Felvin and Rica (${ricaNode.colSlot})!",
-                jocelynRef.colSlot < felvinNode.colSlot
-            )
-            assertEquals("Jocelyn S. attachSide must be LEFT", TreeGridLayoutEngine.WingSide.LEFT, jocelynRef.attachSide)
-        } else {
-            assertTrue(
-                "Jocelyn S. (${jocelynRef!!.colSlot}) MUST sit on Felvin's OUTER RIGHT (${felvinNode.colSlot}), NEVER wedged between Rica (${ricaNode.colSlot}) and Felvin!",
-                jocelynRef.colSlot > felvinNode.colSlot
-            )
-            assertEquals("Jocelyn S. attachSide must be RIGHT", TreeGridLayoutEngine.WingSide.RIGHT, jocelynRef.attachSide)
-        }
-
-        // 3. Outer-left Linked Ref must have safe positive left margin (never clipped off canvas!)
-        assertTrue("Jocelyn S. colSlot (${jocelynRef.colSlot}) must stay >= 0.45f inside canvas", jocelynRef.colSlot >= 0.45f)
-
-        // 4. Felvin + Rica unmarried pair gap must stay clean (no third card sitting at their midpoint!)
-        val pairMin = minOf(felvinNode.colSlot, ricaNode.colSlot)
-        val pairMax = maxOf(felvinNode.colSlot, ricaNode.colSlot)
+        val felvinNode = layout.nodeByPersonId["fs"]!!
+        val roRef = layout.linkedReferenceNodes.firstOrNull { it.anchorParentId == "rica" && it.originPersonId == "ro" }
+        assertNotNull("RO Linked Reference Card must sit beside Rica in dense multi-branch tree", roRef)
+        val pairMin = minOf(ricaNode.colSlot, felvinNode.colSlot)
+        val pairMax = maxOf(ricaNode.colSlot, felvinNode.colSlot)
         assertTrue(
-            "No Linked Reference Card may sit between unmarried co-parents Felvin and Rica",
-            layout.linkedReferenceNodes.none { it.genRow == felvinNode.genRow && it.colSlot > pairMin && it.colSlot < pairMax }
+            "RO Linked Reference Card (${roRef!!.colSlot}) must NOT wedge between unmarried co-parents Rica & Felvin [$pairMin..$pairMax]",
+            roRef.colSlot < pairMin || roRef.colSlot > pairMax
         )
-
-        // 5. Child order must place Poe cleanly on the outer Linked Ref side (away from shared kids!)
-        val poeNode = layout.nodeByPersonId["poe"]!!
-        val dsNode = layout.nodeByPersonId["ds"]!!
-        if (felvinIsLeftOfRica) {
-            assertTrue("Poe (${poeNode.colSlot}) must sit left of Felvin's solo child DS (${dsNode.colSlot})", poeNode.colSlot < dsNode.colSlot)
-        } else {
-            assertTrue("Poe (${poeNode.colSlot}) must sit right of Felvin's solo child DS (${dsNode.colSlot})", poeNode.colSlot > dsNode.colSlot)
-        }
+        assertTrue("Outer Linked Ref colSlot (${roRef.colSlot}) must stay >= 0.45f inside canvas", roRef.colSlot >= 0.45f)
     }
 }

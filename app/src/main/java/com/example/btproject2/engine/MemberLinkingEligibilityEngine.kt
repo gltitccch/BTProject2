@@ -339,20 +339,29 @@ object MemberLinkingEligibilityEngine {
                     }
                 }
 
-                // 7. Sibling check (biological links only — skipped when this candidate is an explicit
-                // Father+Daughter / Mother+Son close-family co-parent under Legally Unacceptable review)
+                // 7. Sibling check (biological links only — when Policy 1 Pedigree Collapse review is enabled,
+                // keep siblings selectable with a PEDIGREE COLLAPSE warning instead of hard-locking in Restricted)
                 if (isBioRel && !isCloseFamilyReviewCandidate && FamilyLinkValidator.isSiblingOf(effectiveDraft, candidate, virtualList)) {
-                    restrictedOut.add(
-                        RestrictedLinkCandidate(
-                            person = candidate,
-                            reason = "Registered as $subjectLabel's sibling — siblings cannot be parents of each other"
+                    if (allowConsanguineousCoParentsForReview) {
+                        isCloseFamilyReviewCandidate = true
+                        closeFamilyBadge = "PEDIGREE COLLAPSE"
+                        closeFamilyRelSummary = "Siblings"
+                    } else {
+                        restrictedOut.add(
+                            RestrictedLinkCandidate(
+                                person = candidate,
+                                reason = "Registered as $subjectLabel's sibling — siblings cannot be parents of each other"
+                            )
                         )
-                    )
-                    continue
+                        continue
+                    }
                 }
 
                 // 8. Full parent-child validation (honors incoming relationshipType & Policy 1 review gate!)
-                val parentCheck = FamilyLinkValidator.validateParentChild(
+                // When allowConsanguineousCoParentsForReview is active, NEVER lock real-world close biological
+                // relatives (grandparent, uncle/aunt, 1st cousin, sibling) in Restricted — only physically or
+                // logically impossible links (self, spouse, cycle, age < 12, post-mortem birth) stay Restricted.
+                val strictParentCheck = FamilyLinkValidator.validateParentChild(
                     parent = candidate,
                     child = childForValidation,
                     role = roleWord,
@@ -361,6 +370,29 @@ object MemberLinkingEligibilityEngine {
                     incomingRelationshipType = relationshipType,
                     allowConsanguineousParentageReview = isCloseFamilyReviewCandidate
                 )
+                val parentCheck = if (!strictParentCheck.isValid && allowConsanguineousCoParentsForReview && !isCloseFamilyReviewCandidate) {
+                    val reviewedCheck = FamilyLinkValidator.validateParentChild(
+                        parent = candidate,
+                        child = childForValidation,
+                        role = roleWord,
+                        allPersons = virtualList,
+                        checkCoParents = false,
+                        incomingRelationshipType = relationshipType,
+                        allowConsanguineousParentageReview = true
+                    )
+                    if (reviewedCheck.isValid) {
+                        isCloseFamilyReviewCandidate = true
+                        closeFamilyBadge = "PEDIGREE COLLAPSE"
+                        closeFamilyRelSummary = strictParentCheck.errors.firstOrNull()?.title
+                            ?.removePrefix("Prohibited Parent Link")
+                            ?.trim(' ', '(', ')')
+                            .orEmpty()
+                            .ifBlank { "Close Family Relative" }
+                    }
+                    reviewedCheck
+                } else {
+                    strictParentCheck
+                }
                 if (!parentCheck.isValid) {
                     val firstErr = parentCheck.errors.first()
                     restrictedOut.add(

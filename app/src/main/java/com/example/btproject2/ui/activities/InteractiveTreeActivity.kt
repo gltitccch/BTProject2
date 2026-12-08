@@ -94,6 +94,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
     private var isAffinityTrace: Boolean = false
     private var highlightPathIds: Set<String> = emptySet()
     internal var focalPedigreePersonId: String? = null
+    private var hasUserPickedFocalPerson: Boolean = false
 
     private lateinit var chipMainTree: TextView
     private lateinit var chipPedigree: TextView
@@ -204,6 +205,8 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             }.start()
         }
     }
+
+    private val reconciledConsangTreeIds = mutableSetOf<String>()
 
     private val documentPickerLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -1212,6 +1215,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             }
 
             row.setOnClickListener {
+                hasUserPickedFocalPerson = true
                 focalPedigreePersonId = person.id
                 val idx = allPersonsList.indexOfFirst { it.id == person.id }
                 if (idx >= 0 && ::spinnerPedigreeFocal.isInitialized) {
@@ -1326,7 +1330,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
                 isClickable = true
                 isFocusable = true
 
-                val isCopper = clan.isHomeClan || clan.attachSide == TreeGridLayoutEngine.WingSide.LEFT
+                val isCopper = clan.attachSide == TreeGridLayoutEngine.WingSide.LEFT
                 val solidCol = if (isCopper) copperSolid else tealSolid
                 val softCol = if (isCopper) copperSoft else tealSoft
 
@@ -1516,6 +1520,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
                     setMode("MAIN")
                 }
                 treeView.revealAndCenterPerson(person.id)
+                hasUserPickedFocalPerson = true
                 focalPedigreePersonId = person.id
                 val idx = allPersonsList.indexOfFirst { it.id == person.id }
                 if (idx >= 0 && ::spinnerPedigreeFocal.isInitialized) {
@@ -1574,8 +1579,32 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
 
     private fun updateMergedClanBanner() {
         val isMerged = isClanSpace || currentTree?.isMergedClan() == true
+        val bridgeIds = if (isMerged && allPersonsList.isNotEmpty()) {
+            com.example.btproject2.engine.MasterClanBridgeGuard
+                .resolveEffectiveBridges(currentTree, allPersonsList)
+                .flatMap { listOf(it.mergedPersonAId, it.mergedPersonBId) }
+                .filter { it.isNotBlank() }
+                .toSet()
+        } else {
+            emptySet()
+        }
+        var resolvedDefaultBridgeFocalId: String? = null
+        if (isMerged && bridgeIds.isNotEmpty() && currentMode == "MAIN" && !hasUserPickedFocalPerson && explicitFocusMemberId == null && allPersonsList.isNotEmpty()) {
+            val currentIsBridge = focalPedigreePersonId != null && bridgeIds.any { it.equals(focalPedigreePersonId, ignoreCase = true) }
+            if (!currentIsBridge) {
+                val bridgePerson = bridgeIds.firstNotNullOfOrNull { bid ->
+                    allPersonsList.firstOrNull { it.id.equals(bid, ignoreCase = true) }
+                }
+                if (bridgePerson != null) {
+                    focalPedigreePersonId = bridgePerson.id
+                    syncCoordinator.focalPedigreePersonId = bridgePerson.id
+                    resolvedDefaultBridgeFocalId = bridgePerson.id
+                    refreshFocalSpinner()
+                }
+            }
+        }
         if (::treeView.isInitialized) {
-            treeView.setMergedClanSpaceMode(isMerged)
+            treeView.setMergedClanSpaceMode(isMerged, bridgeIds, resolvedDefaultBridgeFocalId)
         }
         val banner = layoutMergedClanBanner ?: return
         val tv = tvMergedClanBanner ?: return
@@ -1853,6 +1882,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 val selectedId = allPersonsList.getOrNull(position)?.id
                 if (!selectedId.isNullOrEmpty() && selectedId != focalPedigreePersonId) {
+                    hasUserPickedFocalPerson = true
                     focalPedigreePersonId = selectedId
                     treeView.setMode(
                         mode = currentMode,
@@ -1914,6 +1944,9 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
                 val list = com.example.btproject2.firebase.FirestoreHelper.sanitizeTreeRecords(rawList)
                 allPersonsList = list
                 syncCoordinator.allPersonsList = list
+                if (!isViewer && effectiveTreeId.isNotBlank() && reconciledConsangTreeIds.add(effectiveTreeId)) {
+                    firestoreHelper.reconcileTreeConsanguineousBirthFlags(effectiveTreeId, sourceScreen = "treeIntegritySync")
+                }
                 if (currentMode == "PEDIGREE" && list.isNotEmpty()) {
                     val byId = list.associateBy { it.id }
                     val currentFocal = focalPedigreePersonId?.let { byId[it] }
@@ -1924,7 +1957,16 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
                         focalPedigreePersonId = bestPedigreeFocal.id
                     }
                 } else if (currentMode == "MAIN" && focalPedigreePersonId.isNullOrEmpty() && list.isNotEmpty()) {
-                    focalPedigreePersonId = findBestMainTreeFocalMember(list)?.id
+                    val isMergedSpace = isClanSpace || currentTree?.isMergedClan() == true
+                    val bridgeFocalId = if (isMergedSpace) {
+                        val effectiveBridges = com.example.btproject2.engine.MasterClanBridgeGuard
+                            .resolveEffectiveBridges(currentTree, list)
+                        effectiveBridges
+                            .flatMap { listOf(it.mergedPersonAId, it.mergedPersonBId) }
+                            .firstOrNull { bid -> bid.isNotBlank() && list.any { it.id.equals(bid, ignoreCase = true) } }
+                            ?.let { bid -> list.firstOrNull { it.id.equals(bid, ignoreCase = true) }?.id }
+                    } else null
+                    focalPedigreePersonId = bridgeFocalId ?: findBestMainTreeFocalMember(list)?.id
                 }
                 syncCoordinator.focalPedigreePersonId = focalPedigreePersonId
 
@@ -2686,7 +2728,6 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
 
         val spouseObj = allPersonsList.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, person.spouseId) }
             ?: allPersonsList.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, person.id) }
-        val linkedSpouses = com.example.btproject2.engine.FamilyLinkValidator.findLinkedSpouses(person, allPersonsList)
 
         val roleForMask = if (isViewer) com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER else com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.EDITOR
         val shouldHideBirth = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideBirthDate(person, treePrivacy, roleForMask)
@@ -2882,37 +2923,50 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             rowProfileAdoptiveParents?.visibility = View.VISIBLE
         }
 
-        fun isExplicitMaritalPartner(a: Person, b: Person): Boolean {
-            return com.example.btproject2.engine.FamilyLinkValidator.isSameId(a.spouseId, b.id) ||
-                com.example.btproject2.engine.FamilyLinkValidator.isSameId(b.spouseId, a.id) ||
-                a.formerSpouseIds.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, b.id) } ||
-                b.formerSpouseIds.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, a.id) } ||
-                a.marriageRecordFor(b.id) != null ||
-                b.marriageRecordFor(a.id) != null
-        }
+        val explicitMaritalSpouses = com.example.btproject2.engine.FamilyLinkValidator.findExplicitMaritalSpouses(person, allPersonsList)
+        val unmarriedCoParents = com.example.btproject2.engine.FamilyLinkValidator.findUnmarriedCoParents(person, allPersonsList)
+        val roleForMaskSp = if (isViewer) com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER else com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.EDITOR
+        val hideDeceasedSp = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, roleForMaskSp)
 
-        val spName = if (linkedSpouses.size > 1) {
-            linkedSpouses.joinToString(" · ") { sp ->
+        val spName = if (explicitMaritalSpouses.size > 1) {
+            explicitMaritalSpouses.joinToString(" · ") { sp ->
                 val isPrimary = com.example.btproject2.engine.FamilyLinkValidator.isSameId(sp.id, person.spouseId)
-                val isMarital = isExplicitMaritalPartner(person, sp)
-                val roleForMask = if (isViewer) com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER else com.example.btproject2.utils.TreePrivacyPolicyEngine.EffectiveTreeRole.EDITOR
-                val hideDeceased = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideVitalStatus(treePrivacy, roleForMask)
                 val tag = when {
-                    !isMarital -> " (Unmarried Co-Parent)"
                     isPrimary -> ""
-                    !hideDeceased && (!sp.isLiving || sp.deathDate.isNotBlank()) -> " (Late)"
+                    !hideDeceasedSp && (!sp.isLiving || sp.deathDate.isNotBlank()) -> " (Late)"
                     else -> " (Former)"
                 }
-                "${com.example.btproject2.utils.TreePrivacyPolicyEngine.displayShortNameFor(sp, treePrivacy, roleForMask)}$tag"
+                "${com.example.btproject2.utils.TreePrivacyPolicyEngine.displayShortNameFor(sp, treePrivacy, roleForMaskSp)}$tag"
             }
         } else {
-            val onlyPartner = spouseObj ?: linkedSpouses.firstOrNull()
-            onlyPartner?.let { sp ->
-                val base = "${sp.firstName} ${sp.lastName}".trim()
-                if (isExplicitMaritalPartner(person, sp)) base else "$base (Unmarried Co-Parent)"
-            } ?: "None"
+            val onlySpouse = spouseObj?.takeIf {
+                com.example.btproject2.engine.FamilyLinkValidator.isExplicitMaritalPartner(person, it)
+            } ?: explicitMaritalSpouses.firstOrNull()
+            onlySpouse?.let { sp ->
+                com.example.btproject2.utils.TreePrivacyPolicyEngine.displayShortNameFor(sp, treePrivacy, roleForMaskSp)
+            } ?: "Not documented"
         }
         tvSpouse.text = spName
+
+        val rowProfileCoParent = dialogView.findViewById<View?>(R.id.rowProfileCoParent)
+        val tvProfileCoParentLabel = dialogView.findViewById<TextView?>(R.id.tvProfileCoParentLabel)
+        val tvProfileCoParent = dialogView.findViewById<TextView?>(R.id.tvProfileCoParent)
+        if (unmarriedCoParents.isNotEmpty()) {
+            rowProfileCoParent?.visibility = View.VISIBLE
+            tvProfileCoParentLabel?.text = if (unmarriedCoParents.size > 1) "Co-Parents:" else "Co-Parent:"
+            tvProfileCoParent?.text = unmarriedCoParents.joinToString(" · ") { cp ->
+                val cpName = com.example.btproject2.utils.TreePrivacyPolicyEngine.displayShortNameFor(cp, treePrivacy, roleForMaskSp)
+                "$cpName (Unmarried)"
+            }
+            rowProfileCoParent?.setOnClickListener {
+                val target = unmarriedCoParents.firstOrNull() ?: return@setOnClickListener
+                dialog.dismiss()
+                showMemberProfileDialog(target.id)
+            }
+        } else {
+            rowProfileCoParent?.visibility = View.GONE
+            rowProfileCoParent?.setOnClickListener(null)
+        }
 
         // Documents & Verification Badge
         renderProfileDocuments(person, layoutDocsContainer, tvNoDocs, tvVerificationBadge)
@@ -4170,16 +4224,37 @@ class FamilyTreeView @JvmOverloads constructor(
     var isMergedClanSpaceMode: Boolean = false
         private set
 
+    private var mergedBridgePersonIds: Set<String> = emptySet()
+
     /**
      * Enables Merged Clan Space folding pills ("Open Surname Tree (N)"), Connected Clans strip,
      * and clan highlight boxes strictly when viewing a Merged Clan Space tree.
      * On standalone personal family trees, all added relatives (including maternal/in-law parents)
      * appear directly on the canvas with zero merge-space chrome.
      */
-    fun setMergedClanSpaceMode(enabled: Boolean) {
-        if (isMergedClanSpaceMode == enabled) return
+    fun setMergedClanSpaceMode(
+        enabled: Boolean,
+        bridgePersonIds: Set<String> = emptySet(),
+        defaultBridgeFocalId: String? = null
+    ) {
+        val cleanBridges = if (enabled) bridgePersonIds.filter { it.isNotBlank() }.toSet() else emptySet()
+        val modeChanged = isMergedClanSpaceMode != enabled
+        val bridgesChanged = mergedBridgePersonIds != cleanBridges
+        val focalChanged = !defaultBridgeFocalId.isNullOrBlank() && defaultBridgeFocalId != this.focalPersonId
+        if (!modeChanged && !bridgesChanged && !focalChanged) return
         isMergedClanSpaceMode = enabled
+        mergedBridgePersonIds = cleanBridges
+        if (!defaultBridgeFocalId.isNullOrBlank()) {
+            this.focalPersonId = defaultBridgeFocalId
+        }
         if (!enabled) {
+            unfoldedClanKeys.clear()
+            foldedHomeClanKeys.clear()
+            fullExpandedClanKeys.clear()
+            clanGenDepthByKey.clear()
+            clanSiblingPageByKey.clear()
+        } else if (modeChanged || (bridgesChanged && unfoldedClanKeys.isEmpty())) {
+            hasInitializedAutoFold = false
             unfoldedClanKeys.clear()
             foldedHomeClanKeys.clear()
             fullExpandedClanKeys.clear()
@@ -4188,7 +4263,11 @@ class FamilyTreeView @JvmOverloads constructor(
         }
         if (displayPersons.isNotEmpty() && mode != "PEDIGREE") {
             computeLayout()
-            invalidate()
+            if (enabled && (modeChanged || bridgesChanged || focalChanged)) {
+                resetView()
+            } else {
+                invalidate()
+            }
         }
     }
     private val pBmpDim = Paint().apply { alpha = 90 }
@@ -5025,13 +5104,23 @@ class FamilyTreeView @JvmOverloads constructor(
         val y: Float,
         val isAdoptiveVertical: Boolean,
         val isAdoptiveHorizontal: Boolean = false,
-        val isConsangVertical: Boolean = false
+        val isConsangVertical: Boolean = false,
+        val isCrossGenMarriageVertical: Boolean = false
     )
     private val precomputedCrossingGaps = mutableListOf<PrecomputedCrossingGap>()
     private var lastRoutingAuditReport: TreeOrthogonalLineRouter.RoutingAuditReport? = null
     fun getLastRoutingAudit(): TreeOrthogonalLineRouter.RoutingAuditReport? = lastRoutingAuditReport
 
     private var dynamicRowLayout: TreeOrthogonalLineRouter.DynamicRowLayout? = null
+    private fun clanBoxHorizontalBounds(box: TreeGridLayoutEngine.ClanHighlightBox): Pair<Float, Float> {
+        val isLeftSide = box.attachSide == TreeGridLayoutEngine.WingSide.LEFT
+        val leftPad = if (isLeftSide) CARD_W * 0.56f else CARD_W * 0.44f
+        val rightPad = if (isLeftSide) CARD_W * 0.44f else CARD_W * 0.56f
+        val xMin = (MARGIN + RULER_GUTTER_W + box.minColSlot * SLOT_PITCH_X) - leftPad
+        val xMax = (MARGIN + RULER_GUTTER_W + box.maxColSlot * SLOT_PITCH_X) + rightPad
+        return xMin to xMax
+    }
+
     private fun genRowTopY(g: Int): Float = dynamicRowLayout?.topY(g) ?: (MARGIN + g * GEN_ROW_PITCH_Y)
     private fun genRowHeight(g: Int): Float = dynamicRowLayout?.height(g) ?: GEN_ROW_PITCH_Y
     private fun genRowNodeY(g: Int): Float = dynamicRowLayout?.nodeY(g) ?: (MARGIN + g * GEN_ROW_PITCH_Y + GEN_ROW_PITCH_Y * 0.48f)
@@ -5159,7 +5248,10 @@ class FamilyTreeView @JvmOverloads constructor(
         val maxX: Float,
         val minY: Float,
         val maxY: Float,
-        val isFolded: Boolean = false
+        val isFolded: Boolean = false,
+        val isProhibitedConsanguineous: Boolean = false,
+        val barMinX: Float = 0f,
+        val barMaxX: Float = 0f
     )
 
     private data class PrecomputedClanPagerControl(
@@ -5231,7 +5323,10 @@ class FamilyTreeView @JvmOverloads constructor(
         val maxX: Float,
         val minY: Float,
         val maxY: Float,
-        val overpassCrossings: List<Pair<Float, Float>> = emptyList()
+        val overpassCrossings: List<Pair<Float, Float>> = emptyList(),
+        val originTagLabel: String? = null,
+        val originTagX: Float = 0f,
+        val originTagY: Float = 0f
     )
 
     private data class PrecomputedSecondaryBioConnector(
@@ -5272,6 +5367,23 @@ class FamilyTreeView @JvmOverloads constructor(
         val maxY: Float
     )
 
+    private data class PrecomputedCrossGenMarriage(
+        val spec: TreeGridLayoutEngine.CrossGenMarriageSpec,
+        val marriagePath: Path,
+        val childDescentPaths: List<Path>,
+        val heartCenterX: Float,
+        val heartCenterY: Float,
+        val pillCenterX: Float,
+        val pillCenterY: Float,
+        val pillLabel: String,
+        val pillW: Float,
+        val pillH: Float,
+        val minX: Float,
+        val maxX: Float,
+        val minY: Float,
+        val maxY: Float
+    )
+
     private val precomputedClanPills = mutableListOf<PrecomputedClanPill>()
     private val precomputedUnmarriedUnions = mutableListOf<PrecomputedUnmarriedUnion>()
     private val precomputedClanPagerControls = mutableListOf<PrecomputedClanPagerControl>()
@@ -5281,6 +5393,7 @@ class FamilyTreeView @JvmOverloads constructor(
     private val precomputedConsangUnions = mutableListOf<PrecomputedConsangUnion>()
     private val precomputedSecondaryBioConnectors = mutableListOf<PrecomputedSecondaryBioConnector>()
     private val precomputedLinkedRefs = mutableListOf<PrecomputedLinkedReference>()
+    private val precomputedCrossGenMarriages = mutableListOf<PrecomputedCrossGenMarriage>()
 
     // Interactive Linked Reference Spotlight (Direction 1: clean tap-to-trace glowing gold arc + dim unrelated)
     private var activeLinkedOriginId: String? = null
@@ -5577,7 +5690,8 @@ class FamilyTreeView @JvmOverloads constructor(
             focalPersonId = focalPersonId,
             currentFoldedHomeClans = foldedHomeClanKeys,
             currentActiveCoParentIndexByHub = activeCoParentIndexByHub,
-            currentFullExpandedClanKeys = fullExpandedClanKeys
+            currentFullExpandedClanKeys = fullExpandedClanKeys,
+            mergedBridgePersonIds = if (isMergedClanSpaceMode) mergedBridgePersonIds else emptySet()
         )
         unfoldedClanKeys.clear()
         unfoldedClanKeys.addAll(reveal.unfoldedClans)
@@ -5622,7 +5736,8 @@ class FamilyTreeView @JvmOverloads constructor(
             focalPersonId = focalPersonId,
             currentFoldedHomeClans = foldedHomeClanKeys,
             currentActiveCoParentIndexByHub = activeCoParentIndexByHub,
-            currentFullExpandedClanKeys = fullExpandedClanKeys
+            currentFullExpandedClanKeys = fullExpandedClanKeys,
+            mergedBridgePersonIds = if (isMergedClanSpaceMode) mergedBridgePersonIds else emptySet()
         )
         unfoldedClanKeys.clear()
         unfoldedClanKeys.addAll(reveal.unfoldedClans)
@@ -5678,8 +5793,7 @@ class FamilyTreeView @JvmOverloads constructor(
         }
         hasInitializedAutoFold = true
         computeMainDownwardLayout()
-        invalidate()
-        post { centerOnPerson(clan.bridgePersonId, animate = true, updateFocal = false) }
+        resetView()
     }
 
     fun getConnectedClanForPerson(personId: String): TreeGridLayoutEngine.ConnectedClanSummary? {
@@ -5832,6 +5946,12 @@ class FamilyTreeView @JvmOverloads constructor(
                 rawMinY = minOf(rawMinY, ra.minY)
                 rawMaxY = maxOf(rawMaxY, ra.maxY)
             }
+            for (cp in precomputedClanPills) {
+                rawMinX = minOf(rawMinX, cp.cx - cp.w / 2f)
+                rawMaxX = maxOf(rawMaxX, cp.cx + cp.w / 2f)
+                rawMinY = minOf(rawMinY, cp.cy - cp.h / 2f)
+                rawMaxY = maxOf(rawMaxY, cp.cy + cp.h / 2f)
+            }
             val minX = rawMinX - CARD_W * 0.7f
             val maxX = rawMaxX + CARD_W * 0.7f
             val minY = rawMinY - CARD_H * 0.7f
@@ -5932,10 +6052,13 @@ class FamilyTreeView @JvmOverloads constructor(
                 focalPersonId = focalPersonId,
                 currentFoldedHomeClans = foldedHomeClanKeys,
                 currentActiveCoParentIndexByHub = activeCoParentIndexByHub,
-                currentFullExpandedClanKeys = fullExpandedClanKeys
+                currentFullExpandedClanKeys = fullExpandedClanKeys,
+                mergedBridgePersonIds = if (isMergedClanSpaceMode) mergedBridgePersonIds else emptySet()
             )
             unfoldedClanKeys.clear()
             unfoldedClanKeys.addAll(reveal.unfoldedClans)
+            foldedHomeClanKeys.clear()
+            foldedHomeClanKeys.addAll(reveal.foldedHomeClans)
             fullExpandedClanKeys.clear()
             fullExpandedClanKeys.addAll(reveal.fullExpandedClanKeys)
             clanGenDepthByKey.clear()
@@ -5973,6 +6096,8 @@ class FamilyTreeView @JvmOverloads constructor(
         if (isDifferentTree) {
             hasInitializedAutoFold = false
             unfoldedClanKeys.clear()
+            foldedHomeClanKeys.clear()
+            fullExpandedClanKeys.clear()
             clanGenDepthByKey.clear()
             clanSiblingPageByKey.clear()
             unfoldedPaginatedChildUnions.clear()
@@ -6224,6 +6349,7 @@ class FamilyTreeView @JvmOverloads constructor(
         if (targetIds.isEmpty()) return false
 
         var curClans = unfoldedClanKeys.toSet()
+        var curFoldedHome = foldedHomeClanKeys.toSet()
         var curFolded = foldedUnionIds.toSet()
         var curExpandedWings = expandedFormerWingHubIds.toSet()
         var curActiveFormer = activeFormerIndexByHub.toMap()
@@ -6242,9 +6368,12 @@ class FamilyTreeView @JvmOverloads constructor(
                 currentClanGenDepthByKey = curClanDepth,
                 currentClanSiblingPageByKey = curClanSibPage,
                 currentUnfoldedPaginatedChildUnions = curUnfoldedPagKids,
-                focalPersonId = focalPersonId
+                focalPersonId = focalPersonId,
+                currentFoldedHomeClans = curFoldedHome,
+                mergedBridgePersonIds = if (isMergedClanSpaceMode) mergedBridgePersonIds else emptySet()
             )
             if (reveal.unfoldedClans != curClans ||
+                reveal.foldedHomeClans != curFoldedHome ||
                 reveal.foldedUnions != curFolded ||
                 reveal.expandedFormerWingHubIds != curExpandedWings ||
                 reveal.activeFormerIndexByHub != curActiveFormer ||
@@ -6253,6 +6382,7 @@ class FamilyTreeView @JvmOverloads constructor(
                 reveal.unfoldedPaginatedChildUnions != curUnfoldedPagKids
             ) {
                 curClans = reveal.unfoldedClans
+                curFoldedHome = reveal.foldedHomeClans
                 curFolded = reveal.foldedUnions
                 curExpandedWings = reveal.expandedFormerWingHubIds
                 curActiveFormer = reveal.activeFormerIndexByHub
@@ -6266,6 +6396,8 @@ class FamilyTreeView @JvmOverloads constructor(
 
         unfoldedClanKeys.clear()
         unfoldedClanKeys.addAll(curClans)
+        foldedHomeClanKeys.clear()
+        foldedHomeClanKeys.addAll(curFoldedHome)
         clanGenDepthByKey.clear()
         clanGenDepthByKey.putAll(curClanDepth)
         clanSiblingPageByKey.clear()
@@ -6385,6 +6517,7 @@ class FamilyTreeView @JvmOverloads constructor(
         val sortedSiblingsByKey = siblingsByParentKey.mapValues { (_, list) ->
             com.example.btproject2.engine.BirthOrderEngine.sortSiblings(list)
         }
+        val prohibitedBadgeByPair = HashMap<String, String>()
 
         allPersons.forEach { p ->
             val hideIdentity = com.example.btproject2.utils.TreePrivacyPolicyEngine.shouldHideIdentity(p, treePrivacy, roleForMask)
@@ -6459,12 +6592,17 @@ class FamilyTreeView @JvmOverloads constructor(
                 com.example.btproject2.engine.BirthOrderEngine.formatCompactRankChip(p, sibGroup).orEmpty()
             }
 
-            val prohibitedBadge = if (p.isVerifiedConsanguineousBirth) {
-                com.example.btproject2.engine.FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(
-                    child = p,
-                    personMap = fullMapForBadge,
-                    snapshot = sharedSnap
-                ).orEmpty()
+            val prohibitedBadge = if (pKey != "|" &&
+                !p.effectiveBiologicalFatherId().isNullOrBlank() &&
+                !p.effectiveBiologicalMotherId().isNullOrBlank()
+            ) {
+                prohibitedBadgeByPair.getOrPut(pKey) {
+                    com.example.btproject2.engine.FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(
+                        child = p,
+                        personMap = fullMapForBadge,
+                        snapshot = sharedSnap
+                    ).orEmpty()
+                }
             } else ""
 
             val adoptParentIds = p.allAdoptiveParentIds()
@@ -6544,7 +6682,7 @@ class FamilyTreeView @JvmOverloads constructor(
                 initials = initials,
                 displayFullName = pedigreeFullName,
                 bloodBadgeText = badgeText,
-                isVerifiedConsanguineousBirth = p.isVerifiedConsanguineousBirth,
+                isVerifiedConsanguineousBirth = prohibitedBadge.isNotEmpty(),
                 prohibitedBirthBadgeText = prohibitedBadge,
                 isDimmedByLens = isDimmed,
                 shortKinshipLabel = shortKinshipLabel,
@@ -6753,15 +6891,30 @@ class FamilyTreeView @JvmOverloads constructor(
             return
         }
 
+        val allowMergedClanFolding = isMergedClanSpaceMode && !isExportMode
+        val activeBridgeIds = if (allowMergedClanFolding) mergedBridgePersonIds else emptySet()
         if (!hasInitializedAutoFold && !isExportMode) {
             foldedUnionIds.clear()
             foldedUnionIds.addAll(
-                TreeGridLayoutEngine.computeInitialFoldedUnions(displayPersons, focalPersonId)
+                TreeGridLayoutEngine.computeInitialFoldedUnions(
+                    persons = displayPersons,
+                    focalPersonId = focalPersonId,
+                    mergedBridgePersonIds = activeBridgeIds
+                )
             )
+            foldedHomeClanKeys.clear()
+            if (allowMergedClanFolding) {
+                foldedHomeClanKeys.addAll(
+                    TreeGridLayoutEngine.computeInitialFoldedHomeClans(
+                        persons = displayPersons,
+                        focalPersonId = focalPersonId,
+                        mergedBridgePersonIds = activeBridgeIds
+                    )
+                )
+            }
             hasInitializedAutoFold = true
         }
 
-        val allowMergedClanFolding = isMergedClanSpaceMode && !isExportMode
         val res = TreeGridLayoutEngine.computeLayout(
             persons = displayPersons,
             unfoldedClanKeys = unfoldedClanKeys,
@@ -6779,7 +6932,9 @@ class FamilyTreeView @JvmOverloads constructor(
             foldedHomeClanKeys = if (allowMergedClanFolding) foldedHomeClanKeys else emptySet(),
             activeCoParentIndexByHub = activeCoParentIndexByHub,
             fullExpandedClanKeys = if (allowMergedClanFolding) fullExpandedClanKeys else emptySet(),
-            enableMergedClanFolding = allowMergedClanFolding
+            enableMergedClanFolding = allowMergedClanFolding,
+            mergedBridgePersonIds = activeBridgeIds,
+            showHomeClanBoxWhenOpen = allowMergedClanFolding
         )
         gridResult = res
 
@@ -6884,6 +7039,9 @@ class FamilyTreeView @JvmOverloads constructor(
             maxBottomDepthByGen[spec.genRow] = maxOf(maxBottomDepthByGen[spec.genRow] ?: 0f, MEDALLION_R + 34f * dp)
         }
         if (!isExportMode) {
+            res.clanBoxes.forEach { box ->
+                maxTopOverhangByGen[box.minGenRow] = maxOf(maxTopOverhangByGen[box.minGenRow] ?: 0f, 44f * dp)
+            }
             res.clanPaginationControls.forEach { ctrl ->
                 val topRow = ctrl.topAncestorGenRow
                 if (topRow != null && (ctrl.hasMoreAncestors || ctrl.currentGenDepth > 1)) {
@@ -7034,6 +7192,39 @@ class FamilyTreeView @JvmOverloads constructor(
                         topPins = listOf(midX),
                         bottomPins = kidXs,
                         weight = 15
+                    )
+                )
+            }
+        }
+
+        // Also book fallback non-adjacent Consanguineous Union red bars (`linkedRefId == null`) into the
+        // EXACT SAME Unified Channels so dynamicRowLayout reserves dedicated non-overlapping Y-tracks!
+        res.consanguineousUnions.forEachIndexed { idx, cu ->
+            if (cu.linkedRefId != null) return@forEachIndexed
+            val childX = xByPersonId[cu.childId] ?: return@forEachIndexed
+            val closeX = xByPersonId[cu.closeParentId] ?: return@forEachIndexed
+            val farX = xByPersonId[cu.farParentId] ?: return@forEachIndexed
+            val cGen = genByPersonId[cu.childId] ?: return@forEachIndexed
+            val closeGen = genByPersonId[cu.closeParentId] ?: return@forEachIndexed
+            val minPX = minOf(closeX, farX)
+            val maxPX = maxOf(closeX, farX)
+            val hasBetween = cu.isSameGenParents && res.nodes.any { n ->
+                n.genRow == closeGen && n.person.id != cu.closeParentId && n.person.id != cu.farParentId &&
+                    (xByPersonId[n.person.id] ?: -9999f).let { nx -> nx > minPX + 4f && nx < maxPX - 4f }
+            }
+            val isHorizAdj = cu.isSameGenParents && !hasBetween && (maxPX - minPX) <= SLOT_PITCH_X * 1.55f
+            if (!isHorizAdj) {
+                estChannelTracksByIdx.getOrPut(cGen) { mutableListOf() }.add(
+                    TreeOrthogonalLineRouter.CorridorTrackRequest(
+                        trackId = "consang:$idx",
+                        corridorKey = cGen,
+                        minX = minOf(closeX, farX, childX),
+                        maxX = maxOf(closeX, farX, childX),
+                        laneHeightPx = maxOf(bioLaneH, 16f * dp),
+                        priority = 2,
+                        topPins = listOf(closeX, farX),
+                        bottomPins = listOf(childX),
+                        weight = 18
                     )
                 )
             }
@@ -7257,6 +7448,7 @@ class FamilyTreeView @JvmOverloads constructor(
         precomputedConsangUnions.clear()
         precomputedSecondaryBioConnectors.clear()
         precomputedLinkedRefs.clear()
+        precomputedCrossGenMarriages.clear()
         precomputedRoutedAdoptives.clear()
         precomputedCrossingGaps.clear()
         hitAreas.clear()
@@ -7268,6 +7460,10 @@ class FamilyTreeView @JvmOverloads constructor(
         res.linkedReferenceNodes.forEach { lr ->
             val set = linkedRefChildCanonsByAnchor.getOrPut(lr.anchorParentId.trim().lowercase()) { mutableSetOf() }
             lr.childIds.forEach { set.add(it.trim().lowercase()) }
+        }
+        res.crossGenMarriages.filter { it.useDirectCorridor }.forEach { cgm ->
+            val set = linkedRefChildCanonsByAnchor.getOrPut(cgm.lowerSpouseId.trim().lowercase()) { mutableSetOf() }
+            cgm.sharedChildIds.forEach { set.add(it.trim().lowercase()) }
         }
         val coveredAdoptivePairs = if (mode == "MAIN") {
             buildSet {
@@ -7372,6 +7568,9 @@ class FamilyTreeView @JvmOverloads constructor(
         res.unmarriedCoParentUnions.filter { !it.isFolded }.forEach { uu ->
             uu.childIds.filter { posMap.containsKey(it) }.forEach { childHasBioTopStem.add(it) }
         }
+        res.crossGenMarriages.filter { it.useDirectCorridor && !it.isFolded }.forEach { cgm ->
+            cgm.sharedChildIds.filter { posMap.containsKey(it) }.forEach { childHasBioTopStem.add(it) }
+        }
         res.linkedReferenceNodes.forEach { spec ->
             spec.childIds.filter { posMap.containsKey(it) }.forEach { childHasBioTopStem.add(it) }
         }
@@ -7397,7 +7596,8 @@ class FamilyTreeView @JvmOverloads constructor(
             }
         }
         res.linkedReferenceNodes.forEach { spec ->
-            if (spec.isConsanguineous) return@forEach
+            val dropsFromMidpoint = spec.isConsanguineous || (spec.isPartnerMarriageRef && spec.partnerMarriageStatus != "UNMARRIED")
+            if (dropsFromMidpoint) return@forEach
             val anchorPos = posMap[spec.anchorParentId] ?: return@forEach
             val refX = MARGIN + RULER_GUTTER_W + spec.colSlot * SLOT_PITCH_X
             val visibleKids = spec.childIds.mapNotNull { posMap[it] }
@@ -7413,7 +7613,7 @@ class FamilyTreeView @JvmOverloads constructor(
             )
         }
         res.unmarriedCoParentUnions.forEach { uu ->
-            if (uu.isFolded || uu.childIds.isEmpty()) return@forEach
+            if (uu.isFolded || uu.childIds.isEmpty() || uu.isProhibitedConsanguineous) return@forEach
             val lPos = posMap[uu.leftParentId] ?: return@forEach
             val rPos = posMap[uu.rightParentId] ?: return@forEach
             val fPos = posMap[uu.fatherId] ?: lPos
@@ -7438,6 +7638,42 @@ class FamilyTreeView @JvmOverloads constructor(
                     isSoloFoldCenter = false
                 )
             )
+        }
+        // Register fallback non-adjacent Consanguineous Union parent drops into the same sorted exit-port fan
+        // so red vertical stems NEVER overlap copper/married stems dropping from the same parent!
+        res.consanguineousUnions.forEachIndexed { idx, cu ->
+            if (cu.linkedRefId != null) return@forEachIndexed
+            val childPos = posMap[cu.childId] ?: return@forEachIndexed
+            val closePos = posMap[cu.closeParentId] ?: return@forEachIndexed
+            val farPos = posMap[cu.farParentId] ?: return@forEachIndexed
+            val closeNode = res.nodeByPersonId[cu.closeParentId] ?: return@forEachIndexed
+            val minPX = minOf(closePos.x, farPos.x)
+            val maxPX = maxOf(closePos.x, farPos.x)
+            val hasBetween = cu.isSameGenParents && res.nodes.any { n ->
+                n.genRow == closeNode.genRow && n.person.id != cu.closeParentId && n.person.id != cu.farParentId &&
+                    (posMap[n.person.id]?.x ?: -9999f).let { nx -> nx > minPX + 4f && nx < maxPX - 4f }
+            }
+            val isHorizAdj = cu.isSameGenParents && !hasBetween && (maxPX - minPX) <= SLOT_PITCH_X * 1.55f
+            if (!isHorizAdj) {
+                parentExitRequests.add(
+                    TreeOrthogonalLineRouter.ParentExitRequest(
+                        portId = "consang:$idx:close",
+                        parentId = cu.closeParentId,
+                        parentCenterX = closePos.x,
+                        targetX = childPos.x,
+                        isSoloFoldCenter = false
+                    )
+                )
+                parentExitRequests.add(
+                    TreeOrthogonalLineRouter.ParentExitRequest(
+                        portId = "consang:$idx:far",
+                        parentId = cu.farParentId,
+                        parentCenterX = farPos.x,
+                        targetX = childPos.x,
+                        isSoloFoldCenter = false
+                    )
+                )
+            }
         }
         // Also allocate clean bottom exit ports for adoptive links that may depart from below adopter's caption!
         // Skip bottom port allocation when adopter's departure side is congested by an unfolded Unmarried/Linked-Ref bar
@@ -7639,10 +7875,11 @@ class FamilyTreeView @JvmOverloads constructor(
             val chIdx = spec.genRow + 1
             val kidXs = visibleKids.map { it.second.x }
             val midX = (anchorPos.x + refX) / 2f
-            if (spec.isConsanguineous) {
+            val dropsFromMidpoint = spec.isConsanguineous || (spec.isPartnerMarriageRef && spec.partnerMarriageStatus != "UNMARRIED")
+            if (dropsFromMidpoint) {
                 val loX = minOf(midX, kidXs.minOrNull() ?: midX)
                 val hiX = maxOf(midX, kidXs.maxOrNull() ?: midX)
-                if (hiX - loX > 4f * dp) {
+                if (hiX - loX > 4f * dp || visibleKids.size >= 2) {
                     channelTracksByIdx.getOrPut(chIdx) { mutableListOf() }.add(
                         TreeOrthogonalLineRouter.CorridorTrackRequest(
                             trackId = "lrefConsang:${spec.refId}",
@@ -7702,10 +7939,30 @@ class FamilyTreeView @JvmOverloads constructor(
             val visibleKids = uu.childIds.mapNotNull { cid -> posMap[cid]?.let { cid to it } }
             if (visibleKids.isEmpty()) return@forEach
             val chIdx = uu.parentGenRow + 1
-            val fStemX = exitPortX["unm:${uu.pairKey}:f"] ?: fPos.x
-            val mStemX = exitPortX["unm:${uu.pairKey}:m"] ?: mPos.x
             val chipCx = (lPos.x + rPos.x) / 2f
             val kidXs = visibleKids.map { it.second.x }
+            if (uu.isProhibitedConsanguineous) {
+                val loX = minOf(chipCx, kidXs.minOrNull() ?: chipCx)
+                val hiX = maxOf(chipCx, kidXs.maxOrNull() ?: chipCx)
+                if (visibleKids.size >= 2 || hiX - loX > 4f * dp) {
+                    channelTracksByIdx.getOrPut(chIdx) { mutableListOf() }.add(
+                        TreeOrthogonalLineRouter.CorridorTrackRequest(
+                            trackId = "unm:${uu.pairKey}",
+                            corridorKey = chIdx,
+                            minX = loX,
+                            maxX = hiX,
+                            laneHeightPx = bioLaneHeightPx,
+                            priority = 0,
+                            topPins = listOf(chipCx),
+                            bottomPins = kidXs,
+                            weight = 18
+                        )
+                    )
+                }
+                return@forEach
+            }
+            val fStemX = exitPortX["unm:${uu.pairKey}:f"] ?: fPos.x
+            val mStemX = exitPortX["unm:${uu.pairKey}:m"] ?: mPos.x
             val loX = minOf(fStemX, mStemX, kidXs.minOrNull() ?: fStemX)
             val hiX = maxOf(fStemX, mStemX, kidXs.maxOrNull() ?: fStemX)
             val mustAbove = if (visibleKids.size >= 2) setOf("unmSib:${uu.pairKey}") else emptySet()
@@ -7738,6 +7995,94 @@ class FamilyTreeView @JvmOverloads constructor(
                     )
                 )
             }
+        }
+        // Register fallback non-adjacent Consanguineous Union bars into the EXACT SAME unified channel scheduler
+        // so red double bars (`══`) ALWAYS receive their own collision-free Y-lane separate from copper/married buses!
+        res.consanguineousUnions.forEachIndexed { idx, cu ->
+            if (cu.linkedRefId != null) return@forEachIndexed
+            val childPos = posMap[cu.childId] ?: return@forEachIndexed
+            val closePos = posMap[cu.closeParentId] ?: return@forEachIndexed
+            val farPos = posMap[cu.farParentId] ?: return@forEachIndexed
+            val closeNode = res.nodeByPersonId[cu.closeParentId] ?: return@forEachIndexed
+            val childNode = res.nodeByPersonId[cu.childId] ?: return@forEachIndexed
+            val minPX = minOf(closePos.x, farPos.x)
+            val maxPX = maxOf(closePos.x, farPos.x)
+            val hasBetween = cu.isSameGenParents && res.nodes.any { n ->
+                n.genRow == closeNode.genRow && n.person.id != cu.closeParentId && n.person.id != cu.farParentId &&
+                    (posMap[n.person.id]?.x ?: -9999f).let { nx -> nx > minPX + 4f && nx < maxPX - 4f }
+            }
+            val isHorizAdj = cu.isSameGenParents && !hasBetween && (maxPX - minPX) <= SLOT_PITCH_X * 1.55f
+            if (!isHorizAdj) {
+                val closeStemX = exitPortX["consang:$idx:close"] ?: closePos.x
+                val farStemX = exitPortX["consang:$idx:far"] ?: farPos.x
+                channelTracksByIdx.getOrPut(childNode.genRow) { mutableListOf() }.add(
+                    TreeOrthogonalLineRouter.CorridorTrackRequest(
+                        trackId = "consang:$idx",
+                        corridorKey = childNode.genRow,
+                        minX = minOf(closeStemX, farStemX, childPos.x),
+                        maxX = maxOf(closeStemX, farStemX, childPos.x),
+                        laneHeightPx = maxOf(bioLaneHeightPx, 16f * dp),
+                        priority = 2,
+                        topPins = listOf(closeStemX, farStemX),
+                        bottomPins = listOf(childPos.x),
+                        weight = 18
+                    )
+                )
+            }
+        }
+        // Register compact Adaptive Direction D Cross-Gen Gold ♥ Marriage tracks into the EXACT SAME unified channel scheduler!
+        val crossGenMarriageRequests = mutableListOf<TreeOrthogonalLineRouter.CrossGenMarriageRouteRequest>()
+        val crossGenSpecByReqId = mutableMapOf<String, TreeGridLayoutEngine.CrossGenMarriageSpec>()
+        res.crossGenMarriages.filter { it.useDirectCorridor }.forEach { cgm ->
+            val uPos = posMap[cgm.upperSpouseId] ?: return@forEach
+            val lPos = posMap[cgm.lowerSpouseId] ?: return@forEach
+            val lowerObj = byCanonId[cgm.lowerSpouseId.trim().lowercase()]
+            val lowerName = lowerObj?.firstName?.ifBlank { "Spouse" } ?: "Spouse"
+            val pillLabel = if (cgm.isLegallyMarried) {
+                "Married to $lowerName (G${cgm.lowerGenRow + 1})"
+            } else {
+                "Unmarried · $lowerName (G${cgm.lowerGenRow + 1})"
+            }
+            val heartPad = if (cgm.isLegallyMarried) 13f * dp else 0f
+            val pillW = maxOf(108f * dp, pLinkedRefBadgeTxt.measureText(pillLabel) + 18f * dp + heartPad)
+            val sharedTargets = if (cgm.isFolded) emptyList() else cgm.sharedChildIds.mapNotNull { cid ->
+                posMap[cid]?.let { cp ->
+                    cid to TreeOrthogonalLineRouter.Point2D(cp.x, childTopEntryY(cid, cp))
+                }
+            }
+            val reqId = "cgm:${cgm.pairKey}"
+            crossGenSpecByReqId[reqId] = cgm
+            crossGenMarriageRequests.add(
+                TreeOrthogonalLineRouter.CrossGenMarriageRouteRequest(
+                    id = reqId,
+                    upperSpouseId = cgm.upperSpouseId,
+                    lowerSpouseId = cgm.lowerSpouseId,
+                    upperGenRow = cgm.upperGenRow,
+                    lowerGenRow = cgm.lowerGenRow,
+                    upperX = uPos.x,
+                    upperCenterY = medallionCenterY(uPos.y),
+                    upperBottomStartY = captionBottomY(cgm.upperSpouseId, uPos.y) + 4.5f * dp,
+                    lowerX = lPos.x,
+                    lowerCenterY = medallionCenterY(lPos.y),
+                    lowerBottomStartY = captionBottomY(cgm.lowerSpouseId, lPos.y) + 4.5f * dp,
+                    sharedChildTargets = sharedTargets,
+                    pillLabel = pillLabel,
+                    pillWidthPx = pillW,
+                    marriageStatus = cgm.marriageStatus,
+                    isLegallyMarried = cgm.isLegallyMarried,
+                    upperLeftMidBlocked = cgm.upperSpouseId in midRimBlockedLeft,
+                    upperRightMidBlocked = cgm.upperSpouseId in midRimBlockedRight,
+                    lowerLeftMidBlocked = cgm.lowerSpouseId in midRimBlockedLeft,
+                    lowerRightMidBlocked = cgm.lowerSpouseId in midRimBlockedRight
+                )
+            )
+        }
+        TreeOrthogonalLineRouter.buildCrossGenMarriageChannelTrackRequests(
+            requests = crossGenMarriageRequests,
+            medallionRadiusPx = MEDALLION_R,
+            dp = dp
+        ).forEach { req ->
+            channelTracksByIdx.getOrPut(req.corridorKey) { mutableListOf() }.add(req)
         }
         // Register ALL adoptive tracks directly into the EXACT SAME unified `channelTracksByIdx`!
         TreeOrthogonalLineRouter.buildAdoptiveChannelTrackRequests(
@@ -7833,7 +8178,12 @@ class FamilyTreeView @JvmOverloads constructor(
                 c !in consangChildCanons && c !in soloHandledByRef && posMap.containsKey(cid) &&
                     !isCoveredByAdoptiveArc(byCanonId[c], u.leftPersonId, u.rightPersonId)
             }
-            val shouldDrawFoldBubble = u.hasChildren && !isExportMode && (u.isFolded || rPos != null || hasVisibleRegularKids)
+            val unionFoldOwnedByCrossGenOrPartnerRef = rPos == null && (
+                res.crossGenMarriages.any { it.useDirectCorridor && it.unionKey == u.unionKey } ||
+                    res.linkedReferenceNodes.any { it.isPartnerMarriageRef && it.unionKey == u.unionKey }
+                )
+            val shouldDrawFoldBubble = u.hasChildren && !isExportMode && !unionFoldOwnedByCrossGenOrPartnerRef &&
+                (u.isFolded || rPos != null || hasVisibleRegularKids)
             if (shouldDrawFoldBubble) {
                 val label = if (u.isFolded) "+${u.hiddenDescendantCount}" else "−"
                 val w = maxOf(22f * dp, pFoldBubbleText.measureText(label) + 12f * dp)
@@ -8215,22 +8565,28 @@ class FamilyTreeView @JvmOverloads constructor(
                     topMargin = 12f * dp,
                     bottomMargin = 12f * dp
                 )
-                val barY = (safeBaseBarY + shelfSlot * 16f * dp)
+                val routedBarY = unifiedChannelPlans[rowIdx]?.laneCenterOffsetYByTrackId?.get("consang:$idx")?.let {
+                    resolveUnifiedChannelY(rowIdx, "consang:$idx")
+                }
+                val barY = (routedBarY ?: (safeBaseBarY + shelfSlot * 16f * dp))
                     .coerceIn(closeStartY + 10f * dp, maxOf(closeStartY + 10f * dp, targetY - 10f * dp))
+
+                val routedCloseX = exitPortX["consang:$idx:close"] ?: closePos.x
+                val routedFarX = exitPortX["consang:$idx:far"] ?: farPos.x
 
                 val route = if (cu.isSameGenParents) {
                     val crossed = busHorizontalBars.filter { b ->
                         b.y > farStartY + 3f && b.y < (barY - railHalfGap) - 3f &&
-                            farPos.x >= b.minX - 2f && farPos.x <= b.maxX + 2f
+                            routedFarX >= b.minX - 2f && routedFarX <= b.maxX + 2f
                     }
                     TreeGridLayoutEngine.CorridorRouteResult(
-                        corridorX = farPos.x,
+                        corridorX = routedFarX,
                         jogY = farStartY + 14f * dp,
                         crossedHorizontalBars = crossed
                     )
                 } else {
                     pickClearCorridor(
-                        farX = farPos.x,
+                        farX = routedFarX,
                         farStartY = farStartY,
                         targetX = childPos.x,
                         barY = barY - railHalfGap,
@@ -8242,12 +8598,12 @@ class FamilyTreeView @JvmOverloads constructor(
                 val corridorX = route.corridorX
                 val jogY = route.jogY
                 val hasSoloStemAtFar = busVerticalStems.any { s ->
-                    kotlin.math.abs(s.x - farPos.x) < 4f * dp && s.minY <= farStartY + 20f * dp && s.maxY >= farStartY - 4f * dp
+                    kotlin.math.abs(s.x - routedFarX) < 4f * dp && s.minY <= farStartY + 20f * dp && s.maxY >= farStartY - 4f * dp
                 }
-                val farOriginX = if (hasSoloStemAtFar && kotlin.math.abs(corridorX - farPos.x) >= 4f * dp) {
-                    if (corridorX < farPos.x) farPos.x - 10f * dp else farPos.x + 10f * dp
+                val farOriginX = if (hasSoloStemAtFar && kotlin.math.abs(corridorX - routedFarX) >= 4f * dp) {
+                    if (corridorX < routedFarX) routedFarX - 10f * dp else routedFarX + 10f * dp
                 } else {
-                    farPos.x
+                    routedFarX
                 }
                 val farDropPts = if (kotlin.math.abs(corridorX - farOriginX) < 2f * dp) {
                     listOf(farOriginX to farStartY, farOriginX to (barY - railHalfGap))
@@ -8261,22 +8617,27 @@ class FamilyTreeView @JvmOverloads constructor(
                 }
                 val farDropPath = buildCleanOrthogonalPath(farDropPts)
                 val closeDropPath = buildCleanOrthogonalPath(
-                    listOf(closePos.x to closeStartY, closePos.x to (barY - railHalfGap))
+                    listOf(routedCloseX to closeStartY, routedCloseX to (barY - railHalfGap))
                 )
-                val barMinX = minOf(corridorX, closePos.x, childPos.x)
-                val barMaxX = maxOf(corridorX, closePos.x, childPos.x)
+                val barMinX = minOf(corridorX, routedCloseX, childPos.x)
+                val barMaxX = maxOf(corridorX, routedCloseX, childPos.x)
                 val descentPath = buildCleanOrthogonalPath(
                     listOf(childPos.x to (barY + railHalfGap), childPos.x to targetY)
                 )
                 val consangOwner = "consang:$idx"
                 val consangExcl = setOf(cu.closeParentId, cu.farParentId, cu.childId)
                 TreeOrthogonalLineRouter.extractSegmentsFromPolyline(consangOwner, consangOwner, farDropPts.map { TreeOrthogonalLineRouter.Point2D(it.first, it.second) }, allBioHSegments, allBioVSegments, excludeObs = consangExcl)
-                allBioVSegments.add(TreeOrthogonalLineRouter.VSegment(consangOwner, consangOwner, closePos.x, closeStartY, barY - railHalfGap, excludeObstacleIds = consangExcl))
+                allBioVSegments.add(TreeOrthogonalLineRouter.VSegment(consangOwner, consangOwner, routedCloseX, closeStartY, barY - railHalfGap, excludeObstacleIds = consangExcl))
                 allBioHSegments.add(TreeOrthogonalLineRouter.HSegment(consangOwner, consangOwner, barMinX, barMaxX, barY, excludeObstacleIds = consangExcl))
                 allBioVSegments.add(TreeOrthogonalLineRouter.VSegment(consangOwner, consangOwner, childPos.x, barY + railHalfGap, targetY, excludeObstacleIds = consangExcl))
                 // Feed routed vertical shaft & horizontal bar into live obstacle registry
                 busVerticalStems.add(TreeGridLayoutEngine.VerticalStemObstacle(corridorX, minOf(farStartY, barY), maxOf(farStartY, barY)))
                 busHorizontalBars.add(TreeGridLayoutEngine.HorizontalBarObstacle(barMinX, barMaxX, barY))
+                val farPersonObj = byCanonId[cu.farParentId.trim().lowercase()] ?: farNode.person
+                val originTagLabel = if (cu.useDirectLongSpanCorridor && !cu.isSameGenParents) {
+                    "${farPersonObj.firstName.ifBlank { "Parent" }} (Gen ${farNode.genRow + 1}) ↓"
+                } else null
+                val originTagY = ((jogY + barY) / 2f).coerceIn(jogY + 18f * dp, maxOf(jogY + 18f * dp, barY - 18f * dp))
                 precomputedConsangUnions.add(
                     PrecomputedConsangUnion(
                         childId = cu.childId,
@@ -8293,7 +8654,10 @@ class FamilyTreeView @JvmOverloads constructor(
                         maxX = maxOf(farPos.x, corridorX, closePos.x, childPos.x) + 12f * dp,
                         minY = minOf(farStartY, closeStartY, barY) - 12f * dp,
                         maxY = maxOf(targetY, barY) + 12f * dp,
-                        overpassCrossings = route.crossedHorizontalBars.map { corridorX to it.y }
+                        overpassCrossings = route.crossedHorizontalBars.map { corridorX to it.y },
+                        originTagLabel = originTagLabel,
+                        originTagX = corridorX,
+                        originTagY = originTagY
                     )
                 )
             }
@@ -8378,47 +8742,67 @@ class FamilyTreeView @JvmOverloads constructor(
             val midX = (anchorPos.x + refX) / 2f
             val midY = (anchorAy + refAy) / 2f
 
-            val childPts = spec.childIds.mapNotNull { cid -> posMap[cid]?.let { cid to it } }.sortedBy { it.second.x }
-            if (childPts.isEmpty()) return@forEach
-            val minChildTop = childPts.minOf { (cid, cp) -> childTopEntryY(cid, cp) }
-            val maxChildTop = childPts.maxOf { (cid, cp) -> childTopEntryY(cid, cp) }
-            val parentBottom = maxOf(
-                captionBottomY(spec.anchorParentId, anchorPos.y),
-                captionBottomY(spec.originPersonId, refY)
-            ) + 6f * dp
+            val childPts = if (spec.isFolded) emptyList() else spec.childIds.mapNotNull { cid -> posMap[cid]?.let { cid to it } }.sortedBy { it.second.x }
+            if (childPts.isEmpty() && !spec.isPartnerMarriageRef) return@forEach
+            val maxChildTop = childPts.maxOfOrNull { (cid, cp) -> childTopEntryY(cid, cp) } ?: refY
 
-            if (spec.isConsanguineous) {
+            // For dense-tree Partner Reference couples (`[Son 2 ♥ Wife 2 (↗ G1)]` / `[You — Partner 4 (↗ G1)]`),
+            // anchor their `+N` / `−` fold bubble cleanly right under the midpoint badge identically to normal couples!
+            if (spec.isPartnerMarriageRef && !spec.unionKey.isNullOrBlank() && !isExportMode &&
+                (spec.isFolded || childPts.isNotEmpty())
+            ) {
+                val fLabel = if (spec.isFolded) "+${spec.hiddenDescendantCount}" else "−"
+                val fw = maxOf(22f * dp, pFoldBubbleText.measureText(fLabel) + 12f * dp)
+                val fh = 18f * dp
+                val fCy = midY + 25f * dp
+                precomputedFoldBubbles.add(
+                    PrecomputedFoldBubble(
+                        unionKey = spec.unionKey,
+                        label = fLabel,
+                        cx = midX,
+                        cy = fCy,
+                        w = fw,
+                        h = fh,
+                        isFolded = spec.isFolded
+                    )
+                )
+                deferredFoldHitAreas.add(HitArea(midX, fCy, 14f * dp, "fold:${spec.unionKey}", w = fw + 10f * dp, h = fh + 10f * dp))
+            }
+
+            val isMarriedPartnerRef = spec.isPartnerMarriageRef && spec.partnerMarriageStatus != "UNMARRIED"
+            if (spec.isConsanguineous || isMarriedPartnerRef) {
                 val descentPath = Path()
-                val lrefConsOwner = "consang:lref:${spec.refId}"
+                val lrefOwnerKey = if (spec.isConsanguineous) "consang:lref:${spec.refId}" else "lrefMarry:${spec.refId}"
                 val lrefConsExcl = setOf(spec.anchorParentId, spec.refId) + spec.childIds
+                val stemStartY = if (isMarriedPartnerRef) midY + 9f * dp else midY + railHalfGap
                 if (childPts.size == 1) {
                     val (cid, cp) = childPts.first()
                     val ty = childTopEntryY(cid, cp)
                     if (kotlin.math.abs(midX - cp.x) < 2.5f * dp) {
-                        descentPath.moveTo(midX, midY + railHalfGap)
+                        descentPath.moveTo(midX, stemStartY)
                         descentPath.lineTo(cp.x, ty)
-                        allBioVSegments.add(TreeOrthogonalLineRouter.VSegment(lrefConsOwner, lrefConsOwner, midX, midY + railHalfGap, ty, excludeObstacleIds = lrefConsExcl))
+                        allBioVSegments.add(TreeOrthogonalLineRouter.VSegment(lrefOwnerKey, lrefOwnerKey, midX, stemStartY, ty, excludeObstacleIds = lrefConsExcl))
                     } else {
                         val stepY = resolveUnifiedChannelY(spec.genRow + 1, "lrefConsang:${spec.refId}")
-                        val cPts = listOf(midX to (midY + railHalfGap), midX to stepY, cp.x to stepY, cp.x to ty)
+                        val cPts = listOf(midX to stemStartY, midX to stepY, cp.x to stepY, cp.x to ty)
                         descentPath.addPath(buildCleanOrthogonalPath(cPts, cornerR = 0f))
-                        TreeOrthogonalLineRouter.extractSegmentsFromPolyline(lrefConsOwner, lrefConsOwner, cPts.map { TreeOrthogonalLineRouter.Point2D(it.first, it.second) }, allBioHSegments, allBioVSegments, excludeObs = lrefConsExcl)
+                        TreeOrthogonalLineRouter.extractSegmentsFromPolyline(lrefOwnerKey, lrefOwnerKey, cPts.map { TreeOrthogonalLineRouter.Point2D(it.first, it.second) }, allBioHSegments, allBioVSegments, excludeObs = lrefConsExcl)
                     }
-                } else {
+                } else if (childPts.size >= 2) {
                     val sibBusY = resolveUnifiedChannelY(spec.genRow + 1, "lrefConsang:${spec.refId}")
                     val busL = minOf(midX, childPts.first().second.x)
                     val busR = maxOf(midX, childPts.last().second.x)
-                    descentPath.moveTo(midX, midY + railHalfGap)
+                    descentPath.moveTo(midX, stemStartY)
                     descentPath.lineTo(midX, sibBusY)
                     descentPath.moveTo(busL, sibBusY)
                     descentPath.lineTo(busR, sibBusY)
-                    allBioVSegments.add(TreeOrthogonalLineRouter.VSegment(lrefConsOwner, lrefConsOwner, midX, midY + railHalfGap, sibBusY, excludeObstacleIds = lrefConsExcl))
-                    allBioHSegments.add(TreeOrthogonalLineRouter.HSegment(lrefConsOwner, lrefConsOwner, busL, busR, sibBusY, excludeObstacleIds = lrefConsExcl))
+                    allBioVSegments.add(TreeOrthogonalLineRouter.VSegment(lrefOwnerKey, lrefOwnerKey, midX, stemStartY, sibBusY, excludeObstacleIds = lrefConsExcl))
+                    allBioHSegments.add(TreeOrthogonalLineRouter.HSegment(lrefOwnerKey, lrefOwnerKey, busL, busR, sibBusY, excludeObstacleIds = lrefConsExcl))
                     childPts.forEach { (cid, cp) ->
                         val cTy = childTopEntryY(cid, cp)
                         descentPath.moveTo(cp.x, sibBusY)
                         descentPath.lineTo(cp.x, cTy)
-                        allBioVSegments.add(TreeOrthogonalLineRouter.VSegment(lrefConsOwner, lrefConsOwner, cp.x, sibBusY, cTy, excludeObstacleIds = lrefConsExcl))
+                        allBioVSegments.add(TreeOrthogonalLineRouter.VSegment(lrefOwnerKey, lrefOwnerKey, cp.x, sibBusY, cTy, excludeObstacleIds = lrefConsExcl))
                     }
                 }
                 val allXs = childPts.map { it.second.x } + listOf(anchorPos.x, refX)
@@ -8450,12 +8834,12 @@ class FamilyTreeView @JvmOverloads constructor(
                     )
                 )
             } else {
-                // Non-consanguineous distant co-parent: clean "Unmarried" chip + formal 90° biological drops (ZERO green line!)
+                // Non-consanguineous unmarried co-parent pair (or folded/childless unmarried Partner Ref):
                 val chipW = maxOf(62f * dp, pUnmarriedChipText.measureText("Unmarried") + 16f * dp)
                 val chipH = 17f * dp
                 val anchorStemX = exitPortX["lref:${spec.refId}"] ?: anchorPos.x
                 val refStartY = captionBottomY(spec.originPersonId, refY) + 2.0f * dp
-                val joinY = resolveUnifiedChannelY(spec.genRow + 1, "lref:${spec.refId}")
+                val joinY = if (childPts.isNotEmpty()) resolveUnifiedChannelY(spec.genRow + 1, "lref:${spec.refId}") else midY
 
                 val lrefOwner = "lref:${spec.refId}"
                 val lrefExcl = setOf(spec.anchorParentId, spec.refId) + spec.childIds
@@ -8463,7 +8847,12 @@ class FamilyTreeView @JvmOverloads constructor(
                 val refDrop: Path
                 val childBus: Path?
                 val joinX: Float
-                if (childPts.size == 1) {
+                if (childPts.isEmpty()) {
+                    joinX = midX
+                    anchorDrop = Path()
+                    refDrop = Path()
+                    childBus = null
+                } else if (childPts.size == 1) {
                     val (cid, cp) = childPts.first()
                     val ty = childTopEntryY(cid, cp)
                     joinX = cp.x
@@ -8607,6 +8996,8 @@ class FamilyTreeView @JvmOverloads constructor(
                 deferredFoldHitAreas.add(HitArea(chipCx, fCy, 14f * dp, "fold:${uu.unionKey}", w = fw + 10f * dp, h = fh + 10f * dp))
             }
 
+            val barMinX = minOf(lPos.x, rPos.x) + MEDALLION_R + 4f * dp
+            val barMaxX = maxOf(lPos.x, rPos.x) - MEDALLION_R - 4f * dp
             val childPts = if (uu.isFolded) emptyList() else uu.childIds.mapNotNull { cid -> posMap[cid]?.let { cid to it } }
             if (uu.isFolded || childPts.isEmpty()) {
                 precomputedUnmarriedUnions.add(
@@ -8617,8 +9008,8 @@ class FamilyTreeView @JvmOverloads constructor(
                         childIds = emptyList(),
                         chipCx = chipCx,
                         chipCy = chipCy,
-                        chipW = chipW,
-                        chipH = chipH,
+                        chipW = if (uu.isProhibitedConsanguineous) 20f * dp else chipW,
+                        chipH = if (uu.isProhibitedConsanguineous) 20f * dp else chipH,
                         fatherPath = Path(),
                         motherPath = Path(),
                         childBusPath = null,
@@ -8628,7 +9019,80 @@ class FamilyTreeView @JvmOverloads constructor(
                         maxX = maxOf(lPos.x, rPos.x) + 16f * dp,
                         minY = chipCy - chipH - 8f * dp,
                         maxY = chipCy + 40f * dp,
-                        isFolded = true
+                        isFolded = true,
+                        isProhibitedConsanguineous = uu.isProhibitedConsanguineous,
+                        barMinX = barMinX,
+                        barMaxX = barMaxX
+                    )
+                )
+                return@forEach
+            }
+
+            if (uu.isProhibitedConsanguineous) {
+                // Adaptive Direction D NSGC Double Parallel Solid Red Bar (══(!)══) dropping cleanly from midpoint!
+                val stemStartY = chipCy + 9.5f * dp
+                val consOwner = "consang:unm:${uu.pairKey}"
+                val consExcl = setOf(uu.fatherId, uu.motherId, "chip:unm:${uu.pairKey}") + uu.childIds
+                val sortedKids = childPts.sortedBy { it.second.x }
+                val descentPath = Path()
+                var busMinX = chipCx
+                var busMaxX = chipCx
+                val maxTargetY = sortedKids.maxOf { (cid, cp) -> childTopEntryY(cid, cp) }
+                if (sortedKids.size == 1) {
+                    val (cid, cp) = sortedKids.first()
+                    val ty = childTopEntryY(cid, cp)
+                    if (kotlin.math.abs(chipCx - cp.x) < 2.5f * dp) {
+                        descentPath.moveTo(chipCx, stemStartY)
+                        descentPath.lineTo(cp.x, ty)
+                        allBioVSegments.add(TreeOrthogonalLineRouter.VSegment(consOwner, consOwner, chipCx, stemStartY, ty, excludeObstacleIds = consExcl))
+                    } else {
+                        val stepY = resolveUnifiedChannelY(uu.parentGenRow + 1, "unm:${uu.pairKey}")
+                        val cPts = listOf(chipCx to stemStartY, chipCx to stepY, cp.x to stepY, cp.x to ty)
+                        descentPath.addPath(buildCleanOrthogonalPath(cPts, cornerR = 0f))
+                        TreeOrthogonalLineRouter.extractSegmentsFromPolyline(consOwner, consOwner, cPts.map { TreeOrthogonalLineRouter.Point2D(it.first, it.second) }, allBioHSegments, allBioVSegments, excludeObs = consExcl)
+                        busMinX = minOf(chipCx, cp.x)
+                        busMaxX = maxOf(chipCx, cp.x)
+                    }
+                } else {
+                    val sibBusY = resolveUnifiedChannelY(uu.parentGenRow + 1, "unm:${uu.pairKey}")
+                    busMinX = minOf(chipCx, sortedKids.first().second.x)
+                    busMaxX = maxOf(chipCx, sortedKids.last().second.x)
+                    descentPath.moveTo(chipCx, stemStartY)
+                    descentPath.lineTo(chipCx, sibBusY)
+                    descentPath.moveTo(busMinX, sibBusY)
+                    descentPath.lineTo(busMaxX, sibBusY)
+                    allBioVSegments.add(TreeOrthogonalLineRouter.VSegment(consOwner, consOwner, chipCx, stemStartY, sibBusY, excludeObstacleIds = consExcl))
+                    allBioHSegments.add(TreeOrthogonalLineRouter.HSegment(consOwner, consOwner, busMinX, busMaxX, sibBusY, excludeObstacleIds = consExcl))
+                    sortedKids.forEach { (cid, cp) ->
+                        val cTy = childTopEntryY(cid, cp)
+                        descentPath.moveTo(cp.x, sibBusY)
+                        descentPath.lineTo(cp.x, cTy)
+                        allBioVSegments.add(TreeOrthogonalLineRouter.VSegment(consOwner, consOwner, cp.x, sibBusY, cTy, excludeObstacleIds = consExcl))
+                    }
+                }
+                precomputedUnmarriedUnions.add(
+                    PrecomputedUnmarriedUnion(
+                        pairKey = uu.pairKey,
+                        fatherId = uu.fatherId,
+                        motherId = uu.motherId,
+                        childIds = uu.childIds,
+                        chipCx = chipCx,
+                        chipCy = chipCy,
+                        chipW = 20f * dp,
+                        chipH = 20f * dp,
+                        fatherPath = descentPath,
+                        motherPath = Path(),
+                        childBusPath = null,
+                        joinX = chipCx,
+                        joinY = chipCy,
+                        minX = minOf(lPos.x, rPos.x, busMinX) - 16f * dp,
+                        maxX = maxOf(lPos.x, rPos.x, busMaxX) + 16f * dp,
+                        minY = chipCy - 16f * dp,
+                        maxY = maxTargetY + 10f * dp,
+                        isFolded = false,
+                        isProhibitedConsanguineous = true,
+                        barMinX = barMinX,
+                        barMaxX = barMaxX
                     )
                 )
                 return@forEach
@@ -8762,8 +9226,23 @@ class FamilyTreeView @JvmOverloads constructor(
         val foldButtonLeftByClanKey = mutableMapOf<String, Pair<Float, Float>>() // clanKey -> (leftX, cy)
         val deferredClanHitAreas = mutableListOf<HitArea>()
 
-        // Detect unmarried pairs where BOTH parents have folded clan pills simultaneously -> cleanly offset Left/Right of midX!
+        // Detect married OR unmarried bridge pairs where BOTH partners have folded clan pills simultaneously
+        // -> cleanly offset Left/Right of midX with crisp 90-degree dashed elbows so pills never collide over ♥!
         val dualFoldedMidByPersonId = mutableMapOf<String, Pair<Float, Boolean>>() // personId -> (midX, isLeft)
+        res.unions.forEach { u ->
+            if (u.leftPersonId == u.rightPersonId) return@forEach
+            val lPill = res.nodeByPersonId[u.leftPersonId]?.clanPill
+            val rPill = res.nodeByPersonId[u.rightPersonId]?.clanPill
+            if (lPill != null && !lPill.isUnfolded && rPill != null && !rPill.isUnfolded) {
+                val lPos = posMap[u.leftPersonId]
+                val rPos = posMap[u.rightPersonId]
+                if (lPos != null && rPos != null) {
+                    val midX = (lPos.x + rPos.x) / 2f
+                    dualFoldedMidByPersonId[u.leftPersonId] = midX to true
+                    dualFoldedMidByPersonId[u.rightPersonId] = midX to false
+                }
+            }
+        }
         res.unmarriedCoParentUnions.forEach { uu ->
             val lPill = res.nodeByPersonId[uu.leftParentId]?.clanPill
             val rPill = res.nodeByPersonId[uu.rightParentId]?.clanPill
@@ -8782,7 +9261,7 @@ class FamilyTreeView @JvmOverloads constructor(
             val pos = posMap[gn.person.id] ?: return@forEach
             val pill = gn.clanPill ?: return@forEach
             if (isExportMode) return@forEach
-            val isTeal = !pill.isHomeClan && pill.attachSide != TreeGridLayoutEngine.WingSide.LEFT
+            val isTeal = pill.attachSide != TreeGridLayoutEngine.WingSide.LEFT
             val pillTag = if (pill.isHomeClan) "homeClan:${pill.clanKey}" else "clan:${pill.clanKey}"
 
             if (!pill.isUnfolded) {
@@ -8843,13 +9322,19 @@ class FamilyTreeView @JvmOverloads constructor(
             } else {
                 val box = clanBoxByKey[pill.clanKey]
                 if (box != null) {
-                    val xMax = (MARGIN + RULER_GUTTER_W + box.maxColSlot * SLOT_PITCH_X) + CARD_W * 0.56f
+                    val (xMin, xMax) = clanBoxHorizontalBounds(box)
                     val yMin = genRowTopY(box.minGenRow) - 16f * dp
                     val foldLabel = "− Fold"
                     val fw = maxOf(52f * dp, pClanPillActiveText.measureText(foldLabel) + 16f * dp)
                     val fh = 18f * dp
+                    val headerPaint = if (box.attachSide == TreeGridLayoutEngine.WingSide.LEFT) pClanBoxLeftLabel else pClanBoxLabel
+                    val headerW = headerPaint.measureText(box.label.uppercase())
                     val fcx = xMax - fw / 2f - 8f * dp
-                    val fcy = yMin + 13f * dp
+                    val fcy = if (xMax - xMin < headerW + fw + 26f * dp) {
+                        yMin - fh / 2f - 4f * dp
+                    } else {
+                        yMin + 13f * dp
+                    }
                     foldButtonLeftByClanKey[pill.clanKey] = (fcx - fw / 2f) to fcy
                     precomputedClanPagerControls.add(
                         PrecomputedClanPagerControl(
@@ -9000,7 +9485,8 @@ class FamilyTreeView @JvmOverloads constructor(
                         deferredClanHitAreas.add(HitArea(sibX, pillCy, 14f * dp, tag, w = w + 10f * dp, h = h + 10f * dp))
                     }
 
-                    // Show All (+N More ▸) / Compact toggle right inside the clan box header whenever side-branch relatives exist!
+                    // Show All (+N More ▸) / Compact toggle cleanly inside the clan box header (or right above the top
+                    // border on compact 2-column boxes so it NEVER collides with "SANTOS CLAN (2/23)"!)
                     if (foldLeftAndCy != null && (ctrl.isFullExpanded || ctrl.hiddenSideMemberCount > 0)) {
                         val fullTag = "clanFullToggle:${ctrl.clanKey}"
                         val remaining = (ctrl.totalMemberCount - ctrl.shownMemberCount).coerceAtLeast(ctrl.hiddenSideMemberCount)
@@ -9008,8 +9494,24 @@ class FamilyTreeView @JvmOverloads constructor(
                         val fh = 18f * dp
                         val fw = maxOf(62f * dp, pClanPillText.measureText(fullLabel) + 14f * dp)
                         val anchorX = headerCursorLeftX ?: foldLeftAndCy.first
-                        val fullCx = anchorX - 6f * dp - fw / 2f
-                        val fullCy = foldLeftAndCy.second
+                        val box = clanBoxByKey[ctrl.clanKey]
+                        val headerRightEdge = if (box != null) {
+                            val (bMinX, _) = clanBoxHorizontalBounds(box)
+                            val hText = if (ctrl.totalMemberCount > ctrl.shownMemberCount) {
+                                "${box.label.uppercase()} (${ctrl.shownMemberCount}/${ctrl.totalMemberCount})"
+                            } else box.label.uppercase()
+                            val hPaint = if (box.attachSide == TreeGridLayoutEngine.WingSide.LEFT) pClanBoxLeftLabel else pClanBoxLabel
+                            bMinX + 12f * dp + hPaint.measureText(hText) + 10f * dp
+                        } else Float.NEGATIVE_INFINITY
+                        val inlineCx = anchorX - 6f * dp - fw / 2f
+                        val fitsInline = inlineCx - fw / 2f >= headerRightEdge
+                        val (fullCx, fullCy) = if (fitsInline || box == null) {
+                            inlineCx to foldLeftAndCy.second
+                        } else {
+                            val (_, bMaxX) = clanBoxHorizontalBounds(box)
+                            val bTopY = genRowTopY(box.minGenRow) - 16f * dp
+                            (bMaxX - fw / 2f - 8f * dp) to (bTopY - fh / 2f - 5f * dp)
+                        }
                         precomputedClanPagerControls.add(
                             PrecomputedClanPagerControl(
                                 clanKey = ctrl.clanKey,
@@ -9026,7 +9528,7 @@ class FamilyTreeView @JvmOverloads constructor(
                         deferredClanHitAreas.add(HitArea(fullCx, fullCy, 14f * dp, fullTag, w = fw + 8f * dp, h = fh + 10f * dp))
                     }
                 } else {
-                    // When clan has no direct siblings (or is currently in Full Expanded mode), still dock +N More ▸ / Compact beside − Fold!
+                    // When clan has no direct siblings (or is currently in Full Expanded mode), still dock +N More ▸ / Compact cleanly!
                     val foldLeftAndCy = foldButtonLeftByClanKey[ctrl.clanKey]
                     if (foldLeftAndCy != null && (ctrl.isFullExpanded || ctrl.hiddenSideMemberCount > 0)) {
                         val fullTag = "clanFullToggle:${ctrl.clanKey}"
@@ -9034,8 +9536,24 @@ class FamilyTreeView @JvmOverloads constructor(
                         val fullLabel = if (ctrl.isFullExpanded) "Compact" else "+$remaining More ▸"
                         val fh = 18f * dp
                         val fw = maxOf(62f * dp, pClanPillText.measureText(fullLabel) + 14f * dp)
-                        val fullCx = foldLeftAndCy.first - 6f * dp - fw / 2f
-                        val fullCy = foldLeftAndCy.second
+                        val box = clanBoxByKey[ctrl.clanKey]
+                        val headerRightEdge = if (box != null) {
+                            val (bMinX, _) = clanBoxHorizontalBounds(box)
+                            val hText = if (ctrl.totalMemberCount > ctrl.shownMemberCount) {
+                                "${box.label.uppercase()} (${ctrl.shownMemberCount}/${ctrl.totalMemberCount})"
+                            } else box.label.uppercase()
+                            val hPaint = if (box.attachSide == TreeGridLayoutEngine.WingSide.LEFT) pClanBoxLeftLabel else pClanBoxLabel
+                            bMinX + 12f * dp + hPaint.measureText(hText) + 10f * dp
+                        } else Float.NEGATIVE_INFINITY
+                        val inlineCx = foldLeftAndCy.first - 6f * dp - fw / 2f
+                        val fitsInline = inlineCx - fw / 2f >= headerRightEdge
+                        val (fullCx, fullCy) = if (fitsInline || box == null) {
+                            inlineCx to foldLeftAndCy.second
+                        } else {
+                            val (_, bMaxX) = clanBoxHorizontalBounds(box)
+                            val bTopY = genRowTopY(box.minGenRow) - 16f * dp
+                            (bMaxX - fw / 2f - 8f * dp) to (bTopY - fh / 2f - 5f * dp)
+                        }
                         precomputedClanPagerControls.add(
                             PrecomputedClanPagerControl(
                                 clanKey = ctrl.clanKey,
@@ -9338,6 +9856,97 @@ class FamilyTreeView @JvmOverloads constructor(
         }
 
         val activeRowLayout = dynamicRowLayout
+        // 6a. Route Adaptive Direction D Cross-Gen Gold ♥ Marriage Corridors FIRST so RA 11642 adoptive routes
+        //     and Stage-5 overpass cutouts see EVERY gold marriage shaft and pill!
+        if (crossGenMarriageRequests.isNotEmpty() && activeRowLayout != null) {
+            val routedCrossGen = TreeOrthogonalLineRouter.routeCrossGenMarriageConnectorsUnified(
+                requests = crossGenMarriageRequests,
+                rowLayout = activeRowLayout,
+                channelTrackYResolver = { chIdx, trackId -> resolveUnifiedChannelY(chIdx, trackId) },
+                obstacles = fullObstacles,
+                existingHoriz = allHSegments,
+                existingVerts = allVSegments,
+                existingPills = allPillBoxesForAudit,
+                medallionRadiusPx = MEDALLION_R,
+                dp = dp
+            )
+            routedCrossGen.forEach { routed ->
+                val spec = crossGenSpecByReqId[routed.request.id] ?: return@forEach
+                val mPath = buildCleanOrthogonalPath(routed.marriagePoints.map { it.x to it.y }, cornerR = 0f)
+                val cPaths = routed.childDescentPolylines.map { poly ->
+                    buildCleanOrthogonalPath(poly.map { it.x to it.y }, cornerR = 0f)
+                }
+                allPolylinesForAudit.add(routed.request.id to routed.marriagePoints)
+                allBioHSegments.addAll(routed.horizontalSegments)
+                allBioVSegments.addAll(routed.verticalSegments)
+                allHSegments.addAll(routed.horizontalSegments)
+                allVSegments.addAll(routed.verticalSegments)
+
+                val pW = routed.request.pillWidthPx
+                val pH = 18f * dp
+                allPillBoxesForAudit.add(
+                    TreeOrthogonalLineRouter.PillBox(
+                        groupKey = routed.request.id,
+                        left = routed.pillCenterX - pW / 2f,
+                        top = routed.pillCenterY - pH / 2f,
+                        right = routed.pillCenterX + pW / 2f,
+                        bottom = routed.pillCenterY + pH / 2f
+                    )
+                )
+                fullObstacles.add(
+                    TreeOrthogonalLineRouter.ObstacleBox(
+                        id = "pill:${routed.request.id}",
+                        left = routed.pillCenterX - pW / 2f - 4f * dp,
+                        top = routed.pillCenterY - pH / 2f - 4f * dp,
+                        right = routed.pillCenterX + pW / 2f + 4f * dp,
+                        bottom = routed.pillCenterY + pH / 2f + 4f * dp
+                    )
+                )
+                // Anchor `+N` / `−` fold bubble neatly below the Gold ♥ badge when shared children exist or folded
+                if (!spec.unionKey.isNullOrBlank() && !isExportMode && (spec.isFolded || spec.sharedChildIds.isNotEmpty())) {
+                    val fLabel = if (spec.isFolded) "+${spec.hiddenDescendantCount}" else "−"
+                    val fw = maxOf(22f * dp, pFoldBubbleText.measureText(fLabel) + 12f * dp)
+                    val fh = 18f * dp
+                    val fCy = routed.heartCenterY + 25f * dp
+                    precomputedFoldBubbles.add(
+                        PrecomputedFoldBubble(
+                            unionKey = spec.unionKey,
+                            label = fLabel,
+                            cx = routed.heartCenterX,
+                            cy = fCy,
+                            w = fw,
+                            h = fh,
+                            isFolded = spec.isFolded
+                        )
+                    )
+                    hitAreas.add(HitArea(routed.heartCenterX, fCy, 14f * dp, "fold:${spec.unionKey}", w = fw + 10f * dp, h = fh + 10f * dp))
+                }
+
+                val allPts = routed.marriagePoints + routed.childDescentPolylines.flatten()
+                val minX = minOf(allPts.minOf { it.x }, routed.pillCenterX - pW / 2f, routed.heartCenterX - 14f * dp) - 12f * dp
+                val maxX = maxOf(allPts.maxOf { it.x }, routed.pillCenterX + pW / 2f, routed.heartCenterX + 14f * dp) + 12f * dp
+                val minY = minOf(allPts.minOf { it.y }, routed.pillCenterY - pH / 2f, routed.heartCenterY - 12f * dp) - 10f * dp
+                val maxY = maxOf(allPts.maxOf { it.y }, routed.pillCenterY + pH / 2f, routed.heartCenterY + 12f * dp) + 10f * dp
+                precomputedCrossGenMarriages.add(
+                    PrecomputedCrossGenMarriage(
+                        spec = spec,
+                        marriagePath = mPath,
+                        childDescentPaths = cPaths,
+                        heartCenterX = routed.heartCenterX,
+                        heartCenterY = routed.heartCenterY,
+                        pillCenterX = routed.pillCenterX,
+                        pillCenterY = routed.pillCenterY,
+                        pillLabel = routed.request.pillLabel,
+                        pillW = pW,
+                        pillH = pH,
+                        minX = minX,
+                        maxX = maxX,
+                        minY = minY,
+                        maxY = maxY
+                    )
+                )
+            }
+        }
         if (mode == "MAIN" && adoptiveRequests.isNotEmpty() && activeRowLayout != null) {
             val routedAdoptives = TreeOrthogonalLineRouter.routeAdoptiveConnectorsUnified(
                 requests = adoptiveRequests,
@@ -9479,7 +10088,8 @@ class FamilyTreeView @JvmOverloads constructor(
                     y = gap.y,
                     isAdoptiveVertical = gap.verticalOwnerKey.startsWith("adopt:"),
                     isAdoptiveHorizontal = gap.horizontalOwnerKey.startsWith("adopt:"),
-                    isConsangVertical = gap.verticalOwnerKey.startsWith("consang:")
+                    isConsangVertical = gap.verticalOwnerKey.startsWith("consang:"),
+                    isCrossGenMarriageVertical = gap.verticalOwnerKey.startsWith("cgm:")
                 )
             )
         }
@@ -9728,8 +10338,7 @@ class FamilyTreeView @JvmOverloads constructor(
             for (bIdx in 0 until res.clanBoxes.size) {
                 val box = res.clanBoxes[bIdx]
                 val isLeftSide = box.attachSide == TreeGridLayoutEngine.WingSide.LEFT
-                val xMin = (MARGIN + RULER_GUTTER_W + box.minColSlot * SLOT_PITCH_X) - CARD_W * 0.56f
-                val xMax = (MARGIN + RULER_GUTTER_W + box.maxColSlot * SLOT_PITCH_X) + CARD_W * 0.56f
+                val (xMin, xMax) = clanBoxHorizontalBounds(box)
                 val yMin = genRowTopY(box.minGenRow) - 16f * dp
                 val yMax = (genRowTopY(box.maxGenRow) + genRowHeight(box.maxGenRow)) - 10f * dp
                 if (xMax < cullLeft || xMin > cullRight || yMax < cullTop || yMin > cullBottom) continue
@@ -10037,6 +10646,22 @@ class FamilyTreeView @JvmOverloads constructor(
             // Single Solid Red Descent Stem dropping straight into child
             if (!isDim) canvas.drawPath(cu.descentPath, glowPaint)
             canvas.drawPath(cu.descentPath, stemPaint)
+            // Mid-shaft origin pill (`Juan (Gen 1) ↓`) on compact direct 90° NSGC bloodline corridors
+            val tagText = cu.originTagLabel
+            if (!tagText.isNullOrBlank() && !isDim) {
+                val tagH = 16.5f * dp
+                val tagW = maxOf(64f * dp, pBioWarningBadgeTxt.measureText(tagText) + 14f * dp)
+                tempClanPillRect.set(
+                    cu.originTagX - tagW / 2f,
+                    cu.originTagY - tagH / 2f,
+                    cu.originTagX + tagW / 2f,
+                    cu.originTagY + tagH / 2f
+                )
+                canvas.drawRoundRect(tempClanPillRect, tagH / 2f, tagH / 2f, pBioWarningBadgeBg)
+                canvas.drawRoundRect(tempClanPillRect, tagH / 2f, tagH / 2f, pBioWarningBadgeBorder)
+                val fmT = pBioWarningBadgeTxt.fontMetrics
+                canvas.drawText(tagText, cu.originTagX, cu.originTagY - (fmT.ascent + fmT.descent) / 2f, pBioWarningBadgeTxt)
+            }
         }
 
         // 2c. Secondary Solid Biological Co-Parent Connectors (unmarried / separated co-parents)
@@ -10085,6 +10710,52 @@ class FamilyTreeView @JvmOverloads constructor(
                 cardDisplayCache[uu.fatherId]?.isDimmedByLens == true
             val isMotherLensDim = !isTraceMode && activeBloodlineLens != "ALL" &&
                 cardDisplayCache[uu.motherId]?.isDimmedByLens == true
+
+            if (uu.isProhibitedConsanguineous) {
+                // Official NSGC Double Parallel Solid Red Bar (══) + Crimson (!) Badge + Red Descent Stem
+                val isProhTrace = fatherTrace || motherTrace
+                val isProhDim = (isTraceMode && !isProhTrace) ||
+                    (isFatherLensDim && isMotherLensDim) ||
+                    (isLinkedSpotlightActive && uu.fatherId !in activeLinkedFocusTargets && uu.motherId !in activeLinkedFocusTargets)
+                val railP = when {
+                    isProhTrace -> pGoldPathLine
+                    isProhDim -> pLineConsangDim
+                    else -> pLineConsangRail
+                }
+                val stemP = when {
+                    isProhTrace -> pGoldPathLine
+                    isProhDim -> pLineConsangDim
+                    else -> pLineConsang
+                }
+                val glowP = if (isProhTrace) pGoldPathGlow else pLineConsangGlow
+                if (uu.barMaxX > uu.barMinX + 1f) {
+                    if (!isProhDim) canvas.drawLine(uu.barMinX, uu.chipCy, uu.barMaxX, uu.chipCy, glowP)
+                    canvas.drawLine(uu.barMinX, uu.chipCy, uu.barMaxX, uu.chipCy, pLineConsangClear)
+                    canvas.drawLine(uu.barMinX, uu.chipCy - railHalfGapDraw, uu.barMaxX, uu.chipCy - railHalfGapDraw, railP)
+                    canvas.drawLine(uu.barMinX, uu.chipCy + railHalfGapDraw, uu.barMaxX, uu.chipCy + railHalfGapDraw, railP)
+                }
+                if (!uu.isFolded) {
+                    if (!isProhDim) canvas.drawPath(uu.fatherPath, glowP)
+                    canvas.drawPath(uu.fatherPath, stemP)
+                }
+                val badgeR = 9.5f * dp
+                val prevBgA = pBioWarningBadgeBg.alpha
+                val prevBdA = pBioWarningBadgeBorder.alpha
+                val prevTxA = pBioWarningBadgeTxt.alpha
+                if (isProhDim) {
+                    pBioWarningBadgeBg.alpha = 90
+                    pBioWarningBadgeBorder.alpha = 90
+                    pBioWarningBadgeTxt.alpha = 90
+                }
+                canvas.drawCircle(uu.chipCx, uu.chipCy, badgeR, pBioWarningBadgeBg)
+                canvas.drawCircle(uu.chipCx, uu.chipCy, badgeR, pBioWarningBadgeBorder)
+                val fmW = pBioWarningBadgeTxt.fontMetrics
+                canvas.drawText("!", uu.chipCx, uu.chipCy - (fmW.ascent + fmW.descent) / 2f, pBioWarningBadgeTxt)
+                pBioWarningBadgeBg.alpha = prevBgA
+                pBioWarningBadgeBorder.alpha = prevBdA
+                pBioWarningBadgeTxt.alpha = prevTxA
+                continue
+            }
 
             if (!uu.isFolded) {
                 // Father's biological drop (Warm Copper)
@@ -10166,6 +10837,7 @@ class FamilyTreeView @JvmOverloads constructor(
             val isRefLinkedDim = isLinkedSpotlightActive && lr.spec.originPersonId != linkedSpotlightOrigin
             val isDim = (isTraceMode && !isRefTrace) || isRefLensDim || isRefLinkedDim
 
+            val isMarriedPartnerRef = lr.spec.isPartnerMarriageRef && lr.spec.partnerMarriageStatus != "UNMARRIED"
             if (lr.spec.isConsanguineous) {
                 val stemPaint = when {
                     isRefTrace -> pGoldPathLine
@@ -10186,6 +10858,49 @@ class FamilyTreeView @JvmOverloads constructor(
                 }
                 if (!isDim) canvas.drawPath(lr.descentPath, glowPaint)
                 canvas.drawPath(lr.descentPath, stemPaint)
+            } else if (isMarriedPartnerRef) {
+                // Intact dense-tree Partner Reference Marriage Bar (`[Son 2 ♥ Wife 2 (↗ G1)]`)
+                val mStyle = lr.spec.partnerMarriageStatus
+                val mPaint = when {
+                    isRefTrace -> pGoldPathLine
+                    isDim && mStyle == "WIDOWED" -> pSpouseLineWidowedDim
+                    isDim && mStyle == "ENDED" -> pSpouseLineEndedDim
+                    isDim -> pSpouseLineDim
+                    mStyle == "WIDOWED" -> pSpouseLineWidowed
+                    mStyle == "ENDED" -> pSpouseLineEnded
+                    else -> pSpouseLine
+                }
+                if (lr.barMaxX > lr.barMinX + 1f) {
+                    if (isRefTrace) canvas.drawLine(lr.barMinX, lr.barY, lr.barMaxX, lr.barY, pGoldPathGlow)
+                    canvas.drawLine(lr.barMinX, lr.barY, lr.barMaxX, lr.barY, mPaint)
+                }
+                val bioDropPaint = if (isRefTrace) pGoldPathLine else if (isDim) pLineDim else pLine
+                if (isRefTrace) canvas.drawPath(lr.descentPath, pGoldPathGlow)
+                canvas.drawPath(lr.descentPath, bioDropPaint)
+
+                // Gold ♥ (or †/×) marital pill centered cleanly between interior spouse & Partner Reference Card
+                val mPillW = 24f * dp
+                val mPillH = 18f * dp
+                tempMaritalRect.set(lr.chipCx - mPillW / 2f, lr.chipCy - mPillH / 2f, lr.chipCx + mPillW / 2f, lr.chipCy + mPillH / 2f)
+                val mBg = if (isDim) pMaritalPillBgDim else pMaritalPillBg
+                val mBorder = if (isRefTrace) pGoldHighlightBorder else if (isDim) pMaritalPillBorderDim else pMaritalPillBorder
+                val mTxt = if (isDim) pMaritalPillTextDim else pMaritalPillText
+                canvas.drawRoundRect(tempMaritalRect, mPillH / 2f, mPillH / 2f, mBg)
+                canvas.drawRoundRect(tempMaritalRect, mPillH / 2f, mPillH / 2f, mBorder)
+                if (mStyle == "WIDOWED" || mStyle == "ENDED") {
+                    canvas.drawText(if (mStyle == "WIDOWED") "†" else "×", lr.chipCx, lr.chipCy + 3.5f * dp, mTxt)
+                } else {
+                    val hx = lr.chipCx
+                    val hy = lr.chipCy
+                    val hs = 4.5f * dp
+                    sharedHeartPath.reset()
+                    sharedHeartPath.moveTo(hx, hy + hs * 0.92f)
+                    sharedHeartPath.cubicTo(hx - hs * 1.30f, hy + hs * 0.12f, hx - hs * 1.12f, hy - hs * 1.05f, hx, hy - hs * 0.35f)
+                    sharedHeartPath.cubicTo(hx + hs * 1.12f, hy - hs * 1.05f, hx + hs * 1.30f, hy + hs * 0.12f, hx, hy + hs * 0.92f)
+                    sharedHeartPath.close()
+                    pHeartFill.alpha = if (isDim) 80 else 255
+                    canvas.drawPath(sharedHeartPath, pHeartFill)
+                }
             } else {
                 // Non-consanguineous unmarried co-parent pair: subtle dotted tether + "Unmarried" chip + official solid bio lines
                 if (lr.barMaxX > lr.barMinX + 1f) {
@@ -10194,23 +10909,25 @@ class FamilyTreeView @JvmOverloads constructor(
                     canvas.drawLine(lr.barMinX, lr.barY, lr.barMaxX, lr.barY, pLinkedUnmarriedTether)
                     pLinkedUnmarriedTether.alpha = prevTA
                 }
-                val bioPaint = when {
-                    isRefTrace -> pGoldPathLine
-                    isDim -> pLineDim
-                    else -> pUnmarriedFatherLine
-                }
-                if (isRefTrace) {
-                    canvas.drawPath(lr.anchorDropPath, pGoldPathGlow)
-                    canvas.drawPath(lr.refDropPath, pGoldPathGlow)
-                }
-                canvas.drawPath(lr.anchorDropPath, bioPaint)
-                canvas.drawPath(lr.refDropPath, bioPaint)
-                lr.childBusPath?.let { bp ->
-                    if (isRefTrace) canvas.drawPath(bp, pGoldPathGlow)
-                    canvas.drawPath(bp, bioPaint)
-                }
-                if (!isDim) {
-                    canvas.drawCircle(lr.joinX, lr.joinY, 3.6f * dp, pUnmarriedDotFill)
+                if (lr.spec.childIds.isNotEmpty() && !lr.spec.isFolded) {
+                    val bioPaint = when {
+                        isRefTrace -> pGoldPathLine
+                        isDim -> pLineDim
+                        else -> pUnmarriedFatherLine
+                    }
+                    if (isRefTrace) {
+                        canvas.drawPath(lr.anchorDropPath, pGoldPathGlow)
+                        canvas.drawPath(lr.refDropPath, pGoldPathGlow)
+                    }
+                    canvas.drawPath(lr.anchorDropPath, bioPaint)
+                    canvas.drawPath(lr.refDropPath, bioPaint)
+                    lr.childBusPath?.let { bp ->
+                        if (isRefTrace) canvas.drawPath(bp, pGoldPathGlow)
+                        canvas.drawPath(bp, bioPaint)
+                    }
+                    if (!isDim) {
+                        canvas.drawCircle(lr.joinX, lr.joinY, 3.6f * dp, pUnmarriedDotFill)
+                    }
                 }
                 if (lr.chipW > 1f) {
                     tempClanPillRect.set(
@@ -10236,6 +10953,114 @@ class FamilyTreeView @JvmOverloads constructor(
                     pUnmarriedChipText.alpha = prevTx
                 }
             }
+        }
+
+        // 2e-cgm. Adaptive Direction D Compact Cross-Gen Gold ♥ Marriage Corridors (Zero-Clone 90° Orthogonal)
+        for (i in 0 until precomputedCrossGenMarriages.size) {
+            val cgm = precomputedCrossGenMarriages[i]
+            if (cgm.maxX < cullLeft || cgm.minX > cullRight || cgm.maxY < cullTop || cgm.minY > cullBottom) continue
+            val uTrace = isTraceMode && (highlightIds.contains(cgm.spec.upperSpouseId) || cgm.spec.upperSpouseId == mrcaPersonId || mrcaPersonIds.contains(cgm.spec.upperSpouseId))
+            val lTrace = isTraceMode && (highlightIds.contains(cgm.spec.lowerSpouseId) || cgm.spec.lowerSpouseId == mrcaPersonId || mrcaPersonIds.contains(cgm.spec.lowerSpouseId))
+            val anyKidTrace = isTraceMode && cgm.spec.sharedChildIds.any { highlightIds.contains(it) || it == mrcaPersonId || mrcaPersonIds.contains(it) }
+            val isCgmTrace = (uTrace && lTrace) || (anyKidTrace && (uTrace || lTrace))
+            val isLensDim = !isTraceMode && activeBloodlineLens != "ALL" &&
+                cardDisplayCache[cgm.spec.upperSpouseId]?.isDimmedByLens == true &&
+                cardDisplayCache[cgm.spec.lowerSpouseId]?.isDimmedByLens == true
+            val isDim = (isTraceMode && !isCgmTrace) || isLensDim ||
+                (isLinkedSpotlightActive && cgm.spec.upperSpouseId !in activeLinkedFocusTargets && cgm.spec.lowerSpouseId !in activeLinkedFocusTargets)
+
+            val mStyle = cgm.spec.marriageStatus
+            val mPaint = when {
+                isCgmTrace -> pGoldPathLine
+                isDim && mStyle == "WIDOWED" -> pSpouseLineWidowedDim
+                isDim && mStyle == "ENDED" -> pSpouseLineEndedDim
+                isDim -> pSpouseLineDim
+                mStyle == "WIDOWED" -> pSpouseLineWidowed
+                mStyle == "ENDED" -> pSpouseLineEnded
+                else -> pSpouseLine
+            }
+            if (isCgmTrace) canvas.drawPath(cgm.marriagePath, pGoldPathGlow)
+            canvas.drawPath(cgm.marriagePath, mPaint)
+
+            val kidPaint = if (isCgmTrace) pGoldPathLine else if (isDim) pLineDim else pLine
+            for (kPath in cgm.childDescentPaths) {
+                if (isCgmTrace) canvas.drawPath(kPath, pGoldPathGlow)
+                canvas.drawPath(kPath, kidPaint)
+            }
+
+            // Gold ♥ (or †/×) badge beside lowerSpouse (Pedro / Carlo)
+            if (cgm.spec.isLegallyMarried) {
+                val mPillW = 24f * dp
+                val mPillH = 18f * dp
+                tempMaritalRect.set(
+                    cgm.heartCenterX - mPillW / 2f,
+                    cgm.heartCenterY - mPillH / 2f,
+                    cgm.heartCenterX + mPillW / 2f,
+                    cgm.heartCenterY + mPillH / 2f
+                )
+                val mBg = if (isDim) pMaritalPillBgDim else pMaritalPillBg
+                val mBorder = if (isCgmTrace) pGoldHighlightBorder else if (isDim) pMaritalPillBorderDim else pMaritalPillBorder
+                val mTxt = if (isDim) pMaritalPillTextDim else pMaritalPillText
+                canvas.drawRoundRect(tempMaritalRect, mPillH / 2f, mPillH / 2f, mBg)
+                canvas.drawRoundRect(tempMaritalRect, mPillH / 2f, mPillH / 2f, mBorder)
+                if (mStyle == "WIDOWED" || mStyle == "ENDED") {
+                    canvas.drawText(if (mStyle == "WIDOWED") "†" else "×", cgm.heartCenterX, cgm.heartCenterY + 3.5f * dp, mTxt)
+                } else {
+                    val hx = cgm.heartCenterX
+                    val hy = cgm.heartCenterY
+                    val hs = 4.5f * dp
+                    sharedHeartPath.reset()
+                    sharedHeartPath.moveTo(hx, hy + hs * 0.92f)
+                    sharedHeartPath.cubicTo(hx - hs * 1.30f, hy + hs * 0.12f, hx - hs * 1.12f, hy - hs * 1.05f, hx, hy - hs * 0.35f)
+                    sharedHeartPath.cubicTo(hx + hs * 1.12f, hy - hs * 1.05f, hx + hs * 1.30f, hy + hs * 0.12f, hx, hy + hs * 0.92f)
+                    sharedHeartPath.close()
+                    pHeartFill.alpha = if (isDim) 80 else 255
+                    canvas.drawPath(sharedHeartPath, pHeartFill)
+                }
+            }
+
+            // Crisp unpierced "♥ Married to Pedro (G2)" pill along horizontal corridor track
+            tempClanPillRect.set(
+                cgm.pillCenterX - cgm.pillW / 2f,
+                cgm.pillCenterY - cgm.pillH / 2f,
+                cgm.pillCenterX + cgm.pillW / 2f,
+                cgm.pillCenterY + cgm.pillH / 2f
+            )
+            val prevBgA = pLinkedRefBadgeBg.alpha
+            val prevBdA = pLinkedRefBadgeBorder.alpha
+            val prevTxA = pLinkedRefBadgeTxt.alpha
+            if (isDim) {
+                pLinkedRefBadgeBg.alpha = 85
+                pLinkedRefBadgeBorder.alpha = 85
+                pLinkedRefBadgeTxt.alpha = 85
+            }
+            val cr = cgm.pillH / 2f
+            canvas.drawRoundRect(tempClanPillRect, cr, cr, pLinkedRefBadgeBg)
+            canvas.drawRoundRect(tempClanPillRect, cr, cr, pLinkedRefBadgeBorder)
+            val fmCgm = pLinkedRefBadgeTxt.fontMetrics
+            val txtBaseline = cgm.pillCenterY - (fmCgm.ascent + fmCgm.descent) / 2f
+            if (cgm.spec.isLegallyMarried) {
+                val txtW = pLinkedRefBadgeTxt.measureText(cgm.pillLabel)
+                val iconGap = 5f * dp
+                val iconW = 7f * dp
+                val contentStartX = cgm.pillCenterX - (iconW + iconGap + txtW) / 2f
+                val hx = contentStartX + iconW / 2f
+                val hy = cgm.pillCenterY
+                val hs = 3.2f * dp
+                sharedHeartPath.reset()
+                sharedHeartPath.moveTo(hx, hy + hs * 0.92f)
+                sharedHeartPath.cubicTo(hx - hs * 1.30f, hy + hs * 0.12f, hx - hs * 1.12f, hy - hs * 1.05f, hx, hy - hs * 0.35f)
+                sharedHeartPath.cubicTo(hx + hs * 1.12f, hy - hs * 1.05f, hx + hs * 1.30f, hy + hs * 0.12f, hx, hy + hs * 0.92f)
+                sharedHeartPath.close()
+                pHeartFill.alpha = if (isDim) 85 else 255
+                canvas.drawPath(sharedHeartPath, pHeartFill)
+                canvas.drawText(cgm.pillLabel, contentStartX + iconW + iconGap + txtW / 2f, txtBaseline, pLinkedRefBadgeTxt)
+            } else {
+                canvas.drawText(cgm.pillLabel, cgm.pillCenterX, txtBaseline, pLinkedRefBadgeTxt)
+            }
+            pLinkedRefBadgeBg.alpha = prevBgA
+            pLinkedRefBadgeBorder.alpha = prevBdA
+            pLinkedRefBadgeTxt.alpha = prevTxA
         }
 
         // 2f. Formal 90° Stepped Legal Adoptive (RA 11642) Paths (drawn BEFORE nodes & unified cutouts so opaque
@@ -10292,6 +11117,7 @@ class FamilyTreeView @JvmOverloads constructor(
                 val vertPaint = when {
                     gap.isAdoptiveVertical -> pAdoptiveVerticalBridge
                     gap.isConsangVertical -> pLineConsang
+                    gap.isCrossGenMarriageVertical -> pSpouseLine
                     else -> pLine
                 }
                 canvas.drawLine(gap.x, gap.y - 5.2f * dp, gap.x, gap.y + 5.2f * dp, vertPaint)
@@ -10986,12 +11812,31 @@ class FamilyTreeView @JvmOverloads constructor(
         }
 
         canvas.drawCircle(cx, avatarCy, r, fillPaint)
-        val initials = cached?.initials ?: p.avatarMonogram
-        val prevA = monoPaint.alpha; val prevSz = monoPaint.textSize
-        if (shouldDim) monoPaint.alpha = 100
-        if (initials.length >= 3) monoPaint.textSize = prevSz * 0.85f
-        canvas.drawText(initials, cx, avatarCy + monoPaint.textSize * 0.34f, monoPaint)
-        monoPaint.textSize = prevSz; monoPaint.alpha = prevA
+        val photoBitmap = avatarBitmapCache[p.id]?.takeIf { !it.isRecycled }
+        if (photoBitmap != null) {
+            val bmpPaint = when {
+                !p.isLiving && shouldDim -> pBmpDeceasedDim
+                !p.isLiving -> pBmpDeceasedNormal
+                shouldDim -> pBmpDim
+                else -> pBmpNormal
+            }
+            val inset = 1.5f * dp
+            tempBitmapRect.set(cx - r + inset, avatarCy - r + inset, cx + r - inset, avatarCy + r - inset)
+            val prevBmpAlpha = bmpPaint.alpha
+            bmpPaint.alpha = if (shouldDim) 115 else 215
+            canvas.drawBitmap(photoBitmap, null, tempBitmapRect, bmpPaint)
+            bmpPaint.alpha = prevBmpAlpha
+            if (!shouldDim) {
+                canvas.drawCircle(cx, avatarCy, r - inset, pPhotoSepRing)
+            }
+        } else {
+            val initials = cached?.initials ?: p.avatarMonogram
+            val prevA = monoPaint.alpha; val prevSz = monoPaint.textSize
+            if (shouldDim) monoPaint.alpha = 100
+            if (initials.length >= 3) monoPaint.textSize = prevSz * 0.85f
+            canvas.drawText(initials, cx, avatarCy + monoPaint.textSize * 0.34f, monoPaint)
+            monoPaint.textSize = prevSz; monoPaint.alpha = prevA
+        }
 
         pLinkedRefDashRing.color = baseRingPaint.color
         pLinkedRefDashRing.alpha = if (shouldDim) 105 else 255
@@ -11625,7 +12470,7 @@ class FamilyTreeView @JvmOverloads constructor(
                         }
                         hasInitializedAutoFold = true
                         computeMainDownwardLayout()
-                        invalidate()
+                        resetView()
                     }
                     h.tag.startsWith("coParentNext:") -> {
                         val hubId = h.tag.removePrefix("coParentNext:")
@@ -11663,7 +12508,7 @@ class FamilyTreeView @JvmOverloads constructor(
                         }
                         hasInitializedAutoFold = true
                         computeMainDownwardLayout()
-                        invalidate()
+                        resetView()
                     }
                     h.tag.startsWith("clanFullToggle:") -> {
                         val clanKey = h.tag.removePrefix("clanFullToggle:")
@@ -11673,7 +12518,7 @@ class FamilyTreeView @JvmOverloads constructor(
                         }
                         hasInitializedAutoFold = true
                         computeMainDownwardLayout()
-                        invalidate()
+                        resetView()
                     }
                     h.tag.startsWith("clanGenUp:") -> {
                         val clanKey = h.tag.removePrefix("clanGenUp:")
@@ -11874,6 +12719,12 @@ class FamilyTreeView @JvmOverloads constructor(
                     maxX = maxOf(maxX, ra.maxX)
                     minY = minOf(minY, ra.minY)
                     maxY = maxOf(maxY, ra.maxY)
+                }
+                precomputedCrossGenMarriages.forEach { cgm ->
+                    minX = minOf(minX, cgm.minX)
+                    maxX = maxOf(maxX, cgm.maxX)
+                    minY = minOf(minY, cgm.minY)
+                    maxY = maxOf(maxY, cgm.maxY)
                 }
             }
             val treeW = (maxX - minX).coerceAtLeast(800f)
@@ -12273,6 +13124,12 @@ class FamilyTreeView @JvmOverloads constructor(
             maxX = maxOf(maxX, ra.maxX)
             minY = minOf(minY, ra.minY)
             maxY = maxOf(maxY, ra.maxY)
+        }
+        precomputedCrossGenMarriages.forEach { cgm ->
+            minX = minOf(minX, cgm.minX)
+            maxX = maxOf(maxX, cgm.maxX)
+            minY = minOf(minY, cgm.minY)
+            maxY = maxOf(maxY, cgm.maxY)
         }
         return floatArrayOf(minX, minY, maxX, maxY)
     }

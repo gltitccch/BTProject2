@@ -9,6 +9,7 @@ import com.example.btproject2.models.Person
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -259,6 +260,42 @@ class PedigreeCollapseAndBrokenLinksTest {
 
         assertFalse(FamilyLinkValidator.isPedigreeCollapseBirth(baby, map))
         assertEquals("UNMARRIED · PROHIBITED", FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(baby, map))
+    }
+
+    @Test
+    fun multiGenLinealAffinity_grandfatherInLawAndGranddaughterInLaw_triggersDynamicProhibitedBadgeEvenWhenSavedFlagFalse() {
+        val juan = p("juan", "Juan", "Santos", "Male", spouseId = "maria", birthDate = "1952")
+        val maria = p("maria", "Maria", "Santos", "Female", spouseId = "juan", birthDate = "1955")
+        val tomas = p("tomas", "Tomas", "Santos", "Male", fatherId = "juan", motherId = "maria", birthDate = "1978")
+        val carlo = p("carlo", "Carlo", "Santos", "Male", fatherId = "tomas", spouseId = "grace", birthDate = "2000")
+        val grace = p("grace", "Grace", "Santos", "Female", spouseId = "carlo", birthDate = "2001")
+        // Saved with isVerifiedConsanguineousBirth = false (older record!) -> MUST STILL dynamically detect Art. 38(3)!
+        val nozel = p("nozel", "Nozel", "Santos", "Male", fatherId = "juan", motherId = "grace", birthDate = "2024", consang = false)
+        val family = listOf(juan, maria, tomas, carlo, grace, nozel)
+        val map = family.associateBy { it.id }
+
+        // 1. BloodlineTracer flags multi-gen Lineal Affinity (Art. 38(3)) as prohibited with 0% blood
+        val trace = tracer.trace("juan", "grace", map)
+        assertTrue("Grandfather-in-Law + Granddaughter-in-Law must be prohibited under Art. 38(3)", trace.isMarriageProhibited)
+        assertEquals(0, trace.degreeOfConsanguinity)
+        assertTrue(trace.legalArticle.contains("38(3)"))
+
+        // 2. MarriageValidationEngine blocks marriage under AFFINITY_IN_LAW
+        val mve = com.example.btproject2.engine.MarriageValidationEngine().validateSpouseConnection(juan.id, grace.id, map)
+        assertFalse(mve.isAllowed)
+        assertTrue(mve.failedValidations.contains(com.example.btproject2.engine.MarriageValidationEngine.SpouseValidationFailureReason.AFFINITY_IN_LAW))
+
+        // 3. Dynamic prohibited birth detection catches Nozel even with consang = false, using UNMARRIED · PROHIBITED (NOT Pedigree Collapse!)
+        assertTrue(FamilyLinkValidator.isActivelyProhibitedBirth(nozel, map))
+        assertFalse("0%-blood affinity union must NOT be mislabeled genetic Pedigree Collapse", FamilyLinkValidator.isPedigreeCollapseBirth(nozel, map))
+        assertEquals("UNMARRIED · PROHIBITED", FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(nozel, map))
+
+        // 4. Unlinking Carlo & Grace clears the Art. 38(3) bar cleanly
+        val carloUnlinked = carlo.copy(spouseId = null)
+        val graceUnlinked = grace.copy(spouseId = null)
+        val unlinkedMap = listOf(juan, maria, tomas, carloUnlinked, graceUnlinked, nozel).associateBy { it.id }
+        assertFalse("After unlinking Carlo & Grace, Nozel must no longer be flagged prohibited", FamilyLinkValidator.isActivelyProhibitedBirth(nozel, unlinkedMap))
+        assertNull(FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(nozel, unlinkedMap))
     }
 
     @Test

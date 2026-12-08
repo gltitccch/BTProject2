@@ -227,8 +227,11 @@ object RelativeAdoptionRuleEngine {
                     (if (cFemale) "Biological Granddaughter" else if (cMale) "Biological Grandson" else "Biological Grandchild")
                 dA == 0 && dB == 3 -> (if (aFemale) "Biological Great-Grandmother" else if (aMale) "Biological Great-Grandfather" else "Biological Great-Grandparent") to
                     (if (cFemale) "Biological Great-Granddaughter" else if (cMale) "Biological Great-Grandson" else "Biological Great-Grandchild")
-                dA == 1 && dB == 1 -> (if (aFemale) "Biological Sister" else if (aMale) "Biological Brother" else "Biological Sibling") to
-                    (if (cFemale) "Biological Sister" else if (cMale) "Biological Brother" else "Biological Sibling")
+                dA == 1 && dB == 1 -> {
+                    val sibPrefix = if (pct > 0.0 && pct < 37.5) "Biological Half-" else "Biological "
+                    (if (aFemale) "${sibPrefix}Sister" else if (aMale) "${sibPrefix}Brother" else "${sibPrefix}Sibling") to
+                        (if (cFemale) "${sibPrefix}Sister" else if (cMale) "${sibPrefix}Brother" else "${sibPrefix}Sibling")
+                }
                 dA == 1 && dB == 2 -> (if (aFemale) "Biological Aunt" else if (aMale) "Biological Uncle" else "Biological Aunt/Uncle") to
                     (if (cFemale) "Biological Niece" else if (cMale) "Biological Nephew" else "Biological Niece/Nephew")
                 dA == 1 && dB == 3 -> (if (aFemale) "Biological Great-Aunt" else if (aMale) "Biological Great-Uncle" else "Biological Great-Aunt/Uncle") to

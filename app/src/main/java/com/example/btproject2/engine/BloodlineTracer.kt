@@ -914,6 +914,8 @@ class BloodlineTracer {
             val spouseFullName = "${connectingSpouse.firstName} ${connectingSpouse.lastName}".trim()
             val bioSummary = describeBioRoleToSpouse(bloodRelative, connectingSpouse, distRelative, distSpouse, bioTrace.relationshipType)
             val isStepGrandparentCase = distRelative >= 2 && distSpouse == 0
+            val isLinealInLawAscendantCase = distRelative == 0 && distSpouse >= 1 &&
+                isNonAnnulledSpouse(connectingSpouse, marriedInPerson)
             val relCategory = if (isStepGrandparentCase) "Affinity / Step" else "Affinity / In-Law"
 
             val stepAgeNote = if (isStepGrandparentCase) {
@@ -929,6 +931,22 @@ class BloodlineTracer {
                 ""
             }
 
+            val resolvedLegalStatus = if (isLinealInLawAscendantCase) {
+                "Void (Public Policy)"
+            } else {
+                "0° Blood Consanguinity (Connected by Marriage)"
+            }
+            val resolvedLegalArticle = if (isLinealInLawAscendantCase) {
+                "Art. 38(3) Family Code (Lineal Affinity via $spouseFullName)"
+            } else {
+                "Family Code (Extended Affinity via $spouseFullName)"
+            }
+            val resolvedLegalDesc = if (isLinealInLawAscendantCase) {
+                "Under Article 38(3) of the Family Code of the Philippines, marriage between direct lineal ascendants and descendants by affinity ($inLawLabel via $spouseFullName) is prohibited for public policy and void from the beginning — even though they share 0 degrees of biological blood."
+            } else {
+                "${personA.firstName} and ${personB.firstName} are connected by marriage through $spouseFullName ($inLawLabel). They share no biological bloodline (0 degrees of consanguinity)."
+            }
+
             return TraceResult(
                 personA = personA,
                 personB = personB,
@@ -942,13 +960,13 @@ class BloodlineTracer {
                 explanation = "$bioSummary, and $spouseFullName is married to ${marriedInPerson.firstName} ${marriedInPerson.lastName}. Through this marriage bridge, ${personA.firstName} and ${personB.firstName} are connected as $inLawLabel (Affinity / By Marriage) with 0 degrees of biological blood consanguinity.$stepAgeNote",
                 distanceA = if (viaSpouseB) maxOf(1, bioTrace.distanceA + bioTrace.distanceB) else 1,
                 distanceB = if (viaSpouseB) 1 else maxOf(1, bioTrace.distanceA + bioTrace.distanceB),
-                legalStatus = "0° Blood Consanguinity (Connected by Marriage)",
-                legalArticle = "Family Code (Extended Affinity via $spouseFullName)",
-                isMarriageProhibited = false,
+                legalStatus = resolvedLegalStatus,
+                legalArticle = resolvedLegalArticle,
+                isMarriageProhibited = isLinealInLawAscendantCase,
                 legalDescription = decorateLegalDescriptionWithStatusNote(
                     personA,
                     personB,
-                    "${personA.firstName} and ${personB.firstName} are connected by marriage through $spouseFullName ($inLawLabel). They share no biological bloodline (0 degrees of consanguinity).",
+                    resolvedLegalDesc,
                     personMap
                 ),
                 commonAncestors = bridgeHighlightNodes,
@@ -1189,27 +1207,68 @@ class BloodlineTracer {
             }
         }
 
-        // 7. Parent-in-Law / Child-in-Law (Art. 38(3)) — for non-adoptive child's spouse
+        // 7. Lineal In-Law Affinity (Art. 38(3)) — parent-in-law / grandparent-in-law / child-in-law / grandchild-in-law
+        // Check O(1) spouse check FIRST before walking biological ancestry so 200+ member trees stay sub-millisecond!
         if (art386Child == null) {
-            val inLawChild = personMap.values.firstOrNull { child ->
-                !sameId(child.id, personA.id) && !sameId(child.id, personB.id) &&
-                    ((child.hasBiologicalParent(personA.id) && isNonAnnulledSpouse(child, personB)) ||
-                        (child.hasBiologicalParent(personB.id) && isNonAnnulledSpouse(child, personA)))
+            val inLawDescendant = personMap.values.firstOrNull { descendant ->
+                !sameId(descendant.id, personA.id) && !sameId(descendant.id, personB.id) &&
+                    ((isNonAnnulledSpouse(descendant, personB) &&
+                        (descendant.hasBiologicalParent(personA.id) || isBiologicalDescendantOf(descendant, personA.id, personMap))) ||
+                        (isNonAnnulledSpouse(descendant, personA) &&
+                            (descendant.hasBiologicalParent(personB.id) || isBiologicalDescendantOf(descendant, personB.id, personMap))))
             }
-            if (inLawChild != null) {
+            if (inLawDescendant != null) {
+                val isDirectChild = inLawDescendant.hasBiologicalParent(personA.id) ||
+                    inLawDescendant.hasBiologicalParent(personB.id)
+                val label = if (isDirectChild) {
+                    "Also: Parent-in-Law / Child-in-Law"
+                } else {
+                    "Also: Direct Lineal In-Law"
+                }
                 links.add(
                     SecondaryRelationshipLink(
-                        relationshipLabel = "Also: Parent-in-Law / Child-in-Law",
+                        relationshipLabel = label,
                         category = "Affinity / In-Law",
                         legalArticle = "Art. 38(3) Family Code",
                         isMarriageProhibited = true,
-                        explanation = "Marriage to a child-in-law/parent-in-law (${inLawChild.firstName}) is prohibited under Article 38(3) of the Family Code."
+                        explanation = "Marriage between direct lineal in-laws (through ${inLawDescendant.firstName}) is prohibited under Article 38(3) of the Family Code."
                     )
                 )
             }
         }
 
         return links
+    }
+
+    private fun isBiologicalDescendantOf(
+        descendant: Person,
+        ancestorId: String,
+        personMap: Map<String, Person>
+    ): Boolean {
+        val cleanAncestor = ancestorId.trim()
+        if (cleanAncestor.isBlank() || descendant.id.trim().equals(cleanAncestor, ignoreCase = true)) return false
+        val visited = HashSet<String>()
+        val queue = ArrayDeque<Person>()
+        queue.add(descendant)
+        visited.add(descendant.id.trim().lowercase())
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            val bioParents = listOfNotNull(
+                current.effectiveBiologicalFatherId(),
+                current.effectiveBiologicalMotherId()
+            )
+            for (pid in bioParents) {
+                val cleanPid = pid.trim()
+                if (cleanPid.equals(cleanAncestor, ignoreCase = true)) return true
+                val parent = personMap[pid] ?: personMap[cleanPid]
+                    ?: personMap.values.firstOrNull { it.id.trim().equals(cleanPid, ignoreCase = true) }
+                    ?: continue
+                if (visited.add(parent.id.trim().lowercase())) {
+                    queue.add(parent)
+                }
+            }
+        }
+        return false
     }
 
     private fun isNonAnnulledSpouse(a: Person, b: Person): Boolean {

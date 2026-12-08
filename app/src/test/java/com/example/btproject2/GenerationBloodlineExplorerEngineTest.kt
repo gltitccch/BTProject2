@@ -309,4 +309,70 @@ class GenerationBloodlineExplorerEngineTest {
         assertEquals("4 Blood Relatives", stUp.availableGenOptions[0].subtitle)
         assertEquals("9 Blood Relatives", stUp.availableGenOptions[1].subtitle)
     }
+
+    @Test
+    fun `nozel unlocks 2nd 3rd and 4th gen collateral nephews and grandnephew with double red lines and clean co-parent ordering`() {
+        val santos = listOf(
+            Person(id = "juan", firstName = "Juan", lastName = "Santos", gender = "Male", birthDate = "1952", spouseId = "maria"),
+            Person(id = "maria", firstName = "Maria", lastName = "Santos", gender = "Female", birthDate = "1955", spouseId = "juan"),
+            Person(id = "grace", firstName = "Grace", lastName = "Santos", gender = "Female", birthDate = "2001", spouseId = "carlo"),
+            Person(id = "nozel", firstName = "Nozel", lastName = "Santos", gender = "Male", birthDate = "2024", fatherId = "juan", motherId = "grace", isVerifiedConsanguineousBirth = false),
+            Person(id = "roberto", firstName = "Roberto", lastName = "Santos", gender = "Male", birthDate = "1975", fatherId = "juan", motherId = "maria"),
+            Person(id = "pedro", firstName = "Pedro", lastName = "Santos", gender = "Male", birthDate = "1977", fatherId = "juan", motherId = "maria"),
+            Person(id = "tomas", firstName = "Tomas", lastName = "Santos", gender = "Male", birthDate = "1979", fatherId = "juan", motherId = "maria", spouseId = "lorna"),
+            Person(id = "lorna", firstName = "Lorna", lastName = "Santos", gender = "Female", birthDate = "1980", spouseId = "tomas"),
+            Person(id = "carmella", firstName = "Carmella", lastName = "Santos", gender = "Female", birthDate = "1981", fatherId = "juan", motherId = "maria", spouseId = "leon"),
+            Person(id = "leon", firstName = "Leon", lastName = "Cremen", gender = "Male", birthDate = "1980", spouseId = "carmella"),
+            Person(id = "luna", firstName = "Luna", lastName = "Santos", gender = "Female", birthDate = "1983", fatherId = "juan", motherId = "maria"),
+            Person(id = "carlo", firstName = "Carlo", lastName = "Santos", gender = "Male", birthDate = "2000", fatherId = "tomas", motherId = "lorna", spouseId = "grace"),
+            Person(id = "renzo", firstName = "Renzo", lastName = "Santos", gender = "Male", birthDate = "2002", fatherId = "tomas", motherId = "lorna"),
+            Person(id = "paolo", firstName = "Paolo", lastName = "Santos", gender = "Male", birthDate = "2003", fatherId = "tomas", motherId = "lorna"),
+            Person(id = "darius", firstName = "Darius", lastName = "Santos", gender = "Male", birthDate = "2004", fatherId = "tomas", motherId = "luna", isVerifiedConsanguineousBirth = true),
+            Person(id = "louiss", firstName = "Louiss", lastName = "Cremen", gender = "Male", birthDate = "2005", fatherId = "leon", motherId = "carmella"),
+            Person(id = "nino", firstName = "Nino", lastName = "Santos", gender = "Male", birthDate = "2023", fatherId = "renzo")
+        )
+
+        // 2nd Gen: Parents (Juan, Grace) + 5 Half-Siblings = 7 blood relatives, with 3rd & 4th Gen tabs available!
+        val st2 = GenerationBloodlineExplorerEngine.buildState(santos, "nozel", TraceDirection.ASCENDANTS, 2, null)!!
+        assertEquals(listOf(2, 3, 4), st2.availableGenOptions.map { it.depth })
+        assertEquals(7, st2.allBloodIds.size)
+        assertNotNull("2nd Gen must guide user toward 3rd Gen sibling branches", st2.secondGenHint)
+
+        // 3rd Gen: Unlocks all 5 Half-Nephews (Carlo, Renzo, Paolo, Darius, Louiss) = 12 blood relatives!
+        val st3 = GenerationBloodlineExplorerEngine.buildState(santos, "nozel", TraceDirection.ASCENDANTS, 3, null)!!
+        assertEquals(12, st3.allBloodIds.size)
+        for (nephew in listOf("carlo", "renzo", "paolo", "darius", "louiss")) {
+            assertTrue("Half-nephew $nephew must unlock on 3rd Gen", st3.visibleIds.contains(nephew))
+        }
+
+        // 4th Gen: Unlocks Half-Grandnephew Nino = 13 blood relatives, ZERO 0%-blood non-parent in-laws!
+        val st4 = GenerationBloodlineExplorerEngine.buildState(santos, "nozel", TraceDirection.ASCENDANTS, 4, null)!!
+        assertEquals(13, st4.allBloodIds.size)
+        assertTrue("Half-grandnephew Nino must unlock on 4th Gen", st4.visibleIds.contains("nino"))
+        for (nonParentInLaw in listOf("maria", "lorna", "leon")) {
+            assertFalse("0%-blood non-parent in-law $nonParentInLaw must never appear on Nozel's bloodline map", st4.visibleIds.contains(nonParentInLaw))
+        }
+
+        // Dynamic Double-Red-Line badges: Nozel -> UNMARRIED · PROHIBITED (Art. 38(3)), Darius -> PEDIGREE COLLAPSE!
+        val nozelUnion = st4.consanguineousUnions.firstOrNull { it.childId == "nozel" }
+        assertNotNull("Nozel MUST emit official double red line consanguineousUnion", nozelUnion)
+        assertEquals("UNMARRIED · PROHIBITED", nozelUnion!!.badgeLabel)
+        val dariusUnion = st4.consanguineousUnions.firstOrNull { it.childId == "darius" }
+        assertNotNull("Darius MUST emit official double red line consanguineousUnion", dariusUnion)
+        assertEquals("PEDIGREE COLLAPSE", dariusUnion!!.badgeLabel)
+
+        // Zero-Crossing Co-Parent Adjacency: Grace sits strictly LEFT of Juan, and Tomas & Luna sit adjacent (Carmella NOT trapped between!)
+        assertTrue(
+            "Grace (${st4.nodesById["grace"]!!.x}) must sit strictly LEFT of Juan (${st4.nodesById["juan"]!!.x})",
+            st4.nodesById["grace"]!!.x < st4.nodesById["juan"]!!.x
+        )
+        val tomasX = st4.nodesById["tomas"]!!.x
+        val lunaX = st4.nodesById["luna"]!!.x
+        val carmellaX = st4.nodesById["carmella"]!!.x
+        assertFalse(
+            "Carmella ($carmellaX) must NEVER be trapped between co-parents Tomas ($tomasX) and Luna ($lunaX)",
+            carmellaX > minOf(tomasX, lunaX) && carmellaX < maxOf(tomasX, lunaX)
+        )
+        assertZeroLayoutOverlaps(st4)
+    }
 }

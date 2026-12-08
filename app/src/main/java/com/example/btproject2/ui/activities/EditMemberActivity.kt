@@ -1037,7 +1037,7 @@ class EditMemberActivity : AppCompatActivity() {
             femaleMembers.none { FamilyLinkValidator.isSameId(it.id, selectedMother!!.id) }
         ) {
             val coCheck = FamilyLinkValidator.validateCoParents(picked, selectedMother, allMembers)
-            if (!FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)) {
+            if (!coCheck.isValid && !FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)) {
                 val removed = selectedMother!!.standardDisplayName
                 selectedMother = null
                 KinTraceAlert.warning(this, "Rule Blocked", "$removed removed as mother (co-parenting prohibited)")
@@ -1066,7 +1066,7 @@ class EditMemberActivity : AppCompatActivity() {
             maleMembers.none { FamilyLinkValidator.isSameId(it.id, selectedFather!!.id) }
         ) {
             val coCheck = FamilyLinkValidator.validateCoParents(selectedFather, picked, allMembers)
-            if (!FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)) {
+            if (!coCheck.isValid && !FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)) {
                 val removed = selectedFather!!.standardDisplayName
                 selectedFather = null
                 KinTraceAlert.warning(this, "Rule Blocked", "$removed removed as father (co-parenting prohibited)")
@@ -1919,7 +1919,7 @@ class EditMemberActivity : AppCompatActivity() {
                                 isBloodRelated = isBloodRel
                             )
                         )
-                        .setPositiveButton("Yes, Record Real Child ($tagTitle)") { _, _ ->
+                        .setPositiveButton("Yes, Record Child") { _, _ ->
                             val confirmed = updated.copy(
                                 isVerifiedConsanguineousBirth = true,
                                 consanguineousParentageNote = "Legally unacceptable union ($relSummary) — biological child confirmed without marriage"

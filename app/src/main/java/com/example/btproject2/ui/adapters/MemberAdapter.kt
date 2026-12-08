@@ -168,7 +168,12 @@ class MemberAdapter(
         }
         val place = if (!shouldHideBirth) person.birthPlace.trim() else ""
         if (place.isNotEmpty()) parts.add(place)
-        if (person.isVerifiedConsanguineousBirth) parts.add("Biological Parentage")
+        val poolForConsang = if (allMembers.isNotEmpty()) allMembers else members
+        if (person.isVerifiedConsanguineousBirth &&
+            FamilyLinkValidator.isActivelyProhibitedBirth(person, poolForConsang.associateBy { it.id.trim() })
+        ) {
+            parts.add("Biological Parentage")
+        }
         val adoptIds = person.allAdoptiveParentIds()
         if (adoptIds.isNotEmpty()) {
             val pool = if (allMembers.isNotEmpty()) allMembers else members

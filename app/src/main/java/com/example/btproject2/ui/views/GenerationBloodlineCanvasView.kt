@@ -115,6 +115,7 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
     private var preparedDownwardWaves: List<BloodlinePipeNetworkEngine.DownwardWaveGroup> = emptyList()
     private var preparedDownwardFullPaths: List<Path> = emptyList()
     private var preparedAnimEdges: List<PreparedAnimEdge> = emptyList()
+    private var activeOverpassBridges: List<BloodlinePipeNetworkEngine.OverpassBridge> = emptyList()
     private var totalStages = 1
 
     private fun hasAnyAnimatedWaves(): Boolean =
@@ -855,6 +856,17 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
             animList.add(PreparedAnimEdge(pe.edge, path, pm, max(1f, pm.length)))
         }
         preparedAnimEdges = animList
+        val activeBridges = ArrayList<BloodlinePipeNetworkEngine.OverpassBridge>()
+        for (grp in network.familyGroups) {
+            if (grp.isActive) activeBridges.addAll(grp.overpassCrossings)
+        }
+        for (xp in network.crossGenPipes) {
+            if (xp.isActive) activeBridges.addAll(xp.overpassCrossings)
+        }
+        for (cu in network.consangUnions) {
+            if (cu.union.isActive) activeBridges.addAll(cu.overpassCrossings)
+        }
+        activeOverpassBridges = activeBridges
         totalStages = network.totalStages
     }
 
@@ -1641,6 +1653,54 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
                 if (pa.measure.getPosTan(pa.length * localT, orbPos, null)) {
                     addFrameOrb(orbPos[0], orbPos[1], e.isConsanguineousEdge)
                 }
+            }
+        }
+
+        // 6c. Preserve razor-sharp NSGC Double Parallel Solid Red Rails (══) ON TOP of animated red glow!
+        // Without this pass, the single-strand animated red wave would blur the center gap between the two rails.
+        for (pcu in preparedConsangUnions) {
+            if (!pcu.union.isActive || pcu.barMaxX <= pcu.barMinX + 1f) continue
+            val rowIdxAtBar = ((pcu.barY - (TOP_Y_DP - ROW_PITCH_Y_DP / 2f)) / ROW_PITCH_Y_DP).toInt()
+            val gapFill = if (rowIdxAtBar >= 0 && (rowIdxAtBar and 1) == 1) colBandEven else colCanvasBg
+
+            pStroke.color = gapFill
+            pStroke.alpha = 255
+            pStroke.strokeWidth = 3.4f
+            canvas.drawLine(pcu.barMinX, pcu.barY, pcu.barMaxX, pcu.barY, pStroke)
+
+            pStroke.color = colRedLine
+            pStroke.alpha = 255
+            pStroke.strokeWidth = 2.2f
+            canvas.drawLine(pcu.barMinX, pcu.barY - railHalfGapDraw, pcu.barMaxX, pcu.barY - railHalfGapDraw, pStroke)
+            canvas.drawLine(pcu.barMinX, pcu.barY + railHalfGapDraw, pcu.barMaxX, pcu.barY + railHalfGapDraw, pStroke)
+
+            pStroke.color = colRedBright
+            pStroke.alpha = 185
+            pStroke.strokeWidth = 0.9f
+            canvas.drawLine(pcu.barMinX, pcu.barY - railHalfGapDraw, pcu.barMaxX, pcu.barY - railHalfGapDraw, pStroke)
+            canvas.drawLine(pcu.barMinX, pcu.barY + railHalfGapDraw, pcu.barMaxX, pcu.barY + railHalfGapDraw, pStroke)
+        }
+
+        // 6d. Crisp Active Overpass Bridges so animated copper/red beams never muddy horizontal crossings
+        if (animProgress >= 0.92f && activeOverpassBridges.isNotEmpty()) {
+            for (bi in 0 until activeOverpassBridges.size) {
+                val br = activeOverpassBridges[bi]
+                val rowIdxAtCross = ((br.y - (TOP_Y_DP - ROW_PITCH_Y_DP / 2f)) / ROW_PITCH_Y_DP).toInt()
+                val maskCol = if (rowIdxAtCross >= 0 && (rowIdxAtCross and 1) == 1) colBandEven else colCanvasBg
+                pStroke.color = maskCol
+                pStroke.alpha = 255
+                pStroke.strokeWidth = 9.5f
+                canvas.drawLine(br.x - 5.5f, br.y, br.x + 5.5f, br.y, pStroke)
+
+                pStroke.color = if (br.isRed) colRedLine else colAccent
+                pStroke.alpha = 255
+                pStroke.strokeWidth = if (br.isRed) 3.4f else 4.2f
+                canvas.drawLine(br.x, br.y - 7.5f, br.x, br.y + 7.5f, pStroke)
+
+                pStroke.color = if (br.isRed) colRedBright else colAccentBright
+                pStroke.alpha = 205
+                pStroke.strokeWidth = 1.4f
+                canvas.drawLine(br.x, br.y - 7.5f, br.x, br.y + 7.5f, pStroke)
             }
         }
 

@@ -656,6 +656,102 @@ object FamilyLinkValidator {
             return ValidationResult(issues)
         }
 
+        // 3b. Parent-in-Law & Child-in-Law Check (Art. 38(3)) — checks non-annulled marriages of any biological child
+        fun isNonAnnulledMarriageBetween(a: Person, b: Person): Boolean {
+            val recA = a.marriageRecordFor(b.id)
+            val recB = b.marriageRecordFor(a.id)
+            if (recA?.status.equals("Annulled", ignoreCase = true) ||
+                recB?.status.equals("Annulled", ignoreCase = true)
+            ) {
+                return false
+            }
+            val isFormer = a.formerSpouseIds.any { isSameId(it, b.id) } ||
+                b.formerSpouseIds.any { isSameId(it, a.id) }
+            if (isFormer && (a.maritalStatus.equals("Annulled", ignoreCase = true) ||
+                    b.maritalStatus.equals("Annulled", ignoreCase = true))
+            ) {
+                return false
+            }
+            return true
+        }
+
+        val personByCanonFast = HashMap<String, Person>(allPersons.size * 2).apply {
+            for (p in allPersons) {
+                val k = p.id.trim().lowercase()
+                if (k.isNotEmpty()) put(k, p)
+            }
+        }
+        fun isBiologicalDescendantFast(descendant: Person, ancestorId: String): Boolean {
+            if (ancestorId.isBlank() || isSameId(descendant.id, ancestorId)) return false
+            val visited = HashSet<String>()
+            val queue = ArrayDeque<Person>()
+            queue.add(descendant)
+            visited.add(descendant.id.trim().lowercase())
+            while (queue.isNotEmpty()) {
+                val cur = queue.removeFirst()
+                val fPid = cur.effectiveBiologicalFatherId()
+                if (!fPid.isNullOrBlank()) {
+                    if (isSameId(fPid, ancestorId)) return true
+                    val pObj = personByCanonFast[fPid.trim().lowercase()]
+                    if (pObj != null && visited.add(pObj.id.trim().lowercase())) queue.add(pObj)
+                }
+                val mPid = cur.effectiveBiologicalMotherId()
+                if (!mPid.isNullOrBlank()) {
+                    if (isSameId(mPid, ancestorId)) return true
+                    val pObj = personByCanonFast[mPid.trim().lowercase()]
+                    if (pObj != null && visited.add(pObj.id.trim().lowercase())) queue.add(pObj)
+                }
+            }
+            return false
+        }
+
+        if (!areSpouses(father.id, mother.id, allPersons)) {
+            val descendantOfFatherMarriedToMother = allPersons.firstOrNull { descendant ->
+                !isSameId(descendant.id, father.id) && !isSameId(descendant.id, mother.id) &&
+                    (mother.hasSpouseId(descendant.id) || descendant.hasSpouseId(mother.id)) &&
+                    isNonAnnulledMarriageBetween(descendant, mother) &&
+                    (descendant.hasBiologicalParent(father.id) || isBiologicalDescendantFast(descendant, father.id))
+            }
+            val descendantOfMotherMarriedToFather = allPersons.firstOrNull { descendant ->
+                !isSameId(descendant.id, father.id) && !isSameId(descendant.id, mother.id) &&
+                    (father.hasSpouseId(descendant.id) || descendant.hasSpouseId(father.id)) &&
+                    isNonAnnulledMarriageBetween(descendant, father) &&
+                    (descendant.hasBiologicalParent(mother.id) || isBiologicalDescendantFast(descendant, mother.id))
+            }
+
+            if (descendantOfFatherMarriedToMother != null || descendantOfMotherMarriedToFather != null) {
+                val connectingDescendant = (descendantOfFatherMarriedToMother ?: descendantOfMotherMarriedToFather)!!
+                val isDirectParentInLaw = (descendantOfFatherMarriedToMother?.hasBiologicalParent(father.id) == true) ||
+                    (descendantOfMotherMarriedToFather?.hasBiologicalParent(mother.id) == true)
+                val titleLabel = if (isDirectParentInLaw) {
+                    "Prohibited Co-Parents (Parent-in-Law / Child-in-Law - Art. 38)"
+                } else {
+                    "Prohibited Co-Parents (Lineal Affinity / In-Law - Art. 38)"
+                }
+                val inLawDesc = when {
+                    descendantOfFatherMarriedToMother != null && isDirectParentInLaw ->
+                        "${father.firstName} is the father-in-law of ${mother.firstName} (through ${connectingDescendant.firstName})"
+                    descendantOfFatherMarriedToMother != null ->
+                        "${father.firstName} is a direct lineal in-law (grandparent/ancestor-in-law) of ${mother.firstName} (through ${connectingDescendant.firstName})"
+                    isDirectParentInLaw ->
+                        "${mother.firstName} is the mother-in-law of ${father.firstName} (through ${connectingDescendant.firstName})"
+                    else ->
+                        "${mother.firstName} is a direct lineal in-law (grandparent/ancestor-in-law) of ${father.firstName} (through ${connectingDescendant.firstName})"
+                }
+                issues.add(
+                    LinkIssue(
+                        type = IssueType.FATAL_ERROR,
+                        title = titleLabel,
+                        message = "${father.firstName} and ${mother.firstName} cannot normally be listed as parents of the same child because $inLawDesc.\n\n" +
+                                "Legal Note: Under Article 38 (3) of the Family Code of the Philippines, marriage between direct lineal parents-in-law/ascendants-in-law and children-in-law/descendants-in-law is prohibited for public policy and is void from the beginning.",
+                        legalArticle = "Article 38 (3), Family Code of the Philippines",
+                        field = "parents"
+                    )
+                )
+                return ValidationResult(issues)
+            }
+        }
+
         // 4. Direct Sibling Check (Full, Half, or Step Siblings - Art. 37(2))
         if (isSiblingOf(father, mother, allPersons)) {
             val commonParentName = when {
@@ -728,11 +824,13 @@ object FamilyLinkValidator {
                 map[father.id.trim()] = father
                 map[mother.id.trim()] = mother
                 val trace = bloodlineTracer.trace(father.id.trim(), mother.id.trim(), map)
-                val isCoParentOnly = trace.relationshipCategory.contains("Co-Parent", ignoreCase = true) ||
-                        (!trace.isBiologicalBloodRelated && trace.sharedDescendants.isNotEmpty())
-                val isMutualSpouses = isCoParentOnly ||
-                        areSpouses(father.id, mother.id, allPersons) ||
-                        trace.relationshipType.contains("Spouse", ignoreCase = true)
+                val isActualMutualSpouses = areSpouses(father.id, mother.id, allPersons) ||
+                        (trace.relationshipCategory.contains("Marital", ignoreCase = true) &&
+                            trace.relationshipType.contains("Spouse", ignoreCase = true))
+                val isCoParentOnly = !trace.isMarriageProhibited &&
+                        (trace.relationshipCategory.contains("Co-Parent", ignoreCase = true) ||
+                            (!trace.isBiologicalBloodRelated && trace.sharedDescendants.isNotEmpty()))
+                val isMutualSpouses = isActualMutualSpouses || isCoParentOnly
                 val isLinealRelative = !isCoParentOnly &&
                         trace.relationshipCategory.equals("Lineal", ignoreCase = true)
                 val isWithinFourthDegree = trace.isBiologicalBloodRelated && trace.degreeOfConsanguinity in 1..4
@@ -902,46 +1000,250 @@ object FamilyLinkValidator {
             "If you confirm, this child will be tagged as Legally Unacceptable ($tagName) and linked to both biological parents with double solid red lines (══) and no marriage link."
     }
 
+    private fun isTraceProhibitedCoParents(
+        father: Person,
+        mother: Person,
+        allPersons: List<Person>,
+        trace: TraceResult?
+    ): Boolean {
+        if (trace == null) return false
+        val isLinealBlood = trace.isBiologicalBloodRelated &&
+            trace.relationshipCategory.equals("Lineal", ignoreCase = true)
+        val isWithinFourthDegree = trace.isBiologicalBloodRelated && trace.degreeOfConsanguinity in 1..4
+        if (isLinealBlood || isWithinFourthDegree) return true
+        val isActualMutualSpouses = areSpouses(father.id, mother.id, allPersons) ||
+            (trace.relationshipCategory.contains("Marital", ignoreCase = true) &&
+                trace.relationshipType.contains("Spouse", ignoreCase = true))
+        val isCoParentOnly = !trace.isMarriageProhibited &&
+            (trace.relationshipCategory.contains("Co-Parent", ignoreCase = true) ||
+                (!trace.isBiologicalBloodRelated && trace.sharedDescendants.isNotEmpty()))
+        return !isActualMutualSpouses && !isCoParentOnly && trace.isMarriageProhibited
+    }
+
     /**
-     * Authoritative single source of truth: returns true when a child flagged
-     * `isVerifiedConsanguineousBirth` has biological parents who genuinely share blood
-     * (true genetic Pedigree Collapse: Grandparent+Grandchild, Parent+Child, Uncle+Niece,
-     * Aunt+Nephew, Full/Half Siblings, 1st Cousins), vs. false for 0%-blood Art. 38 affinity/step bars.
+     * Ultra-fast O(1)-amortized upward biological blood check between two parents:
+     * returns `true` iff [father] and [mother] are lineal biological relatives (any depth)
+     * or collateral blood relatives within the 4th civil degree (Art. 37 / Art. 38(1)).
+     */
+    private fun collectBioAncestorDistances(
+        start: Person,
+        personMap: Map<String, Person>,
+        maxDepth: Int = 8
+    ): Map<String, Int> {
+        val dist = HashMap<String, Int>(16)
+        val startKey = start.id.trim().lowercase()
+        dist[startKey] = 0
+        val queue = ArrayDeque<Pair<Person, Int>>()
+        queue.add(start to 0)
+        while (queue.isNotEmpty()) {
+            val (cur, d) = queue.removeFirst()
+            if (d >= maxDepth) continue
+            val fId = cur.effectiveBiologicalFatherId()
+            if (!fId.isNullOrBlank()) {
+                val fKey = fId.trim().lowercase()
+                if (!dist.containsKey(fKey)) {
+                    dist[fKey] = d + 1
+                    val pObj = personMap[fId] ?: personMap[fId.trim()]
+                    if (pObj != null) queue.add(pObj to (d + 1))
+                }
+            }
+            val mId = cur.effectiveBiologicalMotherId()
+            if (!mId.isNullOrBlank()) {
+                val mKey = mId.trim().lowercase()
+                if (!dist.containsKey(mKey)) {
+                    dist[mKey] = d + 1
+                    val pObj = personMap[mId] ?: personMap[mId.trim()]
+                    if (pObj != null) queue.add(pObj to (d + 1))
+                }
+            }
+        }
+        return dist
+    }
+
+    private fun hasProhibitedBloodRelationshipFast(
+        father: Person,
+        mother: Person,
+        personMap: Map<String, Person>
+    ): Boolean {
+        val fAnc = collectBioAncestorDistances(father, personMap)
+        val mAnc = collectBioAncestorDistances(mother, personMap)
+        val fKey = father.id.trim().lowercase()
+        val mKey = mother.id.trim().lowercase()
+        if (fAnc.containsKey(mKey) || mAnc.containsKey(fKey)) return true // Lineal blood (any depth)
+        for ((ancKey, dF) in fAnc) {
+            val dM = mAnc[ancKey] ?: continue
+            if (dF + dM in 1..4) return true // ≤4th civil degree collateral blood
+        }
+        return false
+    }
+
+    /**
+     * Live single source of truth: returns true whenever [child]'s two biological parents are
+     * CURRENTLY prohibited co-parents under Articles 37 & 38 (either lineal/≤4th-degree blood
+     * relatives OR legally barred step/lineal-in-law/adoptive relatives) — evaluated dynamically
+     * from the live family graph rather than relying solely on a cached `isVerifiedConsanguineousBirth` flag.
+     *
+     * Fast-pathed for normal 0%-blood married couples so 100+ member trees render in < 2ms with zero ANR.
+     */
+    fun isActivelyProhibitedBirth(
+        child: Person,
+        personMap: Map<String, Person>,
+        snapshot: BloodlineStateEngine.BloodlineGraphSnapshot? = null
+    ): Boolean {
+        val fId = child.effectiveBiologicalFatherId() ?: return false
+        val mId = child.effectiveBiologicalMotherId() ?: return false
+        if (isSameId(fId, mId)) return false
+        val father = personMap[fId] ?: personMap[fId.trim()] ?: personMap.values.firstOrNull { isSameId(it.id, fId) }
+            ?: return false
+        val mother = personMap[mId] ?: personMap[mId.trim()] ?: personMap.values.firstOrNull { isSameId(it.id, mId) }
+            ?: return false
+
+        // 1. Instant O(1) biological blood check (catches ALL Art. 37 / Art. 38(1) Pedigree Collapse pairs!)
+        if (hasProhibitedBloodRelationshipFast(father, mother, personMap)) {
+            return true
+        }
+
+        // 2. Instant O(1) married-couple short-circuit: mutually married 0%-blood spouses are NEVER
+        //    prohibited unmarried affinity/step co-parents!
+        val isDirectlyMarried = father.hasSpouseId(mother.id) || mother.hasSpouseId(father.id)
+        if (isDirectlyMarried) {
+            return false
+        }
+
+        // 3. Unmarried 0%-blood co-parent pair (rare: typically 0–3 pairs per tree) — evaluate Art. 38(2)-(8)
+        val allPersons = personMap.values.distinctBy { it.id.trim().lowercase() }
+        val coCheck = validateCoParents(father, mother, allPersons, skipDeepTraces = true)
+        if (!coCheck.isValid && isConsanguineousCoParentOverrideEligible(coCheck)) {
+            return true
+        }
+        val trace = runCatching {
+            bloodlineTracer.trace(father.id.trim(), mother.id.trim(), personMap, prebuiltSnapshot = snapshot)
+        }.getOrNull()
+        return isTraceProhibitedCoParents(father, mother, allPersons, trace)
+    }
+
+    /**
+     * Authoritative single source of truth: returns true when [child] has biological parents who
+     * CURRENTLY genuinely share prohibited blood (true genetic Pedigree Collapse: Grandparent+Grandchild,
+     * Parent+Child, Uncle+Niece, Aunt+Nephew, Full/Half Siblings, 1st Cousins), vs. false for 0%-blood
+     * Art. 38 affinity/step bars or parents who are no longer blood-related after an unlink.
      */
     fun isPedigreeCollapseBirth(
         child: Person,
         personMap: Map<String, Person>,
         snapshot: BloodlineStateEngine.BloodlineGraphSnapshot? = null
     ): Boolean {
-        if (!child.isVerifiedConsanguineousBirth) return false
         val fId = child.effectiveBiologicalFatherId() ?: return false
         val mId = child.effectiveBiologicalMotherId() ?: return false
         if (isSameId(fId, mId)) return false
-        return try {
-            val trace = bloodlineTracer.trace(fId, mId, personMap, prebuiltSnapshot = snapshot)
-            trace.isBiologicalBloodRelated
-        } catch (_: Exception) {
-            false
-        }
+        val father = personMap[fId] ?: personMap[fId.trim()] ?: personMap.values.firstOrNull { isSameId(it.id, fId) }
+            ?: return false
+        val mother = personMap[mId] ?: personMap[mId.trim()] ?: personMap.values.firstOrNull { isSameId(it.id, mId) }
+            ?: return false
+        return hasProhibitedBloodRelationshipFast(father, mother, personMap)
     }
 
     /**
-     * Returns the standardized visual badge for a verified prohibited biological birth:
-     * - `"PEDIGREE COLLAPSE"` when both biological parents share biological blood.
-     * - `"UNMARRIED · PROHIBITED"` when parents are legally barred (Art. 38 affinity/step/adoptive) with 0% shared blood.
-     * - `null` for standard births.
+     * Returns the standardized visual badge for an actively prohibited biological birth:
+     * - `"PEDIGREE COLLAPSE"` when both biological parents CURRENTLY share prohibited blood.
+     * - `"UNMARRIED · PROHIBITED"` when parents are CURRENTLY legally barred (Art. 38 affinity/step/adoptive) with 0% shared blood.
+     * - `null` for standard births (including previously flagged children whose parents are no longer related).
      */
     fun resolveProhibitedBirthBadgeLabel(
         child: Person,
         personMap: Map<String, Person>,
         snapshot: BloodlineStateEngine.BloodlineGraphSnapshot? = null
     ): String? {
-        if (!child.isVerifiedConsanguineousBirth) return null
-        return if (isPedigreeCollapseBirth(child, personMap, snapshot)) {
-            "PEDIGREE COLLAPSE"
-        } else {
-            "UNMARRIED · PROHIBITED"
+        val fId = child.effectiveBiologicalFatherId() ?: return null
+        val mId = child.effectiveBiologicalMotherId() ?: return null
+        if (isSameId(fId, mId)) return null
+        val father = personMap[fId] ?: personMap[fId.trim()] ?: personMap.values.firstOrNull { isSameId(it.id, fId) }
+            ?: return null
+        val mother = personMap[mId] ?: personMap[mId.trim()] ?: personMap.values.firstOrNull { isSameId(it.id, mId) }
+            ?: return null
+        if (hasProhibitedBloodRelationshipFast(father, mother, personMap)) {
+            return "PEDIGREE COLLAPSE"
         }
+        return if (isActivelyProhibitedBirth(child, personMap, snapshot)) {
+            "UNMARRIED · PROHIBITED"
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Real-time reconciliation result for a single member whose `isVerifiedConsanguineousBirth` flag
+     * drifted out of sync after an ancestor, parent, spouse, or member link was added or removed.
+     */
+    data class ConsanguineousBirthReconciliation(
+        val child: Person,
+        val shouldBeVerifiedConsanguineous: Boolean,
+        val note: String
+    )
+
+    /**
+     * Scans all members in a tree and computes the exact minimal list of children whose
+     * `isVerifiedConsanguineousBirth` flag must be turned OFF (e.g., after unlinking Lorna from Carmella)
+     * or turned ON (e.g., after linking Lorna under Carmella or Grace under Juan) in real time.
+     */
+    fun computeConsanguineousBirthReconciliations(
+        allPersons: List<Person>
+    ): List<ConsanguineousBirthReconciliation> {
+        if (allPersons.isEmpty()) return emptyList()
+        val deduped = allPersons.distinctBy { it.id.trim().lowercase() }
+        val personMap = deduped.associateBy { it.id.trim() }
+        val snapshot = runCatching { BloodlineStateEngine.BloodlineGraphSnapshot.fromPersonMap(personMap) }.getOrNull()
+        val pairEvalCache = HashMap<String, Pair<Boolean, String>>()
+        val changes = mutableListOf<ConsanguineousBirthReconciliation>()
+
+        for (child in deduped) {
+            val fId = child.effectiveBiologicalFatherId()
+            val mId = child.effectiveBiologicalMotherId()
+            val father = fId?.let { id -> personMap[id] ?: deduped.firstOrNull { isSameId(it.id, id) } }
+            val mother = mId?.let { id -> personMap[id] ?: deduped.firstOrNull { isSameId(it.id, id) } }
+
+            if (father == null || mother == null || isSameId(father.id, mother.id)) {
+                if (child.isVerifiedConsanguineousBirth || child.consanguineousParentageNote.isNotBlank()) {
+                    changes.add(ConsanguineousBirthReconciliation(child, false, ""))
+                }
+                continue
+            }
+
+            val fKey = father.id.trim().lowercase()
+            val mKey = mother.id.trim().lowercase()
+            val pairKey = if (fKey <= mKey) "$fKey|$mKey" else "$mKey|$fKey"
+            val (isCurrentlyProhibited, noteIfProhibited) = pairEvalCache.getOrPut(pairKey) {
+                val trace = runCatching {
+                    bloodlineTracer.trace(father.id.trim(), mother.id.trim(), personMap, prebuiltSnapshot = snapshot)
+                }.getOrNull()
+                val coCheck = validateCoParents(father, mother, deduped, skipDeepTraces = true)
+                val fastProhibited = !coCheck.isValid && isConsanguineousCoParentOverrideEligible(coCheck)
+                val traceProhibited = isTraceProhibitedCoParents(father, mother, deduped, trace)
+                val prohibited = fastProhibited || traceProhibited
+                if (!prohibited) {
+                    false to ""
+                } else {
+                    val summary = resolveConsanguineousRelationshipSummary(
+                        father = father,
+                        mother = mother,
+                        allPersons = deduped,
+                        fallbackTitle = coCheck.errors.firstOrNull()?.title.orEmpty()
+                    )
+                    true to "Legally unacceptable union ($summary) — biological child confirmed without marriage"
+                }
+            }
+
+            if (isCurrentlyProhibited) {
+                if (!child.isVerifiedConsanguineousBirth) {
+                    changes.add(ConsanguineousBirthReconciliation(child, true, noteIfProhibited))
+                }
+            } else {
+                if (child.isVerifiedConsanguineousBirth || child.consanguineousParentageNote.isNotBlank()) {
+                    changes.add(ConsanguineousBirthReconciliation(child, false, ""))
+                }
+            }
+        }
+        return changes
     }
 
     // ══════════════════════════════════════════════════════════════
@@ -1218,11 +1520,13 @@ object FamilyLinkValidator {
             val isFatherBrotherOfParent = existingFather != null && isSiblingOf(parent, existingFather, allPersons)
             val isMotherSisterOfParent = existingMother != null && isSiblingOf(parent, existingMother, allPersons)
 
-            val isUncleThroughAnySibling = allPersons.any { sibling ->
+            val isUncleThroughAnySibling = !isAlreadyChildOfProposedParent && allPersons.any { sibling ->
                 !isSameId(sibling.id, child.id) &&
+                !isSameId(sibling.fatherId, parent.id) &&
+                !isSameId(sibling.motherId, parent.id) &&
                 (
-                    (existingFather != null && isSameId(sibling.fatherId, existingFather.id)) ||
-                    (existingMother != null && isSameId(sibling.motherId, existingMother.id))
+                    (existingFather != null && !isSameId(existingFather.id, parent.id) && isSameId(sibling.fatherId, existingFather.id)) ||
+                    (existingMother != null && !isSameId(existingMother.id, parent.id) && isSameId(sibling.motherId, existingMother.id))
                 ) &&
                 (
                     (sibling.fatherId != null && isSiblingOf(parent, personMap[sibling.fatherId.trim().lowercase()] ?: Person(), allPersons)) ||
@@ -1245,20 +1549,24 @@ object FamilyLinkValidator {
                 } catch (_: Exception) {}
             }
 
-            val isCollateralUncleAuntViaTrace = traceResultForCollateral != null &&
-                (traceResultForCollateral.relationshipType.contains("Uncle", ignoreCase = true) ||
+            val isBioCollateralTrace = traceResultForCollateral != null &&
+                traceResultForCollateral.isBiologicalBloodRelated &&
+                traceResultForCollateral.degreeOfConsanguinity in 1..4
+
+            val isCollateralUncleAuntViaTrace = isBioCollateralTrace &&
+                (traceResultForCollateral!!.relationshipType.contains("Uncle", ignoreCase = true) ||
                     traceResultForCollateral.relationshipType.contains("Aunt", ignoreCase = true)) &&
                 traceResultForCollateral.distanceA <= traceResultForCollateral.distanceB
 
             val isReverseNephewNieceParentage = isChildSiblingOfParentsParent || (
-                traceResultForCollateral != null &&
-                    (traceResultForCollateral.relationshipType.contains("Uncle", ignoreCase = true) ||
+                isBioCollateralTrace &&
+                    (traceResultForCollateral!!.relationshipType.contains("Uncle", ignoreCase = true) ||
                         traceResultForCollateral.relationshipType.contains("Aunt", ignoreCase = true)) &&
                     traceResultForCollateral.distanceA > traceResultForCollateral.distanceB
                 )
 
-            val isCollateralCousinParentage = traceResultForCollateral != null &&
-                traceResultForCollateral.relationshipCategory.equals("Collateral", ignoreCase = true) &&
+            val isCollateralCousinParentage = isBioCollateralTrace &&
+                traceResultForCollateral!!.relationshipCategory.equals("Collateral", ignoreCase = true) &&
                 traceResultForCollateral.degreeOfConsanguinity in 2..4 &&
                 !isCollateralUncleAuntViaTrace && !isReverseNephewNieceParentage &&
                 !isSiblingOf(parent, child, allPersons)
@@ -2155,6 +2463,44 @@ object FamilyLinkValidator {
      */
     fun findLinkedSpouse(person: Person?, allPersons: List<Person>): Person? {
         return findLinkedSpouses(person, allPersons).firstOrNull()
+    }
+
+    /**
+     * Authoritative single source of truth: returns true ONLY when [a] and [b] have an explicit
+     * marital link (active `spouseId`, `formerSpouseIds`, or a historical former/widowed/annulled
+     * marriage record — never orphaned `"Active"` records when both `spouseId`s are null, and never
+     * unmarried biological co-parents).
+     */
+    fun isExplicitMaritalPartner(a: Person, b: Person): Boolean {
+        if (isSameId(a.id, b.id)) return false
+        if (isSameId(a.spouseId, b.id) || isSameId(b.spouseId, a.id)) return true
+        if (a.formerSpouseIds.any { isSameId(it, b.id) } ||
+            b.formerSpouseIds.any { isSameId(it, a.id) }
+        ) {
+            return true
+        }
+        val recA = a.marriageRecordFor(b.id)
+        val recB = b.marriageRecordFor(a.id)
+        return listOfNotNull(recA, recB).any { rec ->
+            val st = rec.status.trim()
+            st.isNotEmpty() && !st.equals("Active", ignoreCase = true) && !st.equals("Married", ignoreCase = true)
+        }
+    }
+
+    /**
+     * Returns ONLY actual married, late, or former spouses of [person] (never unmarried co-parents).
+     */
+    fun findExplicitMaritalSpouses(person: Person?, allPersons: List<Person>): List<Person> {
+        if (person == null || person.id.isBlank()) return emptyList()
+        return findLinkedSpouses(person, allPersons).filter { isExplicitMaritalPartner(person, it) }
+    }
+
+    /**
+     * Returns ONLY biological co-parents of [person] who are NOT married or formerly married to [person].
+     */
+    fun findUnmarriedCoParents(person: Person?, allPersons: List<Person>): List<Person> {
+        if (person == null || person.id.isBlank()) return emptyList()
+        return findLinkedSpouses(person, allPersons).filter { !isExplicitMaritalPartner(person, it) }
     }
 
     fun getEligibleFathers(

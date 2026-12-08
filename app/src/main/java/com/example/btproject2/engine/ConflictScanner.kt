@@ -1038,8 +1038,12 @@ class ConflictScanner {
                 }
             }
 
-            // 10. Prohibited Spouse validation (deduplicated per couple pair across active & former spouses)
-            person.allSpouseIds().forEach { sid ->
+            // 10. Prohibited Spouse validation (deduplicated per couple pair across active, former & recorded marriages)
+            val spouseIdsToAudit = (person.allSpouseIds() + person.marriageRecords.map { it.spouseId })
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinctBy { it.lowercase() }
+            spouseIdsToAudit.forEach { sid ->
                 val spouse = findPerson(sid)
                 if (spouse != null) {
                     val coupleKey = listOf(person.id.trim().lowercase(), spouse.id.trim().lowercase()).sorted().joinToString("|")

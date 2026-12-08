@@ -155,4 +155,55 @@ class BloodlinePipeNetworkEngineTest {
             upFromThomas!!.points.any { abs(it.y - arthurBeatriceGroup!!.busY) < 0.5f }
         )
     }
+
+    @Test
+    fun nozelAndSantosClan_horizontalAdjacentRedRails_zeroBarCollisions_andTrunkAboveBarLaneOrdering() {
+        val santos = listOf(
+            Person(id = "juan", firstName = "Juan", lastName = "Santos", gender = "Male", birthDate = "1952", spouseId = "maria"),
+            Person(id = "maria", firstName = "Maria", lastName = "Santos", gender = "Female", birthDate = "1955", spouseId = "juan"),
+            Person(id = "grace", firstName = "Grace", lastName = "Santos", gender = "Female", birthDate = "2001", spouseId = "carlo"),
+            Person(id = "nozel", firstName = "Nozel", lastName = "Santos", gender = "Male", birthDate = "2024", fatherId = "juan", motherId = "grace"),
+            Person(id = "roberto", firstName = "Roberto", lastName = "Santos", gender = "Male", birthDate = "1975", fatherId = "juan", motherId = "maria"),
+            Person(id = "pedro", firstName = "Pedro", lastName = "Santos", gender = "Male", birthDate = "1977", fatherId = "juan", motherId = "maria"),
+            Person(id = "tomas", firstName = "Tomas", lastName = "Santos", gender = "Male", birthDate = "1979", fatherId = "juan", motherId = "maria"),
+            Person(id = "carmella", firstName = "Carmella", lastName = "Santos", gender = "Female", birthDate = "1981", fatherId = "juan", motherId = "maria"),
+            Person(id = "luna", firstName = "Luna", lastName = "Santos", gender = "Female", birthDate = "1983", fatherId = "juan", motherId = "maria"),
+            Person(id = "carlo", firstName = "Carlo", lastName = "Santos", gender = "Male", birthDate = "2000", fatherId = "tomas", spouseId = "grace"),
+            Person(id = "renzo", firstName = "Renzo", lastName = "Santos", gender = "Male", birthDate = "2002", fatherId = "tomas"),
+            Person(id = "paolo", firstName = "Paolo", lastName = "Santos", gender = "Male", birthDate = "2003", fatherId = "tomas"),
+            Person(id = "darius", firstName = "Darius", lastName = "Santos", gender = "Male", birthDate = "2004", fatherId = "tomas", motherId = "luna", isVerifiedConsanguineousBirth = true),
+            Person(id = "louiss", firstName = "Louiss", lastName = "Cremen", gender = "Male", birthDate = "2005", motherId = "carmella"),
+            Person(id = "nino", firstName = "Nino", lastName = "Santos", gender = "Male", birthDate = "2023", fatherId = "renzo")
+        )
+
+        val stNozel = requireNotNull(
+            GenerationBloodlineExplorerEngine.buildState(
+                persons = santos,
+                anchorId = "nozel",
+                requestedDirection = GenerationBloodlineExplorerEngine.TraceDirection.ASCENDANTS,
+                requestedGenDepth = 4
+            )
+        )
+        val netNozel = BloodlinePipeNetworkEngine.buildNetwork(stNozel)
+        val nozelCu = netNozel.consangUnions.firstOrNull { it.union.childId == "nozel" }
+        val dariusCu = netNozel.consangUnions.firstOrNull { it.union.childId == "darius" }
+        assertTrue("Grace ══ Juan must render as crisp horizontal-adjacent double red bar", nozelCu != null && nozelCu.isHorizontalAdjacent)
+        assertTrue("Tomas ══ Luna must render as crisp horizontal-adjacent double red bar", dariusCu != null && dariusCu.isHorizontalAdjacent)
+
+        // Verify trunk-above-bar lane priority: track whose srcX falls inside another overlapping track's span
+        // receives a strictly higher (smaller Y) lane so its vertical trunk NEVER crosses the other bar!
+        val renzoTrack = BloodlinePipeNetworkEngine.HorizontalChannelRequest(
+            id = "renzo", gapKey = "3->4", minX = 40f, maxX = 300f,
+            preferredY = 300f, minAllowedY = 250f, maxAllowedY = 350f, laneSpacing = 16f, srcX = 300f
+        )
+        val paoloTrack = BloodlinePipeNetworkEngine.HorizontalChannelRequest(
+            id = "paolo", gapKey = "3->4", minX = 180f, maxX = 450f,
+            preferredY = 300f, minAllowedY = 250f, maxAllowedY = 350f, laneSpacing = 16f, srcX = 450f
+        )
+        val lanes = BloodlinePipeNetworkEngine.assignHorizontalLanes(listOf(renzoTrack, paoloTrack))
+        assertTrue(
+            "Renzo (srcX=300 inside Paolo's [180..450]) MUST get an UPPER lane (${lanes["renzo"]}) above Paolo (${lanes["paolo"]})",
+            lanes["renzo"]!! < lanes["paolo"]!!
+        )
+    }
 }

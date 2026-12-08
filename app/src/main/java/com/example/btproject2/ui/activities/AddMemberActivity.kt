@@ -60,6 +60,12 @@ import kotlinx.coroutines.launch
 
 class AddMemberActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_FROM_MERGE_BRIDGE = "EXTRA_FROM_MERGE_BRIDGE"
+        const val EXTRA_MERGE_BRIDGE_TARGET_TREE_NAME = "EXTRA_MERGE_BRIDGE_TARGET_TREE_NAME"
+        const val EXTRA_CREATED_PERSON_ID = "EXTRA_CREATED_PERSON_ID"
+    }
+
     private val firestoreHelper = FirestoreHelper()
     private val authHelper = AuthHelper()
     private val familyRelationshipService = FamilyRelationshipService()
@@ -121,6 +127,8 @@ class AddMemberActivity : AppCompatActivity() {
     private var presetSpouseId: String? = null
     private var isChildSpouseMode: Boolean = false
     private var inLawParentId: String? = null
+    private var isFromMergeBridge: Boolean = false
+    private var mergeBridgeTargetTreeName: String = ""
 
     private var selectedDate = ""
     private var selectedDeathDate = ""
@@ -360,6 +368,8 @@ class AddMemberActivity : AppCompatActivity() {
         presetSpouseId = intent.getStringExtra("presetSpouseId")
         isChildSpouseMode = intent.getBooleanExtra("isChildSpouseMode", false)
         inLawParentId = intent.getStringExtra("inLawParentId")
+        isFromMergeBridge = intent.getBooleanExtra(EXTRA_FROM_MERGE_BRIDGE, false)
+        mergeBridgeTargetTreeName = intent.getStringExtra(EXTRA_MERGE_BRIDGE_TARGET_TREE_NAME).orEmpty()
         val initialPlan = AddChildBiologicalParentDialogHelper.resolveParentFormUiPlan(
             childModeExtra = presetChildMode,
             presetIsAdoptive = presetIsAdoptive
@@ -1638,7 +1648,7 @@ class AddMemberActivity : AppCompatActivity() {
             femaleMembers.none { FamilyLinkValidator.isSameId(it.id, selectedMother!!.id) }
         ) {
             val coCheck = FamilyLinkValidator.validateCoParents(picked, selectedMother!!, effectiveMembers, skipDeepTraces = false)
-            val isOverrideEligible = !coCheck.isValid && FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)
+            val isOverrideEligible = coCheck.isValid || FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)
             if (!isOverrideEligible) {
                 val removedName = selectedMother!!.standardDisplayName
                 selectedMother = null
@@ -1680,7 +1690,7 @@ class AddMemberActivity : AppCompatActivity() {
             maleMembers.none { FamilyLinkValidator.isSameId(it.id, selectedFather!!.id) }
         ) {
             val coCheck = FamilyLinkValidator.validateCoParents(selectedFather!!, picked, effectiveMembers, skipDeepTraces = false)
-            val isOverrideEligible = !coCheck.isValid && FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)
+            val isOverrideEligible = coCheck.isValid || FamilyLinkValidator.isConsanguineousCoParentOverrideEligible(coCheck)
             if (!isOverrideEligible) {
                 val removedName = selectedFather!!.standardDisplayName
                 selectedFather = null
@@ -1959,6 +1969,27 @@ class AddMemberActivity : AppCompatActivity() {
             if (sp != null) {
                 selectedSpouse = sp
                 selectedCivilStatus = if (!sp.isLiving || sp.deathDate.isNotBlank()) "Widowed" else "Married"
+                if (isFromMergeBridge) {
+                    val spouseGender = sp.gender.trim()
+                    if (spouseGender.equals("Male", ignoreCase = true)) {
+                        selectedGender = "Female"
+                    } else if (spouseGender.equals("Female", ignoreCase = true)) {
+                        selectedGender = "Male"
+                    }
+                    updateGenderUi()
+                    val bridgeNote = if (mergeBridgeTargetTreeName.isNotBlank()) {
+                        "Creating Spouse of ${sp.standardDisplayName} · Your Merge Bridge with $mergeBridgeTargetTreeName stays open with no expiration and returns right back after saving."
+                    } else {
+                        "Creating Spouse of ${sp.standardDisplayName} · Your Merge Bridge link stays open with no expiration and returns right back after saving."
+                    }
+                    tvAddSubtitleHeader.text = "Adding Spouse · Bridge Link Active (No Expiry)"
+                    layoutParentContextBanner.visibility = View.VISIBLE
+                    layoutParentContextBanner.setBackgroundResource(R.drawable.bg_psa_guard_sage)
+                    tvParentBannerText.setTextColor(ContextCompat.getColor(this, R.color.psa_sage))
+                    tvParentBannerText.text = bridgeNote
+                    findViewById<View?>(R.id.layoutStarterIdentityBanner)?.visibility = View.VISIBLE
+                    findViewById<TextView?>(R.id.tvStarterIdentityBannerText)?.text = bridgeNote
+                }
             }
             if (isChildSpouseMode) {
                 val childName = sp?.standardDisplayName ?: "existing child"
@@ -2421,7 +2452,7 @@ class AddMemberActivity : AppCompatActivity() {
                         fallbackTitle = firstError.title
                     )
                     val isBloodRel = FamilyLinkValidator.areCoParentsBloodRelated(fatherObj, motherObj, effectiveMembers)
-                    val tagTitle = if (isBloodRel) "Pedigree Collapse" else "Legally Unacceptable"
+                    val tagTitle = if (isBloodRel) "Pedigree Collapse" else "Unmarried · Prohibited"
                     val promptMsg = FamilyLinkValidator.buildPlainEnglishConsanguineousParentagePrompt(
                         father = fatherObj,
                         mother = motherObj,
@@ -2431,7 +2462,7 @@ class AddMemberActivity : AppCompatActivity() {
                     KinTraceModalDialog.Builder(this)
                         .setTitle("Legally Unacceptable Union · $tagTitle")
                         .setMessage(promptMsg)
-                        .setPositiveButton("Yes, Record Child ($tagTitle)") { _, _ ->
+                        .setPositiveButton("Yes, Record Child") { _, _ ->
                             val confirmed = tempPerson.copy(
                                 isVerifiedConsanguineousBirth = true,
                                 consanguineousParentageNote = "Legally unacceptable biological union confirmed without marriage ($relSummary)"
@@ -2771,7 +2802,13 @@ class AddMemberActivity : AppCompatActivity() {
                         lineageNote = lineage,
                         isUpdate = false
                     ) {
-                        setResult(RESULT_OK)
+                        setResult(
+                            RESULT_OK,
+                            Intent().apply {
+                                putExtra(EXTRA_CREATED_PERSON_ID, savedId)
+                                putExtra("TREE_ID", treeId)
+                            }
+                        )
                         finish()
                     }
                 }

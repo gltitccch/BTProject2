@@ -179,15 +179,15 @@ object BloodlineFlowGraphBuilder {
         val genMapRaw = GenerationHierarchyEngine.computeGenerations1Based(fullMap.values.toList())
         val pairTitle = "${displayName(result.personA)} → ${displayName(result.personB)}"
 
-        val hasPolicyWarning = result.personA.isVerifiedConsanguineousBirth ||
-            result.personB.isVerifiedConsanguineousBirth ||
-            result.inspectedNodes.any { it.person.isVerifiedConsanguineousBirth }
+        val snapshot = BloodlineStateEngine.BloodlineGraphSnapshot.fromPersonMap(fullMap)
+        val hasPolicyWarning = FamilyLinkValidator.isActivelyProhibitedBirth(result.personA, fullMap, snapshot) ||
+            FamilyLinkValidator.isActivelyProhibitedBirth(result.personB, fullMap, snapshot) ||
+            result.inspectedNodes.any { FamilyLinkValidator.isActivelyProhibitedBirth(it.person, fullMap, snapshot) }
 
         if (!result.isRelated || result.isDisconnectedBranch) {
             return buildDisconnectedOrUnrelatedModel(result, genMapRaw, customLayout, pairTitle, hasPolicyWarning)
         }
 
-        val snapshot = BloodlineStateEngine.BloodlineGraphSnapshot.fromPersonMap(fullMap)
         val isAffinity = isAffinityCategory(result)
 
         val rawNodeSpecs = LinkedHashMap<String, MutableFlowNode>()
@@ -408,7 +408,7 @@ object BloodlineFlowGraphBuilder {
             }
             val roleLabel = when {
                 isA -> "Person A (Start)"
-                isB && p.isVerifiedConsanguineousBirth -> {
+                isB && FamilyLinkValidator.isActivelyProhibitedBirth(p, fullMap) -> {
                     val badge = FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(p, fullMap) ?: "PEDIGREE COLLAPSE"
                     "⚠ $badge"
                 }
@@ -868,11 +868,12 @@ object BloodlineFlowGraphBuilder {
 
         nodeSpecs[result.personA.id] = makePrimaryNode(result.personA, genA, -1, "Parent A", "Biological Parent", "50% to Child", "Parent A", "Unmarried Co-Parents", "Biological parent of ${child.firstName}. No marriage link exists with ${result.personB.firstName}.", FlowNodeRole.PERSON_A)
         nodeSpecs[result.personB.id] = makePrimaryNode(result.personB, genB, 1, "Parent B", "Co-Parent (0% Blood)", "0% Between Partners", "Parent B", "Unmarried Co-Parents", "Biological parent of ${child.firstName}. Shares 0% blood with ${result.personA.firstName}.", FlowNodeRole.PERSON_B)
+        val isChildProhibited = FamilyLinkValidator.isActivelyProhibitedBirth(child, fullMap)
         nodeSpecs[child.id] = makePrimaryNode(
             child,
             genC,
             0,
-            if (child.isVerifiedConsanguineousBirth) {
+            if (isChildProhibited) {
                 FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(child, fullMap) ?: "PEDIGREE COLLAPSE"
             } else "Shared Child",
             "Shared Biological Child",
@@ -883,7 +884,7 @@ object BloodlineFlowGraphBuilder {
             FlowNodeRole.INTERMEDIATE
         )
 
-        val edgeKind = if (hasPolicyWarning || child.isVerifiedConsanguineousBirth) FlowEdgeKind.POLICY_WARNING_BLOOD else FlowEdgeKind.BIOLOGICAL_BLOOD
+        val edgeKind = if (hasPolicyWarning || isChildProhibited) FlowEdgeKind.POLICY_WARNING_BLOOD else FlowEdgeKind.BIOLOGICAL_BLOOD
         upsertEdge(edgeSpecs, result.personA.id, child.id, 1, edgeKind, "50%")
         upsertEdge(edgeSpecs, result.personB.id, child.id, 1, edgeKind, "50%")
 
@@ -1391,7 +1392,7 @@ object BloodlineFlowGraphBuilder {
             u.fatherId == v.id || u.motherId == v.id -> u
             else -> null
         }
-        return child?.isVerifiedConsanguineousBirth == true
+        return child != null && FamilyLinkValidator.isActivelyProhibitedBirth(child, fullMap)
     }
 
     private fun upsertEdge(
