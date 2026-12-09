@@ -353,13 +353,16 @@ class GenerationBloodlineExplorerEngineTest {
             assertFalse("0%-blood non-parent in-law $nonParentInLaw must never appear on Nozel's bloodline map", st4.visibleIds.contains(nonParentInLaw))
         }
 
-        // Dynamic Double-Red-Line badges: Nozel -> UNMARRIED · PROHIBITED (Art. 38(3)), Darius -> PEDIGREE COLLAPSE!
+        // Option B: Nozel (0%-blood Juan + Grace) uses SINGLE solid red line (UNMARRIED · PROHIBITED, isPedigreeCollapse = false);
+        // Darius (blood siblings Tomas + Luna) uses DOUBLE solid red lines (PEDIGREE COLLAPSE, isPedigreeCollapse = true)!
         val nozelUnion = st4.consanguineousUnions.firstOrNull { it.childId == "nozel" }
-        assertNotNull("Nozel MUST emit official double red line consanguineousUnion", nozelUnion)
-        assertEquals("UNMARRIED · PROHIBITED", nozelUnion!!.badgeLabel)
+        assertNotNull("Juan + Grace -> Nozel MUST emit single-red-line Art. 38(3) union", nozelUnion)
+        assertFalse("0%-blood Juan + Grace -> Nozel must NOT use double Pedigree Collapse rails", nozelUnion!!.isPedigreeCollapse)
+        assertEquals("NON-MARITAL · ART. 38", nozelUnion.badgeLabel)
         val dariusUnion = st4.consanguineousUnions.firstOrNull { it.childId == "darius" }
-        assertNotNull("Darius MUST emit official double red line consanguineousUnion", dariusUnion)
-        assertEquals("PEDIGREE COLLAPSE", dariusUnion!!.badgeLabel)
+        assertNotNull("Blood siblings Tomas + Luna -> Darius MUST emit official double red line consanguineousUnion", dariusUnion)
+        assertTrue(dariusUnion!!.isPedigreeCollapse)
+        assertEquals("PEDIGREE COLLAPSE", dariusUnion.badgeLabel)
 
         // Zero-Crossing Co-Parent Adjacency: Grace sits strictly LEFT of Juan, and Tomas & Luna sit adjacent (Carmella NOT trapped between!)
         assertTrue(

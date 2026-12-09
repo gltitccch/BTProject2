@@ -160,8 +160,20 @@ object SpouseValidationMessageHelper {
                 val ageA = MarriageValidationEngine.calculateAge(personA)
                 val ageB = MarriageValidationEngine.calculateAge(personB)
                 val minAge = MarriageValidationEngine.DEFAULT_MINIMUM_SPOUSE_AGE
-                if ((ageA != null && ageA < minAge) && (ageB != null && ageB < minAge)) {
+                val isAUnderageNow = ageA != null && ageA < minAge
+                val isBUnderageNow = ageB != null && ageB < minAge
+                if (isAUnderageNow && isBUnderageNow) {
                     "Unable to add this person as a spouse because both members do not meet the minimum age requirement."
+                } else if (!isAUnderageNow && !isBUnderageNow) {
+                    // Both partners are 18+ adults today — the block came from a recorded wedding date!
+                    val wedLine = result.failureMessages.firstOrNull {
+                        it.contains("On the wedding date", ignoreCase = true)
+                    }?.substringBefore(" Under Articles")?.trim()
+                    if (!wedLine.isNullOrBlank()) {
+                        "$wedLine Update or clear the wedding date first."
+                    } else {
+                        "Recorded wedding date places one partner under age $minAge — update or clear the wedding date first."
+                    }
                 } else {
                     "Unable to add this person as a spouse because a member does not meet the minimum age requirement."
                 }

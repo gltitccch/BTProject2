@@ -187,8 +187,8 @@ class BloodlinePipeNetworkEngineTest {
         val netNozel = BloodlinePipeNetworkEngine.buildNetwork(stNozel)
         val nozelCu = netNozel.consangUnions.firstOrNull { it.union.childId == "nozel" }
         val dariusCu = netNozel.consangUnions.firstOrNull { it.union.childId == "darius" }
-        assertTrue("Grace ══ Juan must render as crisp horizontal-adjacent double red bar", nozelCu != null && nozelCu.isHorizontalAdjacent)
-        assertTrue("Tomas ══ Luna must render as crisp horizontal-adjacent double red bar", dariusCu != null && dariusCu.isHorizontalAdjacent)
+        assertTrue("0%-blood Grace + Juan -> Nozel renders horizontal-adjacent SINGLE red bar (isPedigreeCollapse = false)", nozelCu != null && nozelCu.isHorizontalAdjacent && !nozelCu.union.isPedigreeCollapse)
+        assertTrue("Blood siblings Tomas ══ Luna must render as crisp horizontal-adjacent double red bar", dariusCu != null && dariusCu.isHorizontalAdjacent && dariusCu.union.isPedigreeCollapse)
 
         // Verify trunk-above-bar lane priority: track whose srcX falls inside another overlapping track's span
         // receives a strictly higher (smaller Y) lane so its vertical trunk NEVER crosses the other bar!

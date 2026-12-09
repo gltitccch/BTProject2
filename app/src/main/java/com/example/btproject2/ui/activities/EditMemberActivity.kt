@@ -674,6 +674,10 @@ class EditMemberActivity : AppCompatActivity() {
         isAdoptiveDrawerExpanded = selectedAdoptiveFather != null || selectedAdoptiveMother != null
         updateAdoptiveDrawerVisibilityUi()
         selectedSpouse = allMembers.find { FamilyLinkValidator.isSameId(it.id, p.spouseId) }
+        if (selectedSpouse == null && selectedCivilStatus.equals("Single", ignoreCase = true) && p.formerSpouseIds.isEmpty()) {
+            selectedMarriageDate = ""
+            etMarriageDate.setText("")
+        }
         lockingAdoptedChildren = FamilyLinkValidator.findAdoptiveChildrenLockingGender(p.id, allMembers).map { it.first }
         updateGenderUi()
 
@@ -1263,7 +1267,12 @@ class EditMemberActivity : AppCompatActivity() {
         MemberFormUiHelper.styleSelectableChip(chipCivilAnnulled, selectedCivilStatus.equals("Annulled", true))
         MemberFormUiHelper.styleSelectableChip(chipCivilDivorced, selectedCivilStatus.equals("Divorced", true))
         layoutLegalSeparationNotice.visibility = if (selectedCivilStatus.equals("Separated", true)) View.VISIBLE else View.GONE
-        etMarriageDate.visibility = if (selectedSpouse != null || !selectedCivilStatus.equals("Single", true)) View.VISIBLE else View.GONE
+        val showMarriageDate = selectedSpouse != null || !selectedCivilStatus.equals("Single", true)
+        etMarriageDate.visibility = if (showMarriageDate) View.VISIBLE else View.GONE
+        if (!showMarriageDate && currentPerson?.formerSpouseIds.isNullOrEmpty()) {
+            selectedMarriageDate = ""
+            etMarriageDate.setText("")
+        }
     }
 
     private fun updateSuffixChipUi() {
@@ -1908,7 +1917,7 @@ class EditMemberActivity : AppCompatActivity() {
                         coParentCheck.errors.firstOrNull()?.title.orEmpty()
                     )
                     val isBloodRel = FamilyLinkValidator.areCoParentsBloodRelated(fatherObj, motherObj, effectiveMembers)
-                    val tagTitle = if (isBloodRel) "Pedigree Collapse" else "Unmarried · Prohibited"
+                    val tagTitle = if (isBloodRel) "Pedigree Collapse" else "Non-Marital · Art. 38"
                     KinTraceModalDialog.Builder(this)
                         .setTitle("Legally Unacceptable Union · $tagTitle")
                         .setMessage(
@@ -2008,23 +2017,51 @@ class EditMemberActivity : AppCompatActivity() {
         }
 
         if (spouseId != null) {
+            val rawSpouseCandidate = effectiveMembers.find { FamilyLinkValidator.isSameId(it.id, spouseId) } ?: Person(id = spouseId)
+            val effectiveMDateForCheck = FamilyLinkValidator.resolveEffectiveMarriageDateForSpouseProposal(
+                subject = updated,
+                candidate = rawSpouseCandidate,
+                explicitMarriageDate = updated.marriageDate.takeIf { it.isNotBlank() }
+            )
+            val spouseCheckTreeMap = treeMap.toMutableMap().apply {
+                put(
+                    updated.id,
+                    FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(
+                        person = updated.copy(spouseId = originalPerson.spouseId, maritalStatus = originalPerson.maritalStatus),
+                        otherId = spouseId,
+                        effectiveMarriageDate = effectiveMDateForCheck
+                    )
+                )
+                put(
+                    rawSpouseCandidate.id,
+                    FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(
+                        person = rawSpouseCandidate,
+                        otherId = updated.id,
+                        effectiveMarriageDate = effectiveMDateForCheck
+                    )
+                )
+            }
             val sValidation = familyRelationshipService.checkProposedRelationship(
                 type = FamilyRelationshipService.ProposedRelationshipType.SPOUSE,
                 primaryPersonId = updated.id,
                 secondaryPersonId = spouseId,
-                tree = treeMap
+                tree = spouseCheckTreeMap
             )
             if (!sValidation.isAllowed) {
-                val spouseCandidate = effectiveMembers.find { it.id == spouseId } ?: Person(id = spouseId)
                 KinTraceModalDialog.Builder(this)
                     .setTitle("Cannot Link Spouse")
-                    .setMessage(SpouseValidationMessageHelper.formatErrorMessage(updated, spouseCandidate, sValidation))
+                    .setMessage(SpouseValidationMessageHelper.formatErrorMessage(updated, rawSpouseCandidate, sValidation))
                     .setPositiveButton("Understood", null)
                     .show()
                 return
             }
             val spouseObj = FamilyLinkValidator.findPersonInList(spouseId, effectiveMembers)
-            val spouseCheck = FamilyLinkValidator.validateSpouse(updated, spouseObj, effectiveMembers)
+            val spouseCheck = FamilyLinkValidator.validateSpouse(
+                updated,
+                spouseObj,
+                effectiveMembers,
+                marriageDate = updated.marriageDate.takeIf { it.isNotBlank() }
+            )
             if (!spouseCheck.isValid) {
                 val firstError = spouseCheck.errors.first()
                 firestoreHelper.addNotification(

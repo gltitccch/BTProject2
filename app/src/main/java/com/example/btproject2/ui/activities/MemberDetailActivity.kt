@@ -2206,7 +2206,7 @@ class MemberDetailActivity : AppCompatActivity() {
                         coParentCheck.errors.firstOrNull()?.title.orEmpty()
                     )
                     val isBloodRel = FamilyLinkValidator.areCoParentsBloodRelated(selected, existingMother, allMembers)
-                    val tagTitle = if (isBloodRel) "Pedigree Collapse" else "Unmarried · Prohibited"
+                    val tagTitle = if (isBloodRel) "Pedigree Collapse" else "Non-Marital · Art. 38"
                     val msg = FamilyLinkValidator.buildPlainEnglishConsanguineousParentagePrompt(
                         father = selected,
                         mother = existingMother,
@@ -2416,7 +2416,7 @@ class MemberDetailActivity : AppCompatActivity() {
                         coParentCheck.errors.firstOrNull()?.title.orEmpty()
                     )
                     val isBloodRel = FamilyLinkValidator.areCoParentsBloodRelated(existingFather, selected, allMembers)
-                    val tagTitle = if (isBloodRel) "Pedigree Collapse" else "Unmarried · Prohibited"
+                    val tagTitle = if (isBloodRel) "Pedigree Collapse" else "Non-Marital · Art. 38"
                     val msg = FamilyLinkValidator.buildPlainEnglishConsanguineousParentagePrompt(
                         father = existingFather,
                         mother = selected,
@@ -2518,9 +2518,10 @@ class MemberDetailActivity : AppCompatActivity() {
         )
 
         fun linkSpouseCandidate(selected: Person) {
+            val effMDate = FamilyLinkValidator.resolveEffectiveMarriageDateForSpouseProposal(person, selected)
             val treeMap = allMembers.associateBy { it.id }.toMutableMap()
-            treeMap[person.id] = person
-            treeMap[selected.id] = selected
+            treeMap[person.id] = FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(person, selected.id, effMDate)
+            treeMap[selected.id] = FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(selected, person.id, effMDate)
 
             val serviceCheck = familyService.checkProposedRelationship(
                 type = ProposedRelationshipType.SPOUSE,

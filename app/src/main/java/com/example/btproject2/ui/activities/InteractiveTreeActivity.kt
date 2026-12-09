@@ -1791,60 +1791,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
     }
 
     private fun showTreeLegendDialog() {
-        val dialogView = layoutInflater.inflate(R.layout.dialog_tree_legend, null)
-        val dialog = com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-            .setView(dialogView)
-            .create()
-
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-
-        val isDark = ThemePreferences.isDarkTheme(this)
-        val density = resources.displayMetrics.density
-        val strokePx = (2.5f * density).toInt().coerceAtLeast(3)
-        val maleSpec = com.example.btproject2.utils.GenderMedallionPalette.resolveColors("Male", isLiving = true, isDark = isDark)
-        val femaleSpec = com.example.btproject2.utils.GenderMedallionPalette.resolveColors("Female", isLiving = true, isDark = isDark)
-        val decSpec = com.example.btproject2.utils.GenderMedallionPalette.resolveColors("Male", isLiving = false, isDark = isDark)
-        val goldCol = if (isDark) Color.parseColor("#D98A4E") else Color.parseColor("#B45309")
-
-        dialogView.findViewById<View>(R.id.viewLegendMaleSample)?.background = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(maleSpec.fill)
-            setStroke(strokePx, maleSpec.ring)
-        }
-        dialogView.findViewById<View>(R.id.viewLegendFemaleSample)?.background = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(femaleSpec.fill)
-            setStroke(strokePx, femaleSpec.ring)
-        }
-        dialogView.findViewById<View>(R.id.viewLegendDeceasedSample)?.background = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(decSpec.fill)
-            setStroke(strokePx, decSpec.ring)
-        }
-        dialogView.findViewById<View>(R.id.viewLegendFocalSample)?.background = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(maleSpec.fill)
-            setStroke((3f * density).toInt().coerceAtLeast(4), goldCol)
-        }
-
-        val tvBioLineTitle = dialogView.findViewById<TextView>(R.id.tvLegendBioLineTitle)
-        val tvMaritalTitle = dialogView.findViewById<TextView>(R.id.tvLegendMaritalTitle)
-        val viewBioLine = dialogView.findViewById<View>(R.id.viewLegendBioLine)
-
-        if (isDark) {
-            tvBioLineTitle?.text = "Solid Warm Stone Line"
-            tvMaritalTitle?.text = "Solid Burnished Copper Line + [ ♥ ] Badge"
-            viewBioLine?.setBackgroundColor(Color.parseColor("#6B6257"))
-        } else {
-            tvBioLineTitle?.text = "Solid Amber-Brown Line"
-            tvMaritalTitle?.text = "Solid Warm Amber Line + [ ♥ ] Badge"
-            viewBioLine?.setBackgroundColor(Color.parseColor("#B45309"))
-        }
-
-        dialogView.findViewById<View>(R.id.btnCloseLegend)?.setOnClickListener { dialog.dismiss() }
-        dialogView.findViewById<View>(R.id.btnGotItLegend)?.setOnClickListener { dialog.dismiss() }
-
-        dialog.show()
+        com.example.btproject2.ui.dialogs.TreeLegendBottomSheetHelper.show(this)
     }
 
     private fun refreshFocalSpinner() {
@@ -3228,9 +3175,10 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         }
 
         val handleSpouseSelection: (Person) -> Unit = { candidate ->
+            val effMDate = com.example.btproject2.engine.FamilyLinkValidator.resolveEffectiveMarriageDateForSpouseProposal(person, candidate)
             val treeMap = allPersonsList.associateBy { it.id }.toMutableMap()
-            treeMap[person.id] = person
-            treeMap[candidate.id] = candidate
+            treeMap[person.id] = com.example.btproject2.engine.FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(person, candidate.id, effMDate)
+            treeMap[candidate.id] = com.example.btproject2.engine.FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(candidate, person.id, effMDate)
 
             val serviceCheck = centralFamilyService.checkProposedRelationship(
                 type = com.example.btproject2.service.FamilyRelationshipService.ProposedRelationshipType.SPOUSE,
@@ -5112,13 +5060,224 @@ class FamilyTreeView @JvmOverloads constructor(
     fun getLastRoutingAudit(): TreeOrthogonalLineRouter.RoutingAuditReport? = lastRoutingAuditReport
 
     private var dynamicRowLayout: TreeOrthogonalLineRouter.DynamicRowLayout? = null
+    private data class PrecomputedClanBoxDrawable(
+        val box: TreeGridLayoutEngine.ClanHighlightBox,
+        val path: Path,
+        val headerX: Float,
+        val headerY: Float,
+        val headerText: String,
+        val minX: Float,
+        val maxX: Float,
+        val minY: Float,
+        val maxY: Float
+    )
+    private val precomputedClanBoxes = mutableListOf<PrecomputedClanBoxDrawable>()
+
+    private fun clanBoxRowHorizontalBounds(
+        minColSlot: Float,
+        maxColSlot: Float,
+        isLeftSide: Boolean
+    ): Pair<Float, Float> {
+        val leftPad = if (isLeftSide) CARD_W * 0.56f else CARD_W * 0.48f
+        val rightPad = if (isLeftSide) CARD_W * 0.48f else CARD_W * 0.56f
+        val xMin = (MARGIN + RULER_GUTTER_W + minColSlot * SLOT_PITCH_X) - leftPad
+        val xMax = (MARGIN + RULER_GUTTER_W + maxColSlot * SLOT_PITCH_X) + rightPad
+        return xMin to xMax
+    }
+
     private fun clanBoxHorizontalBounds(box: TreeGridLayoutEngine.ClanHighlightBox): Pair<Float, Float> {
         val isLeftSide = box.attachSide == TreeGridLayoutEngine.WingSide.LEFT
-        val leftPad = if (isLeftSide) CARD_W * 0.56f else CARD_W * 0.44f
-        val rightPad = if (isLeftSide) CARD_W * 0.44f else CARD_W * 0.56f
-        val xMin = (MARGIN + RULER_GUTTER_W + box.minColSlot * SLOT_PITCH_X) - leftPad
-        val xMax = (MARGIN + RULER_GUTTER_W + box.maxColSlot * SLOT_PITCH_X) + rightPad
-        return xMin to xMax
+        return clanBoxRowHorizontalBounds(box.minColSlot, box.maxColSlot, isLeftSide)
+    }
+
+    private fun clanBoxTopRowHorizontalBounds(box: TreeGridLayoutEngine.ClanHighlightBox): Pair<Float, Float> {
+        val isLeftSide = box.attachSide == TreeGridLayoutEngine.WingSide.LEFT
+        val topSpan = box.rowSpans.firstOrNull()
+        return if (topSpan != null) {
+            clanBoxRowHorizontalBounds(topSpan.minColSlot, topSpan.maxColSlot, isLeftSide)
+        } else {
+            clanBoxHorizontalBounds(box)
+        }
+    }
+
+    private fun buildClosedRoundedOrthogonalPath(rawPts: List<Pair<Float, Float>>, cornerR: Float): Path {
+        val path = Path()
+        if (rawPts.size < 3) return path
+        val pts = mutableListOf<Pair<Float, Float>>()
+        for (p in rawPts) {
+            if (pts.isEmpty() || kotlin.math.abs(pts.last().first - p.first) > 1f || kotlin.math.abs(pts.last().second - p.second) > 1f) {
+                pts.add(p)
+            }
+        }
+        if (pts.size >= 2 && kotlin.math.abs(pts.first().first - pts.last().first) <= 1f && kotlin.math.abs(pts.first().second - pts.last().second) <= 1f) {
+            pts.removeAt(pts.lastIndex)
+        }
+        // Collapse any collinear mid-vertices (including wrap-around) so every remaining corner is a true 90° bend
+        var changed = true
+        while (changed && pts.size >= 4) {
+            changed = false
+            var idx = 0
+            while (idx < pts.size && pts.size >= 4) {
+                val prev = pts[(idx - 1 + pts.size) % pts.size]
+                val curr = pts[idx]
+                val next = pts[(idx + 1) % pts.size]
+                val sameX = kotlin.math.abs(prev.first - curr.first) <= 1f && kotlin.math.abs(curr.first - next.first) <= 1f
+                val sameY = kotlin.math.abs(prev.second - curr.second) <= 1f && kotlin.math.abs(curr.second - next.second) <= 1f
+                if (sameX || sameY) {
+                    pts.removeAt(idx)
+                    changed = true
+                } else {
+                    idx++
+                }
+            }
+        }
+        val n = pts.size
+        if (n < 3) return path
+        for (i in 0 until n) {
+            val prev = pts[(i - 1 + n) % n]
+            val curr = pts[i]
+            val next = pts[(i + 1) % n]
+            val dx1 = curr.first - prev.first
+            val dy1 = curr.second - prev.second
+            val dx2 = next.first - curr.first
+            val dy2 = next.second - curr.second
+            val len1 = kotlin.math.hypot(dx1.toDouble(), dy1.toDouble()).toFloat().coerceAtLeast(1f)
+            val len2 = kotlin.math.hypot(dx2.toDouble(), dy2.toDouble()).toFloat().coerceAtLeast(1f)
+            val r = minOf(cornerR, len1 * 0.44f, len2 * 0.44f)
+            val beforeX = curr.first - (dx1 / len1) * r
+            val beforeY = curr.second - (dy1 / len1) * r
+            val afterX = curr.first + (dx2 / len2) * r
+            val afterY = curr.second + (dy2 / len2) * r
+            if (i == 0) {
+                path.moveTo(beforeX, beforeY)
+            } else {
+                path.lineTo(beforeX, beforeY)
+            }
+            path.quadTo(curr.first, curr.second, afterX, afterY)
+        }
+        path.close()
+        return path
+    }
+
+    private fun buildClanBoxDrawable(
+        box: TreeGridLayoutEngine.ClanHighlightBox,
+        hasOppositeOpenClan: Boolean,
+        res: TreeGridLayoutEngine.GridLayoutResult,
+        headerText: String
+    ): PrecomputedClanBoxDrawable {
+        val isLeftSide = box.attachSide == TreeGridLayoutEngine.WingSide.LEFT
+        val rightVennYShift = if (hasOppositeOpenClan && !isLeftSide) 5f * dp else 0f
+        val rightVennBotExtra = if (hasOppositeOpenClan && !isLeftSide) 6f * dp else 0f
+        val spans = if (box.rowSpans.isNotEmpty()) {
+            box.rowSpans
+        } else {
+            listOf(TreeGridLayoutEngine.ClanRowColSpan(box.minGenRow, box.minColSlot, box.maxColSlot))
+        }
+
+        data class RowBand(var topY: Float, var botY: Float, val leftX: Float, val rightX: Float)
+        val bands = mutableListOf<RowBand>()
+        spans.forEachIndexed { idx, sp ->
+            val (rawL, rawR) = clanBoxRowHorizontalBounds(sp.minColSlot, sp.maxColSlot, isLeftSide)
+            // Subtle 3dp horizontal separation when Right box steps into Left Venn territory so both dashed borders stay crisp
+            val leftX = if (hasOppositeOpenClan && !isLeftSide && sp.minColSlot < box.minColSlot - 0.05f) rawL - 3f * dp else rawL
+            val rightX = rawR
+            var topY = if (idx == 0) {
+                genRowTopY(sp.genRow) - 16f * dp
+            } else {
+                genRowTopY(sp.genRow) + rightVennYShift
+            }
+            // Keep opposite clan's folded "+ Open <Clan> Tree" pill cleanly OUTSIDE & ABOVE the stepped Venn shelf!
+            if (idx > 0 && sp.includesSteppedBridgeSpouse && box.steppedBridgeSpouseId != null) {
+                val spousePill = res.nodeByPersonId[box.steppedBridgeSpouseId]?.clanPill
+                if (spousePill != null && !spousePill.isUnfolded) {
+                    val spouseAvatarTop = medallionCenterY(genRowNodeY(sp.genRow)) - MEDALLION_R
+                    val safeStepY = spouseAvatarTop - 30f * dp
+                    if (safeStepY > topY) topY = safeStepY
+                }
+            }
+            val botY = if (idx == spans.lastIndex) {
+                (genRowTopY(sp.genRow) + genRowHeight(sp.genRow)) - 10f * dp + rightVennBotExtra
+            } else {
+                genRowTopY(spans[idx + 1].genRow) + rightVennYShift
+            }
+            bands.add(RowBand(topY, botY, leftX, rightX))
+        }
+        // Keep consecutive bands seamlessly joined along exact shared seams
+        for (i in 1 until bands.size) {
+            bands[i - 1].botY = bands[i].topY
+        }
+
+        val rawPoly = mutableListOf<Pair<Float, Float>>()
+        rawPoly.add(bands.first().leftX to bands.first().topY)
+        rawPoly.add(bands.first().rightX to bands.first().topY)
+        for (i in bands.indices) {
+            rawPoly.add(bands[i].rightX to bands[i].botY)
+            if (i < bands.lastIndex && kotlin.math.abs(bands[i + 1].rightX - bands[i].rightX) > 2f) {
+                rawPoly.add(bands[i + 1].rightX to bands[i].botY)
+            }
+        }
+        rawPoly.add(bands.last().leftX to bands.last().botY)
+        for (i in bands.indices.reversed()) {
+            rawPoly.add(bands[i].leftX to bands[i].topY)
+            if (i > 0 && kotlin.math.abs(bands[i - 1].leftX - bands[i].leftX) > 2f) {
+                rawPoly.add(bands[i - 1].leftX to bands[i].topY)
+            }
+        }
+        val path = buildClosedRoundedOrthogonalPath(rawPoly, cornerR = 14f * dp)
+        val topBand = bands.first()
+        return PrecomputedClanBoxDrawable(
+            box = box,
+            path = path,
+            headerX = topBand.leftX + 12f * dp,
+            headerY = topBand.topY + 16f * dp,
+            headerText = headerText,
+            minX = bands.minOf { it.leftX },
+            maxX = bands.maxOf { it.rightX },
+            minY = bands.minOf { it.topY },
+            maxY = bands.maxOf { it.botY }
+        )
+    }
+
+    private fun resolveAdoptiveGuardContext(
+        arc: PrecomputedAdoptiveArc,
+        res: TreeGridLayoutEngine.GridLayoutResult,
+        xLookup: (String) -> Float?,
+        adopterGen: Int,
+        childGen: Int,
+        adopterX: Float,
+        childX: Float
+    ): Triple<Boolean, Float?, Float?> {
+        val loX = minOf(adopterX, childX)
+        val hiX = maxOf(adopterX, childX)
+        val hasIntermediateCards = res.nodes.any { n ->
+            if (n.person.id == arc.primaryAdopterId || n.person.id == arc.coAdopterId || n.person.id == arc.childId) return@any false
+            if (n.genRow != adopterGen && n.genRow != childGen) return@any false
+            val nx = xLookup(n.person.id) ?: return@any false
+            nx > loX + CARD_W * 0.35f && nx < hiX - CARD_W * 0.35f
+        }
+        // Clamp guarded MIDDLE_CORRIDOR auto-push strictly inside the host clan box when both endpoints live in it!
+        val hostBox = res.clanBoxes.firstOrNull { box ->
+            val spans = box.rowSpans
+            if (spans.isEmpty()) return@firstOrNull false
+            val isLeft = box.attachSide == TreeGridLayoutEngine.WingSide.LEFT
+            val aSpan = spans.firstOrNull { it.genRow == adopterGen } ?: return@firstOrNull false
+            val cSpan = spans.firstOrNull { it.genRow == childGen } ?: return@firstOrNull false
+            val (aMin, aMax) = clanBoxRowHorizontalBounds(aSpan.minColSlot, aSpan.maxColSlot, isLeft)
+            val (cMin, cMax) = clanBoxRowHorizontalBounds(cSpan.minColSlot, cSpan.maxColSlot, isLeft)
+            adopterX in aMin..aMax && childX in cMin..cMax
+        }
+        if (hostBox == null) return Triple(hasIntermediateCards, null, null)
+        val isLeft = hostBox.attachSide == TreeGridLayoutEngine.WingSide.LEFT
+        val relevantSpans = hostBox.rowSpans.filter { it.genRow in minOf(adopterGen, childGen)..maxOf(adopterGen, childGen) }
+        val minBound = relevantSpans.maxOfOrNull { clanBoxRowHorizontalBounds(it.minColSlot, it.maxColSlot, isLeft).first }
+        val maxBound = relevantSpans.minOfOrNull { clanBoxRowHorizontalBounds(it.minColSlot, it.maxColSlot, isLeft).second }
+        val clampMin = minBound?.plus(8f * dp)
+        val clampMax = maxBound?.minus(8f * dp)
+        return if (clampMin != null && clampMax != null && clampMax > clampMin) {
+            Triple(hasIntermediateCards, clampMin, clampMax)
+        } else {
+            Triple(hasIntermediateCards, null, null)
+        }
     }
 
     private fun genRowTopY(g: Int): Float = dynamicRowLayout?.topY(g) ?: (MARGIN + g * GEN_ROW_PITCH_Y)
@@ -5250,6 +5409,7 @@ class FamilyTreeView @JvmOverloads constructor(
         val maxY: Float,
         val isFolded: Boolean = false,
         val isProhibitedConsanguineous: Boolean = false,
+        val isPedigreeCollapse: Boolean = false,
         val barMinX: Float = 0f,
         val barMaxX: Float = 0f
     )
@@ -5326,7 +5486,8 @@ class FamilyTreeView @JvmOverloads constructor(
         val overpassCrossings: List<Pair<Float, Float>> = emptyList(),
         val originTagLabel: String? = null,
         val originTagX: Float = 0f,
-        val originTagY: Float = 0f
+        val originTagY: Float = 0f,
+        val isPedigreeCollapse: Boolean = true
     )
 
     private data class PrecomputedSecondaryBioConnector(
@@ -5952,6 +6113,12 @@ class FamilyTreeView @JvmOverloads constructor(
                 rawMinY = minOf(rawMinY, cp.cy - cp.h / 2f)
                 rawMaxY = maxOf(rawMaxY, cp.cy + cp.h / 2f)
             }
+            for (cb in precomputedClanBoxes) {
+                rawMinX = minOf(rawMinX, cb.minX)
+                rawMaxX = maxOf(rawMaxX, cb.maxX)
+                rawMinY = minOf(rawMinY, cb.minY)
+                rawMaxY = maxOf(rawMaxY, cb.maxY)
+            }
             val minX = rawMinX - CARD_W * 0.7f
             val maxX = rawMaxX + CARD_W * 0.7f
             val minY = rawMinY - CARD_H * 0.7f
@@ -6020,6 +6187,8 @@ class FamilyTreeView @JvmOverloads constructor(
                 op.gender != np.gender ||
                 op.fatherRelationshipType != np.fatherRelationshipType ||
                 op.motherRelationshipType != np.motherRelationshipType ||
+                op.adoptiveFatherId != np.adoptiveFatherId ||
+                op.adoptiveMotherId != np.adoptiveMotherId ||
                 op.birthDate != np.birthDate ||
                 op.birthOrder != np.birthOrder ||
                 op.birthType != np.birthType ||
@@ -7250,6 +7419,15 @@ class FamilyTreeView @JvmOverloads constructor(
                     adopterId = arc.primaryAdopterId,
                     childId = arc.childId
                 )
+                val (hasIntermediateEst, hostMinXEst, hostMaxXEst) = resolveAdoptiveGuardContext(
+                    arc = arc,
+                    res = res,
+                    xLookup = { xByPersonId[it] },
+                    adopterGen = pGen,
+                    childGen = cGen,
+                    adopterX = aX,
+                    childX = cX
+                )
                 TreeOrthogonalLineRouter.AdoptiveRouteRequest(
                     id = "adoptEst:$idx:${arc.primaryAdopterId}:${arc.childId}",
                     primaryAdopterId = arc.primaryAdopterId,
@@ -7267,7 +7445,11 @@ class FamilyTreeView @JvmOverloads constructor(
                     childTopEntryY = 0f,
                     pillLabel = arc.pillLabel,
                     pillWidthPx = pw,
-                    adopterHasCongestedBottom = bottomCongested
+                    adopterHasCongestedBottom = bottomCongested,
+                    hasIntermediateCardsBetween = hasIntermediateEst,
+                    maxDirectMiddleSpanPx = SLOT_PITCH_X * 1.05f,
+                    hostClanMinX = hostMinXEst,
+                    hostClanMaxX = hostMaxXEst
                 )
             }
         } else emptyList()
@@ -7451,6 +7633,7 @@ class FamilyTreeView @JvmOverloads constructor(
         precomputedCrossGenMarriages.clear()
         precomputedRoutedAdoptives.clear()
         precomputedCrossingGaps.clear()
+        precomputedClanBoxes.clear()
         hitAreas.clear()
 
         val res = gridResult ?: return
@@ -7794,6 +7977,15 @@ class FamilyTreeView @JvmOverloads constructor(
                     adopterId = arc.primaryAdopterId,
                     childId = arc.childId
                 )
+                val (hasIntermediateCards, hostClanMinX, hostClanMaxX) = resolveAdoptiveGuardContext(
+                    arc = arc,
+                    res = res,
+                    xLookup = { posMap[it]?.x },
+                    adopterGen = pGen,
+                    childGen = cGen,
+                    adopterX = anchorX,
+                    childX = cPos.x
+                )
                 arcByReqId[reqId] = arc
                 adoptiveRequests.add(
                     TreeOrthogonalLineRouter.AdoptiveRouteRequest(
@@ -7819,7 +8011,11 @@ class FamilyTreeView @JvmOverloads constructor(
                         childRightMidBlocked = arc.childId in midRimBlockedRight,
                         childHasBioTopStem = arc.childId in childHasBioTopStem,
                         adopterBottomPortX = exitPortX[portId],
-                        adopterHasCongestedBottom = bottomCongested
+                        adopterHasCongestedBottom = bottomCongested,
+                        hasIntermediateCardsBetween = hasIntermediateCards,
+                        maxDirectMiddleSpanPx = SLOT_PITCH_X * 1.05f,
+                        hostClanMinX = hostClanMinX,
+                        hostClanMaxX = hostClanMaxX
                     )
                 )
             }
@@ -8543,7 +8739,8 @@ class FamilyTreeView @JvmOverloads constructor(
                         minX = minOf(barMinX, childPos.x) - 8f * dp,
                         maxX = maxOf(barMaxX, childPos.x) + 8f * dp,
                         minY = barY - 12f * dp,
-                        maxY = targetY + 8f * dp
+                        maxY = targetY + 8f * dp,
+                        isPedigreeCollapse = cu.isPedigreeCollapse
                     )
                 )
             } else {
@@ -8657,7 +8854,8 @@ class FamilyTreeView @JvmOverloads constructor(
                         overpassCrossings = route.crossedHorizontalBars.map { corridorX to it.y },
                         originTagLabel = originTagLabel,
                         originTagX = corridorX,
-                        originTagY = originTagY
+                        originTagY = originTagY,
+                        isPedigreeCollapse = cu.isPedigreeCollapse
                     )
                 )
             }
@@ -9021,6 +9219,7 @@ class FamilyTreeView @JvmOverloads constructor(
                         maxY = chipCy + 40f * dp,
                         isFolded = true,
                         isProhibitedConsanguineous = uu.isProhibitedConsanguineous,
+                        isPedigreeCollapse = uu.isPedigreeCollapse,
                         barMinX = barMinX,
                         barMaxX = barMaxX
                     )
@@ -9091,6 +9290,7 @@ class FamilyTreeView @JvmOverloads constructor(
                         maxY = maxTargetY + 10f * dp,
                         isFolded = false,
                         isProhibitedConsanguineous = true,
+                        isPedigreeCollapse = uu.isPedigreeCollapse,
                         barMinX = barMinX,
                         barMaxX = barMaxX
                     )
@@ -9220,6 +9420,20 @@ class FamilyTreeView @JvmOverloads constructor(
         // (1d. Unified Smart 3-Highway Adoptive Routing + Complete Overpass Cutouts + Stage-6 Audit run after Step 5
         //  so ALL 7 connector families and EVERY standalone pill/chip obstacle are registered!)
 
+        // Precompute Row-Aware 2-Box Venn Overlap clan polygon paths once (zero allocation inside onDraw!)
+        val hasBothOpenClans = res.clanBoxes.any { it.attachSide == TreeGridLayoutEngine.WingSide.LEFT } &&
+            res.clanBoxes.any { it.attachSide == TreeGridLayoutEngine.WingSide.RIGHT }
+        val pagCtrlByKeyPrecomp = res.clanPaginationControls.associateBy { it.clanKey }
+        res.clanBoxes.forEach { box ->
+            val ctrl = pagCtrlByKeyPrecomp[box.clanKey]
+            val headerText = if (ctrl != null && ctrl.totalMemberCount > ctrl.shownMemberCount) {
+                "${box.label.uppercase()} (${ctrl.shownMemberCount}/${ctrl.totalMemberCount})"
+            } else {
+                box.label.uppercase()
+            }
+            precomputedClanBoxes.add(buildClanBoxDrawable(box, hasBothOpenClans, res, headerText))
+        }
+
         // 2. Inline Upward Clan Action Buttons (Direction 1: solid Copper/Teal "Open Surname Tree (N) ▸" with crisp
         //    vector tree icon + zero-overlap dual-folded elbow offset; Unfolded: "− Fold" + ↑ Open Grandparents + Siblings!)
         val clanBoxByKey = res.clanBoxes.associateBy { it.clanKey }
@@ -9322,7 +9536,7 @@ class FamilyTreeView @JvmOverloads constructor(
             } else {
                 val box = clanBoxByKey[pill.clanKey]
                 if (box != null) {
-                    val (xMin, xMax) = clanBoxHorizontalBounds(box)
+                    val (xMin, xMax) = clanBoxTopRowHorizontalBounds(box)
                     val yMin = genRowTopY(box.minGenRow) - 16f * dp
                     val foldLabel = "− Fold"
                     val fw = maxOf(52f * dp, pClanPillActiveText.measureText(foldLabel) + 16f * dp)
@@ -9496,7 +9710,7 @@ class FamilyTreeView @JvmOverloads constructor(
                         val anchorX = headerCursorLeftX ?: foldLeftAndCy.first
                         val box = clanBoxByKey[ctrl.clanKey]
                         val headerRightEdge = if (box != null) {
-                            val (bMinX, _) = clanBoxHorizontalBounds(box)
+                            val (bMinX, _) = clanBoxTopRowHorizontalBounds(box)
                             val hText = if (ctrl.totalMemberCount > ctrl.shownMemberCount) {
                                 "${box.label.uppercase()} (${ctrl.shownMemberCount}/${ctrl.totalMemberCount})"
                             } else box.label.uppercase()
@@ -9508,7 +9722,7 @@ class FamilyTreeView @JvmOverloads constructor(
                         val (fullCx, fullCy) = if (fitsInline || box == null) {
                             inlineCx to foldLeftAndCy.second
                         } else {
-                            val (_, bMaxX) = clanBoxHorizontalBounds(box)
+                            val (_, bMaxX) = clanBoxTopRowHorizontalBounds(box)
                             val bTopY = genRowTopY(box.minGenRow) - 16f * dp
                             (bMaxX - fw / 2f - 8f * dp) to (bTopY - fh / 2f - 5f * dp)
                         }
@@ -9538,7 +9752,7 @@ class FamilyTreeView @JvmOverloads constructor(
                         val fw = maxOf(62f * dp, pClanPillText.measureText(fullLabel) + 14f * dp)
                         val box = clanBoxByKey[ctrl.clanKey]
                         val headerRightEdge = if (box != null) {
-                            val (bMinX, _) = clanBoxHorizontalBounds(box)
+                            val (bMinX, _) = clanBoxTopRowHorizontalBounds(box)
                             val hText = if (ctrl.totalMemberCount > ctrl.shownMemberCount) {
                                 "${box.label.uppercase()} (${ctrl.shownMemberCount}/${ctrl.totalMemberCount})"
                             } else box.label.uppercase()
@@ -9550,7 +9764,7 @@ class FamilyTreeView @JvmOverloads constructor(
                         val (fullCx, fullCy) = if (fitsInline || box == null) {
                             inlineCx to foldLeftAndCy.second
                         } else {
-                            val (_, bMaxX) = clanBoxHorizontalBounds(box)
+                            val (_, bMaxX) = clanBoxTopRowHorizontalBounds(box)
                             val bTopY = genRowTopY(box.minGenRow) - 16f * dp
                             (bMaxX - fw / 2f - 8f * dp) to (bTopY - fh / 2f - 5f * dp)
                         }
@@ -10333,26 +10547,16 @@ class FamilyTreeView @JvmOverloads constructor(
                 }
             }
 
-            // 0b. Soft Highlight Frames Around Inline-Unfolded Merged Clans (Strictly Disjoint Teal Right / Copper Left!)
-            val paginationCtrlMap = res.clanPaginationControls.associateBy { it.clanKey }
-            for (bIdx in 0 until res.clanBoxes.size) {
-                val box = res.clanBoxes[bIdx]
-                val isLeftSide = box.attachSide == TreeGridLayoutEngine.WingSide.LEFT
-                val (xMin, xMax) = clanBoxHorizontalBounds(box)
-                val yMin = genRowTopY(box.minGenRow) - 16f * dp
-                val yMax = (genRowTopY(box.maxGenRow) + genRowHeight(box.maxGenRow)) - 10f * dp
-                if (xMax < cullLeft || xMin > cullRight || yMax < cullTop || yMin > cullBottom) continue
-                tempClanBoxRect.set(xMin, yMin, xMax, yMax)
-                val cr = 16f * dp
-                canvas.drawRoundRect(tempClanBoxRect, cr, cr, if (isLeftSide) pClanBoxLeftFill else pClanBoxFill)
-                canvas.drawRoundRect(tempClanBoxRect, cr, cr, if (isLeftSide) pClanBoxLeftBorder else pClanBoxBorder)
-                val ctrl = paginationCtrlMap[box.clanKey]
-                val headerText = if (ctrl != null && ctrl.totalMemberCount > ctrl.shownMemberCount) {
-                    "${box.label.uppercase()} (${ctrl.shownMemberCount}/${ctrl.totalMemberCount})"
-                } else {
-                    box.label.uppercase()
-                }
-                canvas.drawText(headerText, xMin + 12f * dp, yMin + 16f * dp, if (isLeftSide) pClanBoxLeftLabel else pClanBoxLabel)
+            // 0b. Row-Aware 2-Box Venn Overlap Highlight Frames Around Inline-Unfolded Merged Clans
+            //     (Zero 3rd box! Gen-1 ancestors stay strictly disjoint while married bridge spouses & shared
+            //      children naturally sit inside BOTH paternal & maternal boxes; unmarried partners stay outside!)
+            for (bIdx in 0 until precomputedClanBoxes.size) {
+                val cb = precomputedClanBoxes[bIdx]
+                if (cb.maxX < cullLeft || cb.minX > cullRight || cb.maxY < cullTop || cb.minY > cullBottom) continue
+                val isLeftSide = cb.box.attachSide == TreeGridLayoutEngine.WingSide.LEFT
+                canvas.drawPath(cb.path, if (isLeftSide) pClanBoxLeftFill else pClanBoxFill)
+                canvas.drawPath(cb.path, if (isLeftSide) pClanBoxLeftBorder else pClanBoxBorder)
+                canvas.drawText(cb.headerText, cb.headerX, cb.headerY, if (isLeftSide) pClanBoxLeftLabel else pClanBoxLabel)
             }
         }
 
@@ -10636,12 +10840,17 @@ class FamilyTreeView @JvmOverloads constructor(
                 if (!isDim) canvas.drawPath(cu.closeDropPath, glowPaint)
                 canvas.drawPath(cu.closeDropPath, stemPaint)
             }
-            // Official NSGC Double Parallel Solid Red Bar (══)
+            // Official NSGC Double Parallel Solid Red Bar (══) ONLY for true blood Pedigree Collapse;
+            // 0%-blood Art. 38 statutory bars render a SINGLE solid red line (─) so ══ always means shared blood!
             if (cu.barMaxX > cu.barMinX + 1f) {
                 if (!isDim) canvas.drawLine(cu.barMinX, cu.barY, cu.barMaxX, cu.barY, glowPaint)
-                canvas.drawLine(cu.barMinX, cu.barY, cu.barMaxX, cu.barY, pLineConsangClear)
-                canvas.drawLine(cu.barMinX, cu.barY - railHalfGapDraw, cu.barMaxX, cu.barY - railHalfGapDraw, railPaint)
-                canvas.drawLine(cu.barMinX, cu.barY + railHalfGapDraw, cu.barMaxX, cu.barY + railHalfGapDraw, railPaint)
+                if (cu.isPedigreeCollapse) {
+                    canvas.drawLine(cu.barMinX, cu.barY, cu.barMaxX, cu.barY, pLineConsangClear)
+                    canvas.drawLine(cu.barMinX, cu.barY - railHalfGapDraw, cu.barMaxX, cu.barY - railHalfGapDraw, railPaint)
+                    canvas.drawLine(cu.barMinX, cu.barY + railHalfGapDraw, cu.barMaxX, cu.barY + railHalfGapDraw, railPaint)
+                } else {
+                    canvas.drawLine(cu.barMinX, cu.barY, cu.barMaxX, cu.barY, stemPaint)
+                }
             }
             // Single Solid Red Descent Stem dropping straight into child
             if (!isDim) canvas.drawPath(cu.descentPath, glowPaint)
@@ -10730,9 +10939,13 @@ class FamilyTreeView @JvmOverloads constructor(
                 val glowP = if (isProhTrace) pGoldPathGlow else pLineConsangGlow
                 if (uu.barMaxX > uu.barMinX + 1f) {
                     if (!isProhDim) canvas.drawLine(uu.barMinX, uu.chipCy, uu.barMaxX, uu.chipCy, glowP)
-                    canvas.drawLine(uu.barMinX, uu.chipCy, uu.barMaxX, uu.chipCy, pLineConsangClear)
-                    canvas.drawLine(uu.barMinX, uu.chipCy - railHalfGapDraw, uu.barMaxX, uu.chipCy - railHalfGapDraw, railP)
-                    canvas.drawLine(uu.barMinX, uu.chipCy + railHalfGapDraw, uu.barMaxX, uu.chipCy + railHalfGapDraw, railP)
+                    if (uu.isPedigreeCollapse) {
+                        canvas.drawLine(uu.barMinX, uu.chipCy, uu.barMaxX, uu.chipCy, pLineConsangClear)
+                        canvas.drawLine(uu.barMinX, uu.chipCy - railHalfGapDraw, uu.barMaxX, uu.chipCy - railHalfGapDraw, railP)
+                        canvas.drawLine(uu.barMinX, uu.chipCy + railHalfGapDraw, uu.barMaxX, uu.chipCy + railHalfGapDraw, railP)
+                    } else {
+                        canvas.drawLine(uu.barMinX, uu.chipCy, uu.barMaxX, uu.chipCy, stemP)
+                    }
                 }
                 if (!uu.isFolded) {
                     if (!isProhDim) canvas.drawPath(uu.fatherPath, glowP)
@@ -12865,7 +13078,7 @@ class FamilyTreeView @JvmOverloads constructor(
             strokeWidth = 3f * scale
         }
         val adoptLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#64748B")
+            color = if (isDarkMode) Color.parseColor("#D4A359") else Color.parseColor("#B45309")
             strokeWidth = 2.6f * scale
             pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f * scale, 5f * scale), 0f)
         }

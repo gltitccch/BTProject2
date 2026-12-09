@@ -913,9 +913,8 @@ class CrossGenInLawDirectionDTest {
             fatherId = juan.id
         )
 
-        // 1. FamilyLinkValidator.validateParentChild MUST NOT falsely call 0%-blood Grace "biological aunt" of Nozel!
-        //    Instead, under Art. 38(3) multi-generation Lineal Affinity (Grandfather-in-Law + Granddaughter-in-Law),
-        //    it flags Art. 38(3) cleanly as Policy 1 override-eligible (and passes cleanly when review override is enabled).
+        // 1. FamilyLinkValidator.validateParentChild MUST NOT falsely call 0%-blood Grace "biological aunt" of Nozel,
+        //    and flags Art. 38(3) multi-gen Lineal Affinity as Policy 1 override-eligible (passes once confirmed).
         val pcGrace = com.example.btproject2.engine.FamilyLinkValidator.validateParentChild(
             parent = grace,
             child = draftNozel,
@@ -966,7 +965,7 @@ class CrossGenInLawDirectionDTest {
         assertTrue("Toddler Kyla (1 yr old at Nozel's birth) stays Restricted for real biological age < 12", partition.restricted.any { it.person.id == kyla.id })
 
         // 3. Adaptive Direction D tree layout with Nozel (Juan + Grace) renders cleanly with ZERO overlaps
-        //    AND dynamically flags the Juan + Grace -> Nozel bridge as prohibited (══ double solid red line)!
+        //    as a 0%-blood prohibited Art. 38(3) bridge (SINGLE solid red line, isPedigreeCollapse = false — NEVER double ══ rails!).
         val savedNozel = draftNozel.copy(id = "s_nozel", motherId = grace.id)
         val withNozel = tree + savedNozel
         val layout = TreeGridLayoutEngine.computeLayout(withNozel, focalPersonId = "s_carlo")
@@ -974,10 +973,10 @@ class CrossGenInLawDirectionDTest {
         assertEquals("Grace lifts cleanly to Juan's GenRow 0", 0, layout.nodeByPersonId["s_grace"]!!.genRow)
         assertEquals("Nozel sits cleanly on GenRow 1 alongside Pedro & Tomas", 1, layout.nodeByPersonId["s_nozel"]!!.genRow)
         assertTrue(
-            "Juan + Grace -> Nozel must dynamically mark its unmarried bridge as prohibited (══ double red lines)",
+            "Juan + Grace -> Nozel (0% blood) must render as a prohibited SINGLE red line (isProhibited=true, isPedigreeCollapse=false)",
             layout.unmarriedCoParentUnions.any {
                 ((it.fatherId == "s_juan" && it.motherId == "s_grace") || (it.fatherId == "s_grace" && it.motherId == "s_juan")) &&
-                    it.isProhibitedConsanguineous
+                    it.isProhibitedConsanguineous && !it.isPedigreeCollapse
             }
         )
         assertTrue(

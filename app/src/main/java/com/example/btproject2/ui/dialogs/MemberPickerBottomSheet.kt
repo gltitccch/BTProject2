@@ -681,7 +681,7 @@ class MemberPickerBottomSheet : BottomSheetDialogFragment() {
                                     val m = if (subj.gender.equals("Male", ignoreCase = true)) person else subj
                                     val relSummary = FamilyLinkValidator.resolveConsanguineousRelationshipSummary(f, m, allTreeMembers)
                                     val isBloodRel = FamilyLinkValidator.areCoParentsBloodRelated(f, m, allTreeMembers)
-                                    val tagLabel = if (isBloodRel) "PEDIGREE COLLAPSE" else "UNMARRIED · PROHIBITED"
+                                    val tagLabel = if (isBloodRel) "PEDIGREE COLLAPSE" else "NON-MARITAL · ART. 38"
                                     com.example.btproject2.utils.KinTraceModalDialog.Builder(requireContext())
                                         .setTitle("Legal Marriage Blocked (Art. 37 / 38)")
                                         .setMessage(

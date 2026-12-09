@@ -140,6 +140,13 @@ object TreeGridLayoutEngine {
         val isHomeClan: Boolean = false
     )
 
+    data class ClanRowColSpan(
+        val genRow: Int,
+        val minColSlot: Float,
+        val maxColSlot: Float,
+        val includesSteppedBridgeSpouse: Boolean = false
+    )
+
     data class ClanHighlightBox(
         val clanKey: String,
         val label: String,
@@ -147,7 +154,10 @@ object TreeGridLayoutEngine {
         val maxGenRow: Int,
         val minColSlot: Float,
         val maxColSlot: Float,
-        val attachSide: WingSide = WingSide.RIGHT
+        val attachSide: WingSide = WingSide.RIGHT,
+        val rowSpans: List<ClanRowColSpan> = emptyList(),
+        val bridgePersonId: String? = null,
+        val steppedBridgeSpouseId: String? = null
     )
 
     data class UnmarriedCoParentUnionSpec(
@@ -164,7 +174,8 @@ object TreeGridLayoutEngine {
         val isFolded: Boolean = false,
         val hiddenDescendantCount: Int = 0,
         val busLaneOffsetIndex: Int = 0,
-        val isProhibitedConsanguineous: Boolean = false
+        val isProhibitedConsanguineous: Boolean = false,
+        val isPedigreeCollapse: Boolean = false
     )
 
     data class ClanPaginationControlSpec(
@@ -1319,19 +1330,38 @@ object TreeGridLayoutEngine {
             val label: String,
             val memberUnits: Set<String>,
             val bridgePersonId: String,
-            val attachSide: WingSide
+            val bridgeUnitId: String,
+            val attachSide: WingSide,
+            val isUnmarriedBridge: Boolean
         )
         val activeClanBoxesRaw = mutableListOf<ActiveClanBoxSeed>()
         if (showHomeClanBoxWhenOpen && enableMergedClanFolding && !isHomeClanFolded && homeSpec != null && graph.inLawClans.isNotEmpty()) {
-            val visibleOuterHomeUnits = homeSpec.outerUnitIds.filter { it in visibleUnitSet }.toSet()
+            val inLawReservedUnits = graph.inLawClans.flatMap { it.memberUnitIds + it.bridgeUnitId }.toSet()
+            val visibleOuterHomeUnits = homeSpec.outerUnitIds.filter { it in visibleUnitSet }.toMutableSet()
+            // Include internal unmarried co-parents inside the Home Clan (e.g. Grace C. Santos beside Juan R. Santos!)
+            // so their Gen-1 card sits cleanly inside the Home Clan highlight frame rather than poking outside!
+            graph.unmarriedCoParentBridges.forEach { br ->
+                if (br.primaryUnitId in visibleOuterHomeUnits &&
+                    br.otherUnitId in visibleUnitSet &&
+                    br.otherUnitId !in inLawReservedUnits
+                ) {
+                    visibleOuterHomeUnits.add(br.otherUnitId)
+                }
+            }
             if (visibleOuterHomeUnits.isNotEmpty()) {
+                val homeIsUnmarried = graph.unmarriedCoParentBridges.any { br ->
+                    br.primaryUnitId == homeSpec.bridgeUnitId &&
+                        graph.inLawClans.any { it.bridgeUnitId == br.otherUnitId && it.isUnmarriedCoParentClan }
+                }
                 activeClanBoxesRaw.add(
                     ActiveClanBoxSeed(
                         clanKey = homeSpec.clanKey,
                         label = "${homeSpec.surname} Clan",
                         memberUnits = visibleOuterHomeUnits,
                         bridgePersonId = homeSpec.bridgePersonId,
-                        attachSide = homeSpec.attachSide
+                        bridgeUnitId = homeSpec.bridgeUnitId,
+                        attachSide = homeSpec.attachSide,
+                        isUnmarriedBridge = homeIsUnmarried
                     )
                 )
             }
@@ -1377,7 +1407,9 @@ object TreeGridLayoutEngine {
                             label = "${clan.surname} Clan",
                             memberUnits = clanMemberUnits,
                             bridgePersonId = clan.bridgePersonId,
-                            attachSide = if (clan.attachSide == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT
+                            bridgeUnitId = clan.bridgeUnitId,
+                            attachSide = if (clan.attachSide == AttachSide.LEFT) WingSide.LEFT else WingSide.RIGHT,
+                            isUnmarriedBridge = clan.isUnmarriedCoParentClan
                         )
                     )
                 } else {
@@ -2996,7 +3028,8 @@ object TreeGridLayoutEngine {
                     isFolded = isFolded,
                     hiddenDescendantCount = hiddenCount,
                     busLaneOffsetIndex = 0,
-                    isProhibitedConsanguineous = br.isProhibitedConsanguineous
+                    isProhibitedConsanguineous = br.isProhibitedConsanguineous,
+                    isPedigreeCollapse = br.isPedigreeCollapse
                 )
             )
             val handledSet = unmarriedSharedChildCanonsByPrimaryUnit.getOrPut(br.primaryUnitId) { mutableSetOf() }
@@ -3146,27 +3179,154 @@ object TreeGridLayoutEngine {
             }
         }
 
-        // Build clean, STRICTLY DISJOINT bounding highlight boxes around unfolded merged clans
-        // (NEVER wrapping an unmarried biological co-parent or unrelated primary family spouse!)
+        // Build Row-Aware 2-Box Venn Overlap frames around unfolded merged clans (ZERO 3rd box!):
+        //  - Ancestral outer columns (`minColSlot..maxColSlot`) stay 100% disjoint on Gen 1 (never swallowing
+        //    the other clan's parents/ancestors or colliding clan headers!).
+        //  - `rowSpans` step row-by-row so:
+        //      * MARRIED bridge couple (`♥`): BOTH clan boxes include BOTH married spouses + their shared/marital
+        //        children (so Louiss naturally exists inside BOTH paternal & maternal boxes!).
+        //      * UNMARRIED bridge pair: each clan box strictly excludes the unmarried other parent while still
+        //        stepping on the children row to include their shared biological child(ren) in BOTH boxes!
+        //      * Sole adoptive/single-parent children of ONE bridge partner stay cleanly inside that partner's clan!
         val clanBoxes = mutableListOf<ClanHighlightBox>()
+        val visibleNodesByCanon = nodePlacements.associateBy { canon(it.person.id) }
+        val visibleChildrenByParentCanon = mutableMapOf<String, MutableList<String>>()
+        nodePlacements.forEach { np ->
+            val cCanon = canon(np.person.id)
+            val p = np.person
+            listOfNotNull(
+                p.fatherId,
+                p.motherId,
+                p.effectiveAdoptiveFatherId(),
+                p.effectiveAdoptiveMotherId()
+            ).map { canon(it) }
+                .filter { it.isNotEmpty() && it != cCanon }
+                .distinct()
+                .forEach { parC ->
+                    visibleChildrenByParentCanon.getOrPut(parC) { mutableListOf() }.add(cCanon)
+                }
+        }
         activeClanBoxesRaw.forEach { seed ->
             val bridgeCanon = canon(seed.bridgePersonId)
-            val clanNodes = nodePlacements.filter {
+            val outerClanNodes = nodePlacements.filter {
                 it.unitId in seed.memberUnits || canon(it.person.id) == bridgeCanon
             }
-            if (clanNodes.size >= 2) {
-                clanBoxes.add(
-                    ClanHighlightBox(
-                        clanKey = seed.clanKey,
-                        label = seed.label,
-                        minGenRow = clanNodes.minOf { it.genRow },
-                        maxGenRow = clanNodes.maxOf { it.genRow },
-                        minColSlot = clanNodes.minOf { it.colSlot },
-                        maxColSlot = clanNodes.maxOf { it.colSlot },
-                        attachSide = seed.attachSide
+            if (outerClanNodes.size < 2) return@forEach
+
+            // Determine married bridge spouse (ONLY when legally married in the same bridge unit — NEVER unmarried!)
+            val bridgeUnit = graph.unitsById[seed.bridgeUnitId]
+            val marriedBridgeSpouse = if (!seed.isUnmarriedBridge && bridgeUnit != null && bridgeUnit.spouse != null) {
+                when {
+                    canon(bridgeUnit.primary.id) == bridgeCanon -> bridgeUnit.spouse
+                    canon(bridgeUnit.spouse.id) == bridgeCanon -> bridgeUnit.primary
+                    else -> null
+                }
+            } else null
+            val marriedSpouseCanon = marriedBridgeSpouse?.let { canon(it.id) }
+            val marriedSpouseNode = marriedSpouseCanon?.let { visibleNodesByCanon[it] }
+
+            // Collect all visible descendants of this clan's bridge person (biological + adoptive),
+            // including shared children like Louiss (child of BOTH Leon & Carmella) and any married child's spouse!
+            val bridgeDescendantCanons = mutableSetOf<String>()
+            val descQueue = ArrayDeque<String>()
+            val bridgeNode = visibleNodesByCanon[bridgeCanon]
+            val bridgeGenRow = bridgeNode?.genRow ?: Int.MAX_VALUE
+            visibleChildrenByParentCanon[bridgeCanon].orEmpty().forEach { chC ->
+                val chNode = visibleNodesByCanon[chC]
+                if (chNode != null && chNode.genRow > bridgeGenRow && bridgeDescendantCanons.add(chC)) {
+                    descQueue.add(chC)
+                }
+            }
+            while (descQueue.isNotEmpty()) {
+                val curC = descQueue.removeFirst()
+                val curNode = visibleNodesByCanon[curC] ?: continue
+                // Include married spouse inside the same descendant unit (if any)
+                val curUnit = graph.unitsById[curNode.unitId]
+                if (curUnit != null && curUnit.spouse != null) {
+                    val spC = if (canon(curUnit.primary.id) == curC) canon(curUnit.spouse.id) else canon(curUnit.primary.id)
+                    if (spC.isNotEmpty() && visibleNodesByCanon.containsKey(spC) && bridgeDescendantCanons.add(spC)) {
+                        descQueue.add(spC)
+                    }
+                }
+                visibleChildrenByParentCanon[curC].orEmpty().forEach { nextC ->
+                    val nextNode = visibleNodesByCanon[nextC]
+                    if (nextNode != null && nextNode.genRow > curNode.genRow && bridgeDescendantCanons.add(nextC)) {
+                        descQueue.add(nextC)
+                    }
+                }
+            }
+
+            // Build Clean Rectangle + Smart Anti-Swallow Row-Aware Venn spans from top visible row down to bottom visible row.
+            // Every row starts at the clan's full clean rectangular width (ownMinCol..ownMaxCol) so Gen 1->Gen 2 sibling
+            // bus lines stay 100% inside the box and narrower bottom generations (e.g. Gen 4) never form jagged staircase notches.
+            // We ONLY step/notch a row's inner edge to include Venn bridge/shared-child nodes or to avoid swallowing an
+            // opposite-clan-only visible node (such as Francis in Gen 3 or opposite-clan Gen 1 founders when both clans are open).
+            val vennNodes = linkedSetOf<GridNodePlacement>().apply {
+                addAll(outerClanNodes)
+                marriedSpouseNode?.let { add(it) }
+                bridgeDescendantCanons.mapNotNull { visibleNodesByCanon[it] }.forEach { add(it) }
+            }
+            val vennCanonIds = vennNodes.map { canon(it.person.id) }.toSet()
+            val oppositeOnlyByRow = nodePlacements
+                .filter { canon(it.person.id) !in vennCanonIds }
+                .groupBy { it.genRow }
+            val vMinGen = vennNodes.minOf { it.genRow }
+            val vMaxGen = vennNodes.maxOf { it.genRow }
+            val nodesByRow = vennNodes.groupBy { it.genRow }
+            val globalMinCol = vennNodes.minOf { it.colSlot }
+            val globalMaxCol = vennNodes.maxOf { it.colSlot }
+            val ownMinCol = outerClanNodes.minOf { it.colSlot }
+            val ownMaxCol = outerClanNodes.maxOf { it.colSlot }
+            val isLeftBox = seed.attachSide == WingSide.LEFT
+            val rowSpans = mutableListOf<ClanRowColSpan>()
+            for (g in vMinGen..vMaxGen) {
+                val rowList = nodesByRow[g].orEmpty()
+                val rowOpp = oppositeOnlyByRow[g].orEmpty()
+                val rMin: Float
+                val rMax: Float
+                if (isLeftBox) {
+                    val rowMax = if (rowList.isNotEmpty()) rowList.maxOf { it.colSlot } else ownMaxCol
+                    var desiredRight = maxOf(ownMaxCol, rowMax)
+                    val nearestOpp = rowOpp.filter { it.colSlot > rowMax - 0.05f }.minOfOrNull { it.colSlot }
+                    if (nearestOpp != null && desiredRight >= nearestOpp - 0.55f) {
+                        desiredRight = maxOf(rowMax, nearestOpp - 0.95f)
+                    }
+                    rMin = globalMinCol
+                    rMax = desiredRight
+                } else {
+                    val rowMin = if (rowList.isNotEmpty()) rowList.minOf { it.colSlot } else ownMinCol
+                    var desiredLeft = minOf(ownMinCol, rowMin)
+                    val nearestOpp = rowOpp.filter { it.colSlot < rowMin + 0.05f }.maxOfOrNull { it.colSlot }
+                    if (nearestOpp != null && desiredLeft <= nearestOpp + 0.55f) {
+                        desiredLeft = minOf(rowMin, nearestOpp + 0.95f)
+                    }
+                    rMin = desiredLeft
+                    rMax = globalMaxCol
+                }
+                rowSpans.add(
+                    ClanRowColSpan(
+                        genRow = g,
+                        minColSlot = minOf(rMin, rMax),
+                        maxColSlot = maxOf(rMin, rMax),
+                        includesSteppedBridgeSpouse = marriedSpouseNode != null && g == marriedSpouseNode.genRow
                     )
                 )
             }
+
+            clanBoxes.add(
+                ClanHighlightBox(
+                    clanKey = seed.clanKey,
+                    label = seed.label,
+                    minGenRow = vMinGen,
+                    maxGenRow = vMaxGen,
+                    minColSlot = outerClanNodes.minOf { it.colSlot },
+                    maxColSlot = outerClanNodes.maxOf { it.colSlot },
+                    attachSide = seed.attachSide,
+                    rowSpans = rowSpans,
+                    bridgePersonId = seed.bridgePersonId,
+                    steppedBridgeSpouseId = marriedSpouseNode?.person?.id
+                )
+            )
         }
 
         // Build ClanPaginationControlSpecs for every unfolded paginated clan (Direct Parents -> Paginated Siblings -> ↑ +1 Gen -> Fold)
@@ -3322,7 +3482,7 @@ object TreeGridLayoutEngine {
                 plan.isPartnerMarriageRef && plan.partnerMarriageStatus != "UNMARRIED" -> "MARRIED · GEN ${originNode.genRow + 1}"
                 plan.isPartnerMarriageRef -> "Unmarried"
                 plan.isConsanguineous && anyCollapse -> "PEDIGREE COLLAPSE"
-                plan.isConsanguineous -> "UNMARRIED · PROHIBITED"
+                plan.isConsanguineous -> "NON-MARITAL · ART. 38"
                 else -> "Unmarried"
             }
             val spec = LinkedReferenceNodeSpec(
@@ -3448,7 +3608,7 @@ object TreeGridLayoutEngine {
                 }
                 val matchedRef = linkedRefByDirectedKey["${canon(closeNode.person.id)}|${canon(farNode.person.id)}"]
                 val isCollapse = FamilyLinkValidator.isPedigreeCollapseBirth(child, fullPersonMap, bioSnapshot)
-                val badge = if (isCollapse) "PEDIGREE COLLAPSE" else "UNMARRIED · PROHIBITED"
+                val badge = if (isCollapse) "PEDIGREE COLLAPSE" else "NON-MARITAL · ART. 38"
                 consanguineousUnions.add(
                     ConsanguineousUnionSpec(
                         childId = child.id,
@@ -3623,7 +3783,8 @@ object TreeGridLayoutEngine {
         val otherSide: AttachSide,
         val sharedChildUnitIds: List<String>,
         val sharedChildIds: List<String>,
-        val isProhibitedConsanguineous: Boolean = false
+        val isProhibitedConsanguineous: Boolean = false,
+        val isPedigreeCollapse: Boolean = false
     )
 
     private data class InLawClanSpec(
@@ -4402,6 +4563,9 @@ object TreeGridLayoutEngine {
             }
 
             val isProhibitedBridge = sortedKids.any { canon(it.id) in activeProhibitedChildCanons }
+            val isPedigreeCollapseBridge = isProhibitedBridge && sortedKids.any {
+                FamilyLinkValidator.isPedigreeCollapseBirth(it, fullPersonMapForConsang, consangSnapshot)
+            }
 
             candidatesByPrimaryUnit.getOrPut(primUid) { mutableListOf() }.add(
                 UnmarriedCoParentBridgeInternal(
@@ -4413,7 +4577,8 @@ object TreeGridLayoutEngine {
                     otherSide = otherSide,
                     sharedChildUnitIds = sharedChildUids,
                     sharedChildIds = sharedChildIds,
-                    isProhibitedConsanguineous = isProhibitedBridge
+                    isProhibitedConsanguineous = isProhibitedBridge,
+                    isPedigreeCollapse = isPedigreeCollapseBridge
                 )
             )
         }
@@ -4571,7 +4736,11 @@ object TreeGridLayoutEngine {
                     val unitMembers = listOfNotNull(u.primary, u.spouse) + u.formerSpouses
                     linksToWire.forEach { (_, targetChild) ->
                         val isDirectParentOfBridge = unitMembers.any { m ->
-                            canon(m.id) == canon(targetChild.fatherId) || canon(m.id) == canon(targetChild.motherId)
+                            val mc = canon(m.id)
+                            mc == canon(targetChild.fatherId) ||
+                                mc == canon(targetChild.motherId) ||
+                                mc == canon(targetChild.effectiveAdoptiveFatherId()) ||
+                                mc == canon(targetChild.effectiveAdoptiveMotherId())
                         }
                         if (isDirectParentOfBridge) {
                             val uKey = mainUnionKey(uid)

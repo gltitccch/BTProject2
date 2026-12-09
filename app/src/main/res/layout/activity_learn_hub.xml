@@ -272,7 +272,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="WORD 1 OF 13 · TAP TO FLIP"
+                            android:text="WORD 1 OF 18 · TAP TO FLIP"
                             android:textSize="9.5sp"
                             android:textStyle="bold"
                             android:letterSpacing="0.09"
@@ -483,7 +483,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="10 easy lessons · Family trees to Philippine rules"
+                            android:text="12 easy lessons · Family trees to Philippine rules"
                             android:textSize="11sp"
                             android:textColor="@color/pillar_ink_2"
                             android:layout_marginTop="1dp" />

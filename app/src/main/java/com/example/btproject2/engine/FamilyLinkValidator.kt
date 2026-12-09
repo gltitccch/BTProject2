@@ -993,7 +993,7 @@ object FamilyLinkValidator {
         val fName = "${father.firstName} ${father.lastName}".trim().ifEmpty { "Selected Father" }
         val mName = "${mother.firstName} ${mother.lastName}".trim().ifEmpty { "Selected Mother" }
         val cleanSummary = relationshipSummary.trim().ifEmpty { "close family relatives" }
-        val tagName = if (isBloodRelated) "PEDIGREE COLLAPSE" else "UNMARRIED · PROHIBITED"
+        val tagName = if (isBloodRelated) "PEDIGREE COLLAPSE" else "NON-MARITAL · ART. 38"
         return "$fName and $mName are already recorded as close relatives ($cleanSummary).\n\n" +
             "Legally Unacceptable Union: Under Articles 37 & 38 of the Family Code of the Philippines, marriage between them is strictly prohibited and will NOT be created.\n\n" +
             "Real-World Family Tree Accuracy: If a real biological child was born from this union, KinTrace still allows you to record the child so ancestry and bloodline percentages remain true.\n\n" +
@@ -1146,7 +1146,7 @@ object FamilyLinkValidator {
     /**
      * Returns the standardized visual badge for an actively prohibited biological birth:
      * - `"PEDIGREE COLLAPSE"` when both biological parents CURRENTLY share prohibited blood.
-     * - `"UNMARRIED · PROHIBITED"` when parents are CURRENTLY legally barred (Art. 38 affinity/step/adoptive) with 0% shared blood.
+     * - `"NON-MARITAL · ART. 38"` when parents are CURRENTLY legally barred (Art. 38 affinity/step/adoptive) with 0% shared blood.
      * - `null` for standard births (including previously flagged children whose parents are no longer related).
      */
     fun resolveProhibitedBirthBadgeLabel(
@@ -1165,7 +1165,7 @@ object FamilyLinkValidator {
             return "PEDIGREE COLLAPSE"
         }
         return if (isActivelyProhibitedBirth(child, personMap, snapshot)) {
-            "UNMARRIED · PROHIBITED"
+            "NON-MARITAL · ART. 38"
         } else {
             null
         }
@@ -1880,22 +1880,18 @@ object FamilyLinkValidator {
             return ValidationResult(issues)
         }
 
-        val isHistoricalFormerSpouse = (personA.formerSpouseIds.any { isSameId(it, spouse.id) } && !isSameId(personA.spouseId, spouse.id)) ||
-            (spouse.formerSpouseIds.any { isSameId(it, personA.id) } && !isSameId(spouse.spouseId, personA.id))
-        val effectiveMDate = marriageDate ?: if (isHistoricalFormerSpouse) {
-            if (!spouse.isLiving || spouse.deathDate.isNotBlank()) spouse.marriageDate
-            else if (!personA.isLiving || personA.deathDate.isNotBlank()) personA.marriageDate
-            else personA.marriageDate.ifBlank { spouse.marriageDate }
-        } else {
-            personA.marriageDate.ifBlank { spouse.marriageDate }
-        }
+        val effectiveMDate = resolveEffectiveMarriageDateForSpouseProposal(
+            subject = personA,
+            candidate = spouse,
+            explicitMarriageDate = marriageDate
+        )
         issues.addAll(validateMarriageDeathChronology(personA, spouse, effectiveMDate).issues)
 
         val personMap = normalizePersonMap(allPersons)
         val aId = if (personA.id.isNotBlank()) personA.id.trim().lowercase() else "temp_a"
         val sId = if (spouse.id.isNotBlank()) spouse.id.trim().lowercase() else "temp_s"
-        personMap[aId] = personA.copy(id = aId, marriageDate = effectiveMDate)
-        personMap[sId] = spouse.copy(id = sId, marriageDate = effectiveMDate)
+        personMap[aId] = sanitizePersonForFreshSpouseProposal(personA, spouse.id, effectiveMDate).copy(id = aId)
+        personMap[sId] = sanitizePersonForFreshSpouseProposal(spouse, personA.id, effectiveMDate).copy(id = sId)
 
         // Authoritative MarriageValidationEngine evaluation (Age, Gender, Active Spouse, Consanguinity, Affinity, Death Chronology)
         val mveSpouseResult = marriageValidationEngine.validateSpouseConnection(aId, sId, personMap)
@@ -2597,6 +2593,78 @@ object FamilyLinkValidator {
         )
     }
 
+    /**
+     * Returns true when [person] is currently Single with zero active or former spouse links.
+     * Any leftover `marriageDate` on such a profile is an orphaned relic from a prior unlink/import
+     * and must never poison fresh spouse eligibility checks across the tree.
+     */
+    fun isOrphanSinglePerson(person: Person): Boolean {
+        val noSpouseLinks = person.spouseId.isNullOrBlank() && person.formerSpouseIds.isEmpty()
+        val statusSingle = person.maritalStatus.isBlank() || person.maritalStatus.equals("Single", ignoreCase = true)
+        return noSpouseLinks && statusSingle
+    }
+
+    /**
+     * Single source of truth for resolving which `marriageDate` (if any) applies when evaluating a
+     * spouse pair across Select Spouse pickers, `FamilyLinkValidator.validateSpouse`, and Firestore saves.
+     *
+     * - Explicit user-provided [explicitMarriageDate] is always honored and validated.
+     * - Already-linked active/former couples keep their recorded pair marriage date.
+     * - Fresh/unlinked proposals NEVER inherit an orphan `marriageDate` from a Single member or an
+     *   unrelated prior `marriageDate` stored on the candidate.
+     */
+    fun resolveEffectiveMarriageDateForSpouseProposal(
+        subject: Person,
+        candidate: Person,
+        explicitMarriageDate: String? = null
+    ): String {
+        if (!explicitMarriageDate.isNullOrBlank()) return explicitMarriageDate.trim()
+        val isAlreadyLinkedToCandidate = subject.hasSpouseId(candidate.id) || candidate.hasSpouseId(subject.id)
+        if (isAlreadyLinkedToCandidate) {
+            val pairRec = subject.marriageRecordFor(candidate.id) ?: candidate.marriageRecordFor(subject.id)
+            if (pairRec != null && pairRec.startDate.isNotBlank()) return pairRec.startDate.trim()
+            val isHistorical = (subject.formerSpouseIds.any { isSameId(it, candidate.id) } && !isSameId(subject.spouseId, candidate.id)) ||
+                (candidate.formerSpouseIds.any { isSameId(it, subject.id) } && !isSameId(candidate.spouseId, subject.id))
+            return if (isHistorical) {
+                if (!candidate.isLiving || candidate.deathDate.isNotBlank()) candidate.marriageDate
+                else if (!subject.isLiving || subject.deathDate.isNotBlank()) subject.marriageDate
+                else subject.marriageDate.ifBlank { candidate.marriageDate }
+            } else {
+                subject.marriageDate.ifBlank { candidate.marriageDate }
+            }
+        }
+        val subjectPriorDissolved = subject.maritalStatus.trim().lowercase() in setOf("widowed", "annulled", "divorced")
+        val subjectHasOtherPrior = subject.allSpouseIds().any { !isSameId(it, candidate.id) } || subjectPriorDissolved
+        return if (!isOrphanSinglePerson(subject) && !subjectHasOtherPrior) {
+            subject.marriageDate.trim()
+        } else {
+            ""
+        }
+    }
+
+    /**
+     * Returns a validation-safe copy of [person] for checking a spouse connection with [otherId].
+     * Strips stale ghost `marriageRecords` pointing to [otherId] when the pair is not currently linked
+     * in `spouseId` or `formerSpouseIds`, preventing deleted/unlinked historical dates from locking
+     * adult partners out of re-linking.
+     */
+    fun sanitizePersonForFreshSpouseProposal(
+        person: Person,
+        otherId: String,
+        effectiveMarriageDate: String
+    ): Person {
+        val isAlreadyLinked = person.hasSpouseId(otherId)
+        val cleanedRecords = when {
+            isOrphanSinglePerson(person) -> emptyList()
+            isAlreadyLinked -> person.marriageRecords
+            else -> person.marriageRecords.filterNot { isSameId(it.spouseId, otherId) }
+        }
+        return person.copy(
+            marriageDate = effectiveMarriageDate,
+            marriageRecords = cleanedRecords
+        )
+    }
+
     fun getEligibleSpouses(
         person: Person,
         allPersons: List<Person>
@@ -2614,26 +2682,7 @@ object FamilyLinkValidator {
                 if (cGender.isEmpty() || cGender == pGender) return@filter false
             }
 
-            val isAlreadyLinkedToCandidate = person.hasSpouseId(candidate.id) || candidate.hasSpouseId(person.id)
-            val personPriorMarriageDissolved = person.maritalStatus.trim().lowercase() in setOf("widowed", "annulled", "divorced")
-            val personHasOtherPriorSpouse = person.allSpouseIds().any { !isSameId(it, candidate.id) } || personPriorMarriageDissolved
-            val pairRec = person.marriageRecordFor(candidate.id) ?: candidate.marriageRecordFor(person.id)
-            val effectiveMDate = when {
-                pairRec != null && pairRec.startDate.isNotBlank() -> pairRec.startDate
-                isAlreadyLinkedToCandidate -> {
-                    val isHistorical = (person.formerSpouseIds.any { isSameId(it, candidate.id) } && !isSameId(person.spouseId, candidate.id)) ||
-                        (candidate.formerSpouseIds.any { isSameId(it, person.id) } && !isSameId(candidate.spouseId, person.id))
-                    if (isHistorical) {
-                        if (!candidate.isLiving || candidate.deathDate.isNotBlank()) candidate.marriageDate
-                        else if (!person.isLiving || person.deathDate.isNotBlank()) person.marriageDate
-                        else person.marriageDate.ifBlank { candidate.marriageDate }
-                    } else {
-                        person.marriageDate.ifBlank { candidate.marriageDate }
-                    }
-                }
-                personHasOtherPriorSpouse -> candidate.marriageDate
-                else -> person.marriageDate.ifBlank { candidate.marriageDate }
-            }
+            val effectiveMDate = resolveEffectiveMarriageDateForSpouseProposal(person, candidate)
             if (!validateMarriageDeathChronology(person, candidate, effectiveMDate).isValid) {
                 return@filter false
             }
@@ -2641,8 +2690,8 @@ object FamilyLinkValidator {
             val sId = if (candidate.id.isNotBlank()) candidate.id.trim().lowercase() else "temp_s"
             val prevA = baseMap[aId]
             val prevS = baseMap[sId]
-            baseMap[aId] = person.copy(id = aId, marriageDate = effectiveMDate)
-            baseMap[sId] = candidate.copy(id = sId, marriageDate = effectiveMDate)
+            baseMap[aId] = sanitizePersonForFreshSpouseProposal(person, candidate.id, effectiveMDate).copy(id = aId)
+            baseMap[sId] = sanitizePersonForFreshSpouseProposal(candidate, person.id, effectiveMDate).copy(id = sId)
 
             val allowed = marriageValidationEngine.validateSpouseConnection(aId, sId, baseMap).isAllowed
 

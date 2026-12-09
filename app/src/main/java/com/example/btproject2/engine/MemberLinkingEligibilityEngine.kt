@@ -574,15 +574,14 @@ object MemberLinkingEligibilityEngine {
             }
 
             val isAlreadyLinkedToCandidate = draftPerson.hasSpouseId(cleanCandId) || candidate.hasSpouseId(effectiveDraft.id)
-            val personPriorDissolved = effectiveDraft.maritalStatus.trim().lowercase(Locale.ROOT) in setOf("widowed", "annulled", "divorced")
-            val personHasOtherPrior = draftPerson.allSpouseIds().any { !FamilyLinkValidator.isSameId(it, cleanCandId) } || personPriorDissolved
-            val pairRec = draftPerson.marriageRecordFor(cleanCandId) ?: candidate.marriageRecordFor(effectiveDraft.id)
-            val effectiveMDate = when {
-                pairRec != null && pairRec.startDate.isNotBlank() -> pairRec.startDate
-                isAlreadyLinkedToCandidate -> effectiveDraft.marriageDate.ifBlank { candidate.marriageDate }
-                personHasOtherPrior -> candidate.marriageDate
-                else -> effectiveDraft.marriageDate.ifBlank { candidate.marriageDate }
-            }
+            val effectiveMDate = FamilyLinkValidator.resolveEffectiveMarriageDateForSpouseProposal(
+                subject = effectiveDraft.copy(
+                    spouseId = draftPerson.spouseId,
+                    formerSpouseIds = draftPerson.formerSpouseIds,
+                    marriageRecords = draftPerson.marriageRecords
+                ),
+                candidate = candidate
+            )
 
             val mChrono = FamilyLinkValidator.validateMarriageDeathChronology(effectiveDraft, candidate, effectiveMDate)
             if (!mChrono.isValid) {
@@ -606,12 +605,27 @@ object MemberLinkingEligibilityEngine {
             } else {
                 effectiveDraft.spouseId
             }
+            val cleanedDraftRecords = when {
+                FamilyLinkValidator.isOrphanSinglePerson(draftPerson) -> emptyList()
+                isAlreadyLinkedToCandidate -> effectiveDraft.marriageRecords
+                else -> effectiveDraft.marriageRecords.filterNot { FamilyLinkValidator.isSameId(it.spouseId, cleanCandId) }
+            }
+            val cleanedCandRecords = when {
+                FamilyLinkValidator.isOrphanSinglePerson(candidate) -> emptyList()
+                isAlreadyLinkedToCandidate -> candidate.marriageRecords
+                else -> candidate.marriageRecords.filterNot { FamilyLinkValidator.isSameId(it.spouseId, effectiveDraft.id) }
+            }
             baseMap[aKey] = effectiveDraft.copy(
                 id = effectiveDraft.id,
                 spouseId = preserveSeparatedSpouseId,
-                marriageDate = effectiveMDate
+                marriageDate = effectiveMDate,
+                marriageRecords = cleanedDraftRecords
             )
-            baseMap[sKey] = candidate.copy(id = candidate.id, marriageDate = effectiveMDate)
+            baseMap[sKey] = candidate.copy(
+                id = candidate.id,
+                marriageDate = effectiveMDate,
+                marriageRecords = cleanedCandRecords
+            )
 
             val result = runCatching {
                 marriageEngine.validateSpouseConnection(aKey, sKey, baseMap)

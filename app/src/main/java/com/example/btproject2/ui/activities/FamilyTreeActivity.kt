@@ -510,21 +510,7 @@ class FamilyTreeActivity : AppCompatActivity() {
     }
 
     private fun showTreeLegendDialog() {
-        val dialogView = layoutInflater.inflate(R.layout.dialog_tree_legend, null)
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setView(dialogView)
-            .create()
-
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-
-        dialogView.findViewById<View>(R.id.btnCloseLegend)?.setOnClickListener {
-            dialog.dismiss()
-        }
-        dialogView.findViewById<View>(R.id.btnGotItLegend)?.setOnClickListener {
-            dialog.dismiss()
-        }
-
-        dialog.show()
+        com.example.btproject2.ui.dialogs.TreeLegendBottomSheetHelper.show(this)
     }
 
     private fun findDefaultFocalPerson(persons: List<Person>): Person? {

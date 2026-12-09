@@ -8,7 +8,7 @@ package com.example.btproject2.education
  * Designed under Proposal 25 (The Unified KinTrace 360° Educational Suite):
  * - Pure Kotlin in-memory repository (0% Firestore write risk, 0% latency).
  * - Serves both the universal in-situ QuickAssist Bottom Sheet and the dedicated KinAcademy screen.
- * - Comprehensive 360° coverage: Covers all 10 app modules from bloodline tracing to export and privacy.
+ * - Comprehensive 360° coverage: Covers all 12 app modules from bloodline tracing and legal adoption to merged clans, privacy, export, and KinClash trivia.
  */
 object EducationalContentRepository {
 
@@ -376,11 +376,11 @@ object EducationalContentRepository {
             QuickAssistContext.KIN_ACADEMY -> QuickAssistPayload(
                 context = context,
                 title = "KinAcademy Guide",
-                subtitle = "Search 10 plain-English lessons & Filipino family words",
+                subtitle = "Search 12 plain-English lessons & 18 Filipino family words",
                 proTips = listOf(
-                    "Search Anything: Type keywords like cousin, marriage, photo, or merge in the search bar to filter right away.",
-                    "Filter by Topic: Tap topic chips at the top or tap Filipino Family Words to browse traditional Tagalog kinship terms.",
-                    "Expand Any Lesson: Tap a lesson card to read simple examples and jump directly to that feature."
+                    "Search Anything: Type keywords like cousin, adoption, marriage, PSA scan, or merge in the search bar to filter right away.",
+                    "Filter by Topic: Tap topic chips (Tree & Merge, Bloodline & Law, Adoption & Records, Play & Export) or tap Filipino Words (18) to browse Tagalog kinship terms.",
+                    "Expand Any Lesson: Tap a lesson card to read step-by-step guides, rules, and jump directly to that screen."
                 ),
                 legalGuardrails = null,
                 targetAcademyModuleId = 1,
@@ -413,7 +413,7 @@ object EducationalContentRepository {
                     "Wait for Everyone in Lobby: Watch joined players appear live, then tap Start Game whenever ready."
                 ),
                 legalGuardrails = null,
-                targetAcademyModuleId = 10,
+                targetAcademyModuleId = 12,
                 actionCtaText = "Open KinClash Trivia Guide →"
             )
 
@@ -427,7 +427,7 @@ object EducationalContentRepository {
                     "Wait for Host Start: While in the lobby, keep the screen open — questions appear automatically as soon as the host begins."
                 ),
                 legalGuardrails = null,
-                targetAcademyModuleId = 10,
+                targetAcademyModuleId = 12,
                 actionCtaText = "Open KinClash Trivia Guide →"
             )
 
@@ -480,50 +480,54 @@ object EducationalContentRepository {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 2. KINACADEMY 10 COMPREHENSIVE CURRICULUM MODULES
+    // 2. KINACADEMY 12 COMPREHENSIVE CURRICULUM MODULES
     // ─────────────────────────────────────────────────────────────────────────
+
+    const val FILTER_ALL = "ALL"
+    const val FILTER_TREE_MERGE = "TREE_MERGE"
+    const val FILTER_BLOODLINE_LAW = "BLOODLINE_LAW"
+    const val FILTER_ADOPTION_RECORDS = "ADOPTION_RECORDS"
+    const val FILTER_PLAY_EXPORT = "PLAY_EXPORT"
+    const val FILTER_LEXICON = "LEXICON"
 
     fun getAllModules(): List<KinAcademyModule> {
         return listOf(
             KinAcademyModule(
                 id = 1,
                 title = "Getting Started & Clan Initiation",
-                category = "Foundations",
-                tagline = "Planting your tree, 5-pillar navigation, Vault PIN, and joining via invite code",
+                category = "Tree & Merge",
+                tagline = "Planting your tree, 5-tab navigation, invite codes, and Owner/Editor/Viewer roles",
                 iconEmoji = "🌱",
-                summary = "Master the basics of KinTrace: start at any age, switch between your family trees, navigate using the 5-tab bar, and collaborate safely with Owner, Editor, and Viewer roles.",
+                summary = "Everything you need to start your family archive in minutes: create your own family tree or join a relative's tree with a 6-character code, switch between multiple trees, and collaborate safely with clear roles.",
                 detailedSections = listOf(
                     ModuleSection(
-                        heading = "The Two Phases of KinTrace",
+                        heading = "Two Ways to Begin",
                         paragraphs = listOf(
-                            "KinTrace adapts automatically as your tree grows:",
-                            "Phase 1 (Getting Started): When you create a new account, KinTrace helps you start a New Family Tree or join an existing relative's tree using a 6-character Invite Code.",
-                            "Phase 2 (Active Family Hub): Once your tree is active, the 5-pillar bottom navigation bar gives instant access to Home, Family Tree, Bloodline Trace, Learn & Play, and Manage / Archive Vault."
+                            "KinTrace adapts automatically whether you are starting from scratch or joining a tree your cousin already built:"
                         ),
                         bulletPoints = listOf(
-                            "Start at any age (users under 18 should participate with guardian guidance).",
-                            "Live cloud sync keeps every screen updated automatically."
+                            "Create a New Tree: Name your family tree (for example, Santos Family), confirm your own profile card first, then add parents, spouses, or children in any order.",
+                            "Join with a 6-Character Code: Ask a relative for their Invite Code (such as M2A4SX). Your request goes to the Tree Owner for approval so strangers can never enter.",
+                            "Multiple Trees Supported: Keep separate trees for your father's side and mother's side under one account, and switch anytime from the top selector pill on Home."
                         )
                     ),
                     ModuleSection(
-                        heading = "Getting Your Family Tree Started",
+                        heading = "Navigating the 5 Bottom Tabs",
                         paragraphs = listOf(
-                            "Key first steps to bring your family archive to life:",
-                            "1. Create or Join a Family Tree: Start your own lineage or enter an Invite Code.",
-                            "2. Add Core Relatives: Connect parents, spouses, adoptive parents, and children.",
-                            "3. Explore Visual Views: Open the Tree Canvas, Ancestor Pedigree, or 360° Fan Chart.",
-                            "4. Share Invite Code: Invite relatives as Editors or Viewers with your Tree Owner PIN safeguards."
+                            "Once your tree is active, five clear tabs connect every tool in KinTrace:"
                         ),
                         bulletPoints = listOf(
-                            "Deleted trees enter the 30-Day Tree Recovery Vault before permanent erasure.",
-                            "Growing clans over 50 members can upgrade once with the ₱99 GCash Heritage Pass."
+                            "Home: Your family dashboard, recent edits, quick shortcuts, and active tree switcher.",
+                            "Tree: Opens your Interactive Family Tree, Ancestor Pedigree, Radial Fan Chart, and Tree Health Check.",
+                            "TRACE: Checks how any two relatives are connected by blood, marriage, or adoption.",
+                            "Learn: Houses KinAcademy lessons, Filipino family word flip cards, Storybook, and KinClash trivia.",
+                            "Manage: Controls Privacy Switches, Member Roles, Security PIN, Export, and 30-Day Deleted Tree Recovery."
                         )
                     ),
                     ModuleSection(
-                        heading = "Multi-Tree Management",
+                        heading = "Roles & Live Cloud Sync",
                         paragraphs = listOf(
-                            "KinTrace lets you maintain separate family trees (such as paternal and maternal sides) under one account without mixing records.",
-                            "To switch active trees anytime, tap the tree selector card on Home or open Archive Vault."
+                            "Every edit syncs automatically to the cloud so everyone in your family sees updates in real time without restarting the app. Owners manage invites, privacy, and deletion; Editors can add and edit members; Viewers can browse and trace safely without accidental edits."
                         )
                     )
                 ),
@@ -533,45 +537,44 @@ object EducationalContentRepository {
 
             KinAcademyModule(
                 id = 2,
-                title = "Interactive Canvas & Pedigree Fan Chart",
-                category = "Visual Navigation",
-                tagline = "Touch gestures, 3 view modes, node badges, Ahnentafel math, and concentric fan charts",
+                title = "Interactive Tree Canvas, Legend & Ancestor Views",
+                category = "Tree & Merge",
+                tagline = "Blue/Pink circles, every line color & badge, Organize Mode, Pedigree & Fan Chart",
                 iconEmoji = "🌳",
-                summary = "Explore family branches visually using KinTrace's hardware-accelerated rendering engine. Switch between Tree View, Pedigree View, and Fan Chart, use pinch-to-zoom gestures, decode color badges, and understand Ahnentafel ancestor numbering.",
+                summary = "Read every circle, line color, and badge on the Interactive Family Tree at a glance. Learn touch gestures, Organize Mode, Pure Bloodline Lens, Twin V-Forks, Linked Reference Cards, and how Pedigree and Fan Chart views work.",
                 detailedSections = listOf(
                     ModuleSection(
-                        heading = "Mastering Canvas Gestures & 3 Visual Modes",
+                        heading = "Reading Circles, Line Colors & Union Badges",
                         paragraphs = listOf(
-                            "The Interactive Family Tree screen provides three synchronized visual lenses—Tree View, Pedigree View, and Fan Chart—with fluid touch controls:"
+                            "Tap the Legend book icon at the top of the tree anytime to review every symbol. Here is what each color and line means:"
                         ),
                         bulletPoints = listOf(
-                            "Pinch-to-Zoom: Pinch inward or outward to scale between a bird's-eye 5-generation overview and close-up member cards.",
-                            "Two-Finger Pan / Drag: Slide across the screen to traverse wide horizontal generational tiers.",
-                            "Double-Tap Recenter: Double-tap anywhere on the canvas to instantly center the camera back to your root progenitor ancestor.",
-                            "Long-Press Context Menu: Owners and Editors can press and hold any member node to trigger quick action shortcuts (Add Spouse, Add Child, Add Parent, View Profile)."
+                            "Steel Blue & Rose Pink Circles: Male relatives appear in Steel Blue circles and female relatives in Rose Pink circles. Adding a portrait places their face right inside the circle.",
+                            "Amber Line + [ ♥ ] Badge: Legally married couple (active marriage).",
+                            "Dashed Gray Line + [ ✕ ] or [ ✦ ]: Former spouse (separated/annulled) or late spouse (widowed), tucked cleanly beside the person.",
+                            "Dashed Gold Line + [ ADOPTIVE ]: Legal adoption under RA 11642. Relative adoptions show [ RELATIVE ADOPT ] and step-parent adoptions show [ STEP-ADOPTED ].",
+                            "Single Red Line + [ ! ] + [ NON-MARITAL · ART. 38 ]: Unmarried biological co-parents who are not allowed to marry under Philippine law (for example, in-laws or close relatives).",
+                            "Double Red Line (══) + [ PEDIGREE COLLAPSE ]: Biological parents who share blood ancestry, meaning their child inherits shared blood through two overlapping paths.",
+                            "Twin V-Fork (⋀): Twins branch from a shared V-shaped fork under their parents."
                         )
                     ),
                     ModuleSection(
-                        heading = "Understanding Card Colors & Branches",
+                        heading = "Gestures, Organize Mode & Smart Lenses",
                         paragraphs = listOf(
-                            "Every card on the tree uses clear colors (adapted for both Light and Dark themes) so you can recognize roles and family lines quickly:"
+                            "The tree canvas responds smoothly to natural phone gestures and includes tools for large multi-generation families:"
                         ),
                         bulletPoints = listOf(
-                            "Blue Avatar Ring: Male family members.",
-                            "Pink Avatar Ring: Female family members.",
-                            "Green Highlight: Married partners (spouses).",
-                            "Warm Amber: Side-branch blood relatives (siblings, aunts, uncles, cousins).",
-                            "Teal Accent: Connected points where two separate family trees link together."
+                            "Pinch to Zoom & Drag to Pan: Move effortlessly from a full-clan overview down to individual cards.",
+                            "Tap Any Card: Highlights that person as your focus ('You') and updates every relative's pill label (Father, Mother, Wife, 1st Cousin, In-Law) relative to them.",
+                            "Tap the [ + ] Quick Button: Add a Parent, Spouse, Child, or Adoptive Child right from that card.",
+                            "Linked Reference Card (↗ Gen N): When someone belongs in two spots (such as marrying into another branch), KinTrace shows a compact reference card with a jump arrow instead of duplicating the person.",
+                            "Organize Mode & Pure Bloodline Lens: Drag to tidy branch order, or toggle Pure Bloodline to dim in-laws and spotlight pure biological lines."
                         )
                     ),
                     ModuleSection(
-                        heading = "Parent-to-Grandparent Pedigree & Fan Chart",
+                        heading = "Ancestor Pedigree & 5-Generation Fan Chart",
                         paragraphs = listOf(
-                            "Both the Pedigree list and Fan Chart organize your ancestors outward step by step:",
-                            "Center: Selected person (Self).",
-                            "Step 1: Father and Mother.",
-                            "Step 2: Father's Parents and Mother's Parents.",
-                            "The Circular Fan Chart shows up to 5 generations branching outward in rings so missing family branches stand out immediately."
+                            "Switch to Ancestor Pedigree for a clean upward chart of Parents, Grandparents, and Great-Grandparents, or open the Circular Fan Chart to see up to 5 generations radiating outward in rings so missing ancestor slots stand out immediately."
                         )
                     )
                 ),
@@ -581,42 +584,42 @@ object EducationalContentRepository {
 
             KinAcademyModule(
                 id = 3,
-                title = "How Bloodline Tracing Works",
-                category = "Kinship Engine",
-                tagline = "Name search, shared ancestors, blood percentages, civil steps, and in-law connections",
+                title = "Bloodline Tracer, Generations & Degree Math",
+                category = "Bloodline & Law",
+                tagline = "Check a Pair, One-to-Everyone radar, shared blood %, civil steps & PDF certificates",
                 iconEmoji = "🩸",
-                summary = "Pick any two relatives in your tree to quickly see their shared ancestor, how many blood steps separate them, their in-law link if related by marriage, and whether Philippine law allows marriage.",
+                summary = "Pick any two relatives to instantly discover their closest shared ancestor, exact blood percentage, civil degree steps under Philippine law, in-law or adoptive relationship, and printable relationship report.",
                 detailedSections = listOf(
                     ModuleSection(
-                        heading = "Fast Name Search & Finding the Shared Ancestor",
+                        heading = "Check a Pair vs. One-to-Everyone",
                         paragraphs = listOf(
-                            "In Trace, tap Person A or Person B to search by first name, surname, or birth year—or switch between Check a Pair and One to Everyone.",
-                            "1. KinTrace walks up both family lines to find the closest grandparent or ancestor that both relatives share.",
-                            "2. If two people do not share blood, KinTrace checks marriage connections automatically—like Husband/Wife, Parents-in-Law, Brother/Sister-in-Law (Bayaw / Hipag), Balae, and Bilas."
-                        )
-                    ),
-                    ModuleSection(
-                        heading = "Counting Steps Under Philippine Civil Rules (Art. 963–966)",
-                        paragraphs = listOf(
-                            "Philippine law counts family closeness by counting parent-to-child steps:",
-                            "Straight Line (Parent to Child): Each generation is 1 step (Parent = 1, Grandparent = 2, Great-Grandparent = 3).",
-                            "Side Branch (Brothers, Aunts & Cousins): Count up from Person A to the shared ancestor, then down to Person B:"
+                            "The TRACE screen offers two fast modes so you can answer both specific questions ('How am I related to Miguel?') and big-picture questions ('Who are all my 1st cousins?'):"
                         ),
                         bulletPoints = listOf(
-                            "2 Steps: Full or Half Siblings (1 step up to Parent + 1 step down to Sibling).",
-                            "3 Steps: Uncle / Aunt and Nephew / Niece (2 steps up to Grandparent + 1 step down).",
-                            "4 Steps: First Cousins / Pinsan Buo (2 steps up to Grandparent + 2 steps down).",
-                            "5 Steps: First Cousin Once Removed (2 steps up + 3 steps down).",
-                            "6 Steps: Second Cousins / Pinsan Makalawa (3 steps up to Great-Grandparent + 3 steps down)."
+                            "Check a Pair: Pick Person A and Person B by searching name, surname, or birth year. KinTrace finds their closest shared ancestor and traces the exact step-by-step ladder.",
+                            "One-to-Everyone: Pick one person to view everyone in the tree grouped by closeness — direct line, siblings, aunts/uncles, cousins, in-laws, and adoptive family.",
+                            "In-Law & Blended Detection: Even when two people share 0% blood, KinTrace identifies exact ties like Husband/Wife, Bayaw/Hipag (brother/sister-in-law), Biyenan/Manugang, Balae, Bilas, and Co-Parent."
                         )
                     ),
                     ModuleSection(
-                        heading = "Visual Paths, Tree Highlight & Certified PDF Reports",
+                        heading = "How Shared Blood & Civil Steps Are Counted",
                         paragraphs = listOf(
-                            "Once a trace is computed, you can explore three interactive outputs:",
-                            "Highlight on Tree Canvas: Opens the Interactive Family Tree with the exact bloodline path and closest shared ancestor highlighted.",
-                            "Interactive Path Ladder: Step-by-step generational breakdown between Person A and Person B.",
-                            "Official Relationship Report: A formal genealogical certificate with verified civil degrees and Family Code legal standing, exportable to PDF."
+                            "Philippine law (Civil Code Articles 963–966) counts family closeness by counting parent-to-child steps, while shared blood halves with each step:"
+                        ),
+                        bulletPoints = listOf(
+                            "1 Step (50% blood): Parent and Child.",
+                            "2 Steps (50% full / 25% half): Siblings (1 step up to parent + 1 step down).",
+                            "3 Steps (25% blood): Uncle/Aunt (Amain/Ale) and Nephew/Niece (Pamangkin).",
+                            "4 Steps (12.5% blood): First Cousins (Pinsan Buo — 2 steps up to grandparents + 2 steps down).",
+                            "5 Steps (6.25% blood): First Cousin Once Removed.",
+                            "6 Steps (3.125% blood): Second Cousins (Pinsan Makalawa — 3 steps up + 3 steps down).",
+                            "Pedigree Collapse Boost: If two relatives share blood through more than one ancestor path, KinTrace adds both paths automatically and flags the overlap."
+                        )
+                    ),
+                    ModuleSection(
+                        heading = "Highlight on Tree & Official PDF Certificate",
+                        paragraphs = listOf(
+                            "After tracing any pair, tap 'Highlight on Tree' to jump straight to the Interactive Tree with their exact path lit up, or tap 'View Full Report' to export a clean PDF Relationship Certificate showing the path ladder, shared blood percentage, and legal standing."
                         )
                     )
                 ),
@@ -626,32 +629,38 @@ object EducationalContentRepository {
 
             KinAcademyModule(
                 id = 4,
-                title = "Member Records & Biographical Archival",
-                category = "Records & Archival",
-                tagline = "Linked-spouse co-parent auto-selection, marriage dates, naming customs, and cloud portraits",
+                title = "Member Profiles, PSA Birth Scan & Smart Picker",
+                category = "Adoption & Records",
+                tagline = "PSA Birth Certificate OCR scanning, Eligible vs. Restricted picker, twins & cloud portraits",
                 iconEmoji = "📋",
-                summary = "Capture rich family records while adhering to Philippine civil registry standards. Learn how Linked-Spouse Co-Parent Auto-Selection works, validate marriage dates, and search across multi-generational directories.",
+                summary = "Add accurate family profiles in seconds. Scan PSA Birth Certificates to auto-fill names and dates, pick parents or spouses safely with the Eligible/Restricted picker, record twins and birth order, and sync portraits live.",
                 detailedSections = listOf(
                     ModuleSection(
-                        heading = "Linked-Spouse Co-Parent Auto-Selection & Cloud Portraits",
+                        heading = "PSA Birth Certificate OCR Scanning",
                         paragraphs = listOf(
-                            "Smart Co-Parent Auto-Selection: When adding or editing a family member, selecting a Biological Father automatically highlights and pre-selects his linked wife as Biological Mother (marked with '★ Linked Spouse'), while keeping '-- None --' at the top if the child has a different mother. The same works in reverse when selecting the Mother first.",
-                            "Cross-Device Cloud Portraits: Profile photos selected from your gallery are automatically compressed and encoded into portable cloud portraits that synchronize instantaneously across all clan members' devices.",
-                            "Philippine Naming Customs: Record married female relatives by their maiden surname (birth surname) to preserve unbroken lineage lines."
+                            "Instead of typing long names and dates by hand, tap 'Scan PSA Certificate' on the Add Member screen:"
+                        ),
+                        bulletPoints = listOf(
+                            "Auto-Reads Key Fields: Uses on-device text scanning to extract First Name, Middle Name, Last Name, Birth Date, Birth Place, and Gender from a clear photo of a PSA Birth Certificate.",
+                            "Review Before Saving: Every scanned field stays editable so you can double-check spelling before saving to your tree.",
+                            "Philippine Naming Custom: Record married women using their maiden (birth) surname so maternal bloodlines stay unbroken across generations."
                         )
                     ),
                     ModuleSection(
-                        heading = "Vital Dates, Marriage Chronology & Biological Guardrails",
+                        heading = "Smart Eligible vs. Restricted Relationship Picker",
                         paragraphs = listOf(
-                            "Flexible Date Parsing: Supports YYYY-MM-DD, MM/DD/YYYY, Month DD YYYY, or approximate birth years.",
-                            "Parent-Child & Sibling Guardrails: Enforces a minimum 12-year parent-child age gap, realistic maternal (≤60 yrs) and paternal (≤80 yrs) childbearing windows, and prevents linking a child as a sibling of their own parent or ancestor.",
-                            "Date of Marriage Validation: When linking spouses, entering the Date of Marriage verifies that both partners were at least 18 years old on their wedding date (RA 11596) and that the marriage occurred during both spouses' lifetimes."
+                            "When choosing a Father, Mother, Spouse, or Adoptive Parent, KinTrace opens a searchable Smart Picker split into two clear sections:"
+                        ),
+                        bulletPoints = listOf(
+                            "Eligible Section (Top): Shows valid candidates first, with a person's linked spouse starred at the top for one-tap co-parent selection.",
+                            "Restricted Section (Locked Below): Lists relatives who cannot be picked — with a clear plain-English reason (for example, too young by age gap, already married, blood relative within 4 steps under Art. 38, or circular ancestor loop).",
+                            "Twins & PSA Birth Order: Toggle Multiple Birth (Twins/Triplets) and Birth Order (1st, 2nd, 3rd) so siblings appear in true birth order and twins draw with a clean V-fork."
                         )
                     ),
                     ModuleSection(
-                        heading = "Searching, Filtering & Clean Deletion",
+                        heading = "Portraits, Documents, Voice Stories & Safe Deletion",
                         paragraphs = listOf(
-                            "In Family Records, filter members by name, generation tier, or living status. Deleting a member automatically cleans up all reciprocal parent, child, spouse, and sibling links across the entire tree."
+                            "Open any person's Member Detail screen to crop a cloud-synced portrait, attach birth/marriage records, record a voice memory, or mark a deceased relative respectfully with their passing date. Deleting a member automatically cleans up all connected parent, spouse, and child links across the whole tree."
                         )
                     )
                 ),
@@ -661,34 +670,33 @@ object EducationalContentRepository {
 
             KinAcademyModule(
                 id = 5,
-                title = "Multi-Tree Merging & Clan Federation",
-                category = "Collaboration",
-                tagline = "The 3-step merge wizard, smart duplicate deduplication, and zero-risk synthesis",
+                title = "Merging Two Clans & Merged Clan Space",
+                category = "Tree & Merge",
+                tagline = "4 bridge modes, Marriage Union Bigamy Lock, 2-Box Venn frames & + Open / − Fold",
                 iconEmoji = "🔗",
-                summary = "Combine separate family trees with distant relatives without fear of data loss. Learn how the 3 bridge types and Smart Duplicate Deduplication reconcile overlapping relatives cleanly.",
+                summary = "Connect your father's and mother's trees—or merge with a relative's clan—without risking your original data. Understand Marriage Union spouse auto-matching, Venn clan boxes, and one-tap branch folding.",
                 detailedSections = listOf(
                     ModuleSection(
-                        heading = "The 4-Mode Merge Portal & Smart Deduplication",
+                        heading = "4 Bridge Modes & Marriage Union Bigamy Lock",
                         paragraphs = listOf(
-                            "Step 1: Choose two branches you own or link externally via Merge Code.",
-                            "Step 2: Pick Anchor Members from both branches and run a dry-run preview simulation.",
-                            "Step 3: Choose from 4 Bridge Modes (Spouse, Parent-Child, Shared Ancestor, or Sibling Lineage) with snapshot rollback safety.",
-                            "Smart Duplicate Deduplication: Automatically reconciles overlapping members across both trees (matching name, birth year, gender, and suffix) without corrupting parental links."
+                            "In Merge Branches, pick two trees (or enter a relative's Merge Code), choose an anchor person from each side, and select how they connect:"
+                        ),
+                        bulletPoints = listOf(
+                            "Marriage Union (Spouse Bridge): Automatically checks if the selected person already has a recorded spouse. If yes, it auto-matches that spouse and locks everyone else as Restricted so accidental bigamy is impossible. If no spouse is recorded yet, KinTrace prompts you to create and link their spouse right away and checks for profile mismatches.",
+                            "Parent + Child Bridge: Links a parent from one tree to their biological child in another tree (works even when the parents are unmarried).",
+                            "Shared Ancestor Bridge: Connects two trees that trace back to the same grandparent or founder.",
+                            "Sibling Lineage Bridge: Joins brothers and sisters whose branches were recorded in separate trees."
                         )
                     ),
                     ModuleSection(
-                        heading = "The 4 Bridge Types Explained",
+                        heading = "Exploring Merged Clan Space",
                         paragraphs = listOf(
-                            "1. Spouse Bridge: Connects two trees through a valid marriage (checking minimum age 18 and Legal Separation Art. 63(1)).",
-                            "2. Parent-Child Bridge: Links an offshoot branch to a biological parent or ancestor.",
-                            "3. Shared Ancestor Bridge: Merges two branches that trace back to the same recorded forebear.",
-                            "4. Sibling Lineage Bridge: Connects brothers and sisters sharing recorded parental roots."
-                        )
-                    ),
-                    ModuleSection(
-                        heading = "The Zero-Risk Master Tree C Guarantee",
-                        paragraphs = listOf(
-                            "Tree A and Tree B remain 100% read-only throughout the merge process. KinTrace synthesizes the combined lineage safely and requires Owner or Editor permissions to commit."
+                            "Merged Clan Space displays both clans side by side with clear visual boundaries:"
+                        ),
+                        bulletPoints = listOf(
+                            "2-Box Venn Clan Frames: Each clan sits inside its own soft tinted border (for example, Cremen Clan in warm amber and Santos Clan in emerald teal). When two people from opposite clans are married, their shared children sit naturally inside the overlapping region of BOTH parents' boxes.",
+                            "+ Open / − Fold Clan Buttons: Tap '+ Open [Clan Name]' to expand an entire connected clan right onto the canvas, or '− Fold' to tuck it back cleanly whenever you want a focused view.",
+                            "Safe Non-Destructive Merging: Your original solo trees remain intact and editable—changes sync smoothly without deleting your separate family archives."
                         )
                     )
                 ),
@@ -698,35 +706,32 @@ object EducationalContentRepository {
 
             KinAcademyModule(
                 id = 6,
-                title = "Privacy Switches & Family Safety",
-                category = "Security & Legal",
-                tagline = "Hide living birthdays, keep private notes safe, and control who can edit",
+                title = "Privacy Switches, Security PIN & 30-Day Recovery",
+                category = "Play & Export",
+                tagline = "Hide living birthdays (RA 10173), private notes, Security PIN & 30-day deleted tree recovery",
                 iconEmoji = "🛡️",
-                summary = "Keep sensitive family details safe and follow Philippine data privacy rules (RA 10173). Learn how hiding living birthdays, locking private notes, and setting Viewer or Editor roles protect your family.",
+                summary = "Keep living relatives' personal information safe under Philippine Data Privacy principles (RA 10173), lock tree deletion behind a Security PIN, and recover accidentally deleted trees within 30 days.",
                 detailedSections = listOf(
                     ModuleSection(
                         heading = "Protecting Living Relatives (RA 10173)",
                         paragraphs = listOf(
-                            "Passed Ancestors: Historical dates for passed ancestors remain open so families can remember their roots.",
-                            "Living Relatives: Exact birth dates and personal notes for living relatives can be hidden automatically across every screen."
+                            "KinTrace separates historical records of passed ancestors from private details of living family members:"
+                        ),
+                        bulletPoints = listOf(
+                            "Private Tree Switch: Restricts access strictly to invited relatives approved by the Tree Owner.",
+                            "Hide Living Birthdays: Replaces exact birth dates of living members with 'Date Protected' across Records, Trace, Reports, and Exports.",
+                            "Hide Private Notes & Cause of Death: Keeps sensitive medical details and personal biography notes hidden from Viewers and guests.",
+                            "Passed Ancestors Stay Visible: Historical birth and passing dates for deceased ancestors remain visible so families can preserve their heritage."
                         )
                     ),
                     ModuleSection(
-                        heading = "Real-Time Privacy Switches",
+                        heading = "Security PIN & 30-Day Deleted Tree Recovery",
                         paragraphs = listOf(
-                            "1. Private Tree Switch: Limits who can open your tree strictly to relatives you invited.",
-                            "2. Hide Living Birthdays: Replaces exact living birth dates with 'Date Protected' across Records, Trace, Reports, and Exports.",
-                            "3. Hide Private Notes: Hides sensitive personal notes from viewers and guests.",
-                            "4. Hide Cause of Death: Keeps sensitive medical details hidden from non-owners.",
-                            "5. 6-Digit Vault PIN & 30-Day Tree Recovery: Guard sensitive owner controls and let owners restore deleted trees within 30 days."
-                        )
-                    ),
-                    ModuleSection(
-                        heading = "Tree Roles & Permissions",
-                        paragraphs = listOf(
-                            "Owner: Full control over privacy switches, member roles, invites, and tree deletion.",
-                            "Editor: Allowed to add, edit, merge, and connect relatives in the tree.",
-                            "Viewer: Read-only access to view charts and trace relationships without editing records."
+                            "Owners have two layers of protection against accidental deletion:"
+                        ),
+                        bulletPoints = listOf(
+                            "Security PIN Lock: Set a personal PIN with a recovery question in Manage → Security PIN so no one can delete your tree by mistake.",
+                            "30-Day Recovery Vault: Even if a tree is deleted with your PIN, it waits safely for 30 days in Deleted Tree Recovery. Tap Restore anytime to bring back every member, portrait, document, and link intact."
                         )
                     )
                 ),
@@ -736,34 +741,38 @@ object EducationalContentRepository {
 
             KinAcademyModule(
                 id = 7,
-                title = "Tree Health & Philippine Marriage Rules",
-                category = "Validation & Law",
-                tagline = "Family Code Articles 37 & 38, 18+ marriage age checks, parent-child gaps, and loop safety",
+                title = "Tree Health Check & Philippine Marriage Rules",
+                category = "Bloodline & Law",
+                tagline = "Articles 37 & 38, RA 11596 (18+), Pedigree Collapse vs. Non-Marital · Art. 38 & Safe Date Repair",
                 iconEmoji = "⚖️",
-                summary = "Keep your family tree accurate and aligned with Philippine rules. KinTrace checks for closely related marriages blocked by law, underage wedding dates, impossible parent ages, and circular links.",
+                summary = "Understand every Philippine marriage rule built into KinTrace, why Red Lines appear on the tree, and how Tree Health Check helps you spot and safely repair date or link errors.",
                 detailedSections = listOf(
                     ModuleSection(
-                        heading = "Running the Tree Health Check",
+                        heading = "Philippine Family Code Rules Built Into KinTrace",
                         paragraphs = listOf(
-                            "KinTrace automatically scans your family records:",
-                            "Red Alerts: Serious rule issues, circular parent-child loops, or a child listed older than their parent.",
-                            "Amber Notes: Missing birth years, unlinked branches, or unusual parent age warnings."
+                            "Every time you link a spouse or biological parents, KinTrace checks Philippine legal and biological standards automatically:"
+                        ),
+                        bulletPoints = listOf(
+                            "Article 37 (Direct Line & Siblings): Marriage between parents/grandparents and children/grandchildren, or between full or half siblings, is strictly prohibited.",
+                            "Article 38 (Side Blood up to 4 Steps & Affinity): Marriage between blood uncles/aunts and nieces/nephews (3 steps), first cousins / Pinsan Buo (4 steps), or step-parents / parents-in-law and children-in-law is prohibited under Philippine law.",
+                            "RA 11596 (Minimum Age 18): Verifies both spouses were at least 18 years old on their wedding date and both were living on that date.",
+                            "Parent Age & Loop Safety: Enforces realistic parent-child age gaps (minimum 12 years) and blocks impossible circular loops (such as making someone their own grandparent)."
                         )
                     ),
                     ModuleSection(
-                        heading = "Philippine Family Code & 18+ Age Checks",
+                        heading = "Pedigree Collapse (══) vs. Non-Marital · Art. 38 (─ !)",
                         paragraphs = listOf(
-                            "Article 37 (Straight Line & Siblings): Marriage between parents/grandparents and children/grandchildren, or between full or half siblings, is strictly not allowed.",
-                            "Article 38 (Side Branches up to 4 Steps): Marriage between blood uncles/aunts and nieces/nephews (3 steps) or first cousins / pinsan buo (4 steps) is strictly not allowed.",
-                            "RA 11596 (18+ Minimum Age): Checks that both partners were at least 18 years old on their marriage date and living when married.",
-                            "Note: Checks follow the Family Code of the Philippines (EO 209), while recognizing PD 1083 for Muslim Filipino records."
+                            "KinTrace draws two distinct red indicators so you never confuse shared blood with non-marital in-law relationships:"
+                        ),
+                        bulletPoints = listOf(
+                            "Double Red Line (══) + [ PEDIGREE COLLAPSE ]: Appears ONLY when a child's biological parents share blood ancestry (for example, first cousins). Because both parents descend from the same ancestor, the child's tree collapses onto a shared root.",
+                            "Single Red Line (─) + [ ! ] + [ NON-MARITAL · ART. 38 ]: Appears when unmarried biological parents are NOT blood relatives, but are still barred from marrying under Art. 38 (for example, a father-in-law and daughter-in-law). The child is recorded honestly without falsely calling it pedigree collapse."
                         )
                     ),
                     ModuleSection(
-                        heading = "Built-In Family Tree Safety Checks",
+                        heading = "Running Tree Health Check & Safe Date Repair",
                         paragraphs = listOf(
-                            "Parent-Child Age Checks: Ensures parents are at least 12 years older than their child and checks realistic parent ages at birth.",
-                            "Cycle / Loop Prevention: Detects and blocks circular ancestry loops or parent-sibling contradictions."
+                            "Open Tree Health Check from the Tree tab anytime to scan your whole clan. Red Alerts flag serious date or rule conflicts; Amber Notes highlight missing birth years or unlinked branches. If an unmarried person still has an old wedding date left over, KinTrace cleans it safely without unlinking married couples."
                         )
                     )
                 ),
@@ -773,27 +782,29 @@ object EducationalContentRepository {
 
             KinAcademyModule(
                 id = 8,
-                title = "Tree Export & Reunion Heritage",
-                category = "Export & Archival",
-                tagline = "5 export formats: PDF Books, HD PNG Charts, Fan Chart Posters, CSV & GEDCOM",
+                title = "Tree Export, Print Posters & Archival Formats",
+                category = "Play & Export",
+                tagline = "5 export formats: PDF Books, HD PNG Charts with Legend, Fan Posters, CSV & GEDCOM",
                 iconEmoji = "📤",
-                summary = "Save keepsake printable charts and structured archives across five export formats for reunions or backup.",
+                summary = "Turn your digital tree into crisp printable reunion posters, formal PDF family books, spreadsheets, or universal GEDCOM files—with automatic privacy protection for living relatives.",
                 detailedSections = listOf(
                     ModuleSection(
-                        heading = "5 Supported Export Formats",
+                        heading = "5 Export Formats Built In",
                         paragraphs = listOf(
-                            "1. High-Resolution Vector PDF: Multi-page printable book and pedigree summary.",
-                            "2. High-Definition Chart Image (PNG): Sharp visual diagram for digital sharing or printing.",
-                            "3. Circular Fan Chart Poster: Concentric multi-generation wheel poster highlighting ancestors.",
-                            "4. CSV Data Spreadsheet: Full roster with dates, places, and family links.",
-                            "5. GEDCOM 5.5.1 / 7.0: Universal genealogy exchange file."
+                            "Choose the format that fits your family reunion, school project, or personal backup:"
+                        ),
+                        bulletPoints = listOf(
+                            "Printable PDF Book: Multi-page family directory and structured pedigree report ready for printing or sharing.",
+                            "High-Definition PNG Chart: Sharp visual family tree image complete with a matching relationship legend (Active Marriage, Former/Late Spouse, Dashed Gold Adoption, and Red Alert lines).",
+                            "Circular Fan Chart Poster: Concentric multi-generation ancestor wheel designed for framing at reunions.",
+                            "CSV Spreadsheet: Full roster of names, dates, birthplaces, and parent/spouse links for Excel or Google Sheets.",
+                            "GEDCOM (5.5.1 / 7.0): Standard international genealogy file so your family data is never locked into one app."
                         )
                     ),
                     ModuleSection(
-                        heading = "Export Customization & Privacy Masking",
+                        heading = "Generation Depth & Privacy Masking",
                         paragraphs = listOf(
-                            "Generation Depth Filter: Restrict exports to 3, 4, or full clan generations.",
-                            "Living Member Privacy Masking: Automatically redacts living relatives' exact birthdates in exported files when enabled."
+                            "Before exporting, choose how many generations to include (3, 4, or full clan). If 'Hide Living Birthdays' is enabled in Privacy Controls, KinTrace automatically masks living relatives' exact birth dates inside every exported file."
                         )
                     )
                 ),
@@ -803,24 +814,27 @@ object EducationalContentRepository {
 
             KinAcademyModule(
                 id = 9,
-                title = "Clan Analytics & Profile Completeness",
-                category = "Analytics",
-                tagline = "Profile Completeness Scorecard (0–100%), generational depth, gender balance, and longevity",
+                title = "Family Insights, Completeness & Activity Log",
+                category = "Play & Export",
+                tagline = "Profile Completeness Scorecard (0–100%), generational depth, longevity & edit history",
                 iconEmoji = "📊",
-                summary = "Discover deep insights into your family's demographic history and data health. Track your Clan Profile Completeness Scorecard, generational depth, gender distribution ratios, and ancestral longevity.",
+                summary = "See the big picture of your family archive. Track how complete your records are, measure how many generations deep your tree reaches, explore age and longevity stats, and review collaborative edit history.",
                 detailedSections = listOf(
                     ModuleSection(
-                        heading = "Data Quality & Profile Completeness Scorecard",
+                        heading = "Profile Completeness Scorecard (0–100%)",
                         paragraphs = listOf(
-                            "At the top of Clan Insights, the Profile Completeness Scorecard (0%–100%) evaluates every member in your tree across 6 core biographical fields: First Name, Last Name, Gender, Birth Date, Biological Parent Links, and Biography.",
-                            "Scores of 80%+ earn an 'Excellent Profile Completeness' badge, 50%–79% indicate 'Moderate Profile Completeness', and below 50% highlight branches that need additional research."
+                            "At the top of Family Insights, KinTrace grades your clan's documentation quality across 6 key fields for every member: First Name, Last Name, Gender, Birth Date, Biological Parent Links, and Biography."
+                        ),
+                        bulletPoints = listOf(
+                            "80% – 100%: Excellent archive completeness — ready for reunion printing and reliable bloodline tracing.",
+                            "50% – 79%: Moderate completeness — a few birth years or parent links are still missing.",
+                            "Below 50%: Highlights which branches need interviews with elders or PSA records."
                         )
                     ),
                     ModuleSection(
-                        heading = "Demographic, Generational & Activity Metrics",
+                        heading = "Generations, Balance & Collaborative History",
                         paragraphs = listOf(
-                            "Generational Depth & Gender Balance: Measures the longest unbroken ancestral line and visualizes male/female distribution across branches.",
-                            "Ancestral Longevity & Activity Log: Computes average lifespan across documented generations and displays a chronological audit trail of collaborative edits."
+                            "Explore your deepest generational count, male-to-female balance, average recorded lifespan across past generations, and a chronological Activity Log showing which relatives added or updated profiles."
                         )
                     )
                 ),
@@ -830,24 +844,120 @@ object EducationalContentRepository {
 
             KinAcademyModule(
                 id = 10,
-                title = "Filipino Family Words (Kamag-anak)",
-                category = "Culture & Glossary",
-                tagline = "Everyday Filipino family terms matched to simple blood steps and marriage rules",
+                title = "Filipino Family Words (Kamag-anak Culture)",
+                category = "Bloodline & Law",
+                tagline = "18 everyday Tagalog kinship terms matched to blood steps, in-law ties & marriage rules",
                 iconEmoji = "🇵🇭",
-                summary = "An easy-to-search Filipino family word list matching terms like Pinsan Buo, Bilas, Balae, Hipag, and Bayaw to their plain English meaning and Philippine marriage rules.",
+                summary = "Filipino families honor both the mother's side and father's side equally—plus close in-laws, step-family, adopted children, and godparents. Browse all 18 words in the Filipino Words tab or flip cards in Learn & Gather.",
                 detailedSections = listOf(
                     ModuleSection(
-                        heading = "Mother's Side & Father's Side Together",
+                        heading = "Bilateral Family Ties (Mother & Father Side Equally)",
                         paragraphs = listOf(
-                            "Filipino families treat both your mother's side and father's side equally and include close in-law and godparent bonds.",
-                            "KinTrace explains every traditional Filipino family word in plain everyday English alongside Philippine marriage rules."
+                            "Unlike cultures that only trace the father's surname, Filipino kinship gives equal weight to both maternal and paternal relatives, and gives special names to in-laws who unite two clans:"
+                        ),
+                        bulletPoints = listOf(
+                            "Blood Relatives: Ninuno (ancestor), Amain / Ale (uncle/aunt), Pinsan Buo (1st cousin, 4 steps), Pinsan Makalawa (2nd cousin, 6 steps), Apo (grandchild), and Kapatid sa Labas (half-sibling).",
+                            "In-Law Bonds: Biyenan (parent-in-law), Manugang (child-in-law), Bayaw / Hipag (brother/sister-in-law), Balae (co-parent-in-law), and Bilas (co-sibling-in-law).",
+                            "Legal & Spiritual Bonds: Ampon (legally adopted child under RA 11642) and Ninong / Ninang / Inaanak (godparents and godchildren)."
+                        )
+                    ),
+                    ModuleSection(
+                        heading = "How to Browse All 18 Words",
+                        paragraphs = listOf(
+                            "Tap the 'Filipino Words (18)' chip at the top of this screen to search any Tagalog or English term, see its exact step distance, and check whether marriage is allowed under Philippine law."
                         )
                     )
                 ),
-                deepLinkTarget = null,
-                deepLinkActionText = null
+                deepLinkTarget = "LearnHubActivity",
+                deepLinkActionText = "Open Learn & Gather Flip Cards"
+            ),
+
+            KinAcademyModule(
+                id = 11,
+                title = "Legal Adoption (RA 11642) & Blended Families",
+                category = "Adoption & Records",
+                tagline = "4-parent support, Dashed Gold lines, Smart 3-Highway Auto-Adjuster & former/late spouses",
+                iconEmoji = "💛",
+                summary = "Honor both biological roots and legal adoptive parents together without erasing either side. Learn how KinTrace follows Republic Act 11642, draws clean Dashed Gold lines, and handles remarriages and step-families.",
+                detailedSections = listOf(
+                    ModuleSection(
+                        heading = "4-Parent Support (Biological + Adoptive Together)",
+                        paragraphs = listOf(
+                            "Under Philippine Domestic Administrative Adoption (RA 11642), an adopted child gains full legal rights in their adoptive family while their biological heritage remains an important medical and bloodline fact:"
+                        ),
+                        bulletPoints = listOf(
+                            "Separate Slots: Every member profile can store Biological Father, Biological Mother, Adoptive Father, and Adoptive Mother simultaneously—so bloodline tracing stays 100% accurate while the tree honors their adoptive home.",
+                            "3 Clear Adoption Badges: Standard adoptions display [ ADOPTIVE ], adoption by an aunt/uncle/grandparent displays [ RELATIVE ADOPT ], and adoption by a spouse displays [ STEP-ADOPTED ].",
+                            "RA 11642 Legal Guardrails: KinTrace automatically checks adoptive age-gap rules and prevents illegal marriages between adoptive parents and adopted children."
+                        )
+                    ),
+                    ModuleSection(
+                        heading = "Dashed Gold Lines & Smart 3-Highway Auto-Adjuster",
+                        paragraphs = listOf(
+                            "Because an adopted child may connect to parents in different branches or clans, KinTrace uses Dashed Gold lines with an automatic collision-avoiding router:"
+                        ),
+                        bulletPoints = listOf(
+                            "Highway 1 (Clean Middle Drop): Drops straight down inside the parent's clan whenever the path is clear, gently shifting sideways if another line is nearby.",
+                            "Highway 2 (Underneath Track): Routes neatly below the row when bloodline stems block the middle corridor.",
+                            "Highway 3 (Upper Sky Bridge): Arches cleanly overhead for cross-generation or cross-clan adoptions so lines never slice through faces or cards."
+                        )
+                    ),
+                    ModuleSection(
+                        heading = "Former Spouses, Late Spouses & Blended Families",
+                        paragraphs = listOf(
+                            "If someone remarried after being widowed or annulled, KinTrace keeps former spouses ([ ✕ ]) and late spouses ([ ✦ ]) neatly on side wings with dashed gray lines while keeping their active marriage ([ ♥ ]) front and center—preserving half-siblings and step-children clearly."
+                        )
+                    )
+                ),
+                deepLinkTarget = "InteractiveTreeActivity",
+                deepLinkActionText = "View Adoption & Blended Tree"
+            ),
+
+            KinAcademyModule(
+                id = 12,
+                title = "Storybook, Family Moments & KinClash Trivia",
+                category = "Play & Export",
+                tagline = "Shared-blood storybook chapters, reunion photo moments & live multiplayer KinClash game",
+                iconEmoji = "🎮",
+                summary = "Bring your family tree to life at reunions! Turn your lineage into interactive Storybook chapters, save shared photo Moments, and host a live multiplayer KinClash trivia game generated straight from your real relatives.",
+                detailedSections = listOf(
+                    ModuleSection(
+                        heading = "Family Storybook & Reunion Moments",
+                        paragraphs = listOf(
+                            "Numbers and charts tell who is related—Storybook and Moments capture why your family matters:"
+                        ),
+                        bulletPoints = listOf(
+                            "Interactive Storybook: Organizes your tree into readable family chapters showing founders, generations, and shared-blood milestones.",
+                            "Family Moments: Upload reunion photos, anniversary snapshots, and captions so younger cousins can put warm memories beside every name on the tree."
+                        )
+                    ),
+                    ModuleSection(
+                        heading = "Hosting & Playing KinClash Family Trivia",
+                        paragraphs = listOf(
+                            "KinClash turns your real family tree into a fast, live multiplayer quiz game perfect for holidays and reunions:"
+                        ),
+                        bulletPoints = listOf(
+                            "Auto-Generated Questions: KinTrace automatically creates questions from your actual relatives (for example, 'Who is the mother of Carmella?' or 'How many steps apart are Miguel and Louiss?').",
+                            "Add Custom Family Jokes: Hosts can mix in personal trivia questions alongside auto-generated tree questions.",
+                            "Live Room PIN & Streak Scoring: Share the Room PIN so relatives join on their own phones. Faster correct answers earn streak bonuses and crown the family champion on the live leaderboard."
+                        )
+                    )
+                ),
+                deepLinkTarget = "LearnHubActivity",
+                deepLinkActionText = "Open Learn & Gather Hub"
             )
         )
+    }
+
+    fun getModulesForFilter(filterKey: String): List<KinAcademyModule> {
+        val all = getAllModules()
+        return when (filterKey) {
+            FILTER_TREE_MERGE -> all.filter { it.category.equals("Tree & Merge", ignoreCase = true) }
+            FILTER_BLOODLINE_LAW -> all.filter { it.category.equals("Bloodline & Law", ignoreCase = true) }
+            FILTER_ADOPTION_RECORDS -> all.filter { it.category.equals("Adoption & Records", ignoreCase = true) }
+            FILTER_PLAY_EXPORT -> all.filter { it.category.equals("Play & Export", ignoreCase = true) }
+            else -> all
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -959,6 +1069,46 @@ object EducationalContentRepository {
                 legalClassification = "Members belonging to the same extended family",
                 definition = "People who belong to the same extended family line or share common roots.",
                 practicalExample = "All relatives tracing back to the same founding grandparents."
+            ),
+            KamagAnakTerm(
+                tagalogTerm = "Biyenan",
+                englishTranslation = "Parent-in-Law (Father- or Mother-in-Law)",
+                civilDegree = "In-law · Direct affinity (1 step)",
+                legalClassification = "Not allowed to marry under Philippine law (Art. 38)",
+                definition = "The father or mother of your husband or wife.",
+                practicalExample = "Your husband's father is your Biyenan na Lalaki (Father-in-Law)."
+            ),
+            KamagAnakTerm(
+                tagalogTerm = "Manugang",
+                englishTranslation = "Child-in-Law (Son- or Daughter-in-Law)",
+                civilDegree = "In-law · Direct affinity (1 step)",
+                legalClassification = "Not allowed to marry under Philippine law (Art. 38)",
+                definition = "The husband or wife of your son or daughter.",
+                practicalExample = "Your son's wife is your Manugang (Daughter-in-Law)."
+            ),
+            KamagAnakTerm(
+                tagalogTerm = "Apo",
+                englishTranslation = "Grandchild (Apo sa Tuhod = Great-Grandchild)",
+                civilDegree = "2 steps · Direct straight line (Downward)",
+                legalClassification = "Not allowed to marry under Philippine law (Art. 37)",
+                definition = "The child of your son or daughter. An Apo sa Tuhod is the child of your grandchild.",
+                practicalExample = "Your daughter's son is your Apo (25% shared blood)."
+            ),
+            KamagAnakTerm(
+                tagalogTerm = "Ampon",
+                englishTranslation = "Legally Adopted Child (RA 11642)",
+                civilDegree = "Legal parent-child bond",
+                legalClassification = "Not allowed to marry adoptive parent under Philippine law (Art. 38 & RA 11642)",
+                definition = "A child legally adopted into a family with full legal rights as a legitimate child, shown in KinTrace with a Dashed Gold line.",
+                practicalExample = "A child legally adopted by a married couple or relative under RA 11642."
+            ),
+            KamagAnakTerm(
+                tagalogTerm = "Kapatid sa Labas",
+                englishTranslation = "Half-Sibling (Half-Brother / Half-Sister)",
+                civilDegree = "2 steps · Side branch (25% shared blood)",
+                legalClassification = "Not allowed to marry under Philippine law (Art. 37)",
+                definition = "A brother or sister who shares one biological parent with you (same father or same mother, different other parent).",
+                practicalExample = "Two children who share the same father from different mothers are half-siblings."
             )
         )
     }

@@ -597,14 +597,14 @@ class MarriageValidationEngine(
         }
 
         // Lineal In-Law Affinity (Art. 38(3) — Parent-in-Law, Grandparent-in-Law, or any direct lineal ascendant/descendant by affinity)
-        // Skip duplicating Art. 38(6) adoptive spouse bar.
+        // Skip duplicating Art. 38(6) adoptive spouse bar. Check O(1) spouse check first before walking ancestry.
         val directChildInLawOfA = !isAdopterAndSpouseOfAdopted && personMap.values.any {
             !isSameId(it.id, personA.id) && !isSameId(it.id, personB.id) &&
-                it.hasBiologicalParent(personA.id) && isNonAnnulledSpouseForAffinity(it, personB)
+                isNonAnnulledSpouseForAffinity(it, personB) && it.hasBiologicalParent(personA.id)
         }
         val directChildInLawOfB = !isAdopterAndSpouseOfAdopted && personMap.values.any {
             !isSameId(it.id, personA.id) && !isSameId(it.id, personB.id) &&
-                it.hasBiologicalParent(personB.id) && isNonAnnulledSpouseForAffinity(it, personA)
+                isNonAnnulledSpouseForAffinity(it, personA) && it.hasBiologicalParent(personB.id)
         }
         val isBLinealInLawOfA = directChildInLawOfA || (!isAdopterAndSpouseOfAdopted && personMap.values.any {
             !isSameId(it.id, personA.id) && !isSameId(it.id, personB.id) &&

@@ -15,6 +15,7 @@ class ConflictScanner {
         CONFIRM_PEDIGREE_COLLAPSE,
         RECIPROCATE_MARRIAGE,
         SYNC_STATUS,
+        CLEAR_MARRIAGE_DATE,
         BREAK_LOOP,
         EDIT_PROFILE,
         INSPECT_PATH
@@ -1051,51 +1052,138 @@ class ConflictScanner {
                         val sCheck = FamilyLinkValidator.validateSpouse(person, spouse, allPersons)
                         if (!sCheck.isValid) {
                             val firstErr = sCheck.errors.firstOrNull()
-                            val q = "“Can we double-check $first and ${spouse.firstName}’s marriage?”"
-                            val exp = firstErr?.message
-                                ?.lineSequence()
-                                ?.map { it.trim() }
-                                ?.firstOrNull { it.isNotBlank() }
-                                ?: "$first and ${spouse.firstName} cannot be connected as spouses under Philippine family law."
-                            val legalDetail = firstErr?.legalArticle?.takeIf { it.isNotBlank() }
-                                ?: "Philippine Family Code (Art. 26(1), Art. 37/38 — void even if celebrated abroad)"
-                            val opts = listOf(
-                                ResolutionOption(
-                                    id = "unlink_prohibited_spouse",
-                                    title = "Remove Prohibited Marriage Link",
-                                    tag = "Enforce Law",
-                                    tagType = "safe",
-                                    description = "Clears this spouse link to comply with $legalDetail.",
-                                    actionType = ResolutionActionType.UNLINK,
-                                    targetField = "spouseId"
-                                ),
-                                ResolutionOption(
-                                    id = "review_marriage_path",
-                                    title = "Inspect Bloodline Path",
-                                    tag = "Inspect",
-                                    tagType = "edit",
-                                    description = "Opens the Bloodline Tracer map to inspect how they are connected.",
-                                    actionType = ResolutionActionType.INSPECT_PATH
-                                )
+                            val ageA = MarriageValidationEngine.calculateAge(person)
+                            val ageB = MarriageValidationEngine.calculateAge(spouse)
+                            val bothCurrentlyAdults =
+                                (ageA == null || ageA >= MarriageValidationEngine.DEFAULT_MINIMUM_SPOUSE_AGE) &&
+                                    (ageB == null || ageB >= MarriageValidationEngine.DEFAULT_MINIMUM_SPOUSE_AGE)
+                            val dateClearedPerson = person.copy(
+                                marriageDate = "",
+                                marriageRecords = person.marriageRecords.map { rec ->
+                                    if (FamilyLinkValidator.isSameId(rec.spouseId, spouse.id)) rec.copy(startDate = "") else rec
+                                }
                             )
-                            conflicts.add(
-                                Conflict(
-                                    type = "prohibited_spouse",
-                                    personId = person.id,
-                                    personName = name,
-                                    description = "$q $exp",
-                                    severity = "error",
-                                    field = "spouseId",
-                                    relatedPersonId = spouse.id,
-                                    questionHeadline = q,
-                                    simpleExplanation = exp,
-                                    helperPrompt = "How would you like to fix this?",
-                                    primaryActionLabel = "Unlink spouse ${spouse.firstName} for now",
-                                    secondaryActionLabel = "Open $first’s page to review",
-                                    canAutoFix = true,
-                                    options = opts
-                                )
+                            val dateClearedSpouse = spouse.copy(
+                                marriageDate = "",
+                                marriageRecords = spouse.marriageRecords.map { rec ->
+                                    if (FamilyLinkValidator.isSameId(rec.spouseId, person.id)) rec.copy(startDate = "") else rec
+                                }
                             )
+                            val validWithoutWeddingDate = bothCurrentlyAdults && FamilyLinkValidator.validateSpouse(
+                                personA = dateClearedPerson,
+                                spouse = dateClearedSpouse,
+                                allPersons = allPersons.map { member ->
+                                    when {
+                                        FamilyLinkValidator.isSameId(member.id, person.id) -> dateClearedPerson
+                                        FamilyLinkValidator.isSameId(member.id, spouse.id) -> dateClearedSpouse
+                                        else -> member
+                                    }
+                                },
+                                marriageDate = ""
+                            ).isValid
+
+                            if (validWithoutWeddingDate) {
+                                // Date-only wedding/birth typo on two adult spouses: NEVER auto-unlink them!
+                                val q = "“Can we check $first and ${spouse.firstName}’s wedding date?”"
+                                val exp = firstErr?.message
+                                    ?.lineSequence()
+                                    ?.map { it.trim() }
+                                    ?.firstOrNull { it.isNotBlank() }
+                                    ?: "The recorded wedding date for $first and ${spouse.firstName} conflicts with their birth or passing dates."
+                                val dateOpts = listOf(
+                                    ResolutionOption(
+                                        id = "edit_wedding_date",
+                                        title = "Edit Wedding or Birth Date",
+                                        tag = "Edit Date",
+                                        tagType = "edit",
+                                        description = "Opens $first’s profile so you can correct the wedding date or birth date without unlinking their marriage.",
+                                        actionType = ResolutionActionType.EDIT_PROFILE,
+                                        targetField = "marriageDate"
+                                    ),
+                                    ResolutionOption(
+                                        id = "clear_wedding_date_keep_married",
+                                        title = "Clear Wedding Date (Keep Married)",
+                                        tag = "Keep Married",
+                                        tagType = "legal",
+                                        description = "Clears only the conflicting wedding date while keeping $first and ${spouse.firstName} connected as husband and wife.",
+                                        actionType = ResolutionActionType.CLEAR_MARRIAGE_DATE,
+                                        targetField = "marriageDate"
+                                    ),
+                                    ResolutionOption(
+                                        id = "unlink_prohibited_spouse",
+                                        title = "Unlink Spouse Instead",
+                                        tag = "Unlink",
+                                        tagType = "safe",
+                                        description = "Removes the spouse link only if $first and ${spouse.firstName} were never married.",
+                                        actionType = ResolutionActionType.UNLINK,
+                                        targetField = "spouseId"
+                                    )
+                                )
+                                conflicts.add(
+                                    Conflict(
+                                        type = "marriage_date_conflict",
+                                        personId = person.id,
+                                        personName = name,
+                                        description = "$q $exp",
+                                        severity = "warning",
+                                        field = "marriageDate",
+                                        relatedPersonId = spouse.id,
+                                        questionHeadline = q,
+                                        simpleExplanation = exp,
+                                        helperPrompt = "How would you like to fix $first and ${spouse.firstName}’s wedding date?",
+                                        primaryActionLabel = "✎ Edit wedding or birth date",
+                                        secondaryActionLabel = "✨ Clear wedding date (keep married)",
+                                        canAutoFix = false,
+                                        options = dateOpts
+                                    )
+                                )
+                            } else {
+                                val q = "“Can we double-check $first and ${spouse.firstName}’s marriage?”"
+                                val exp = firstErr?.message
+                                    ?.lineSequence()
+                                    ?.map { it.trim() }
+                                    ?.firstOrNull { it.isNotBlank() }
+                                    ?: "$first and ${spouse.firstName} cannot be connected as spouses under Philippine family law."
+                                val legalDetail = firstErr?.legalArticle?.takeIf { it.isNotBlank() }
+                                    ?: "Philippine Family Code (Art. 26(1), Art. 37/38 — void even if celebrated abroad)"
+                                val opts = listOf(
+                                    ResolutionOption(
+                                        id = "unlink_prohibited_spouse",
+                                        title = "Remove Prohibited Marriage Link",
+                                        tag = "Enforce Law",
+                                        tagType = "safe",
+                                        description = "Clears this spouse link to comply with $legalDetail.",
+                                        actionType = ResolutionActionType.UNLINK,
+                                        targetField = "spouseId"
+                                    ),
+                                    ResolutionOption(
+                                        id = "review_marriage_path",
+                                        title = "Inspect Bloodline Path",
+                                        tag = "Inspect",
+                                        tagType = "edit",
+                                        description = "Opens the Bloodline Tracer map to inspect how they are connected.",
+                                        actionType = ResolutionActionType.INSPECT_PATH
+                                    )
+                                )
+                                conflicts.add(
+                                    Conflict(
+                                        type = "prohibited_spouse",
+                                        personId = person.id,
+                                        personName = name,
+                                        description = "$q $exp",
+                                        severity = "error",
+                                        field = "spouseId",
+                                        relatedPersonId = spouse.id,
+                                        questionHeadline = q,
+                                        simpleExplanation = exp,
+                                        helperPrompt = "How would you like to fix this?",
+                                        primaryActionLabel = "Unlink spouse ${spouse.firstName} for now",
+                                        secondaryActionLabel = "Open $first’s page to review",
+                                        canAutoFix = true,
+                                        options = opts
+                                    )
+                                )
+                            }
                         }
                     }
                 }

@@ -435,17 +435,26 @@ class FamilyRelationshipService(
                 } else {
                     updatedPrimaryFormer
                 }
+                val updatedPrimaryRecs = if (!spouseId.isNullOrBlank()) {
+                    primary.marriageRecords.filterNot { isSameId(it.spouseId, spouseId) }
+                } else {
+                    primary.marriageRecords
+                }
                 val updatedPrimary = primary.copy(
                     spouseId = newActivePrimarySpouse,
                     formerSpouseIds = finalPrimaryFormer,
-                    maritalStatus = if (newActivePrimarySpouse == null) "Single" else primary.maritalStatus
+                    marriageRecords = updatedPrimaryRecs,
+                    maritalStatus = if (newActivePrimarySpouse == null) "Single" else primary.maritalStatus,
+                    marriageDate = if (newActivePrimarySpouse == null) "" else primary.marriageDate
                 )
                 updatedMap[primaryPersonId] = updatedPrimary
                 affected.add(updatedPrimary)
 
                 if (!spouseId.isNullOrBlank()) {
                     val spouse = tree[spouseId]
-                    if (spouse != null && spouse.hasSpouseId(primaryPersonId)) {
+                    if (spouse != null && (spouse.hasSpouseId(primaryPersonId) ||
+                            (com.example.btproject2.engine.FamilyLinkValidator.isOrphanSinglePerson(spouse) && spouse.marriageDate.isNotBlank()))
+                    ) {
                         val updatedSpouseFormer = spouse.formerSpouseIds.filterNot { isSameId(it, primaryPersonId) }
                         val newActiveSpouseId = if (isSameId(spouse.spouseId, primaryPersonId)) {
                             updatedSpouseFormer.firstOrNull()
@@ -457,10 +466,13 @@ class FamilyRelationshipService(
                         } else {
                             updatedSpouseFormer
                         }
+                        val updatedSpouseRecs = spouse.marriageRecords.filterNot { isSameId(it.spouseId, primaryPersonId) }
                         val updatedSpouse = spouse.copy(
                             spouseId = newActiveSpouseId,
                             formerSpouseIds = finalSpouseFormer,
-                            maritalStatus = if (newActiveSpouseId == null) "Single" else spouse.maritalStatus
+                            marriageRecords = updatedSpouseRecs,
+                            maritalStatus = if (newActiveSpouseId == null) "Single" else spouse.maritalStatus,
+                            marriageDate = if (newActiveSpouseId == null) "" else spouse.marriageDate
                         )
                         updatedMap[spouseId] = updatedSpouse
                         affected.add(updatedSpouse)

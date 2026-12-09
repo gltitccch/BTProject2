@@ -1128,6 +1128,11 @@ class FirestoreHelper {
                 } else {
                     p.maritalStatus
                 }
+                val newMarriageDate = if (newSpouseId == null && newFormerSpouses.isEmpty() && newMaritalStatus.equals("Single", ignoreCase = true)) {
+                    ""
+                } else {
+                    p.marriageDate
+                }
                 val rewound = p.copy(
                     fatherId = newFatherId,
                     motherId = newMotherId,
@@ -1135,6 +1140,7 @@ class FirestoreHelper {
                     adoptiveMotherId = newAdoptMotherId,
                     spouseId = newSpouseId,
                     maritalStatus = newMaritalStatus,
+                    marriageDate = newMarriageDate,
                     formerSpouseIds = newFormerSpouses,
                     marriageRecords = newMarriageRecords
                 )
@@ -1501,14 +1507,23 @@ class FirestoreHelper {
 
         // 3. Authoritative Central Service Validation for Spouse
         if (!normalizedPerson.spouseId.isNullOrBlank()) {
+            val spouseCandidate = all.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, normalizedPerson.spouseId) } ?: Person(id = normalizedPerson.spouseId)
+            val effMDate = com.example.btproject2.engine.FamilyLinkValidator.resolveEffectiveMarriageDateForSpouseProposal(
+                subject = normalizedPerson,
+                candidate = spouseCandidate,
+                explicitMarriageDate = normalizedPerson.marriageDate.takeIf { it.isNotBlank() }
+            )
+            val spouseCheckMap = tempMap.toMutableMap().apply {
+                put(normalizedPerson.id, com.example.btproject2.engine.FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(normalizedPerson, spouseCandidate.id, effMDate))
+                put(spouseCandidate.id, com.example.btproject2.engine.FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(spouseCandidate, normalizedPerson.id, effMDate))
+            }
             val sValidation = centralFamilyService.checkProposedRelationship(
                 type = ProposedRelationshipType.SPOUSE,
                 primaryPersonId = normalizedPerson.id,
                 secondaryPersonId = normalizedPerson.spouseId,
-                tree = tempMap
+                tree = spouseCheckMap
             )
             if (!sValidation.isAllowed) {
-                val spouseCandidate = all.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, normalizedPerson.spouseId) } ?: Person(id = normalizedPerson.spouseId)
                 val msg = com.example.btproject2.utils.SpouseValidationMessageHelper.formatErrorMessage(normalizedPerson, spouseCandidate, sValidation)
                 onFailure(IllegalArgumentException(msg))
                 return
@@ -2649,8 +2664,15 @@ class FirestoreHelper {
 
         // Pre-flight Central Validation Service Check for Spouse
         if (!personToSave.spouseId.isNullOrBlank()) {
+            val spouseCandidate = all.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, personToSave.spouseId) } ?: Person(id = personToSave.spouseId)
+            val effMDate = com.example.btproject2.engine.FamilyLinkValidator.resolveEffectiveMarriageDateForSpouseProposal(
+                subject = personToSave,
+                candidate = spouseCandidate,
+                explicitMarriageDate = personToSave.marriageDate.takeIf { it.isNotBlank() }
+            )
             val treeMap = all.associateBy { it.id }.toMutableMap()
-            treeMap[personToSave.id] = personToSave
+            treeMap[personToSave.id] = com.example.btproject2.engine.FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(personToSave, spouseCandidate.id, effMDate)
+            treeMap[spouseCandidate.id] = com.example.btproject2.engine.FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(spouseCandidate, personToSave.id, effMDate)
             val sValidation = centralFamilyService.checkProposedRelationship(
                 type = ProposedRelationshipType.SPOUSE,
                 primaryPersonId = personToSave.id,
@@ -2658,7 +2680,6 @@ class FirestoreHelper {
                 tree = treeMap
             )
             if (!sValidation.isAllowed) {
-                val spouseCandidate = all.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, personToSave.spouseId) } ?: Person(id = personToSave.spouseId)
                 val msg = com.example.btproject2.utils.SpouseValidationMessageHelper.formatErrorMessage(personToSave, spouseCandidate, sValidation)
                 onFailure(IllegalArgumentException(msg))
                 return
@@ -3162,8 +3183,19 @@ class FirestoreHelper {
 
         if (trimmedSpouseId != null) {
             val treeMap = allPersons.associateBy { it.id }.toMutableMap()
-            if (personA != null) treeMap[personA.id] = personA
-            if (personB != null) treeMap[personB.id] = personB
+            val pA = personA ?: Person(id = trimmedPersonId)
+            val pB = personB ?: Person(id = trimmedSpouseId)
+            val effMDate = com.example.btproject2.engine.FamilyLinkValidator.resolveEffectiveMarriageDateForSpouseProposal(
+                subject = pA,
+                candidate = pB,
+                explicitMarriageDate = marriageDate?.takeIf { it.isNotBlank() }
+            )
+            if (personA != null) {
+                treeMap[personA.id] = com.example.btproject2.engine.FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(personA, trimmedSpouseId, effMDate)
+            }
+            if (personB != null) {
+                treeMap[personB.id] = com.example.btproject2.engine.FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(personB, trimmedPersonId, effMDate)
+            }
             val sCheck = centralFamilyService.checkProposedRelationship(
                 type = ProposedRelationshipType.SPOUSE,
                 primaryPersonId = trimmedPersonId,
@@ -3171,8 +3203,6 @@ class FirestoreHelper {
                 tree = treeMap
             )
             if (!sCheck.isAllowed) {
-                val pA = personA ?: Person(id = trimmedPersonId)
-                val pB = personB ?: Person(id = trimmedSpouseId)
                 val msg = com.example.btproject2.utils.SpouseValidationMessageHelper.formatErrorMessage(pA, pB, sCheck)
                 onFailure(IllegalArgumentException(msg))
                 return
@@ -3304,13 +3334,16 @@ class FirestoreHelper {
                 )
 
                 val status = if (maritalStatus.isBlank() || maritalStatus.equals("Single", ignoreCase = true)) "Married" else maritalStatus
-                val existingPairRecordA = liveA.marriageRecordFor(trimmedSpouseId)
-                val existingPairRecordB = liveB.marriageRecordFor(trimmedPersonId)
+                val alreadyLinkedPair = liveA.hasSpouseId(trimmedSpouseId) || liveB.hasSpouseId(trimmedPersonId)
+                val aIsOrphanSingle = com.example.btproject2.engine.FamilyLinkValidator.isOrphanSinglePerson(liveA)
+                val bIsOrphanSingle = com.example.btproject2.engine.FamilyLinkValidator.isOrphanSinglePerson(liveB)
+                val existingPairRecordA = if (alreadyLinkedPair) liveA.marriageRecordFor(trimmedSpouseId) else null
+                val existingPairRecordB = if (alreadyLinkedPair) liveB.marriageRecordFor(trimmedPersonId) else null
                 val effectiveMarriageDate = marriageDate?.takeIf { it.isNotBlank() }
                     ?: existingPairRecordA?.startDate?.takeIf { it.isNotBlank() }
                     ?: existingPairRecordB?.startDate?.takeIf { it.isNotBlank() }
-                    ?: liveA.marriageDate.takeIf { it.isNotBlank() && (!shouldPreservePrevOfA || com.example.btproject2.engine.FamilyLinkValidator.isSameId(liveA.spouseId, trimmedSpouseId)) }
-                    ?: liveB.marriageDate.takeIf { it.isNotBlank() && (!shouldPreservePrevOfB || com.example.btproject2.engine.FamilyLinkValidator.isSameId(liveB.spouseId, trimmedPersonId)) }
+                    ?: liveA.marriageDate.takeIf { it.isNotBlank() && !aIsOrphanSingle && (!shouldPreservePrevOfA || com.example.btproject2.engine.FamilyLinkValidator.isSameId(liveA.spouseId, trimmedSpouseId)) }
+                    ?: liveB.marriageDate.takeIf { it.isNotBlank() && !bIsOrphanSingle && (!shouldPreservePrevOfB || com.example.btproject2.engine.FamilyLinkValidator.isSameId(liveB.spouseId, trimmedPersonId)) }
                     ?: ""
                 val resolvedMarriageDate = marriageDate ?: effectiveMarriageDate
                 val now = maxOf(System.currentTimeMillis(), maxOf(liveA.updatedAt, liveB.updatedAt) + 1L)
@@ -3385,9 +3418,19 @@ class FirestoreHelper {
                     val cleanedFormerA = liveA.formerSpouseIds.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, trimmedSpouseId) }
                     val cleanedFormerB = liveB.formerSpouseIds.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, trimmedPersonId) }
                     val baseA = if (shouldPreservePrevOfA) preservePriorRecord(liveA, prevSpouseOfA).withLinkedSpouse(trimmedSpouseId, statusA)
-                        else liveA.copy(spouseId = trimmedSpouseId, formerSpouseIds = cleanedFormerA, maritalStatus = statusA)
+                        else liveA.copy(
+                            spouseId = trimmedSpouseId,
+                            formerSpouseIds = cleanedFormerA,
+                            marriageRecords = if (aIsOrphanSingle) emptyList() else liveA.marriageRecords,
+                            maritalStatus = statusA
+                        )
                     val baseB = if (shouldPreservePrevOfB) preservePriorRecord(liveB, prevSpouseOfB).withLinkedSpouse(trimmedPersonId, statusB)
-                        else liveB.copy(spouseId = trimmedPersonId, formerSpouseIds = cleanedFormerB, maritalStatus = statusB)
+                        else liveB.copy(
+                            spouseId = trimmedPersonId,
+                            formerSpouseIds = cleanedFormerB,
+                            marriageRecords = if (bIsOrphanSingle) emptyList() else liveB.marriageRecords,
+                            maritalStatus = statusB
+                        )
                     val recStatusA = if (statusA in listOf("Widowed", "Annulled", "Divorced")) statusA else "Active"
                     val recStatusB = if (statusB in listOf("Widowed", "Annulled", "Divorced")) statusB else "Active"
                     aObj = baseA.withUpdatedMarriageRecord(
@@ -3422,8 +3465,10 @@ class FirestoreHelper {
                     "maritalStatus" to bObj.maritalStatus,
                     "updatedAt" to now
                 )
-                if (marriageDate != null || effectiveMarriageDate.isNotBlank()) {
+                if (marriageDate != null || effectiveMarriageDate.isNotBlank() || liveA.marriageDate != aObj.marriageDate) {
                     mapA["marriageDate"] = aObj.marriageDate
+                }
+                if (marriageDate != null || effectiveMarriageDate.isNotBlank() || liveB.marriageDate != bObj.marriageDate) {
                     mapB["marriageDate"] = bObj.marriageDate
                 }
 
@@ -8470,9 +8515,14 @@ class FirestoreHelper {
             if (!sId.isNullOrEmpty()) {
                 val pairKey = if (p.id < sId) "${p.id}__$sId" else "${sId}__${p.id}"
                 if (pairKey in invalidSpousePairs) {
+                    val cleanedRecs = p.marriageRecords.filterNot { rec ->
+                        com.example.btproject2.engine.FamilyLinkValidator.isSameId(rec.spouseId, sId)
+                    }
                     p.copy(
                         spouseId = null,
-                        maritalStatus = if (p.maritalStatus.equals("Married", ignoreCase = true)) "Single" else p.maritalStatus
+                        maritalStatus = if (p.maritalStatus.equals("Married", ignoreCase = true)) "Single" else p.maritalStatus,
+                        marriageDate = if (p.formerSpouseIds.isEmpty()) "" else p.marriageDate,
+                        marriageRecords = cleanedRecs
                     )
                 } else p
             } else p
@@ -10218,6 +10268,57 @@ class FirestoreHelper {
                 updates["maritalStatus"] = targetStatus
                 updatedPerson = updatedPerson.copy(maritalStatus = targetStatus)
             }
+            com.example.btproject2.engine.ConflictScanner.ResolutionActionType.CLEAR_MARRIAGE_DATE -> {
+                val targetSpouseId = conflict.relatedPersonId.ifBlank { person.spouseId.orEmpty() }
+                val cleanedRecords = person.marriageRecords.map { rec ->
+                    if (targetSpouseId.isBlank() || com.example.btproject2.engine.FamilyLinkValidator.isSameId(rec.spouseId, targetSpouseId)) {
+                        rec.copy(startDate = "")
+                    } else rec
+                }
+                updates["marriageDate"] = ""
+                updates["marriageRecords"] = cleanedRecords
+                updatedPerson = updatedPerson.copy(
+                    marriageDate = "",
+                    marriageRecords = cleanedRecords
+                )
+                if (targetSpouseId.isNotBlank()) {
+                    val partner = allPersons.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, targetSpouseId) }
+                    if (partner != null) {
+                        val cleanedPartnerRecs = partner.marriageRecords.map { rec ->
+                            if (com.example.btproject2.engine.FamilyLinkValidator.isSameId(rec.spouseId, person.id)) {
+                                rec.copy(startDate = "")
+                            } else rec
+                        }
+                        val clearPartnerTopDate = com.example.btproject2.engine.FamilyLinkValidator.isSameId(partner.spouseId, person.id) ||
+                            partner.spouseId.isNullOrBlank()
+                        val newPartnerDate = if (clearPartnerTopDate) "" else partner.marriageDate
+                        val updatedPartner = partner.copy(
+                            marriageDate = newPartnerDate,
+                            marriageRecords = cleanedPartnerRecs,
+                            updatedAt = now
+                        )
+                        updatePersonInCache(updatedPartner, allowBlankOverwrite = true)
+                        db.collection("persons").document(partner.id)
+                            .set(
+                                mapOf(
+                                    "marriageDate" to newPartnerDate,
+                                    "marriageRecords" to cleanedPartnerRecs,
+                                    "updatedAt" to now
+                                ),
+                                SetOptions.merge()
+                            )
+                            .addOnSuccessListener {
+                                updatePersonInCache(updatedPartner, allowBlankOverwrite = true)
+                                CentralTreeSynchronizer.getInstance().notifyRelationshipMetadataChanged(
+                                    personA = updatedPartner,
+                                    personB = updatedPerson,
+                                    metadataFields = setOf("marriageDate"),
+                                    sourceScreen = "GuidedFamilyHelper"
+                                )
+                            }
+                    }
+                }
+            }
             com.example.btproject2.engine.ConflictScanner.ResolutionActionType.UNLINK,
             com.example.btproject2.engine.ConflictScanner.ResolutionActionType.BREAK_LOOP -> {
                 val targetField = if (option.targetField.isNotBlank()) option.targetField else conflict.field
@@ -10292,7 +10393,8 @@ class FirestoreHelper {
 
                         val otherHasAnyMaritalLink = oldSpouse != null && (
                             oldSpouse.hasSpouseId(person.id) ||
-                                oldSpouse.marriageRecords.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, person.id) }
+                                oldSpouse.marriageRecords.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, person.id) } ||
+                                (com.example.btproject2.engine.FamilyLinkValidator.isOrphanSinglePerson(oldSpouse) && oldSpouse.marriageDate.isNotBlank())
                             )
                         if (otherHasAnyMaritalLink && oldSpouse != null) {
                             val cleanedOtherFormer = oldSpouse.formerSpouseIds.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, person.id) }
@@ -10416,22 +10518,49 @@ class FirestoreHelper {
                 conflict.type == "non_reciprocal" && conflict.relatedPersonId.isNotBlank() -> {
                     val spouse = modifiedPersons[conflict.relatedPersonId]?.second ?: personById[conflict.relatedPersonId]
                     val liveTreeMap = (personById + modifiedPersons.mapValues { it.value.second }).toMutableMap()
-                    val canReciprocate = spouse != null &&
+                    val baseCanReciprocateSlot = spouse != null &&
                         isSameTreeOrUnscoped(current.treeId, spouse.treeId) &&
                         (spouse.spouseId.isNullOrBlank() ||
-                            com.example.btproject2.engine.FamilyLinkValidator.isSameId(spouse.spouseId, current.id)) &&
+                            com.example.btproject2.engine.FamilyLinkValidator.isSameId(spouse.spouseId, current.id))
+                    val directAllowed = baseCanReciprocateSlot && spouse != null &&
                         centralFamilyService.checkProposedRelationship(
                             type = ProposedRelationshipType.SPOUSE,
                             primaryPersonId = current.id,
                             secondaryPersonId = spouse.id,
                             tree = liveTreeMap
                         ).isAllowed
+                    val dateClearedAllowed = !directAllowed && baseCanReciprocateSlot && spouse != null && run {
+                        val cleanedMap = liveTreeMap.toMutableMap().apply {
+                            put(current.id, com.example.btproject2.engine.FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(current, spouse.id, ""))
+                            put(spouse.id, com.example.btproject2.engine.FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(spouse, current.id, ""))
+                        }
+                        centralFamilyService.checkProposedRelationship(
+                            type = ProposedRelationshipType.SPOUSE,
+                            primaryPersonId = current.id,
+                            secondaryPersonId = spouse.id,
+                            tree = cleanedMap
+                        ).isAllowed
+                    }
 
-                    if (canReciprocate && spouse != null) {
+                    if ((directAllowed || dateClearedAllowed) && spouse != null) {
                         val targetStatus = if (!current.isLiving && spouse.isLiving) "Widowed" else "Married"
-                        queueDocUpdate(spouse.id, mapOf("spouseId" to current.id, "maritalStatus" to targetStatus))
-                        val updatedSpouse = spouse.copy(spouseId = current.id, maritalStatus = targetStatus, updatedAt = now)
-                        modifiedPersons[spouse.id] = (personById[spouse.id] ?: spouse) to updatedSpouse
+                        if (dateClearedAllowed) {
+                            // Reciprocate the adult couple while clearing only the conflicting wedding date so they are never falsely unlinked!
+                            val cleanedCurrentRecs = current.marriageRecords.map { rec ->
+                                if (com.example.btproject2.engine.FamilyLinkValidator.isSameId(rec.spouseId, spouse.id)) rec.copy(startDate = "") else rec
+                            }
+                            val cleanedSpouseRecs = spouse.marriageRecords.map { rec ->
+                                if (com.example.btproject2.engine.FamilyLinkValidator.isSameId(rec.spouseId, current.id)) rec.copy(startDate = "") else rec
+                            }
+                            queueDocUpdate(current.id, mapOf("marriageDate" to "", "marriageRecords" to cleanedCurrentRecs))
+                            queueDocUpdate(spouse.id, mapOf("spouseId" to current.id, "maritalStatus" to targetStatus, "marriageDate" to "", "marriageRecords" to cleanedSpouseRecs))
+                            modifiedPersons[current.id] = (personById[current.id] ?: current) to current.copy(marriageDate = "", marriageRecords = cleanedCurrentRecs, updatedAt = now)
+                            modifiedPersons[spouse.id] = (personById[spouse.id] ?: spouse) to spouse.copy(spouseId = current.id, maritalStatus = targetStatus, marriageDate = "", marriageRecords = cleanedSpouseRecs, updatedAt = now)
+                        } else {
+                            queueDocUpdate(spouse.id, mapOf("spouseId" to current.id, "maritalStatus" to targetStatus))
+                            val updatedSpouse = spouse.copy(spouseId = current.id, maritalStatus = targetStatus, updatedAt = now)
+                            modifiedPersons[spouse.id] = (personById[spouse.id] ?: spouse) to updatedSpouse
+                        }
                         repairedCount++
                     } else {
                         val cleanedRecs = current.marriageRecords.filterNot {
@@ -10440,6 +10569,15 @@ class FirestoreHelper {
                         queueDocUpdate(current.id, mapOf("spouseId" to null, "maritalStatus" to "Single", "marriageDate" to "", "marriageRecords" to cleanedRecs))
                         val updated = current.copy(spouseId = null, maritalStatus = "Single", marriageDate = "", marriageRecords = cleanedRecs, updatedAt = now)
                         modifiedPersons[current.id] = (personById[current.id] ?: current) to updated
+                        if (spouse != null && com.example.btproject2.engine.FamilyLinkValidator.isOrphanSinglePerson(spouse) &&
+                            (spouse.marriageDate.isNotBlank() || spouse.marriageRecords.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, current.id) })
+                        ) {
+                            val cleanedOtherRecs = spouse.marriageRecords.filterNot {
+                                com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, current.id)
+                            }
+                            queueDocUpdate(spouse.id, mapOf("marriageDate" to "", "marriageRecords" to cleanedOtherRecs))
+                            modifiedPersons[spouse.id] = (personById[spouse.id] ?: spouse) to spouse.copy(marriageDate = "", marriageRecords = cleanedOtherRecs, updatedAt = now)
+                        }
                         repairedCount++
                     }
                 }
@@ -10535,7 +10673,8 @@ class FirestoreHelper {
                         val other = modifiedPersons[oldSpouseId]?.second ?: personById[oldSpouseId]
                         val otherLinked = other != null && (
                             other.hasSpouseId(current.id) ||
-                                other.marriageRecords.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, current.id) }
+                                other.marriageRecords.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, current.id) } ||
+                                (com.example.btproject2.engine.FamilyLinkValidator.isOrphanSinglePerson(other) && other.marriageDate.isNotBlank())
                             )
                         if (otherLinked && other != null) {
                             val cleanedOtherFormer = other.formerSpouseIds.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, current.id) }

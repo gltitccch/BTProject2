@@ -2452,7 +2452,7 @@ class AddMemberActivity : AppCompatActivity() {
                         fallbackTitle = firstError.title
                     )
                     val isBloodRel = FamilyLinkValidator.areCoParentsBloodRelated(fatherObj, motherObj, effectiveMembers)
-                    val tagTitle = if (isBloodRel) "Pedigree Collapse" else "Unmarried · Prohibited"
+                    val tagTitle = if (isBloodRel) "Pedigree Collapse" else "Non-Marital · Art. 38"
                     val promptMsg = FamilyLinkValidator.buildPlainEnglishConsanguineousParentagePrompt(
                         father = fatherObj,
                         mother = motherObj,
@@ -2552,15 +2552,24 @@ class AddMemberActivity : AppCompatActivity() {
         }
 
         if (spouseId != null) {
+            val rawSpouseCandidate = effectiveMembers.find { FamilyLinkValidator.isSameId(it.id, spouseId) } ?: Person(id = spouseId)
+            val effMDateForCheck = FamilyLinkValidator.resolveEffectiveMarriageDateForSpouseProposal(
+                subject = tempPerson,
+                candidate = rawSpouseCandidate,
+                explicitMarriageDate = tempPerson.marriageDate.takeIf { it.isNotBlank() }
+            )
+            val spouseCheckTreeMap = treeMap.toMutableMap().apply {
+                put(tempPerson.id, FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(tempPerson, spouseId, effMDateForCheck))
+                put(rawSpouseCandidate.id, FamilyLinkValidator.sanitizePersonForFreshSpouseProposal(rawSpouseCandidate, tempPerson.id, effMDateForCheck))
+            }
             val sValidation = familyRelationshipService.checkProposedRelationship(
                 type = FamilyRelationshipService.ProposedRelationshipType.SPOUSE,
                 primaryPersonId = tempPerson.id,
                 secondaryPersonId = spouseId,
-                tree = treeMap
+                tree = spouseCheckTreeMap
             )
             if (!sValidation.isAllowed) {
-                val spouseCandidate = effectiveMembers.find { it.id == spouseId } ?: Person(id = spouseId)
-                val errorMsg = SpouseValidationMessageHelper.formatErrorMessage(tempPerson, spouseCandidate, sValidation)
+                val errorMsg = SpouseValidationMessageHelper.formatErrorMessage(tempPerson, rawSpouseCandidate, sValidation)
                 KinTraceModalDialog.Builder(this)
                     .setTitle("Cannot Link Spouse")
                     .setMessage(errorMsg)
@@ -2569,7 +2578,12 @@ class AddMemberActivity : AppCompatActivity() {
                 return
             }
             val spouseObj = FamilyLinkValidator.findPersonInList(spouseId, effectiveMembers)
-            val spouseCheck = FamilyLinkValidator.validateSpouse(tempPerson, spouseObj, effectiveMembers)
+            val spouseCheck = FamilyLinkValidator.validateSpouse(
+                tempPerson,
+                spouseObj,
+                effectiveMembers,
+                marriageDate = tempPerson.marriageDate.takeIf { it.isNotBlank() }
+            )
             if (!spouseCheck.isValid) {
                 val firstError = spouseCheck.errors.first()
                 firestoreHelper.addNotification(

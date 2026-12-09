@@ -23,8 +23,8 @@ import com.example.btproject2.ui.adapters.KinAcademyModuleAdapter
  * under Proposal 25.
  *
  * Provides:
- * - 10 comprehensive curriculum modules.
- * - Searchable Philippine Kamag-anak Lexicon dictionary.
+ * - 12 comprehensive curriculum modules.
+ * - Searchable Philippine Kamag-anak Lexicon dictionary (18 terms).
  * - Real-time keyword search across lessons, legal rules, and terms.
  * - Deep-link action shortcuts into all primary app tools.
  */
@@ -67,6 +67,9 @@ class KinAcademyActivity : AppCompatActivity() {
         }
 
         allModules = EducationalContentRepository.getAllModules()
+        val glossaryCount = EducationalContentRepository.getKamagAnakDictionary().size
+
+        findViewById<TextView>(R.id.tvAcademyHeaderBadge).text = "${allModules.size} LESSONS"
 
         rvModules = findViewById(R.id.rvAcademyModules)
         rvGlossary = findViewById(R.id.rvKamagAnakGlossary)
@@ -80,6 +83,9 @@ class KinAcademyActivity : AppCompatActivity() {
         chipBloodline = findViewById(R.id.chipFilterBloodline)
         chipArchival = findViewById(R.id.chipFilterArchival)
         chipLexicon = findViewById(R.id.chipFilterLexicon)
+
+        chipAll.text = "All (${allModules.size})"
+        chipLexicon.text = "Filipino Words ($glossaryCount)"
 
         setupRecyclerViews(targetModuleId)
         setupSearch()
@@ -129,12 +135,12 @@ class KinAcademyActivity : AppCompatActivity() {
     private fun setupCategoryChips() {
         val chips = listOf(chipAll, chipFoundations, chipCanvas, chipBloodline, chipArchival, chipLexicon)
 
-        chipAll.setOnClickListener { selectCategory("ALL", chips, chipAll) }
-        chipFoundations.setOnClickListener { selectCategory("FOUNDATIONS", chips, chipFoundations) }
-        chipCanvas.setOnClickListener { selectCategory("CANVAS", chips, chipCanvas) }
-        chipBloodline.setOnClickListener { selectCategory("BLOODLINE", chips, chipBloodline) }
-        chipArchival.setOnClickListener { selectCategory("ARCHIVAL", chips, chipArchival) }
-        chipLexicon.setOnClickListener { selectCategory("LEXICON", chips, chipLexicon) }
+        chipAll.setOnClickListener { selectCategory(EducationalContentRepository.FILTER_ALL, chips, chipAll) }
+        chipFoundations.setOnClickListener { selectCategory(EducationalContentRepository.FILTER_TREE_MERGE, chips, chipFoundations) }
+        chipCanvas.setOnClickListener { selectCategory(EducationalContentRepository.FILTER_BLOODLINE_LAW, chips, chipCanvas) }
+        chipBloodline.setOnClickListener { selectCategory(EducationalContentRepository.FILTER_ADOPTION_RECORDS, chips, chipBloodline) }
+        chipArchival.setOnClickListener { selectCategory(EducationalContentRepository.FILTER_PLAY_EXPORT, chips, chipArchival) }
+        chipLexicon.setOnClickListener { selectCategory(EducationalContentRepository.FILTER_LEXICON, chips, chipLexicon) }
     }
 
     private fun selectCategory(category: String, allChips: List<TextView>, selectedChip: TextView) {
@@ -175,13 +181,7 @@ class KinAcademyActivity : AppCompatActivity() {
             rvGlossary.visibility = View.GONE
             rvModules.visibility = View.VISIBLE
 
-            val baseList = when (activeFilterCategory) {
-                "FOUNDATIONS" -> allModules.filter { it.category.equals("Foundations", ignoreCase = true) }
-                "CANVAS" -> allModules.filter { it.category.contains("Visual", ignoreCase = true) || it.title.contains("Canvas", ignoreCase = true) }
-                "BLOODLINE" -> allModules.filter { it.category.contains("Kinship", ignoreCase = true) || it.title.contains("Bloodline", ignoreCase = true) }
-                "ARCHIVAL" -> allModules.filter { it.category.contains("Archival", ignoreCase = true) || it.category.contains("Export", ignoreCase = true) }
-                else -> allModules
-            }
+            val baseList = EducationalContentRepository.getModulesForFilter(activeFilterCategory)
 
             val filteredModules = if (query.isEmpty()) {
                 baseList
@@ -205,6 +205,7 @@ class KinAcademyActivity : AppCompatActivity() {
             "TreeAuditActivity" -> Intent(this, TreeAuditActivity::class.java)
             "ExportTreeActivity" -> Intent(this, ExportTreeActivity::class.java)
             "InsightsActivity" -> Intent(this, InsightsActivity::class.java)
+            "LearnHubActivity" -> Intent(this, LearnHubActivity::class.java)
             else -> null
         }
 

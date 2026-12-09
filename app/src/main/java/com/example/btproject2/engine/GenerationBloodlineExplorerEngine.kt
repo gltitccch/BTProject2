@@ -97,7 +97,8 @@ object GenerationBloodlineExplorerEngine {
         val farParentId: String,
         val isSameGenParents: Boolean,
         val isActive: Boolean,
-        val badgeLabel: String
+        val badgeLabel: String,
+        val isPedigreeCollapse: Boolean = (badgeLabel == "PEDIGREE COLLAPSE")
     )
 
     data class GenerationBaseEdge(

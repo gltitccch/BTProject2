@@ -1455,16 +1455,23 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
                     pStroke.strokeWidth = 9.0f
                     canvas.drawLine(pcu.barMinX, pcu.barY, pcu.barMaxX, pcu.barY, pStroke)
                 }
-                pStroke.color = colCanvasBg
-                pStroke.alpha = 255
-                pStroke.strokeWidth = 3.2f
-                canvas.drawLine(pcu.barMinX, pcu.barY, pcu.barMaxX, pcu.barY, pStroke)
+                if (pcu.union.isPedigreeCollapse) {
+                    pStroke.color = colCanvasBg
+                    pStroke.alpha = 255
+                    pStroke.strokeWidth = 3.2f
+                    canvas.drawLine(pcu.barMinX, pcu.barY, pcu.barMaxX, pcu.barY, pStroke)
 
-                pStroke.color = colRedLine
-                pStroke.alpha = lineAlpha
-                pStroke.strokeWidth = 2.1f
-                canvas.drawLine(pcu.barMinX, pcu.barY - railHalfGapDraw, pcu.barMaxX, pcu.barY - railHalfGapDraw, pStroke)
-                canvas.drawLine(pcu.barMinX, pcu.barY + railHalfGapDraw, pcu.barMaxX, pcu.barY + railHalfGapDraw, pStroke)
+                    pStroke.color = colRedLine
+                    pStroke.alpha = lineAlpha
+                    pStroke.strokeWidth = 2.1f
+                    canvas.drawLine(pcu.barMinX, pcu.barY - railHalfGapDraw, pcu.barMaxX, pcu.barY - railHalfGapDraw, pStroke)
+                    canvas.drawLine(pcu.barMinX, pcu.barY + railHalfGapDraw, pcu.barMaxX, pcu.barY + railHalfGapDraw, pStroke)
+                } else {
+                    pStroke.color = colRedLine
+                    pStroke.alpha = lineAlpha
+                    pStroke.strokeWidth = 2.8f
+                    canvas.drawLine(pcu.barMinX, pcu.barY, pcu.barMaxX, pcu.barY, pStroke)
+                }
             }
             if (isAct) {
                 pStroke.color = colRedGlow
@@ -1656,10 +1663,10 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
             }
         }
 
-        // 6c. Preserve razor-sharp NSGC Double Parallel Solid Red Rails (══) ON TOP of animated red glow!
-        // Without this pass, the single-strand animated red wave would blur the center gap between the two rails.
+        // 6c. Preserve razor-sharp NSGC Double Parallel Solid Red Rails (══) ONLY for true blood Pedigree Collapse!
+        // 0%-blood Art. 38 statutory bars stay a crisp single solid red line (─).
         for (pcu in preparedConsangUnions) {
-            if (!pcu.union.isActive || pcu.barMaxX <= pcu.barMinX + 1f) continue
+            if (!pcu.union.isActive || !pcu.union.isPedigreeCollapse || pcu.barMaxX <= pcu.barMinX + 1f) continue
             val rowIdxAtBar = ((pcu.barY - (TOP_Y_DP - ROW_PITCH_Y_DP / 2f)) / ROW_PITCH_Y_DP).toInt()
             val gapFill = if (rowIdxAtBar >= 0 && (rowIdxAtBar and 1) == 1) colBandEven else colCanvasBg
 

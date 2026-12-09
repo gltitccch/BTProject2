@@ -166,7 +166,7 @@ class Category5ThemeAndNavigationTest {
             val payload = repo.getQuickAssistPayload(ctx)
             assertTrue("Title must not be blank for $ctx", payload.title.isNotBlank())
             assertTrue("Must have at least 3 tips for $ctx", payload.proTips.size >= 3)
-            assertTrue("Academy module ID must be 1..10 for $ctx", payload.targetAcademyModuleId in 1..10)
+            assertTrue("Academy module ID must be 1..12 for $ctx", payload.targetAcademyModuleId in 1..12)
         }
 
         val tracePayload = repo.getQuickAssistPayload(
@@ -189,7 +189,7 @@ class Category5ThemeAndNavigationTest {
     @Test
     fun `kinacademy modules reflect latest architecture and InteractiveTreeActivity deep link`() {
         val modules = com.example.btproject2.education.EducationalContentRepository.getAllModules()
-        assertEquals(10, modules.size)
+        assertEquals(12, modules.size)
 
         val module2 = modules.first { it.id == 2 }
         assertEquals("InteractiveTreeActivity", module2.deepLinkTarget)

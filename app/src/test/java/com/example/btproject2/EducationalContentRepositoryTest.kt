@@ -25,14 +25,14 @@ class EducationalContentRepositoryTest {
             assertTrue("Payload subtitle for $context must not be blank", payload.subtitle.isNotBlank())
             assertTrue("Pro tips for $context must not be empty", payload.proTips.isNotEmpty())
             assertTrue("Action CTA text for $context must not be blank", payload.actionCtaText.isNotBlank())
-            assertTrue("Target academy module ID must be between 1 and 10", payload.targetAcademyModuleId in 1..10)
+            assertTrue("Target academy module ID must be between 1 and 12", payload.targetAcademyModuleId in 1..12)
         }
     }
 
     @Test
-    fun testAllTenModulesExistAndArePopulated() {
+    fun testAllTwelveModulesExistAndArePopulated() {
         val modules = EducationalContentRepository.getAllModules()
-        assertEquals("There must be exactly 10 comprehensive educational modules", 10, modules.size)
+        assertEquals("There must be exactly 12 comprehensive educational modules", 12, modules.size)
 
         for (module in modules) {
             assertTrue("Module title must not be blank", module.title.isNotBlank())

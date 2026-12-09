@@ -1574,7 +1574,7 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
                     val note = consangNode.consanguineousParentageNote.ifBlank {
                         "Biological parent-child link documented without a marriage link."
                     }
-                    "Unmarried · Prohibited Union (${displayName(consangNode)}): $note"
+                    "Non-Marital · Art. 38 (${displayName(consangNode)}): $note"
                 }
                 extraNotes.add(detail)
             }

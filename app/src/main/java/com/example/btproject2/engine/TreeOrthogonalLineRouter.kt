@@ -191,7 +191,11 @@ object TreeOrthogonalLineRouter {
         val childHasBioTopStem: Boolean = true,
         val adopterBottomPortX: Float? = null,
         val preferredHighway: AdoptiveHighwayChoice? = null,
-        val adopterHasCongestedBottom: Boolean = false
+        val adopterHasCongestedBottom: Boolean = false,
+        val hasIntermediateCardsBetween: Boolean = false,
+        val maxDirectMiddleSpanPx: Float? = null,
+        val hostClanMinX: Float? = null,
+        val hostClanMaxX: Float? = null
     )
 
     data class RoutedAdoptivePath(
@@ -723,6 +727,19 @@ object TreeOrthogonalLineRouter {
             return AdoptiveHighwayChoice.UPPER_SKY to req.adopterGenRow.coerceAtLeast(0)
         }
         val absDx = abs(req.childX - req.adopterX)
+        // Guard 1 (Adjacent-Row & Clear-Span Gate):
+        // When an adopted child sits directly 1 row below the adopter within ~1 column step with ZERO
+        // intermediate sibling cards between them and an uncongested bottom, prefer guarded MIDDLE_CORRIDOR
+        // instead of forcing a giant bottom loop or shooting up/outside a merged clan border.
+        // Wide cross-branch / relative adoptions automatically skip this gate and keep UNDERNEATH_BOTTOM / UPPER_SKY untouched!
+        val directMiddleLimit = req.maxDirectMiddleSpanPx ?: (medallionRadiusPx * 4.8f)
+        if (req.childGenRow == req.adopterGenRow + 1 &&
+            !req.adopterHasCongestedBottom &&
+            !req.hasIntermediateCardsBetween &&
+            absDx <= directMiddleLimit
+        ) {
+            return AdoptiveHighwayChoice.MIDDLE_CORRIDOR to (req.adopterGenRow + 1).coerceIn(0, maxGenRow + 1)
+        }
         // User's 0-Crossing Underneath-Child Bottom Highway wins cleanly when child sits on the bottom row with open space below
         // AND the adopter's bottom isn't congested by unfolded Unmarried/co-parent bars right underneath!
         if (!hasChildrenBelowChildRow &&
@@ -891,6 +908,34 @@ object TreeOrthogonalLineRouter {
             )
 
             // Build crisp 90° polyline honoring full card boxes, own-name protection, and vertical personal space!
+            val childAnchors = usedChildRimAnchors.getOrPut(req.childId) { mutableListOf() }
+            val adopterAngles = usedUpperShoulderAnglesByAdopter.getOrPut("${req.primaryAdopterId}|${req.coAdopterId.orEmpty()}") { mutableListOf() }
+            var finalChoice = primaryChoice
+            var finalCh = primaryCh
+            var finalTrackY = trackY
+
+            fun evaluateCandidateQuality(candPts: List<Point2D>, candTrackY: Float): Triple<Int, Int, Int> {
+                val cH = mutableListOf<HSegment>()
+                val cV = mutableListOf<VSegment>()
+                extractSegmentsFromPolyline(req.id, req.id, candPts, cH, cV, isBadged = true, excludeObs = excludeObs, pillY = candTrackY)
+                val crossings = countPerpendicularCrossings(cH, cV, allRoutedHoriz, allRoutedVerts, dp)
+                var obsHits = 0
+                cV.forEach { v ->
+                    if (!isVerticalSegmentClearOfObstacles(v.x, v.minY, v.maxY, excludeObs, obstacles, dp)) obsHits++
+                }
+                cH.forEach { h ->
+                    if (!isHorizontalSegmentClearOfObstacles(h.y, h.minX, h.maxX, excludeObs, obstacles, dp)) obsHits++
+                }
+                val minGap = VERTICAL_PERSONAL_SPACE_DP * dp
+                var vertFusions = 0
+                cV.forEach { v ->
+                    if (allRoutedVerts.any { ev -> abs(ev.x - v.x) < minGap && max(v.minY, ev.minY) + 2f * dp < min(v.maxY, ev.maxY) }) {
+                        vertFusions++
+                    }
+                }
+                return Triple(obsHits, vertFusions, crossings)
+            }
+
             val pts: List<Point2D> = when (primaryChoice) {
                 AdoptiveHighwayChoice.UNDERNEATH_BOTTOM -> {
                     buildUnderneathBottomRoute(
@@ -903,7 +948,7 @@ object TreeOrthogonalLineRouter {
                         obstacles = obstacles,
                         existingHoriz = allRoutedHoriz,
                         existingVerts = allRoutedVerts,
-                        usedChildAnchors = usedChildRimAnchors.getOrPut(req.childId) { mutableListOf() },
+                        usedChildAnchors = childAnchors,
                         medallionRadiusPx = medallionRadiusPx,
                         dp = dp
                     )
@@ -919,14 +964,15 @@ object TreeOrthogonalLineRouter {
                         obstacles = obstacles,
                         existingHoriz = allRoutedHoriz,
                         existingVerts = allRoutedVerts,
-                        usedAngles = usedUpperShoulderAnglesByAdopter.getOrPut("${req.primaryAdopterId}|${req.coAdopterId.orEmpty()}") { mutableListOf() },
-                        usedChildAnchors = usedChildRimAnchors.getOrPut(req.childId) { mutableListOf() },
+                        usedAngles = adopterAngles,
+                        usedChildAnchors = childAnchors,
                         medallionRadiusPx = medallionRadiusPx,
                         dp = dp
                     )
                 }
                 AdoptiveHighwayChoice.MIDDLE_CORRIDOR -> {
-                    buildMiddleCorridorRoute(
+                    val savedAnchorCount = childAnchors.size
+                    val middlePts = buildMiddleCorridorRoute(
                         req = req,
                         dir = dir,
                         trackY = trackY,
@@ -934,21 +980,105 @@ object TreeOrthogonalLineRouter {
                         childBox = childBox,
                         excludeObs = excludeObs,
                         obstacles = obstacles,
+                        existingHoriz = allRoutedHoriz,
                         existingVerts = allRoutedVerts,
-                        usedChildAnchors = usedChildRimAnchors.getOrPut(req.childId) { mutableListOf() },
+                        usedChildAnchors = childAnchors,
                         medallionRadiusPx = medallionRadiusPx,
                         dp = dp
                     )
+                    // Guard 2 (Zero-Crossing & Zero-Collision Verification Gate + Automatic Safe Fallback):
+                    // If MIDDLE_CORRIDOR has any obstacle hit, vertical fusion, or perpendicular crossing
+                    // (or escapes a host clan box containing both endpoints), automatically evaluate fallback
+                    // to UNDERNEATH_BOTTOM / UPPER_SKY and commit the strictly cleaner highway!
+                    val (midObsHits, midVertFusions, midCrossings) = evaluateCandidateQuality(middlePts, trackY)
+                    val bothInHostClan = req.hostClanMinX != null && req.hostClanMaxX != null &&
+                        req.adopterX >= req.hostClanMinX && req.adopterX <= req.hostClanMaxX &&
+                        req.childX >= req.hostClanMinX && req.childX <= req.hostClanMaxX
+                    val escapesHostClan = bothInHostClan && middlePts.any { pt ->
+                        pt.x < req.hostClanMinX!! - 3f * dp || pt.x > req.hostClanMaxX!! + 3f * dp
+                    }
+                    val middleIsClean = midObsHits == 0 && midVertFusions == 0 && midCrossings == 0 && !escapesHostClan
+                    if (middleIsClean || req.preferredHighway != null) {
+                        middlePts
+                    } else {
+                        val midAnchorSnapshot = childAnchors.toList()
+                        while (childAnchors.size > savedAnchorCount) childAnchors.removeAt(childAnchors.lastIndex)
+                        val savedAngleCount = adopterAngles.size
+                        val useUnderneathFb = !hasChildrenBelowChildRow &&
+                            !req.adopterHasCongestedBottom &&
+                            req.childGenRow == maxGenRow &&
+                            req.adopterGenRow < req.childGenRow
+                        val fbChoice = if (useUnderneathFb) AdoptiveHighwayChoice.UNDERNEATH_BOTTOM else AdoptiveHighwayChoice.UPPER_SKY
+                        val fbCh = if (useUnderneathFb) (maxGenRow + 1) else req.adopterGenRow.coerceAtLeast(0)
+                        val fbSchedY = channelTrackYResolver(fbCh, req.id)
+                            ?: ((rowLayout.channelTop(fbCh) + rowLayout.channelBottom(fbCh)) / 2f)
+                        val fbTrackY = ensureNonCollinearHorizY(
+                            preferredY = fbSchedY,
+                            minX = min(req.adopterX, req.childX),
+                            maxX = max(req.adopterX, req.childX),
+                            existingHoriz = allRoutedHoriz,
+                            minGapPx = 25f * dp,
+                            minAllowedY = rowLayout.channelTop(fbCh) + 10f * dp,
+                            maxAllowedY = rowLayout.channelBottom(fbCh) - 10f * dp,
+                            dp = dp
+                        )
+                        val fbPts = if (useUnderneathFb) {
+                            buildUnderneathBottomRoute(
+                                req = req,
+                                dir = dir,
+                                trackY = fbTrackY,
+                                adopterBox = adopterBox,
+                                childBox = childBox,
+                                excludeObs = excludeObs,
+                                obstacles = obstacles,
+                                existingHoriz = allRoutedHoriz,
+                                existingVerts = allRoutedVerts,
+                                usedChildAnchors = childAnchors,
+                                medallionRadiusPx = medallionRadiusPx,
+                                dp = dp
+                            )
+                        } else {
+                            buildUpperSkyRoute(
+                                req = req,
+                                dir = dir,
+                                trackY = fbTrackY,
+                                adopterBox = adopterBox,
+                                childBox = childBox,
+                                excludeObs = excludeObs,
+                                obstacles = obstacles,
+                                existingHoriz = allRoutedHoriz,
+                                existingVerts = allRoutedVerts,
+                                usedAngles = adopterAngles,
+                                usedChildAnchors = childAnchors,
+                                medallionRadiusPx = medallionRadiusPx,
+                                dp = dp
+                            )
+                        }
+                        val (fbObsHits, fbVertFusions, fbCrossings) = evaluateCandidateQuality(fbPts, fbTrackY)
+                        val midScore = midObsHits * 100 + midVertFusions * 25 + midCrossings * 10 + (if (escapesHostClan) 8 else 0)
+                        val fbScore = fbObsHits * 100 + fbVertFusions * 25 + fbCrossings * 10
+                        if (fbScore < midScore) {
+                            finalChoice = fbChoice
+                            finalCh = fbCh
+                            finalTrackY = fbTrackY
+                            fbPts
+                        } else {
+                            childAnchors.clear()
+                            childAnchors.addAll(midAnchorSnapshot)
+                            while (adopterAngles.size > savedAngleCount) adopterAngles.removeAt(adopterAngles.lastIndex)
+                            middlePts
+                        }
+                    }
                 }
             }
 
             val newH = mutableListOf<HSegment>()
             val newV = mutableListOf<VSegment>()
-            extractSegmentsFromPolyline(req.id, req.id, pts, newH, newV, isBadged = true, excludeObs = excludeObs, pillY = trackY)
+            extractSegmentsFromPolyline(req.id, req.id, pts, newH, newV, isBadged = true, excludeObs = excludeObs, pillY = finalTrackY)
             val crossingCount = countPerpendicularCrossings(newH, newV, allRoutedHoriz, allRoutedVerts, dp)
             allRoutedHoriz.addAll(newH)
             allRoutedVerts.addAll(newV)
-            drafts.add(DraftRoute(req, pts, primaryChoice, primaryCh, crossingCount))
+            drafts.add(DraftRoute(req, pts, finalChoice, finalCh, crossingCount))
         }
 
         // Pass 2: Slide EVERY RA 11642 / Relative Adoption pill knowing 100% of ALL bio + adoptive vertical stems
@@ -1741,7 +1871,7 @@ object TreeOrthogonalLineRouter {
         return simplifyOrthogonalPoints(raw)
     }
 
-    // ── Helper C: Middle Inter-Row Corridor Route (Adjacent-Row Nearly Vertical Adoption) ──
+    // ── Helper C: Middle Inter-Row Corridor Route (Guarded Adjacent-Row Direct Drop + Auto-Push!) ──
     private fun buildMiddleCorridorRoute(
         req: AdoptiveRouteRequest,
         dir: Float,
@@ -1750,66 +1880,121 @@ object TreeOrthogonalLineRouter {
         childBox: ObstacleBox?,
         excludeObs: Set<String>,
         obstacles: List<ObstacleBox>,
+        existingHoriz: List<HSegment>,
         existingVerts: List<VSegment>,
         usedChildAnchors: MutableList<Point2D>,
         medallionRadiusPx: Float,
         dp: Float
     ): List<Point2D> {
         val raw = mutableListOf<Point2D>()
-        val rawPortX = req.adopterBottomPortX ?: (req.adopterX + dir * 20f * dp)
-        val startX = findClearNearPortX(rawPortX, dir, req.adopterBottomStartY, trackY, existingVerts, dp)
+        val rawPortX = req.adopterBottomPortX ?: req.adopterX
+        val minVertGap = VERTICAL_PERSONAL_SPACE_DP * dp
 
-        // Check if we can land on child's upper-shoulder rim (clear of center bio drop!)
+        // Guard 3b: Horizontal Auto-Push & Host-Clan Clamping on departure port!
+        val startX = findClearNearPortX(
+            preferredX = rawPortX,
+            dir = dir,
+            yTop = req.adopterBottomStartY,
+            yBottom = max(trackY, req.adopterBottomStartY + 12f * dp),
+            existingVerts = existingVerts,
+            dp = dp,
+            minAllowedX = req.hostClanMinX,
+            maxAllowedX = req.hostClanMaxX
+        )
+
+        // Guard 3a: 4-Parent Rim Protection — land cleanly at top-center ONLY when NO bio parents
+        // AND no overlapping vertical stem occupy top-center! Otherwise pick the shoulder on the pushed side!
+        val topCenterBlockedByVert = existingVerts.any { v ->
+            abs(v.x - req.childX) < minVertGap &&
+                (req.childTopEntryY - 12f * dp) < v.maxY &&
+                (req.childTopEntryY + 2f * dp) > v.minY
+        }
+        val shoulderPrefDir = if (topCenterBlockedByVert) {
+            if (startX >= req.childX) 1f else -1f
+        } else {
+            -dir
+        }
         val (endX, endY, approachDir) = pickCleanChildRimAnchor(
             req = req,
-            preferredApproachDir = -dir,
+            preferredApproachDir = shoulderPrefDir,
             preferUpperShoulder = true,
             usedAnchors = usedChildAnchors,
             medallionRadiusPx = medallionRadiusPx,
-            dp = dp
+            dp = dp,
+            allowTopCenter = !req.childHasBioTopStem && !topCenterBlockedByVert
         )
         usedChildAnchors.add(Point2D(endX, endY))
 
-        // Verify straight vertical path isn't blocked by intermediate cards or bio stems!
+        // Verify straight vertical path isn't blocked by intermediate cards or bio/adoptive stems!
         val straightX = alignStraightOrKeep(startX, endX, dp)
         if (abs(straightX - endX) < 0.5f &&
             req.adopterBottomStartY < endY &&
             isVerticalSegmentClearOfObstacles(endX, req.adopterBottomStartY, endY, excludeObs, obstacles, dp) &&
-            existingVerts.none { v -> abs(v.x - endX) < 12f * dp && req.adopterBottomStartY < v.maxY && endY > v.minY }
+            existingVerts.none { v -> abs(v.x - endX) < minVertGap && req.adopterBottomStartY < v.maxY && endY > v.minY }
         ) {
             raw.add(Point2D(endX, req.adopterBottomStartY))
             raw.add(Point2D(endX, endY))
             return simplifyOrthogonalPoints(raw)
         }
 
-        val dropX = if (isVerticalSegmentClearOfObstacles(endX, trackY, endY, excludeObs, obstacles, dp) &&
-            existingVerts.none { v -> abs(v.x - endX) < 12f * dp && trackY < v.maxY && endY > v.minY }
-        ) {
-            endX
-        } else {
-            val childNameHalfW = childBox?.let { max(abs(it.nameRight - req.childX), abs(req.childX - it.nameLeft)) } ?: (34f * dp)
-            findOpenVerticalHallwayX(
-                preferredX = req.childX + approachDir * (childNameHalfW + 10f * dp),
-                dir = approachDir,
-                yTop = trackY,
-                yBottom = req.childCenterY,
-                excludeIds = excludeObs,
-                adopterBox = childBox,
-                obstacles = obstacles,
-                existingVerts = existingVerts,
-                dp = dp
-            )
+        val minBandY = req.adopterBottomStartY + 8f * dp
+        val maxBandY = (min(endY, req.childTopEntryY) - 10f * dp).coerceAtLeast(minBandY)
+        val safeTrackY = ensureNonCollinearHorizY(
+            preferredY = trackY.coerceIn(minBandY, maxBandY),
+            minX = min(startX, endX),
+            maxX = max(startX, endX),
+            existingHoriz = existingHoriz,
+            minGapPx = 16f * dp,
+            minAllowedY = minBandY,
+            maxAllowedY = maxBandY,
+            dp = dp
+        )
+
+        val directDropClear = isVerticalSegmentClearOfObstacles(endX, safeTrackY, endY, excludeObs, obstacles, dp) &&
+            existingVerts.none { v -> abs(v.x - endX) < minVertGap && safeTrackY < v.maxY && endY > v.minY }
+
+        if (directDropClear) {
+            raw.add(Point2D(startX, req.adopterBottomStartY))
+            raw.add(Point2D(startX, safeTrackY))
+            raw.add(Point2D(endX, safeTrackY))
+            raw.add(Point2D(endX, endY))
+            return simplifyOrthogonalPoints(raw)
         }
 
+        // Auto-push drop lane sideways around any overlapping vertical stem while clamping inside host clan bounds!
+        val childNameHalfW = childBox?.let { max(abs(it.nameRight - req.childX), abs(req.childX - it.nameLeft)) } ?: (34f * dp)
+        val pushDir = if (approachDir != 0f) approachDir else dir
+        val pushedDropX = findOpenVerticalHallwayX(
+            preferredX = endX + pushDir * max(18f * dp, VERTICAL_PERSONAL_SPACE_DP * dp + 4f * dp),
+            dir = pushDir,
+            yTop = safeTrackY,
+            yBottom = endY,
+            excludeIds = excludeObs,
+            adopterBox = childBox,
+            obstacles = obstacles,
+            existingVerts = existingVerts,
+            dp = dp,
+            preferredMinX = req.hostClanMinX,
+            preferredMaxX = req.hostClanMaxX
+        )
+
+        val reentryY = (min(endY, req.childTopEntryY) - 8f * dp).coerceAtLeast(safeTrackY + 10f * dp)
+        val canReenterTopRim = reentryY < endY - 3f * dp &&
+            abs(pushedDropX - endX) <= childNameHalfW + 26f * dp &&
+            isHorizontalSegmentClearOfObstacles(reentryY, pushedDropX, endX, excludeObs, obstacles, dp) &&
+            existingVerts.none { v -> abs(v.x - endX) < minVertGap && reentryY < v.maxY && endY > v.minY }
+
         raw.add(Point2D(startX, req.adopterBottomStartY))
-        raw.add(Point2D(startX, trackY))
-        raw.add(Point2D(dropX, trackY))
-        if (abs(dropX - endX) < 0.5f) {
+        raw.add(Point2D(startX, safeTrackY))
+        raw.add(Point2D(pushedDropX, safeTrackY))
+        if (canReenterTopRim) {
+            raw.add(Point2D(pushedDropX, reentryY))
+            raw.add(Point2D(endX, reentryY))
             raw.add(Point2D(endX, endY))
         } else {
-            val sideDir = if (dropX < req.childX) -1f else 1f
+            val sideDir = if (pushedDropX < req.childX) -1f else 1f
             val sideEndX = req.childX + sideDir * (medallionRadiusPx + 3.5f * dp)
-            raw.add(Point2D(dropX, req.childCenterY))
+            raw.add(Point2D(pushedDropX, req.childCenterY))
             raw.add(Point2D(sideEndX, req.childCenterY))
         }
         return simplifyOrthogonalPoints(raw)
@@ -1818,6 +2003,7 @@ object TreeOrthogonalLineRouter {
     /**
      * Picks an unobstructed child landing dot:
      *  - Never collides with child's incoming center biological stem (`childX`).
+     *  - Allows clean top-center landing ONLY when `allowTopCenter && !req.childHasBioTopStem`.
      *  - Never lands on a side rim blocked by a marital heart (`♥`), `"Unmarried"` chip, or former pill.
      *  - Supports 4-parent maxed children (2 separate adoptive links arriving at the SAME child!) by
      *    separating each anchor by `>= 12dp` along the rim!
@@ -1828,9 +2014,14 @@ object TreeOrthogonalLineRouter {
         preferUpperShoulder: Boolean,
         usedAnchors: List<Point2D>,
         medallionRadiusPx: Float,
-        dp: Float
+        dp: Float,
+        allowTopCenter: Boolean = false
     ): Triple<Float, Float, Float> {
         val candidates = mutableListOf<Triple<Float, Float, Float>>()
+
+        if (allowTopCenter && !req.childHasBioTopStem) {
+            candidates.add(Triple(req.childX, req.childTopEntryY, 0f))
+        }
 
         fun addUpperShoulder(sDir: Float, frac: Float) {
             val ex = req.childX + sDir * frac * medallionRadiusPx
@@ -1877,6 +2068,7 @@ object TreeOrthogonalLineRouter {
      * Searches outward from `preferredX` AND checks the outer left/right flanks of the tree
      * so a vertical stem NEVER clips a non-endpoint card, NEVER clips an endpoint's own name label,
      * and NEVER fuses within `< 13dp` of ANY existing biological or adoptive vertical stem!
+     * When `preferredMinX..preferredMaxX` (host clan box) is supplied, in-clan lanes are tried FIRST!
      */
     private fun findOpenVerticalHallwayX(
         preferredX: Float,
@@ -1889,26 +2081,35 @@ object TreeOrthogonalLineRouter {
         existingVerts: List<VSegment>,
         dp: Float,
         horizontalStubY: Float? = null,
-        horizontalStubAnchorX: Float? = null
+        horizontalStubAnchorX: Float? = null,
+        preferredMinX: Float? = null,
+        preferredMaxX: Float? = null
     ): Float {
         val loY = min(yTop, yBottom) + 3f * dp
         val hiY = max(yTop, yBottom) - 3f * dp
         val minVertGap = VERTICAL_PERSONAL_SPACE_DP * dp
         val step = 14f * dp
 
-        val candidates = mutableListOf(preferredX)
+        val rawCandidates = mutableListOf(preferredX)
         for (k in 1..18) {
-            candidates.add(preferredX + dir * k * step)
-            candidates.add(preferredX - dir * k * step)
+            rawCandidates.add(preferredX + dir * k * step)
+            rawCandidates.add(preferredX - dir * k * step)
         }
         // Guaranteed safe outer flanks of the entire tree (cannot fail even in ultra-dense 150-node trees!)
         if (obstacles.isNotEmpty()) {
             val maxRight = obstacles.maxOf { it.right }
             val minLeft = obstacles.minOf { it.left }
             for (k in 1..6) {
-                candidates.add(maxRight + k * 16f * dp)
-                candidates.add(minLeft - k * 16f * dp)
+                rawCandidates.add(maxRight + k * 16f * dp)
+                rawCandidates.add(minLeft - k * 16f * dp)
             }
+        }
+        val candidates = if (preferredMinX != null && preferredMaxX != null && preferredMaxX > preferredMinX) {
+            val inside = rawCandidates.filter { it in preferredMinX..preferredMaxX }
+            val outside = rawCandidates.filter { it !in preferredMinX..preferredMaxX }
+            inside + outside
+        } else {
+            rawCandidates
         }
 
         fun checkCandidate(cx: Float, requireStubClear: Boolean): Boolean {
@@ -1962,18 +2163,33 @@ object TreeOrthogonalLineRouter {
         yTop: Float,
         yBottom: Float,
         existingVerts: List<VSegment>,
-        dp: Float
+        dp: Float,
+        minAllowedX: Float? = null,
+        maxAllowedX: Float? = null
     ): Float {
         val loY = min(yTop, yBottom) + 2f * dp
         val hiY = max(yTop, yBottom) - 2f * dp
         val minGap = VERTICAL_PERSONAL_SPACE_DP * dp
-        for (k in 0..5) {
-            val cand = preferredX + dir * k * 14f * dp
+        val candidates = mutableListOf(preferredX)
+        for (k in 1..6) {
+            candidates.add(preferredX + dir * k * 14f * dp)
+            candidates.add(preferredX - dir * k * 14f * dp)
+        }
+        val ordered = if (minAllowedX != null && maxAllowedX != null && maxAllowedX > minAllowedX) {
+            candidates.filter { it in minAllowedX..maxAllowedX } + candidates.filter { it !in minAllowedX..maxAllowedX }
+        } else {
+            candidates
+        }
+        for (cand in ordered) {
             if (existingVerts.none { v -> abs(v.x - cand) < minGap && max(loY, v.minY) < min(hiY, v.maxY) }) {
                 return cand
             }
         }
-        return preferredX
+        return if (minAllowedX != null && maxAllowedX != null && maxAllowedX > minAllowedX) {
+            preferredX.coerceIn(minAllowedX, maxAllowedX)
+        } else {
+            preferredX
+        }
     }
 
     private fun isVerticalSegmentClearOfObstacles(
