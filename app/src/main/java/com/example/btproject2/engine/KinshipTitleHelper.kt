@@ -251,13 +251,17 @@ object KinshipTitleHelper {
         if (allMembers.isEmpty()) return emptyMap()
         val byId = allMembers.associateBy { it.id }
         val childrenOf = mutableMapOf<String, MutableSet<String>>()
+        val allChildrenOf = mutableMapOf<String, MutableSet<String>>()
         allMembers.forEach { m ->
             listOfNotNull(m.fatherId, m.motherId).filter { it.isNotBlank() }.forEach { pid ->
                 childrenOf.getOrPut(pid) { mutableSetOf() }.add(m.id)
             }
+            m.allParentIds().forEach { pid ->
+                allChildrenOf.getOrPut(pid) { mutableSetOf() }.add(m.id)
+            }
         }
         return allMembers.associate { p ->
-            p.id to resolveKinshipIndexed(p, focal, allMembers, byId, childrenOf).first
+            p.id to resolveKinshipIndexed(p, focal, allMembers, byId, childrenOf, allChildrenOf).first
         }
     }
 
@@ -281,12 +285,16 @@ object KinshipTitleHelper {
     ): Pair<String, String> {
         val byId = allMembers.associateBy { it.id }
         val childrenOf = mutableMapOf<String, MutableSet<String>>()
+        val allChildrenOf = mutableMapOf<String, MutableSet<String>>()
         allMembers.forEach { m ->
             listOfNotNull(m.fatherId, m.motherId).filter { it.isNotBlank() }.forEach { pid ->
                 childrenOf.getOrPut(pid) { mutableSetOf() }.add(m.id)
             }
+            m.allParentIds().forEach { pid ->
+                allChildrenOf.getOrPut(pid) { mutableSetOf() }.add(m.id)
+            }
         }
-        return resolveKinshipIndexed(target, focal, allMembers, byId, childrenOf)
+        return resolveKinshipIndexed(target, focal, allMembers, byId, childrenOf, allChildrenOf)
     }
 
     private fun resolveKinshipIndexed(
@@ -294,7 +302,8 @@ object KinshipTitleHelper {
         focal: Person?,
         allMembers: List<Person>,
         byId: Map<String, Person>,
-        childrenOf: Map<String, Set<String>>
+        childrenOf: Map<String, Set<String>>,
+        allChildrenOf: Map<String, Set<String>> = childrenOf
     ): Pair<String, String> {
         val isMale = target.gender.trim().equals("Male", ignoreCase = true)
         val isFemale = target.gender.trim().equals("Female", ignoreCase = true)
@@ -425,19 +434,29 @@ object KinshipTitleHelper {
         // Precompute Step-Family Affinity Roles (DO NOT return early before biological blood checks!
         // In cross-generation cases like Juan + Pedro's wife Clara -> Laon, Pedro is BOTH Half-Brother
         // AND Stepfather of Laon; checking blood first ensures 25%/12.5% shared blood is NEVER hidden!)
-        val isStepFather = (focalMother != null && isBio(focal.motherRelationshipType) &&
+        val focalAdoptMother = focal.adoptiveMotherId?.takeIf { it.isNotBlank() }?.let { byId[it] }
+        val focalAdoptFather = focal.adoptiveFatherId?.takeIf { it.isNotBlank() }?.let { byId[it] }
+        val isStepFather = ((focalMother != null && isBio(focal.motherRelationshipType) &&
                 (focalMother.hasSpouseId(target.id) || target.hasSpouseId(focalMother.id)) &&
                 target.id != focal.fatherId && !isAdopt(focal.fatherRelationshipType) &&
-                !wasUnionEndedBeforeChildBirth(focalMother, target, focal))
-        val isStepMother = (focalFather != null && isBio(focal.fatherRelationshipType) &&
+                !wasUnionEndedBeforeChildBirth(focalMother, target, focal)) ||
+                (focalAdoptMother != null &&
+                (focalAdoptMother.hasSpouseId(target.id) || target.hasSpouseId(focalAdoptMother.id)) &&
+                !focal.allParentIds().contains(target.id) &&
+                !wasUnionEndedBeforeChildBirth(focalAdoptMother, target, focal)))
+        val isStepMother = ((focalFather != null && isBio(focal.fatherRelationshipType) &&
                 (focalFather.hasSpouseId(target.id) || target.hasSpouseId(focalFather.id)) &&
                 target.id != focal.motherId && !isAdopt(focal.motherRelationshipType) &&
-                !wasUnionEndedBeforeChildBirth(focalFather, target, focal))
+                !wasUnionEndedBeforeChildBirth(focalFather, target, focal)) ||
+                (focalAdoptFather != null &&
+                (focalAdoptFather.hasSpouseId(target.id) || target.hasSpouseId(focalAdoptFather.id)) &&
+                !focal.allParentIds().contains(target.id) &&
+                !wasUnionEndedBeforeChildBirth(focalAdoptFather, target, focal)))
         val isStepChild = focalSpouses.any { sp ->
-                (target.fatherId == sp.id || target.motherId == sp.id) &&
+                target.allParentIds().contains(sp.id) &&
                     !wasUnionEndedBeforeChildBirth(sp, focal, target)
             } &&
-            target.fatherId != focal.id && target.motherId != focal.id
+            !target.allParentIds().contains(focal.id)
         val bioGrandparents = listOfNotNull(
             focalFather?.fatherId?.let { byId[it] },
             focalFather?.motherId?.let { byId[it] },
@@ -767,16 +786,63 @@ object KinshipTitleHelper {
             else -> {}
         }
 
-        // 13b. Non-biological Adoptive First Cousins (0% Blood, via adoptive parent or adoptive aunt/uncle)
+        // 13b. Non-biological Legal Adoptive Kinship (RA 11642 Sec. 41 & 0% Bloodline Accuracy)
+        // Reached ONLY after all biological bloodline, step-family, and adoptive-sibling checks!
+        val focalAllParents = focal.allParentIds().mapNotNull { byId[it] }
+        val focalAllChildren = allChildrenOf[focal.id] ?: emptySet()
+
+        // 13b-i. Adoptive Grandparent (Adopter's parent -> Legal Grandparent under RA 11642 Sec. 41)
+        val isAdoptiveGrandparent = focalAllParents.any { fp ->
+            fp.allParentIds().contains(target.id)
+        }
+        if (isAdoptiveGrandparent) {
+            val title = if (isMale) "ADOPTIVE GRANDFATHER" else if (isFemale) "ADOPTIVE GRANDMOTHER" else "ADOPTIVE GRANDPARENT"
+            val label = if (isMale) "Adoptive Grandfather" else if (isFemale) "Adoptive Grandmother" else "Adoptive Grandparent"
+            return title to "$label (RA 11642 · 0% Blood) of $focalName"
+        }
+
+        // 13b-ii. Adoptive Grandchild (Child's adopted child or adopted child's child -> RA 11642 Sec. 41)
+        val isAdoptiveGrandchild = focalAllChildren.any { cid ->
+            (allChildrenOf[cid] ?: emptySet()).contains(target.id)
+        }
+        if (isAdoptiveGrandchild) {
+            val title = if (isMale) "ADOPTIVE GRANDSON" else if (isFemale) "ADOPTIVE GRANDDAUGHTER" else "ADOPTIVE GRANDCHILD"
+            val label = if (isMale) "Adoptive Grandson" else if (isFemale) "Adoptive Granddaughter" else "Adoptive Grandchild"
+            return title to "$label (RA 11642 · 0% Blood) of $focalName"
+        }
+
+        // 13b-iii. Adoptive Uncle / Aunt (Adopter's sibling -> Legal Aunt/Uncle under RA 11642 Sec. 41)
         val focalAllParentSiblings = mutableSetOf<String>()
-        focal.allParentIds().mapNotNull { byId[it] }.forEach { fp ->
+        focalAllParents.forEach { fp ->
             fp.allParentIds().forEach { gpId ->
-                childrenOf[gpId]?.let { focalAllParentSiblings.addAll(it) }
+                allChildrenOf[gpId]?.let { focalAllParentSiblings.addAll(it) }
             }
             focalAllParentSiblings.remove(fp.id)
         }
+        if (focalAllParentSiblings.contains(target.id)) {
+            val title = if (isMale) "ADOPTIVE UNCLE" else if (isFemale) "ADOPTIVE AUNT" else "ADOPTIVE AUNT/UNCLE"
+            val label = if (isMale) "Adoptive Uncle" else if (isFemale) "Adoptive Aunt" else "Adoptive Aunt/Uncle"
+            return title to "$label (RA 11642 · 0% Blood) of $focalName"
+        }
+
+        // 13b-iv. Adoptive Nephew / Niece (Sibling's legally adopted child -> RA 11642 Sec. 41)
+        val focalAllSiblings = mutableSetOf<String>()
+        focal.allParentIds().forEach { pid ->
+            allChildrenOf[pid]?.let { focalAllSiblings.addAll(it) }
+        }
+        focalAllSiblings.remove(focal.id)
+        val isAdoptiveNibling = focalAllSiblings.any { sibId ->
+            (allChildrenOf[sibId] ?: emptySet()).contains(target.id)
+        }
+        if (isAdoptiveNibling) {
+            val title = if (isMale) "ADOPTIVE NEPHEW" else if (isFemale) "ADOPTIVE NIECE" else "ADOPTIVE NEPHEW/NIECE"
+            val label = if (isMale) "Adoptive Nephew" else if (isFemale) "Adoptive Niece" else "Adoptive Nephew/Niece"
+            return title to "$label (RA 11642 · 0% Blood) of $focalName"
+        }
+
+        // 13b-v. Adoptive First Cousin (Aunt/Uncle's legally adopted child, e.g. Darius <-> Francis)
         val isAdoptiveCousin = focalAllParentSiblings.any { auntUncleId ->
-            (childrenOf[auntUncleId] ?: emptySet()).contains(target.id)
+            (allChildrenOf[auntUncleId] ?: emptySet()).contains(target.id)
         }
         if (isAdoptiveCousin) {
             return "ADOPTIVE COUSIN" to "Adoptive Cousin (0% Blood) of $focalName"
@@ -871,6 +937,43 @@ object KinshipTitleHelper {
                     return "IN-LAW KIN" to "$relType of $focalName"
                 }
             }
+        }
+
+        // 14c. Extended Adoptive Kin (deeper parent/child chain involving legal adoption, e.g. Gen 4 Nino <-> Francis)
+        // Runs AFTER BloodlineTracer (so biological 2nd/3rd cousins & 1x removed keep their exact blood titles),
+        // uses ONLY parent/child + adoptive-parent/child edges (zero spouse hops), AND requires crossing at least
+        // ONE genuine adoptive edge so non-adoptive relatives (e.g. unmarried co-parent's kin) are NEVER mislabeled!
+        val visitedAdoptBfs = mutableSetOf(focal.id to false)
+        val adoptQueue = ArrayDeque<Triple<String, Int, Boolean>>()
+        adoptQueue.add(Triple(focal.id, 0, false))
+        var reachedViaAdoptiveLine = false
+        while (adoptQueue.isNotEmpty()) {
+            val (currId, depth, usedAdoptive) = adoptQueue.removeFirst()
+            if (depth >= 6) continue
+            val curr = byId[currId] ?: continue
+            val neighbors = mutableListOf<Pair<String, Boolean>>()
+            curr.allParentIds().forEach { pid ->
+                neighbors.add(pid to curr.hasAdoptiveParent(pid))
+            }
+            allChildrenOf[currId]?.forEach { cid ->
+                val childObj = byId[cid]
+                neighbors.add(cid to (childObj?.hasAdoptiveParent(currId) == true))
+            }
+            for ((nextId, edgeIsAdoptive) in neighbors) {
+                val nextUsedAdoptive = usedAdoptive || edgeIsAdoptive
+                if (nextId == target.id && nextUsedAdoptive) {
+                    reachedViaAdoptiveLine = true
+                    break
+                }
+                val stateKey = nextId to nextUsedAdoptive
+                if (visitedAdoptBfs.add(stateKey)) {
+                    adoptQueue.add(Triple(nextId, depth + 1, nextUsedAdoptive))
+                }
+            }
+            if (reachedViaAdoptiveLine) break
+        }
+        if (reachedViaAdoptiveLine) {
+            return "ADOPTIVE KIN" to "Extended Adoptive Relative (0% Blood) of $focalName"
         }
 
         // 15. Safe Fallback when a specific focal person IS selected:
