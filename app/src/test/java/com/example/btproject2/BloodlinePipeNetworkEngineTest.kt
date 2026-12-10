@@ -206,4 +206,83 @@ class BloodlinePipeNetworkEngineTest {
             lanes["renzo"]!! < lanes["paolo"]!!
         )
     }
+
+    @Test
+    fun ojeda4Gen_groupedSiblingsSameSideOuterCorridors_and100PercentEndpointConnectivity() {
+        val ojeda = listOf(
+            Person(id = "geo", firstName = "Geo", lastName = "Ojeda", gender = "Male", birthDate = "1961", spouseId = "nora"),
+            Person(id = "nora", firstName = "Nora", lastName = "de Guzman", gender = "Female", birthDate = "1956", spouseId = "geo"),
+            Person(id = "rizSr", firstName = "Rizaldy", lastName = "Ojeda Sr.", gender = "Male", birthDate = "1977", fatherId = "geo", motherId = "nora", spouseId = "jocelyn"),
+            Person(id = "jocelyn", firstName = "Jocelyn", lastName = "Compuesto", gender = "Female", birthDate = "1977", spouseId = "rizSr"),
+            Person(id = "daniella", firstName = "Daniella", lastName = "Reyes", gender = "Female", birthDate = "2001", spouseId = "rizJr"),
+            Person(id = "kathy", firstName = "Kathy", lastName = "Ojeda", gender = "Male", birthDate = "2026", fatherId = "geo", motherId = "daniella"),
+            Person(id = "zack", firstName = "Zack", lastName = "Ojeda", gender = "Male", birthDate = "2026", fatherId = "geo", motherId = "jocelyn"),
+            Person(id = "rica", firstName = "Rica", lastName = "Ojeda", gender = "Female", birthDate = "1999", fatherId = "rizSr", motherId = "jocelyn"),
+            Person(id = "rizJr", firstName = "Rizaldy", lastName = "Ojeda Jr.", gender = "Male", birthDate = "2001", fatherId = "rizSr", motherId = "jocelyn", spouseId = "daniella"),
+            Person(id = "ruby", firstName = "Ruby", lastName = "Ojeda", gender = "Female", birthDate = "2002", fatherId = "rizSr", motherId = "jocelyn"),
+            Person(id = "drake", firstName = "Drake", lastName = "Ojeda", gender = "Male", birthDate = "2026", fatherId = "geo", motherId = "rica"),
+            Person(id = "feliz", firstName = "Feliz", lastName = "Ojeda", gender = "Female", birthDate = "2026", fatherId = "geo", motherId = "rica"),
+            Person(id = "ivan", firstName = "Ivan", lastName = "Ojeda", gender = "Male", birthDate = "2021", fatherId = "rizJr", motherId = "daniella"),
+            Person(id = "chino", firstName = "Chino", lastName = "Ojeda", gender = "Male", birthDate = "2026", fatherId = "geo", motherId = "ruby")
+        )
+
+        // 1. Downward trace: Geo -> 4th Gen
+        val stGeo = requireNotNull(
+            GenerationBloodlineExplorerEngine.buildState(
+                persons = ojeda,
+                anchorId = "geo",
+                requestedDirection = GenerationBloodlineExplorerEngine.TraceDirection.DESCENDANTS,
+                requestedGenDepth = 4
+            )
+        )
+        val netGeo = BloodlinePipeNetworkEngine.buildNetwork(stGeo)
+
+        // Guardrail: 100% of visible edges solidly connected to their exact parent & child nodes!
+        val geoIssues = BloodlinePipeNetworkEngine.auditNetworkConnectivity(stGeo, netGeo)
+        assertEquals("Geo 4th-Gen trace must have 0 disconnected endpoints: $geoIssues", emptyList<BloodlinePipeNetworkEngine.ConnectivityIssue>(), geoIssues)
+
+        // Sibling grouping: Drake & Feliz (Geo + Rica) MUST share 1 single ConsangUnionGeometry (not 2 duplicate pipes!)
+        val ricaGroups = netGeo.consangUnions.filter { it.union.closeParentId == "rica" && it.union.farParentId == "geo" }
+        assertEquals("Drake & Feliz must merge into 1 single (Geo + Rica) consanguineous pipe group", 1, ricaGroups.size)
+        val ricaGrp = ricaGroups.first()
+        assertEquals(setOf("drake", "feliz"), ricaGrp.childIds.toSet())
+        assertEquals(2, ricaGrp.childDrops.size)
+
+        // Same-side outer corridors: (Geo + Rica) on LEFT outer, (Geo + Ruby -> Chino) on RIGHT outer!
+        val rubyGrp = netGeo.consangUnions.first { it.union.closeParentId == "ruby" && it.union.farParentId == "geo" }
+        val ricaNode = stGeo.nodesById["rica"]!!
+        val rubyNode = stGeo.nodesById["ruby"]!!
+        val ivanNode = stGeo.nodesById["ivan"]!!
+        assertTrue("Geo+Rica corridor (${ricaGrp.corridorX}) must sit cleanly LEFT of Rica (${ricaNode.x})", ricaGrp.corridorX < ricaNode.x - 40f)
+        assertTrue("Geo+Ruby corridor (${rubyGrp.corridorX}) must sit cleanly RIGHT of Ruby (${rubyNode.x})", rubyGrp.corridorX > rubyNode.x + 40f)
+        assertTrue(
+            "Geo+Ruby bar [${rubyGrp.barMinX}..${rubyGrp.barMaxX}] must NOT cross over Ivan (${ivanNode.x})!",
+            rubyGrp.barMinX > ivanNode.x + 10f
+        )
+
+        // Breathable horizontal spacing check on G4 row!
+        val g4Xs = listOf("drake", "feliz", "ivan", "chino").map { stGeo.nodesById[it]!!.x }.sorted()
+        for (i in 0 until g4Xs.lastIndex) {
+            assertTrue("G4 nodes must have breathable spacing >= 170dp (actual=${g4Xs[i + 1] - g4Xs[i]})", g4Xs[i + 1] - g4Xs[i] >= 170f)
+        }
+
+        // 2. Upward trace: Feliz -> 4th Gen must ALSO pass 100% Endpoint Connectivity Guardrail!
+        val stFeliz = requireNotNull(
+            GenerationBloodlineExplorerEngine.buildState(
+                persons = ojeda,
+                anchorId = "feliz",
+                requestedDirection = GenerationBloodlineExplorerEngine.TraceDirection.ASCENDANTS,
+                requestedGenDepth = 4
+            )
+        )
+        val netFeliz = BloodlinePipeNetworkEngine.buildNetwork(stFeliz)
+        val felizIssues = BloodlinePipeNetworkEngine.auditNetworkConnectivity(stFeliz, netFeliz)
+        assertEquals("Feliz 4th-Gen upward trace must have 0 disconnected endpoints: $felizIssues", emptyList<BloodlinePipeNetworkEngine.ConnectivityIssue>(), felizIssues)
+
+        // Cross-gen sibling grouping: Jocelyn (G1) -> Rica, Rizaldy Jr., Ruby (G3) must share 1 single vertical trunk X!
+        val jocelynPipes = netFeliz.crossGenPipes.filter { it.parentId == "jocelyn" }
+        assertTrue("Jocelyn cross-gen pipes should exist for her 3 children", jocelynPipes.size == 3)
+        val distinctTrunkXs = jocelynPipes.map { it.points.first().x }.distinct()
+        assertEquals("Jocelyn's 3 cross-gen pipes must share ONE single vertical trunk X (got $distinctTrunkXs)", 1, distinctTrunkXs.size)
+    }
 }

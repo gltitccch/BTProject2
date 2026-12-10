@@ -747,9 +747,35 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
             topPillClearY = topPillClearY
         )
 
-        // 1. Official NSGC Double Parallel Solid Red Unions (══)
+        // 1. Official NSGC Double Parallel Solid Red Unions (══) — supports sibling-grouped multi-child drops!
         val consangList = ArrayList<PreparedConsangUnion>(network.consangUnions.size)
         for (cu in network.consangUnions) {
+            val dropsPath = if (cu.childDrops.size > 1) {
+                val p = Path()
+                if (cu.isHorizontalAdjacent) {
+                    val midX = (cu.barMinX + cu.barMaxX) / 2f
+                    val stepY = cu.jogY
+                    val hMinX = min(midX, cu.childDrops.minOf { it.x })
+                    val hMaxX = max(midX, cu.childDrops.maxOf { it.x })
+                    p.moveTo(midX, cu.barY + BloodlinePipeNetworkEngine.RAIL_HALF_GAP_DP)
+                    p.lineTo(midX, stepY)
+                    p.moveTo(hMinX, stepY)
+                    p.lineTo(hMaxX, stepY)
+                    for (d in cu.childDrops) {
+                        p.moveTo(d.x, stepY)
+                        p.lineTo(d.x, d.topY)
+                    }
+                } else {
+                    val startY = cu.barY + BloodlinePipeNetworkEngine.RAIL_HALF_GAP_DP
+                    for (d in cu.childDrops) {
+                        p.moveTo(d.x, startY)
+                        p.lineTo(d.x, d.topY)
+                    }
+                }
+                p
+            } else {
+                buildPipePtsPath(cu.descentPoints)
+            }
             consangList.add(
                 PreparedConsangUnion(
                     union = cu.union,
@@ -759,7 +785,7 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
                     barMinX = cu.barMinX,
                     barMaxX = cu.barMaxX,
                     barY = cu.barY,
-                    descentPath = buildPipePtsPath(cu.descentPoints),
+                    descentPath = dropsPath,
                     corridorX = cu.corridorX,
                     farOriginX = cu.farOriginX,
                     jogY = cu.jogY,
@@ -768,6 +794,18 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
             )
         }
         preparedConsangUnions = consangList
+
+        // Keep G1..G4 pills strictly left of the outermost routed pipe & include outer corridors in Fit bounds!
+        val minConsangX = network.consangUnions.minOfOrNull { min(it.corridorX, it.barMinX) } ?: minX
+        val maxConsangX = network.consangUnions.maxOfOrNull { max(it.corridorX, it.barMaxX) } ?: maxX
+        val minCrossX = network.crossGenPipes.flatMap { it.points }.minOfOrNull { it.x } ?: minX
+        val maxCrossX = network.crossGenPipes.flatMap { it.points }.maxOfOrNull { it.x } ?: maxX
+        val minRoutedX = min(minX, min(minConsangX, minCrossX))
+        val maxRoutedX = max(maxX, max(maxConsangX, maxCrossX))
+        contentMinX = minRoutedX
+        contentMaxX = maxRoutedX
+        treeLeftPillX = min(minX - 68f, minRoutedX - 38f)
+        worldSpanW = max(360f, (maxRoutedX - minRoutedX) + 220f)
 
         // 2. Resting Base Pipes: each FamilyPipeGroup builds ONE connected non-overlapping pipe tree
         //    (1 trunk + 1 horizontal spine + N crisp child drops — zero duplicate overdraw!)
@@ -1080,9 +1118,13 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
             maxY = max(maxY, n.y)
         }
         if (minX.isInfinite()) return
+        if (!useActiveOnly) {
+            // Frame left G1..Gn badges + BOTH left/right outer routed corridors + widest node pills cleanly!
+            minX = min(minX - 52f, min(contentMinX - 16f, treeLeftPillX - 24f))
+            maxX = max(maxX + 52f, contentMaxX + 16f)
+        }
         val padX = when {
-            forceEntire -> 82f
-            st.focusedTargetId == null -> 88f
+            !useActiveOnly -> 20f
             else -> 135f
         }
         applyBoxBounds(minX, maxX, minY, maxY + 46f, padX, 82f, 360f, 320f)
@@ -1821,12 +1863,19 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
         val fillCol = if (isFemale) colFemaleFill else colMaleFill
         val inkCol = if (isFemale) colFemaleInk else colMaleInk
 
-        // Floating top relationship pill
+        // Floating top relationship pill (auto-scales slightly for dual Pedigree Collapse pills so adjacent G4 pills never touch!)
         if (n.rolePillText.isNotEmpty()) {
-            pText.textSize = 7.6f
             pText.typeface = Typeface.DEFAULT_BOLD
-            val txtW = pText.measureText(n.rolePillText)
-            val pw = max(48f, txtW + 15f)
+            var pillFont = 7.6f
+            pText.textSize = pillFont
+            var txtW = pText.measureText(n.rolePillText)
+            val maxSafePillW = 124f
+            while (txtW + 12f > maxSafePillW && pillFont > 5.4f) {
+                pillFont -= 0.4f
+                pText.textSize = pillFont
+                txtW = pText.measureText(n.rolePillText)
+            }
+            val pw = max(48f, txtW + 13f)
             val pillTop = n.y - medR - 23f
             scratchRect.set(n.x - pw / 2f, pillTop, n.x + pw / 2f, pillTop + 15.5f)
 

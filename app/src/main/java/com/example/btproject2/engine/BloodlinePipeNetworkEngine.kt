@@ -113,7 +113,18 @@ object BloodlinePipeNetworkEngine {
         val farOriginX: Float,
         val jogY: Float,
         val overpassCrossings: List<OverpassBridge>,
-        val closeOriginX: Float = 0f
+        val closeOriginX: Float = 0f,
+        val childDrops: List<ChildDrop> = emptyList(),
+        val childIds: List<String> = listOf(union.childId)
+    )
+
+    /**
+     * Endpoint Connectivity Guardrail diagnostic record (empty list == 100% of lines solidly connected).
+     */
+    data class ConnectivityIssue(
+        val parentId: String,
+        val childId: String,
+        val reason: String
     )
 
     /**
@@ -442,7 +453,7 @@ object BloodlinePipeNetworkEngine {
                     n.person.id != cu.farParentId &&
                     n.x > minPX + 4f && n.x < maxPX - 4f
             }
-            val isHorizAdj = cu.isSameGenParents && !hasNodeBetweenSameRow && (maxPX - minPX) <= 165f
+            val isHorizAdj = cu.isSameGenParents && !hasNodeBetweenSameRow && (maxPX - minPX) <= 260f
             if (!isHorizAdj) continue
             val midX = ((minPX + medR + 4f) + (maxPX - medR - 4f)) / 2f
             if (abs(midX - child.x) < 2f) continue
@@ -556,25 +567,104 @@ object BloodlinePipeNetworkEngine {
         }
 
         // ── 3. Official NSGC Consanguineous Unions (Double Parallel Solid Red ══) ──
+        // Group full siblings sharing the exact same (farParentId, closeParentId, childGen) into ONE shared
+        // consanguineous pipe group so full siblings (e.g. Geo + Rica -> Drake & Feliz) share 1 corridor pipe,
+        // 1 close-parent stem, and 1 horizontal red bar splitting cleanly to every child (zero duplicate pipes!).
         val consangList = ArrayList<ConsangUnionGeometry>(st.consanguineousUnions.size)
         val consangByChildId = HashMap<String, ConsangUnionGeometry>(st.consanguineousUnions.size)
         val consangShelfByChildGen = HashMap<Int, Int>()
+        val jogDirCountByParent = HashMap<Pair<String, Int>, Int>() // (parentId, dirSign -1/+1) -> count
 
+        val treeMinNodeX = st.nodes.minOfOrNull { it.x } ?: 0f
+        val treeMaxNodeX = st.nodes.maxOfOrNull { it.x } ?: 480f
+        val treeCenterX = (treeMinNodeX + treeMaxNodeX) / 2f
+        val maxParentShoulderOffset = min(14f, max(6f, medR - 6f))
+
+        fun pickSameSideOuterCorridor(
+            farParentId: String,
+            farStartY: Float,
+            groupTargetCenterX: Float,
+            barY: Float,
+            fromGen: Int,
+            toGen: Int
+        ): TreeGridLayoutEngine.CorridorRouteResult {
+            val relevantXs = st.nodes
+                .filter { it.treeGen in (fromGen + 1)..toGen }
+                .map { it.x }
+            val preferLeft = groupTargetCenterX < treeCenterX - 8f
+            val dirSign = if (preferLeft) -1 else 1
+            val baseOuterX = if (preferLeft) {
+                (relevantXs.minOrNull() ?: treeMinNodeX) - 66f
+            } else {
+                (relevantXs.maxOrNull() ?: treeMaxNodeX) + 66f
+            }
+            // Guarantee zero overlap with any existing vertical stem along [farStartY..barY]
+            var candidateX = baseOuterX
+            var stepGuard = 0
+            while (stepGuard < 8 && traceVerticalStems.any { s ->
+                    abs(s.x - candidateX) < 18f &&
+                        !(barY < s.minY - 2f || farStartY > s.maxY + 2f)
+                }
+            ) {
+                candidateX += dirSign * 18f
+                stepGuard++
+            }
+            val dirIdx = jogDirCountByParent.getOrDefault(farParentId to dirSign, 0)
+            jogDirCountByParent[farParentId to dirSign] = dirIdx + 1
+            val jogY = min(barY - 16f, farStartY + 12f + dirIdx * 11f)
+            val crossed = traceHorizontalBars.filter { h ->
+                candidateX > h.minX + 4f && candidateX < h.maxX - 4f &&
+                    h.y > min(jogY, barY) + 4f && h.y < max(jogY, barY) - 4f
+            }
+            return TreeGridLayoutEngine.CorridorRouteResult(
+                corridorX = candidateX,
+                jogY = jogY,
+                crossedHorizontalBars = crossed
+            )
+        }
+
+        // Preserve deterministic order while grouping full siblings with the same parent pair + child generation
+        data class ConsangParentGroup(
+            val key: String,
+            val unions: MutableList<GenerationConsangUnion> = mutableListOf()
+        )
+        val consangGroups = LinkedHashMap<String, ConsangParentGroup>()
         for (cu in st.consanguineousUnions) {
             val child = st.nodesById[cu.childId] ?: continue
-            val closeP = st.nodesById[cu.closeParentId] ?: continue
-            val farP = st.nodesById[cu.farParentId] ?: continue
-            val ey = child.y - topPillClearY
+            val gk = "${cu.farParentId}|${cu.closeParentId}|${child.treeGen}"
+            consangGroups.getOrPut(gk) { ConsangParentGroup(gk) }.unions.add(cu)
+        }
+
+        for ((groupKeyRaw, group) in consangGroups) {
+            val validEntries = group.unions.mapNotNull { cu ->
+                val ch = st.nodesById[cu.childId] ?: return@mapNotNull null
+                cu to ch
+            }.sortedBy { it.second.x }
+            if (validEntries.isEmpty()) continue
+
+            val repUnionBase = validEntries.first().first
+            val anyActive = validEntries.any { it.first.isActive }
+            val anyPedigree = validEntries.any { it.first.isPedigreeCollapse }
+            val repUnion = repUnionBase.copy(isActive = anyActive, isPedigreeCollapse = anyPedigree)
+            val closeP = st.nodesById[repUnion.closeParentId] ?: continue
+            val farP = st.nodesById[repUnion.farParentId] ?: continue
+            val firstChild = validEntries.first().second
+            val ey = firstChild.y - topPillClearY
+            val allDrops = validEntries.map { (_, ch) ->
+                ChildDrop(ch.person.id, ch.x, ch.y - topPillClearY)
+            }
+            val allChildIds = validEntries.map { it.first.childId }
+
             val minPX = min(closeP.x, farP.x)
             val maxPX = max(closeP.x, farP.x)
-            val hasNodeBetweenSameRow = cu.isSameGenParents && st.nodes.any { n ->
+            val hasNodeBetweenSameRow = repUnion.isSameGenParents && st.nodes.any { n ->
                 n.treeGen == closeP.treeGen &&
-                    n.person.id != cu.closeParentId &&
-                    n.person.id != cu.farParentId &&
+                    n.person.id != repUnion.closeParentId &&
+                    n.person.id != repUnion.farParentId &&
                     n.x > minPX + 4f && n.x < maxPX - 4f
             }
-            val isHorizontalAdjacent = cu.isSameGenParents && !hasNodeBetweenSameRow && (maxPX - minPX) <= 165f
-            val consGroupKey = "CONS:${cu.childId}"
+            val isHorizontalAdjacent = repUnion.isSameGenParents && !hasNodeBetweenSameRow && (maxPX - minPX) <= 260f
+            val consGroupKey = "CONS:$groupKeyRaw"
 
             val geom = if (isHorizontalAdjacent) {
                 val barY = (closeP.y + farP.y) / 2f
@@ -582,20 +672,22 @@ object BloodlinePipeNetworkEngine {
                 val barMaxX = maxPX - medR - 4f
                 val midX = (barMinX + barMaxX) / 2f
                 val defaultStepY = ((closeP.y + captionClearY + ey) / 2f).coerceIn(barY + 20f, max(barY + 20f, ey - 10f))
-                val stepY = adjConsangLaneKeyByChild[cu.childId]?.let { scheduledBusYByKey[it] } ?: defaultStepY
-                val descent = if (abs(midX - child.x) < 2f) {
-                    listOf(PipePoint(midX, barY + RAIL_HALF_GAP_DP), PipePoint(child.x, ey))
+                val stepY = validEntries.firstNotNullOfOrNull { (u, _) -> adjConsangLaneKeyByChild[u.childId]?.let { scheduledBusYByKey[it] } }
+                    ?: defaultStepY
+                val descent = if (allDrops.size == 1 && abs(midX - firstChild.x) < 2f) {
+                    listOf(PipePoint(midX, barY + RAIL_HALF_GAP_DP), PipePoint(firstChild.x, ey))
                 } else {
                     listOf(
                         PipePoint(midX, barY + RAIL_HALF_GAP_DP),
                         PipePoint(midX, stepY),
-                        PipePoint(child.x, stepY),
-                        PipePoint(child.x, ey)
+                        PipePoint(firstChild.x, stepY),
+                        PipePoint(firstChild.x, ey)
                     )
                 }
-                // Register descent segments for downstream obstacle & overpass detection
+                val hMinX = min(midX, allDrops.minOf { it.x })
+                val hMaxX = max(midX, allDrops.maxOf { it.x })
                 val bridges = ArrayList<OverpassBridge>()
-                if (abs(midX - child.x) < 2f) {
+                if (allDrops.size == 1 && abs(midX - firstChild.x) < 2f) {
                     traceVerticalStems.add(TreeGridLayoutEngine.VerticalStemObstacle(midX, barY + RAIL_HALF_GAP_DP, ey))
                     for (h in allHorizontalTracks) {
                         if (midX > h.minX + 4f && midX < h.maxX - 4f && h.y > barY + 6f && h.y < ey - 4f) {
@@ -603,24 +695,28 @@ object BloodlinePipeNetworkEngine {
                         }
                     }
                 } else {
-                    val hMinX = min(midX, child.x)
-                    val hMaxX = max(midX, child.x)
                     traceVerticalStems.add(TreeGridLayoutEngine.VerticalStemObstacle(midX, barY + RAIL_HALF_GAP_DP, stepY))
-                    traceVerticalStems.add(TreeGridLayoutEngine.VerticalStemObstacle(child.x, stepY, ey))
-                    traceHorizontalBars.add(TreeGridLayoutEngine.HorizontalBarObstacle(hMinX, hMaxX, stepY))
-                    allHorizontalTracks.add(HorizontalTrackInfo(consGroupKey, hMinX, hMaxX, stepY))
+                    for (d in allDrops) {
+                        traceVerticalStems.add(TreeGridLayoutEngine.VerticalStemObstacle(d.x, stepY, d.topY))
+                    }
+                    if (hMaxX - hMinX > 1f) {
+                        traceHorizontalBars.add(TreeGridLayoutEngine.HorizontalBarObstacle(hMinX, hMaxX, stepY))
+                        allHorizontalTracks.add(HorizontalTrackInfo(consGroupKey, hMinX, hMaxX, stepY))
+                    }
                     for (h in allHorizontalTracks) {
                         if (h.groupKey == consGroupKey) continue
                         if (midX > h.minX + 4f && midX < h.maxX - 4f && h.y > barY + 6f && h.y < stepY - 4f) {
                             bridges.add(OverpassBridge(midX, h.y, isRed = true))
                         }
-                        if (child.x > h.minX + 4f && child.x < h.maxX - 4f && h.y > stepY + 4f && h.y < ey - 4f) {
-                            bridges.add(OverpassBridge(child.x, h.y, isRed = true))
+                        for (d in allDrops) {
+                            if (d.x > h.minX + 4f && d.x < h.maxX - 4f && h.y > stepY + 4f && h.y < d.topY - 4f) {
+                                bridges.add(OverpassBridge(d.x, h.y, isRed = true))
+                            }
                         }
                     }
                 }
                 ConsangUnionGeometry(
-                    union = cu,
+                    union = repUnion,
                     isHorizontalAdjacent = true,
                     farDropPoints = emptyList(),
                     closeDropPoints = emptyList(),
@@ -632,29 +728,84 @@ object BloodlinePipeNetworkEngine {
                     farOriginX = farP.x,
                     jogY = stepY,
                     overpassCrossings = bridges,
-                    closeOriginX = closeP.x
+                    closeOriginX = closeP.x,
+                    childDrops = allDrops,
+                    childIds = allChildIds
                 )
             } else {
                 val closeStartY = closeP.y + captionClearY
                 val farStartY = farP.y + captionClearY
-                val shelfIdx = consangShelfByChildGen.getOrDefault(child.treeGen, 0)
-                consangShelfByChildGen[child.treeGen] = shelfIdx + 1
-                val safeBaseBarY = safeCrossGenBusY(closeP.treeGen, child.treeGen, closeStartY, ey)
-                val estBarMinX = min(farP.x, min(closeP.x, child.x))
-                val estBarMaxX = max(farP.x, max(closeP.x, child.x))
-                // Avoid colliding with any existing overlapping horizontal bar in this row gap
-                var barY = (safeBaseBarY + shelfIdx * 15f)
+                val shelfIdx = consangShelfByChildGen.getOrDefault(firstChild.treeGen, 0)
+                consangShelfByChildGen[firstChild.treeGen] = shelfIdx + 1
+                val safeBaseBarY = safeCrossGenBusY(closeP.treeGen, firstChild.treeGen, closeStartY, ey)
+                val groupTargetCenterX = (closeP.x + allDrops.map { it.x }.average().toFloat()) / 2f
+
+                // Pick corridor FIRST so we know the EXACT horizontal span [barMinX..barMaxX] for barY collision!
+                val previewBarY = (safeBaseBarY + shelfIdx * 14f)
                     .coerceIn(closeStartY + 12f, max(closeStartY + 12f, ey - 10f))
+                val route = when {
+                    repUnion.isSameGenParents -> {
+                        val crossed = traceHorizontalBars.filter { h ->
+                            farP.x > h.minX + 4f && farP.x < h.maxX - 4f &&
+                                h.y > min(farStartY, previewBarY) + 4f && h.y < max(farStartY, previewBarY) - 4f
+                        }
+                        TreeGridLayoutEngine.CorridorRouteResult(
+                            corridorX = farP.x,
+                            jogY = farStartY + 12f,
+                            crossedHorizontalBars = crossed
+                        )
+                    }
+                    firstChild.treeGen > farP.treeGen + 1 -> {
+                        // True cross-generation Pedigree Collapse -> use clean Same-Side Outer Corridor
+                        // (e.g. Left outer corridor for Geo + Rica -> Drake & Feliz; Right outer for Geo + Ruby -> Chino)
+                        pickSameSideOuterCorridor(farP.person.id, farStartY, groupTargetCenterX, previewBarY - RAIL_HALF_GAP_DP, farP.treeGen, firstChild.treeGen)
+                    }
+                    else -> {
+                        pickClearCorridorX(farP.x, farStartY, groupTargetCenterX, previewBarY - RAIL_HALF_GAP_DP, farP.treeGen, firstChild.treeGen)
+                    }
+                }
+                val corridorX = route.corridorX
+                val jogY = route.jogY
+
+                // Parent Footprint Clamp: farOriginX & closeOriginX stay strictly attached to their parent circles!
+                val rawFarOriginX = when {
+                    corridorX < farP.x - 10f -> farP.x - min(12f, maxParentShoulderOffset)
+                    corridorX > farP.x + 10f -> farP.x + min(12f, maxParentShoulderOffset)
+                    traceVerticalStems.any { s -> abs(s.x - farP.x) < 5f && s.minY <= farStartY + 20f && s.maxY >= farStartY - 4f } ->
+                        if (groupTargetCenterX < farP.x) farP.x - 11f else farP.x + 11f
+                    else -> farP.x
+                }
+                val farOriginX = rawFarOriginX.coerceIn(farP.x - maxParentShoulderOffset, farP.x + maxParentShoulderOffset)
+
+                val hasStemAtClose = traceVerticalStems.any { s ->
+                    abs(s.x - closeP.x) < 5f && s.minY <= closeStartY + 20f && s.maxY >= closeStartY - 4f
+                }
+                val rawCloseOriginX = if (hasStemAtClose) {
+                    if (groupTargetCenterX < closeP.x) closeP.x - 11f else closeP.x + 11f
+                } else {
+                    closeP.x
+                }
+                val closeOriginX = rawCloseOriginX.coerceIn(closeP.x - maxParentShoulderOffset, closeP.x + maxParentShoulderOffset)
+
+                // Bar-Span Closure Lock: bar covers corridorX, closeOriginX, AND every childDrop.x with 0px gap!
+                val barMinX = min(corridorX, min(closeOriginX, allDrops.minOf { it.x }))
+                val barMaxX = max(corridorX, max(closeOriginX, allDrops.maxOf { it.x }))
+
+                // Schedule barY without colliding with any OTHER overlapping horizontal bar in this gap!
+                var barY = safeBaseBarY.coerceIn(closeStartY + 12f, max(closeStartY + 12f, ey - 10f))
                 var guard = 0
                 while (guard < 6 && traceHorizontalBars.any {
-                        abs(it.y - barY) < 11f && !(estBarMaxX + 10f < it.minX || estBarMinX - 10f > it.maxX)
+                        abs(it.y - barY) < 12f && !(barMaxX + 10f < it.minX || barMinX - 10f > it.maxX)
                     }
                 ) {
-                    val candidateUp = barY - 15f
                     val candidateDown = barY + 15f
+                    val candidateUp = barY - 15f
                     barY = when {
+                        candidateDown <= ey - 10f && traceHorizontalBars.none {
+                            abs(it.y - candidateDown) < 12f && !(barMaxX + 10f < it.minX || barMinX - 10f > it.maxX)
+                        } -> candidateDown
                         candidateUp >= closeStartY + 12f && traceHorizontalBars.none {
-                            abs(it.y - candidateUp) < 11f && !(estBarMaxX + 10f < it.minX || estBarMinX - 10f > it.maxX)
+                            abs(it.y - candidateUp) < 12f && !(barMaxX + 10f < it.minX || barMinX - 10f > it.maxX)
                         } -> candidateUp
                         candidateDown <= ey - 10f -> candidateDown
                         candidateUp >= closeStartY + 12f -> candidateUp
@@ -663,38 +814,6 @@ object BloodlinePipeNetworkEngine {
                     guard++
                 }
 
-                // Always perform obstacle/overpass analysis (never skip for same-gen separated parents!)
-                val route = if (cu.isSameGenParents) {
-                    val crossed = traceHorizontalBars.filter { h ->
-                        farP.x > h.minX + 4f && farP.x < h.maxX - 4f &&
-                            h.y > min(farStartY, barY) + 4f && h.y < max(farStartY, barY) - 4f
-                    }
-                    TreeGridLayoutEngine.CorridorRouteResult(
-                        corridorX = farP.x,
-                        jogY = farStartY + 12f,
-                        crossedHorizontalBars = crossed
-                    )
-                } else {
-                    pickClearCorridorX(farP.x, farStartY, child.x, barY - RAIL_HALF_GAP_DP, farP.treeGen, child.treeGen)
-                }
-                val corridorX = route.corridorX
-                val jogY = route.jogY
-                val hasStemAtFar = traceVerticalStems.any { s ->
-                    abs(s.x - farP.x) < 5f && s.minY <= farStartY + 20f && s.maxY >= farStartY - 4f
-                }
-                val farOriginX = if (hasStemAtFar) {
-                    if (child.x < farP.x || corridorX < farP.x) farP.x - 11f else farP.x + 11f
-                } else {
-                    farP.x
-                }
-                val hasStemAtClose = traceVerticalStems.any { s ->
-                    abs(s.x - closeP.x) < 5f && s.minY <= closeStartY + 20f && s.maxY >= closeStartY - 4f
-                }
-                val closeOriginX = if (hasStemAtClose) {
-                    if (child.x < closeP.x) closeP.x - 11f else closeP.x + 11f
-                } else {
-                    closeP.x
-                }
                 val farPts = if (abs(corridorX - farOriginX) < 2f) {
                     listOf(PipePoint(farOriginX, farStartY), PipePoint(farOriginX, barY - RAIL_HALF_GAP_DP))
                 } else {
@@ -706,32 +825,34 @@ object BloodlinePipeNetworkEngine {
                     )
                 }
                 val closePts = listOf(PipePoint(closeOriginX, closeStartY), PipePoint(closeOriginX, barY - RAIL_HALF_GAP_DP))
-                val barMinX = min(corridorX, min(closeOriginX, child.x))
-                val barMaxX = max(corridorX, max(closeOriginX, child.x))
-                val descent = listOf(PipePoint(child.x, barY + RAIL_HALF_GAP_DP), PipePoint(child.x, ey))
+                val descent = listOf(PipePoint(firstChild.x, barY + RAIL_HALF_GAP_DP), PipePoint(firstChild.x, ey))
 
                 val bridges = ArrayList<OverpassBridge>()
-                for (h in route.crossedHorizontalBars) {
-                    bridges.add(OverpassBridge(corridorX, h.y, isRed = true))
-                }
                 for (h in allHorizontalTracks) {
+                    if (corridorX > h.minX + 4f && corridorX < h.maxX - 4f &&
+                        h.y > min(jogY, barY) + 4f && h.y < max(jogY, barY) - 4f
+                    ) {
+                        bridges.add(OverpassBridge(corridorX, h.y, isRed = true))
+                    }
                     if (closeOriginX > h.minX + 4f && closeOriginX < h.maxX - 4f &&
                         h.y > min(closeStartY, barY) + 4f && h.y < max(closeStartY, barY) - 4f
                     ) {
                         bridges.add(OverpassBridge(closeOriginX, h.y, isRed = true))
                     }
-                    if (child.x > h.minX + 4f && child.x < h.maxX - 4f &&
-                        h.y > barY + 4f && h.y < ey - 4f
-                    ) {
-                        bridges.add(OverpassBridge(child.x, h.y, isRed = true))
+                    for (d in allDrops) {
+                        if (d.x > h.minX + 4f && d.x < h.maxX - 4f &&
+                            h.y > barY + 4f && h.y < d.topY - 4f
+                        ) {
+                            bridges.add(OverpassBridge(d.x, h.y, isRed = true))
+                        }
                     }
                 }
 
                 traceVerticalStems.add(
                     TreeGridLayoutEngine.VerticalStemObstacle(
                         x = corridorX,
-                        minY = min(farStartY, barY),
-                        maxY = max(farStartY, barY)
+                        minY = min(jogY, barY),
+                        maxY = max(jogY, barY)
                     )
                 )
                 traceVerticalStems.add(
@@ -741,6 +862,21 @@ object BloodlinePipeNetworkEngine {
                         maxY = max(closeStartY, barY)
                     )
                 )
+                for (d in allDrops) {
+                    traceVerticalStems.add(
+                        TreeGridLayoutEngine.VerticalStemObstacle(
+                            x = d.x,
+                            minY = barY,
+                            maxY = d.topY
+                        )
+                    )
+                }
+                // Register horizontal jog bar too so any crossed vertical trunk (e.g. Geo ♥ Nora) gets a clean bridge!
+                if (abs(corridorX - farOriginX) >= 4f) {
+                    val jogMinX = min(farOriginX, corridorX)
+                    val jogMaxX = max(farOriginX, corridorX)
+                    allHorizontalTracks.add(HorizontalTrackInfo("$consGroupKey:JOG", jogMinX, jogMaxX, jogY))
+                }
                 traceHorizontalBars.add(
                     TreeGridLayoutEngine.HorizontalBarObstacle(
                         minX = barMinX,
@@ -751,7 +887,7 @@ object BloodlinePipeNetworkEngine {
                 allHorizontalTracks.add(HorizontalTrackInfo(consGroupKey, barMinX, barMaxX, barY))
 
                 ConsangUnionGeometry(
-                    union = cu,
+                    union = repUnion,
                     isHorizontalAdjacent = false,
                     farDropPoints = farPts,
                     closeDropPoints = closePts,
@@ -763,70 +899,123 @@ object BloodlinePipeNetworkEngine {
                     farOriginX = farOriginX,
                     jogY = jogY,
                     overpassCrossings = bridges,
-                    closeOriginX = closeOriginX
+                    closeOriginX = closeOriginX,
+                    childDrops = allDrops,
+                    childIds = allChildIds
                 )
             }
             consangList.add(geom)
-            consangByChildId[cu.childId] = geom
+            for (cid in allChildIds) {
+                consangByChildId[cid] = geom
+            }
         }
 
         // ── 4. Multi-Generation (Cross-Gen) Non-Consanguineous Corridors ──
+        // Group siblings sharing the same cross-gen parent + child generation (e.g. Jocelyn G1 -> Rica, Rizaldy Jr., Ruby G3)
+        // so they share ONE clean single vertical trunk down to their horizontal spine instead of drawing parallel double trunks!
         val crossGenPipes = ArrayList<CrossGenPipe>(rawCrossGenEdges.size)
         val crossGenByPair = HashMap<Pair<String, String>, CrossGenPipe>()
+        data class CrossGenGroup(
+            val parentId: String,
+            val childGen: Int,
+            val entries: MutableList<Pair<String, Boolean>> = mutableListOf() // (childId, isActive)
+        )
+        val crossGenGroups = LinkedHashMap<Pair<String, Int>, CrossGenGroup>()
         for ((pid, cid, isAct) in rawCrossGenEdges) {
-            val pNode = st.nodesById[pid] ?: continue
             val cNode = st.nodesById[cid] ?: continue
+            crossGenGroups.getOrPut(pid to cNode.treeGen) { CrossGenGroup(pid, cNode.treeGen) }
+                .entries.add(cid to isAct)
+        }
+
+        for ((_, cg) in crossGenGroups) {
+            val pid = cg.parentId
+            val pNode = st.nodesById[pid] ?: continue
+            val validChildren = cg.entries.mapNotNull { (cid, isAct) ->
+                val ch = st.nodesById[cid] ?: return@mapNotNull null
+                ch to isAct
+            }.sortedBy { it.first.x }
+            if (validChildren.isEmpty()) continue
+
             val sx = pNode.x
             val sy = pNode.y + captionClearY
-            val ex = cNode.x
-            val ey = cNode.y - topPillClearY
-            val busY = safeCrossGenBusY(pNode.treeGen, cNode.treeGen, sy, ey)
-            val route = pickClearCorridorX(sx, sy, ex, busY, pNode.treeGen, cNode.treeGen)
+            val firstChild = validChildren.first().first
+            val eyCommon = firstChild.y - topPillClearY
+            val groupCenterX = validChildren.map { it.first.x }.average().toFloat()
+            val busY = safeCrossGenBusY(pNode.treeGen, firstChild.treeGen, sy, eyCommon)
+            val route = pickClearCorridorX(sx, sy, groupCenterX, busY, pNode.treeGen, firstChild.treeGen)
             val corridorX = route.corridorX
             val hasStemAtStart = traceVerticalStems.any { s ->
                 abs(s.x - sx) < 5f && s.minY <= sy + 20f && s.maxY >= sy - 4f
             }
-            val originX = if (hasStemAtStart) (if (corridorX < sx) sx - 11f else sx + 11f) else sx
-            val pts = if (abs(corridorX - originX) < 2f) {
-                listOf(PipePoint(originX, sy), PipePoint(originX, busY), PipePoint(ex, busY), PipePoint(ex, ey))
-            } else {
-                listOf(
-                    PipePoint(originX, sy),
-                    PipePoint(originX, route.jogY),
-                    PipePoint(corridorX, route.jogY),
-                    PipePoint(corridorX, busY),
-                    PipePoint(ex, busY),
-                    PipePoint(ex, ey)
-                )
+            val rawOriginX = if (hasStemAtStart) (if (corridorX < sx) sx - 11f else sx + 11f) else sx
+            val originX = rawOriginX.coerceIn(sx - maxParentShoulderOffset, sx + maxParentShoulderOffset)
+
+            // Check overpass bridges across ALL horizontal tracks (including red consang horizontal jogs!)
+            val groupKey = "XG:$pid:${pNode.treeGen}->${firstChild.treeGen}"
+            val trunkTopY = if (abs(corridorX - originX) < 2f) sy else route.jogY
+            val trunkBridges = ArrayList<OverpassBridge>()
+            for (h in allHorizontalTracks) {
+                if (h.groupKey == groupKey) continue
+                if (corridorX > h.minX + 4f && corridorX < h.maxX - 4f &&
+                    h.y > min(trunkTopY, busY) + 4f && h.y < max(trunkTopY, busY) - 4f
+                ) {
+                    trunkBridges.add(OverpassBridge(corridorX, h.y, isRed = false))
+                }
             }
+
             traceVerticalStems.add(
                 TreeGridLayoutEngine.VerticalStemObstacle(
                     x = corridorX,
-                    minY = min(sy, busY),
-                    maxY = max(sy, busY)
+                    minY = min(trunkTopY, busY),
+                    maxY = max(trunkTopY, busY)
                 )
             )
+            val spanMinX = min(corridorX, validChildren.minOf { it.first.x })
+            val spanMaxX = max(corridorX, validChildren.maxOf { it.first.x })
             traceHorizontalBars.add(
                 TreeGridLayoutEngine.HorizontalBarObstacle(
-                    minX = min(corridorX, ex),
-                    maxX = max(corridorX, ex),
+                    minX = spanMinX,
+                    maxX = spanMaxX,
                     y = busY
                 )
             )
-            allHorizontalTracks.add(HorizontalTrackInfo("X:$pid->$cid", min(corridorX, ex), max(corridorX, ex), busY))
-            val pipe = CrossGenPipe(
-                key = "X:$pid->$cid",
-                parentId = pid,
-                childId = cid,
-                points = pts,
-                isActive = isAct,
-                isConsanguineous = cNode.isVerifiedConsanguineousBirth,
-                overpassCrossings = route.crossedHorizontalBars.map {
-                    OverpassBridge(corridorX, it.y, isRed = cNode.isVerifiedConsanguineousBirth)
+            allHorizontalTracks.add(HorizontalTrackInfo(groupKey, spanMinX, spanMaxX, busY))
+
+            for ((idx, pair) in validChildren.withIndex()) {
+                val (cNode, isAct) = pair
+                val cid = cNode.person.id
+                val ex = cNode.x
+                val ey = cNode.y - topPillClearY
+                val pts = if (abs(corridorX - originX) < 2f) {
+                    listOf(PipePoint(originX, sy), PipePoint(originX, busY), PipePoint(ex, busY), PipePoint(ex, ey))
+                } else {
+                    listOf(
+                        PipePoint(originX, sy),
+                        PipePoint(originX, route.jogY),
+                        PipePoint(corridorX, route.jogY),
+                        PipePoint(corridorX, busY),
+                        PipePoint(ex, busY),
+                        PipePoint(ex, ey)
+                    )
                 }
-            )
-            crossGenPipes.add(pipe)
-            crossGenByPair[pid to cid] = pipe
+                // Only attach trunk bridges to the first child in the group so bridges are never double-drawn!
+                val pipeBridges = if (idx == 0) {
+                    trunkBridges.map { it.copy(isRed = cNode.isVerifiedConsanguineousBirth) }
+                } else {
+                    emptyList()
+                }
+                val pipe = CrossGenPipe(
+                    key = "X:$pid->$cid",
+                    parentId = pid,
+                    childId = cid,
+                    points = pts,
+                    isActive = isAct,
+                    isConsanguineous = cNode.isVerifiedConsanguineousBirth,
+                    overpassCrossings = pipeBridges
+                )
+                crossGenPipes.add(pipe)
+                crossGenByPair[pid to cid] = pipe
+            }
         }
 
         // Final cross-group overpass bridge scan across ALL horizontal tracks (family groups + red consang bars + cross-gen bars)
@@ -1022,6 +1211,52 @@ object BloodlinePipeNetworkEngine {
             )
         )
 
+        // ── 6. Endpoint Connectivity Self-Healing Guardrail ──
+        // Guarantee that 100% of visible (parent, child) pairs in st.baseEdges have a solid routed connector
+        // attached to both parent and child; emit a safe direct orthogonal fallback if any unusual topology missed one.
+        val coveredPairs = HashSet<Pair<String, String>>()
+        for (grp in familyGroups) {
+            for (pid in grp.parentIds) {
+                for (d in grp.childDrops) coveredPairs.add(pid to d.childId)
+            }
+        }
+        for (xp in crossGenPipes) {
+            coveredPairs.add(xp.parentId to xp.childId)
+        }
+        for (cu in consangList) {
+            for (cid in cu.childIds) {
+                coveredPairs.add(cu.union.farParentId to cid)
+                coveredPairs.add(cu.union.closeParentId to cid)
+            }
+        }
+        for (be in st.baseEdges) {
+            val child = st.nodesById[be.childId] ?: continue
+            for (pid in be.parentIds) {
+                val parent = st.nodesById[pid] ?: continue
+                if (coveredPairs.add(pid to be.childId)) {
+                    val sy = parent.y + captionClearY
+                    val ey = child.y - topPillClearY
+                    val busY = safeCrossGenBusY(parent.treeGen, child.treeGen, sy, ey)
+                    crossGenPipes.add(
+                        CrossGenPipe(
+                            key = "GUARD:$pid->${be.childId}",
+                            parentId = pid,
+                            childId = be.childId,
+                            points = listOf(
+                                PipePoint(parent.x, sy),
+                                PipePoint(parent.x, busY),
+                                PipePoint(child.x, busY),
+                                PipePoint(child.x, ey)
+                            ),
+                            isActive = be.isActive,
+                            isConsanguineous = child.isVerifiedConsanguineousBirth,
+                            overpassCrossings = emptyList()
+                        )
+                    )
+                }
+            }
+        }
+
         return BloodlinePipeNetwork(
             familyGroups = familyGroups,
             crossGenPipes = crossGenPipes,
@@ -1030,6 +1265,107 @@ object BloodlinePipeNetworkEngine {
             polylineWaveEdges = polyWaveList,
             totalStages = maxStage
         )
+    }
+
+    /**
+     * Strict Endpoint Connectivity Guardrail Auditor.
+     * Verifies that 100% of visible parent-child connections in [st] are solidly connected to their
+     * exact parent footprint and child landing coordinates inside [network] with zero floating lines.
+     */
+    fun auditNetworkConnectivity(
+        st: GenerationExplorerState,
+        network: BloodlinePipeNetwork,
+        medR: Float = MEDALLION_RADIUS_DP,
+        captionClearY: Float = CAPTION_CLEAR_Y_DP,
+        topPillClearY: Float = TOP_PILL_CLEAR_Y_DP
+    ): List<ConnectivityIssue> {
+        val issues = ArrayList<ConnectivityIssue>()
+        val tol = 1.5f
+
+        // 1. Verify every ConsangUnionGeometry bar closure & parent footprint contact
+        for (cu in network.consangUnions) {
+            val farP = st.nodesById[cu.union.farParentId]
+            val closeP = st.nodesById[cu.union.closeParentId]
+            val drops = if (cu.childDrops.isNotEmpty()) cu.childDrops else {
+                val ch = st.nodesById[cu.union.childId]
+                if (ch != null) listOf(ChildDrop(ch.person.id, ch.x, ch.y - topPillClearY)) else emptyList()
+            }
+            if (!cu.isHorizontalAdjacent) {
+                if (farP != null && abs(cu.farOriginX - farP.x) > medR + tol) {
+                    issues.add(ConnectivityIssue(farP.person.id, cu.union.childId, "farOriginX (${cu.farOriginX}) detached from parent (${farP.x})"))
+                }
+                if (closeP != null && abs(cu.closeOriginX - closeP.x) > medR + tol) {
+                    issues.add(ConnectivityIssue(closeP.person.id, cu.union.childId, "closeOriginX (${cu.closeOriginX}) detached from parent (${closeP.x})"))
+                }
+                if (cu.corridorX < cu.barMinX - tol || cu.corridorX > cu.barMaxX + tol) {
+                    issues.add(ConnectivityIssue(cu.union.farParentId, cu.union.childId, "corridorX (${cu.corridorX}) outside bar [${cu.barMinX}..${cu.barMaxX}]"))
+                }
+                if (cu.closeOriginX < cu.barMinX - tol || cu.closeOriginX > cu.barMaxX + tol) {
+                    issues.add(ConnectivityIssue(cu.union.closeParentId, cu.union.childId, "closeOriginX (${cu.closeOriginX}) outside bar [${cu.barMinX}..${cu.barMaxX}]"))
+                }
+                for (d in drops) {
+                    if (d.x < cu.barMinX - tol || d.x > cu.barMaxX + tol) {
+                        issues.add(ConnectivityIssue(cu.union.closeParentId, d.childId, "childDrop X (${d.x}) outside bar [${cu.barMinX}..${cu.barMaxX}]"))
+                    }
+                    val ch = st.nodesById[d.childId]
+                    if (ch != null && (abs(d.x - ch.x) > tol || abs(d.topY - (ch.y - topPillClearY)) > tol)) {
+                        issues.add(ConnectivityIssue(cu.union.closeParentId, d.childId, "childDrop landing mismatch for ${d.childId}"))
+                    }
+                }
+            }
+        }
+
+        // 2. Verify every visible (parent, child) edge in st.baseEdges has a concrete attached route
+        for (be in st.baseEdges) {
+            val child = st.nodesById[be.childId] ?: continue
+            val expectedChildY = child.y - topPillClearY
+            for (pid in be.parentIds) {
+                val parent = st.nodesById[pid] ?: continue
+                val inFamily = network.familyGroups.any { grp ->
+                    pid in grp.parentIds && grp.childDrops.any { d ->
+                        d.childId == be.childId && abs(d.x - child.x) <= tol && abs(d.topY - expectedChildY) <= tol
+                    }
+                }
+                val inConsang = network.consangUnions.any { cu ->
+                    (cu.union.farParentId == pid || cu.union.closeParentId == pid) &&
+                        be.childId in cu.childIds &&
+                        (cu.childDrops.isEmpty() || cu.childDrops.any { d ->
+                            d.childId == be.childId && abs(d.x - child.x) <= tol && abs(d.topY - expectedChildY) <= tol
+                        })
+                }
+                val inCross = network.crossGenPipes.any { xp ->
+                    xp.parentId == pid && xp.childId == be.childId && xp.points.size >= 2 &&
+                        abs(xp.points.first().x - parent.x) <= medR + tol &&
+                        abs(xp.points.last().x - child.x) <= tol &&
+                        abs(xp.points.last().y - expectedChildY) <= tol
+                }
+                if (!inFamily && !inConsang && !inCross) {
+                    issues.add(ConnectivityIssue(pid, be.childId, "Visible parent-child edge ($pid -> ${be.childId}) has no attached pipe!"))
+                }
+            }
+        }
+
+        // 3. Verify every PolylineWaveEdge connects cleanly from u to v
+        for (pw in network.polylineWaveEdges) {
+            val u = st.nodesById[pw.edge.uId] ?: continue
+            val v = st.nodesById[pw.edge.vId] ?: continue
+            if (pw.points.size < 2) {
+                issues.add(ConnectivityIssue(pw.edge.uId, pw.edge.vId, "PolylineWaveEdge has < 2 points"))
+                continue
+            }
+            val start = pw.points.first()
+            val end = pw.points.last()
+            val uMaxDx = medR + 40f // allows couple-heart center offset
+            val vMaxDx = medR + 40f
+            if (abs(start.x - u.x) > uMaxDx && abs(start.y - u.y) > captionClearY + 30f) {
+                issues.add(ConnectivityIssue(pw.edge.uId, pw.edge.vId, "Wave start (${start.x},${start.y}) far from ${u.person.id}"))
+            }
+            if (abs(end.x - v.x) > vMaxDx && abs(end.y - v.y) > captionClearY + 30f) {
+                issues.add(ConnectivityIssue(pw.edge.uId, pw.edge.vId, "Wave end (${end.x},${end.y}) far from ${v.person.id}"))
+            }
+        }
+
+        return issues
     }
 
     /**

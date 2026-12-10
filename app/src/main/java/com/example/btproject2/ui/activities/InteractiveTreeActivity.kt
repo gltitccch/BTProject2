@@ -11065,9 +11065,13 @@ class FamilyTreeView @JvmOverloads constructor(
                 val glowPaint = if (isRefTrace) pGoldPathGlow else pLineConsangGlow
                 if (lr.barMaxX > lr.barMinX + 1f) {
                     if (!isDim) canvas.drawLine(lr.barMinX, lr.barY, lr.barMaxX, lr.barY, glowPaint)
-                    canvas.drawLine(lr.barMinX, lr.barY, lr.barMaxX, lr.barY, pLineConsangClear)
-                    canvas.drawLine(lr.barMinX, lr.barY - railHalfGapDraw, lr.barMaxX, lr.barY - railHalfGapDraw, railPaint)
-                    canvas.drawLine(lr.barMinX, lr.barY + railHalfGapDraw, lr.barMaxX, lr.barY + railHalfGapDraw, railPaint)
+                    if (lr.spec.isPedigreeCollapse) {
+                        canvas.drawLine(lr.barMinX, lr.barY, lr.barMaxX, lr.barY, pLineConsangClear)
+                        canvas.drawLine(lr.barMinX, lr.barY - railHalfGapDraw, lr.barMaxX, lr.barY - railHalfGapDraw, railPaint)
+                        canvas.drawLine(lr.barMinX, lr.barY + railHalfGapDraw, lr.barMaxX, lr.barY + railHalfGapDraw, railPaint)
+                    } else {
+                        canvas.drawLine(lr.barMinX, lr.barY, lr.barMaxX, lr.barY, stemPaint)
+                    }
                 }
                 if (!isDim) canvas.drawPath(lr.descentPath, glowPaint)
                 canvas.drawPath(lr.descentPath, stemPaint)

@@ -408,7 +408,106 @@ class RelationshipExplainer {
                 }
             }
 
-            val twoWay = if (symmetricPlural != null) {
+            // Detect overlapping Pedigree Collapse blood roles across ALL biological routes (e.g. Grandfather · Half-Brother,
+            // Daughter · Great-Granddaughter, Uncle · Nephew, 1st Cousin · Grandnephew) while keeping normal Full Siblings
+            // and normal Full/Double Cousins clean!
+            data class RouteRoleEntry(
+                val roleA: String,
+                val roleB: String,
+                val shortB: String,
+                val degree: Int,
+                val isLineal: Boolean,
+                val pct: Double
+            )
+            fun routeToRoleEntry(d1: Int, d2: Int, lineal: Boolean, peakCount: Int, pct: Double): RouteRoleEntry {
+                val deg = if (lineal) maxOf(d1, d2) else (d1 + d2)
+                return when {
+                    d1 == 0 && d2 > 0 -> {
+                        val rA = linealElderRole(a, d2)
+                        val rB = linealYoungerRole(b, d2)
+                        RouteRoleEntry(rA, rB, rB, deg, true, pct)
+                    }
+                    d2 == 0 && d1 > 0 -> {
+                        val rA = linealYoungerRole(a, d1)
+                        val rB = linealElderRole(b, d1)
+                        RouteRoleEntry(rA, rB, rB, deg, true, pct)
+                    }
+                    d1 == 1 && d2 == 1 -> {
+                        val baseA = when { isMale(a) -> "Brother"; isFemale(a) -> "Sister"; else -> "Sibling" }
+                        val baseB = when { isMale(b) -> "Brother"; isFemale(b) -> "Sister"; else -> "Sibling" }
+                        val pref = if (peakCount >= 2) "Full " else "Half-"
+                        RouteRoleEntry("$pref$baseA", "$pref$baseB", "$pref$baseB", 2, false, pct)
+                    }
+                    d1 == 1 && d2 >= 2 -> {
+                        val g = d2 - 2
+                        val rA = collateralAvuncularRole(a, g)
+                        val rB = collateralNiblingRole(b, g)
+                        RouteRoleEntry(rA, rB, rB, deg, false, pct)
+                    }
+                    d2 == 1 && d1 >= 2 -> {
+                        val g = d1 - 2
+                        val rA = collateralNiblingRole(a, g)
+                        val rB = collateralAvuncularRole(b, g)
+                        RouteRoleEntry(rA, rB, rB, deg, false, pct)
+                    }
+                    else -> {
+                        val minD = minOf(d1, d2)
+                        val rem = kotlin.math.abs(d1 - d2)
+                        val cRank = maxOf(1, minD - 1)
+                        val rWord = cousinOrdinalWord(cRank)
+                        if (rem == 0) {
+                            val lbl = "$rWord Cousin"
+                            val shortLbl = "${formatOrdinal(cRank)} Cousin"
+                            RouteRoleEntry(lbl, lbl, shortLbl, deg, false, pct)
+                        } else {
+                            val lbl = "$rWord Cousin ${removedWords(rem)}"
+                            val shortLbl = "${formatOrdinal(cRank)} Cousin ${rem}x Rem."
+                            RouteRoleEntry(lbl, lbl, shortLbl, deg, false, pct)
+                        }
+                    }
+                }
+            }
+
+            val primaryPatternKey = "$isDirect:$dA:$dB"
+            val groupedRoutes = result.allBloodlineRoutes.groupBy { "${it.isLineal}:${it.distanceA}:${it.distanceB}" }
+            val isFullSiblingsPrimary = !isDirect && dA == 1 && dB == 1 && lcas.size >= 2
+            val isThreeQuarterPrimary = result.relationshipType.contains("Three-Quarter", ignoreCase = true)
+
+            val secondaryRouteEntries: List<RouteRoleEntry> = if (groupedRoutes.size >= 2) {
+                groupedRoutes.entries
+                    .filter { it.key != primaryPatternKey }
+                    .map { (_, routes) ->
+                        val rep = routes.first()
+                        val distinctPeaks = routes.map { it.peakAncestor.id }.distinct().size
+                        val sumPct = routes.sumOf { it.bloodContributionPercentage }
+                        routeToRoleEntry(rep.distanceA, rep.distanceB, rep.isLineal, distinctPeaks, sumPct)
+                    }
+                    .sortedWith(compareBy<RouteRoleEntry>({ it.degree }, { !it.isLineal }, { -it.pct }))
+                    .distinctBy { it.shortB.lowercase(java.util.Locale.ROOT) }
+                    .filter { !it.shortB.equals(shortRel, ignoreCase = true) }
+            } else {
+                emptyList()
+            }
+
+            val topSecondary = if (!isFullSiblingsPrimary && !isThreeQuarterPrimary) {
+                secondaryRouteEntries.firstOrNull()
+            } else {
+                null
+            }
+
+            val finalShortRel = if (topSecondary != null) {
+                val primaryCompact = if (shortRel.equals("First Cousin", ignoreCase = true)) "1st Cousin" else shortRel
+                val secCompact = if (topSecondary.shortB.equals("First Cousin", ignoreCase = true)) "1st Cousin" else topSecondary.shortB
+                "$primaryCompact · $secCompact"
+            } else {
+                shortRel
+            }
+
+            val twoWay = if (topSecondary != null) {
+                val aRoles = listOf(roleA, topSecondary.roleA).distinct().joinToString(" & ")
+                val bRoles = listOf(roleB, topSecondary.roleB).distinct().joinToString(" & ")
+                "$aFirst is $bFirst's $aRoles · $bFirst is $aFirst's $bRoles"
+            } else if (symmetricPlural != null) {
                 "$aFirst and $bFirst are $symmetricPlural"
             } else {
                 "$aFirst is $bFirst's $roleA · $bFirst is $aFirst's $roleB"
@@ -438,7 +537,7 @@ class RelationshipExplainer {
                 dB == 0 -> {
                     val mids = combinedPath.drop(1).dropLast(1).map { firstNameOrFallback(it) }
                     val via = if (mids.isNotEmpty()) "upward through ${mids.joinToString(" and ")}" else "directly as child and parent"
-                    "Tracing upward from $aFull $via leads directly to $bFull ($roleB). Across $degree ${if (degree == 1) "generation" else "generations"}, they share $pctStr biological blood."
+                    "Tracing from $aFull $via leads directly to $bFull ($roleB). Across $degree ${if (degree == 1) "generation" else "generations"}, they share $pctStr biological blood."
                 }
                 else -> {
                     val peakWord = if (dA == 1 && dB == 1) {
@@ -450,12 +549,26 @@ class RelationshipExplainer {
                 }
             }
 
+            val overlapStoryNote = if (groupedRoutes.size >= 2) {
+                val allEntries = buildList {
+                    val primRoutes = groupedRoutes[primaryPatternKey].orEmpty()
+                    val primPct = if (primRoutes.isNotEmpty()) primRoutes.sumOf { it.bloodContributionPercentage } else result.sharedBloodPercentage
+                    add("$roleB (${formatBloodPercentage(primPct)})")
+                    secondaryRouteEntries.forEach { sec ->
+                        add("${sec.roleB} (${formatBloodPercentage(sec.pct)})")
+                    }
+                }
+                " Because of pedigree collapse, $aFirst and $bFirst connect through ${result.allBloodlineRoutes.size} overlapping blood paths: ${allEntries.joinToString(" + ")}, totaling $pctStr shared biological blood."
+            } else {
+                ""
+            }
+
             // Preserve Generational vs. Age Note if BloodlineTracer produced one!
             val ageNoteIdx = result.explanation.indexOf("Generational vs. Age Note:")
             val plainStory = if (ageNoteIdx >= 0) {
-                "$baseStory ${result.explanation.substring(ageNoteIdx).trim()}"
+                "$baseStory$overlapStoryNote ${result.explanation.substring(ageNoteIdx).trim()}"
             } else {
-                baseStory
+                "$baseStory$overlapStoryNote"
             }
 
             val prohibited = result.isMarriageProhibited
@@ -482,7 +595,7 @@ class RelationshipExplainer {
                 val roleDesc = when {
                     idx == 0 -> "Starting Relative ($genTag)"
                     isPeak -> if (lcas.size >= 2) "Shared Ancestors ($lcaNames · $genTag)" else "Shared Ancestor ($genTag)"
-                    idx == combinedPath.lastIndex -> "$aFirst's $roleB ($genTag)"
+                    idx == combinedPath.lastIndex -> "$aFirst's $finalShortRel ($genTag)"
                     idx < dA -> {
                         val childPrev = combinedPath[idx - 1]
                         val parentWord = when { isMale(p) -> "Father"; isFemale(p) -> "Mother"; else -> "Parent" }
@@ -504,13 +617,14 @@ class RelationshipExplainer {
 
             val routeCount = maxOf(result.allBloodlineRoutes.size, lcas.size, 1)
             val routesLabel = when {
+                groupedRoutes.size >= 2 -> "$routeCount Blood Paths (Overlap)"
                 isDirect -> "Direct Line"
                 routeCount == 1 -> "1 Blood Path"
                 else -> "$routeCount Blood Paths"
             }
 
             return NaturalRelationshipSummary(
-                shortRoleOfTarget = shortRel,
+                shortRoleOfTarget = finalShortRel,
                 roleGroup = roleGroup,
                 twoWayRole = twoWay,
                 plainStory = plainStory,

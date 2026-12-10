@@ -172,7 +172,7 @@ class Category5ThemeAndNavigationTest {
         val tracePayload = repo.getQuickAssistPayload(
             com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.TRACE
         )
-        assertTrue(tracePayload.proTips.any { it.contains("Check a Pair", ignoreCase = true) })
+        assertTrue(tracePayload.proTips.any { it.contains("Trace Bloodline", ignoreCase = true) })
 
         val addPayload = repo.getQuickAssistPayload(
             com.example.btproject2.education.EducationalContentRepository.QuickAssistContext.ADD_MEMBER

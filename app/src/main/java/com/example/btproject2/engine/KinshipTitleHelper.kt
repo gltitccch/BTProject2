@@ -326,12 +326,52 @@ object KinshipTitleHelper {
             allMembers.filter { it.hasSpouseId(focal.id) }).distinctBy { it.id }
         val focalSpouse = focal.spouseId?.let { byId[it] } ?: focalSpouses.firstOrNull()
 
-        // 2. Direct Parents (1st Degree Ascendant — checks biological first, then legal/adoptive across both dual & legacy slots)
+        // 2. Direct Parents (1st Degree Ascendant — checks biological first with pedigree-collapse dual roles, then legal/adoptive)
         if (focal.fatherId == target.id && isBio(focal.fatherRelationshipType)) {
-            return "FATHER" to "Father of $focalName"
+            val bioMother = focal.effectiveBiologicalMotherId()?.let { byId[it] }
+            val bioMotherParents = listOfNotNull(
+                bioMother?.effectiveBiologicalFatherId()?.let { byId[it] },
+                bioMother?.effectiveBiologicalMotherId()?.let { byId[it] }
+            )
+            val alsoGrandparent = bioMotherParents.any { it.id == target.id }
+            val alsoGreatGrandparent = bioMotherParents.any { gp ->
+                gp.effectiveBiologicalFatherId() == target.id || gp.effectiveBiologicalMotherId() == target.id
+            }
+            val bioMotherKids = bioMother?.let { bm ->
+                (childrenOf[bm.id] ?: emptySet()).filter { cid -> cid != focal.id && byId[cid]?.hasBiologicalParent(bm.id) == true }
+            }.orEmpty()
+            val alsoNephew = bioMotherKids.any { sibId ->
+                (childrenOf[sibId] ?: emptySet()).any { cid -> cid == target.id && byId[cid]?.hasBiologicalParent(sibId) == true }
+            }
+            return when {
+                alsoGrandparent -> "FATHER · GRANDFATHER" to "Father & Grandfather of $focalName"
+                alsoGreatGrandparent -> "FATHER · GREAT-GRANDFATHER" to "Father & Great-Grandfather of $focalName"
+                alsoNephew -> "FATHER · NEPHEW" to "Father & Nephew of $focalName"
+                else -> "FATHER" to "Father of $focalName"
+            }
         }
         if (focal.motherId == target.id && isBio(focal.motherRelationshipType)) {
-            return "MOTHER" to "Mother of $focalName"
+            val bioFather = focal.effectiveBiologicalFatherId()?.let { byId[it] }
+            val bioFatherParents = listOfNotNull(
+                bioFather?.effectiveBiologicalFatherId()?.let { byId[it] },
+                bioFather?.effectiveBiologicalMotherId()?.let { byId[it] }
+            )
+            val alsoGrandparent = bioFatherParents.any { it.id == target.id }
+            val alsoGreatGrandparent = bioFatherParents.any { gp ->
+                gp.effectiveBiologicalFatherId() == target.id || gp.effectiveBiologicalMotherId() == target.id
+            }
+            val bioFatherKids = bioFather?.let { bf ->
+                (childrenOf[bf.id] ?: emptySet()).filter { cid -> cid != focal.id && byId[cid]?.hasBiologicalParent(bf.id) == true }
+            }.orEmpty()
+            val alsoNiece = bioFatherKids.any { sibId ->
+                (childrenOf[sibId] ?: emptySet()).any { cid -> cid == target.id && byId[cid]?.hasBiologicalParent(sibId) == true }
+            }
+            return when {
+                alsoGrandparent -> "MOTHER · GRANDMOTHER" to "Mother & Grandmother of $focalName"
+                alsoGreatGrandparent -> "MOTHER · GREAT-GRANDMOTHER" to "Mother & Great-Grandmother of $focalName"
+                alsoNiece -> "MOTHER · NIECE" to "Mother & Niece of $focalName"
+                else -> "MOTHER" to "Mother of $focalName"
+            }
         }
         if (focal.effectiveAdoptiveFatherId()?.equals(target.id, ignoreCase = true) == true) {
             val baseTitle = if (isMale) "ADOPTIVE FATHER" else "ADOPTIVE PARENT"
@@ -493,18 +533,33 @@ object KinshipTitleHelper {
             else -> null
         }
 
-        // 5. Grandparents (2nd Degree Ascendant)
-        if (focalFather?.fatherId == target.id) {
-            return "GRANDFATHER" to "Paternal Grandfather of $focalName"
+        val sibCategory = classifySibling(target, focal, byId)
+
+        // 5. Grandparents (2nd Degree Ascendant — combines with Half/Full-Sibling for pedigree collapse e.g. Feliz -> Rizaldy Sr.!)
+        val gpMatchSide: Pair<String, String>? = when {
+            focalFather?.fatherId == target.id -> "GRANDFATHER" to "Paternal Grandfather"
+            focalFather?.motherId == target.id -> "GRANDMOTHER" to "Paternal Grandmother"
+            focalMother?.fatherId == target.id -> "GRANDFATHER" to "Maternal Grandfather"
+            focalMother?.motherId == target.id -> "GRANDMOTHER" to "Maternal Grandmother"
+            else -> null
         }
-        if (focalFather?.motherId == target.id) {
-            return "GRANDMOTHER" to "Paternal Grandmother of $focalName"
-        }
-        if (focalMother?.fatherId == target.id) {
-            return "GRANDFATHER" to "Maternal Grandfather of $focalName"
-        }
-        if (focalMother?.motherId == target.id) {
-            return "GRANDMOTHER" to "Maternal Grandmother of $focalName"
+        if (gpMatchSide != null) {
+            val (gpTitle, gpLabel) = gpMatchSide
+            if (sibCategory == SiblingCategory.HALF_SIBLING || sibCategory == SiblingCategory.FULL_SIBLING) {
+                val isFull = sibCategory == SiblingCategory.FULL_SIBLING
+                val sTitle = if (isFull) {
+                    if (isMale) "FULL BROTHER" else if (isFemale) "FULL SISTER" else "FULL SIBLING"
+                } else {
+                    if (isMale) "HALF-BROTHER" else if (isFemale) "HALF-SISTER" else "HALF-SIBLING"
+                }
+                val sLabel = if (isFull) {
+                    if (isMale) "Full Brother" else if (isFemale) "Full Sister" else "Full Sibling"
+                } else {
+                    if (isMale) "Half-Brother" else if (isFemale) "Half-Sister" else "Half-Sibling"
+                }
+                return "$gpTitle · $sTitle" to "$gpLabel & $sLabel of $focalName"
+            }
+            return gpTitle to "$gpLabel of $focalName"
         }
 
         // 6. Grandchildren (2nd Degree Descendant — combines with Half-Sibling for pedigree collapse e.g. Pedro -> Miguel!)
@@ -513,7 +568,6 @@ object KinshipTitleHelper {
             val childKids = childrenOf[childId] ?: emptySet()
             childKids.contains(target.id)
         }
-        val sibCategory = classifySibling(target, focal, byId)
         if (isGrandchild) {
             val gcTitle = if (isMale) "GRANDSON" else if (isFemale) "GRANDDAUGHTER" else "GRANDCHILD"
             val gcLabel = if (isMale) "Grandson" else if (isFemale) "Granddaughter" else "Grandchild"
@@ -630,6 +684,23 @@ object KinshipTitleHelper {
             addAll(paternalSiblingIds)
             addAll(maternalSiblingIds)
         }
+        val focalSiblingIds = mutableSetOf<String>()
+        focal.effectiveBiologicalFatherId()?.let { focalSiblingIds.addAll(bioChildrenOf(it)) }
+        focal.effectiveBiologicalMotherId()?.let { focalSiblingIds.addAll(bioChildrenOf(it)) }
+        focalSiblingIds.remove(focal.id)
+        val isNephewOrNiece = focalSiblingIds.any { sibId ->
+            bioChildrenOf(sibId).contains(target.id)
+        }
+        val isBioPaternalCousin = paternalSiblingIds.any { auntUncleId ->
+            bioChildrenOf(auntUncleId).contains(target.id)
+        }
+        val isBioMaternalCousin = maternalSiblingIds.any { auntUncleId ->
+            bioChildrenOf(auntUncleId).contains(target.id)
+        }
+        val isBioCousin = isBioPaternalCousin || isBioMaternalCousin || parentSiblingIds.any { auntUncleId ->
+            bioChildrenOf(auntUncleId).contains(target.id)
+        }
+
         if (parentSiblingIds.contains(target.id)) {
             val isHalfUncleAunt = listOfNotNull(bioFocalFather, bioFocalMother).any { parent ->
                 classifySibling(target, parent, byId) == SiblingCategory.HALF_SIBLING
@@ -638,6 +709,11 @@ object KinshipTitleHelper {
             }
             val baseTitle = if (isMale) "UNCLE" else if (isFemale) "AUNT" else "AUNT/UNCLE"
             val baseLabel = if (isMale) "Uncle" else if (isFemale) "Aunt" else "Aunt/Uncle"
+            if (isNephewOrNiece) {
+                val nibTitle = if (isMale) "NEPHEW" else if (isFemale) "NIECE" else "NEPHEW/NIECE"
+                val nibLabel = if (isMale) "Nephew" else if (isFemale) "Niece" else "Nephew/Niece"
+                return "$baseTitle · $nibTitle" to "$baseLabel & $nibLabel of $focalName"
+            }
             if (stepAffinityRole != null) {
                 val prefT = if (isHalfUncleAunt) "HALF-$baseTitle" else baseTitle
                 val prefL = if (isHalfUncleAunt) "Half-$baseLabel" else baseLabel
@@ -656,18 +732,13 @@ object KinshipTitleHelper {
         if (grandparentSiblingIds.contains(target.id)) {
             val title = if (isMale) "GREAT-UNCLE" else if (isFemale) "GREAT-AUNT" else "GREAT-AUNT/UNCLE"
             val label = if (isMale) "Great-Uncle" else if (isFemale) "Great-Aunt" else "Great-Aunt/Uncle"
+            if (isBioCousin) {
+                return "$title · 1ST COUSIN" to "$label & First Cousin of $focalName"
+            }
             return title to "$label of $focalName"
         }
 
         // 12. Nieces & Nephews (3rd Degree Collateral: Biological Sibling's Biological Children)
-        val focalSiblingIds = mutableSetOf<String>()
-        focal.effectiveBiologicalFatherId()?.let { focalSiblingIds.addAll(bioChildrenOf(it)) }
-        focal.effectiveBiologicalMotherId()?.let { focalSiblingIds.addAll(bioChildrenOf(it)) }
-        focalSiblingIds.remove(focal.id)
-
-        val isNephewOrNiece = focalSiblingIds.any { sibId ->
-            bioChildrenOf(sibId).contains(target.id)
-        }
         if (isNephewOrNiece) {
             val isHalfNibling = focalSiblingIds.any { sibId ->
                 bioChildrenOf(sibId).contains(target.id) &&
@@ -696,19 +767,13 @@ object KinshipTitleHelper {
         if (isGrandnephewOrGrandniece) {
             val title = if (isMale) "GRANDNEPHEW" else if (isFemale) "GRANDNIECE" else "GRANDNEPHEW/NIECE"
             val label = if (isMale) "Grandnephew" else if (isFemale) "Grandniece" else "Grandnephew/Grandniece"
+            if (isBioCousin) {
+                return "1ST COUSIN · $title" to "First Cousin & $label of $focalName"
+            }
             return title to "$label of $focalName"
         }
 
         // 13. First Cousins (4th Degree Collateral: Biological Aunt/Uncle's Biological Children)
-        val isBioPaternalCousin = paternalSiblingIds.any { auntUncleId ->
-            bioChildrenOf(auntUncleId).contains(target.id)
-        }
-        val isBioMaternalCousin = maternalSiblingIds.any { auntUncleId ->
-            bioChildrenOf(auntUncleId).contains(target.id)
-        }
-        val isBioCousin = isBioPaternalCousin || isBioMaternalCousin || parentSiblingIds.any { auntUncleId ->
-            bioChildrenOf(auntUncleId).contains(target.id)
-        }
         if (isBioCousin) {
             val targetFather = target.effectiveBiologicalFatherId()?.let { byId[it] }
             val targetMother = target.effectiveBiologicalMotherId()?.let { byId[it] }

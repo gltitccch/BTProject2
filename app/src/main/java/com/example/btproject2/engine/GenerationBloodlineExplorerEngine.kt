@@ -29,10 +29,10 @@ import java.util.Locale
  */
 object GenerationBloodlineExplorerEngine {
 
-    const val SPOUSE_SPACING_DP = 96f
-    const val SIBLING_SPACING_DP = 148f
-    const val MIN_UNIT_GAP_DP = 136f
-    const val ROW_PITCH_Y_DP = 206f
+    const val SPOUSE_SPACING_DP = 110f
+    const val SIBLING_SPACING_DP = 186f
+    const val MIN_UNIT_GAP_DP = 172f
+    const val ROW_PITCH_Y_DP = 192f
     const val TOP_Y_DP = 96f
 
     enum class TraceDirection(val label: String, val arrowLabel: String) {
@@ -684,7 +684,7 @@ object GenerationBloodlineExplorerEngine {
         val posY = HashMap<String, Float>()
         val rowRankById = HashMap<String, Int>(visibleIds.size)
         val maxRowCount = visibleTreeGens.maxOfOrNull { rowsByGen[it]?.size ?: 1 } ?: 1
-        val worldW = maxOf(480f, maxRowCount * 116f + 120f)
+        val worldW = maxOf(560f, maxRowCount * 186f + 220f)
 
         visibleTreeGens.forEachIndexed { rowIdx, g ->
             val y = TOP_Y_DP + rowIdx * ROW_PITCH_Y_DP

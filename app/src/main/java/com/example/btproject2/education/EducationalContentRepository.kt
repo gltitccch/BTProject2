@@ -192,11 +192,11 @@ object EducationalContentRepository {
             QuickAssistContext.TRACE -> QuickAssistPayload(
                 context = context,
                 title = "Bloodline Trace Guide",
-                subtitle = "Check a Pair, One to Everyone & plain-English marriage rules",
+                subtitle = "Choose a member, trace 2nd–4th Gen & inspect overlapping paths",
                 proTips = listOf(
-                    "Check a Pair: Pick any two specific relatives to see their exact relationship, shared ancestor, shared blood %, and marriage rules.",
-                    "One to Everyone: Pick just one person to instantly see how they are related to everyone else in your whole family tree.",
-                    "Swap & Summary: Tap the middle swap button to reverse direction, or tap the result card to open the full written summary."
+                    "Choose a Family Member & Generation: Pick any starting relative, select 2nd Gen, 3rd Gen, or 4th Gen, and tap Trace Bloodline to watch their biological paths light up.",
+                    "Focus Any Relative: Tap Choose in the Focus bar (or tap any highlighted circle) to isolate the exact shared ancestor route and blood percentage to one relative.",
+                    "How Connected, Tree & Report: Tap How Connected for a plain-English step breakdown, Tree to jump to the main canvas, or Report to open a printable summary."
                 ),
                 legalGuardrails = listOf(
                     "Philippine Family Code Rules: Marriages between direct parents/children, siblings, and relatives within 4 steps (including first cousins) are restricted by law."
@@ -584,21 +584,22 @@ object EducationalContentRepository {
 
             KinAcademyModule(
                 id = 3,
-                title = "Bloodline Tracer, Generations & Degree Math",
+                title = "Trace Bloodline, Generations & Degree Math",
                 category = "Bloodline & Law",
-                tagline = "Check a Pair, One-to-Everyone radar, shared blood %, civil steps & PDF certificates",
+                tagline = "Generation Bloodline Explorer (2nd–4th Gen), Focus path isolation, shared blood % & Reports",
                 iconEmoji = "🩸",
-                summary = "Pick any two relatives to instantly discover their closest shared ancestor, exact blood percentage, civil degree steps under Philippine law, in-law or adoptive relationship, and printable relationship report.",
+                summary = "Pick any relative and trace their biological bloodline across 2nd, 3rd, and 4th generations on an animated canvas—discovering shared ancestors, exact blood percentages, overlapping pedigree-collapse roles, and printable reports.",
                 detailedSections = listOf(
                     ModuleSection(
-                        heading = "Check a Pair vs. One-to-Everyone",
+                        heading = "Using the Trace Bloodline Generation Explorer",
                         paragraphs = listOf(
-                            "The TRACE screen offers two fast modes so you can answer both specific questions ('How am I related to Miguel?') and big-picture questions ('Who are all my 1st cousins?'):"
+                            "Tap the center TRACE tab to visually map a family member's biological bloodline step by step:"
                         ),
                         bulletPoints = listOf(
-                            "Check a Pair: Pick Person A and Person B by searching name, surname, or birth year. KinTrace finds their closest shared ancestor and traces the exact step-by-step ladder.",
-                            "One-to-Everyone: Pick one person to view everyone in the tree grouped by closeness — direct line, siblings, aunts/uncles, cousins, in-laws, and adoptive family.",
-                            "In-Law & Blended Detection: Even when two people share 0% blood, KinTrace identifies exact ties like Husband/Wife, Bayaw/Hipag (brother/sister-in-law), Biyenan/Manugang, Balae, Bilas, and Co-Parent."
+                            "1. Choose a Family Member: Pick anyone in your tree as the starting anchor.",
+                            "2. Pick Generation Depth (2nd, 3rd, or 4th Gen): Choose how many generations to trace (downward for founders or upward for younger generations), then tap Trace Bloodline.",
+                            "3. Watch & Replay the Animated Wave: Use Replay, 0.5x / 1x / 2x speed, or Skip to watch biological connections flow from generation to generation.",
+                            "4. Focus a Single Relative: Tap Choose in the Focus bar (or tap any highlighted circle) to isolate the exact shared ancestor path to one person."
                         )
                     ),
                     ModuleSection(
@@ -613,13 +614,13 @@ object EducationalContentRepository {
                             "4 Steps (12.5% blood): First Cousins (Pinsan Buo — 2 steps up to grandparents + 2 steps down).",
                             "5 Steps (6.25% blood): First Cousin Once Removed.",
                             "6 Steps (3.125% blood): Second Cousins (Pinsan Makalawa — 3 steps up + 3 steps down).",
-                            "Pedigree Collapse Boost: If two relatives share blood through more than one ancestor path, KinTrace adds both paths automatically and flags the overlap."
+                            "Pedigree Collapse Dual Roles: If two relatives share blood through more than one ancestor path (for example, Grandfather · Half-Brother or Daughter · Great-Granddaughter), KinTrace adds both paths automatically and shows both roles together."
                         )
                     ),
                     ModuleSection(
-                        heading = "Highlight on Tree & Official PDF Certificate",
+                        heading = "How Connected, Main Tree & Official PDF Report",
                         paragraphs = listOf(
-                            "After tracing any pair, tap 'Highlight on Tree' to jump straight to the Interactive Tree with their exact path lit up, or tap 'View Full Report' to export a clean PDF Relationship Certificate showing the path ladder, shared blood percentage, and legal standing."
+                            "From the Trace Bloodline canvas, tap 'How Connected' to read the plain-English step-by-step explanation and Philippine marriage standing, tap 'Tree' to jump back to the full Interactive Tree, or tap 'Report' to open and export a printable Relationship Report."
                         )
                     )
                 ),

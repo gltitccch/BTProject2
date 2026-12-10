@@ -1693,4 +1693,137 @@ class CrossGenInLawDirectionDTest {
         assertZeroCardOverlaps(santosOnlyOpen)
         assertRouterZeroOverlapInvariants(santosOnlyOpen, cremenLeakTree)
     }
+
+    @Test
+    fun scenario14_mergedClanInLawSantosDirectionD_noStrandedGrace_freeOuterWingNozel_andZeroCrossing() {
+        fun p(
+            id: String,
+            firstName: String,
+            gender: String,
+            birthDate: String,
+            fatherId: String? = null,
+            motherId: String? = null,
+            spouseId: String? = null,
+            consang: Boolean = false
+        ): Person = Person(
+            id = id,
+            firstName = firstName,
+            lastName = if (id.startsWith("c_")) "Cremen" else "Santos",
+            gender = gender,
+            birthDate = birthDate,
+            fatherId = fatherId,
+            motherId = motherId,
+            spouseId = spouseId,
+            isVerifiedConsanguineousBirth = consang
+        )
+        // Exact mirror of user's live Cremen (Primary) + Santos (Connected In-Law Clan) Merged Space:
+        // Leon Cremen ♥ Carmella Santos bridges Cremen (left) and Santos (right).
+        // Inside Santos: Juan ♥ Maria -> Carmella, Roberto, Pedro, Tomas (· Lorna -> Carlo, Renzo, Paolo), Luna (══ Tomas -> Darius).
+        // Carlo ♥ Grace (Gen 3), AND Juan + Grace -> Nozel (0%-blood Non-Marital Art. 38).
+        val ramon = p("c_ramon", "Ramon", "Male", "1955", spouseId = "c_lilia")
+        val lilia = p("c_lilia", "Lilia", "Female", "1957", spouseId = "c_ramon")
+        val leon = p("c_leon", "Leon", "Male", "1982", fatherId = "c_ramon", motherId = "c_lilia", spouseId = "s_carmella")
+
+        val juan = p("s_juan", "Juan", "Male", "1952", spouseId = "s_maria")
+        val maria = p("s_maria", "Maria", "Female", "1954", spouseId = "s_juan")
+        val carmella = p("s_carmella", "Carmella", "Female", "1983", fatherId = "s_juan", motherId = "s_maria", spouseId = "c_leon")
+        val roberto = p("s_roberto", "Roberto", "Male", "1975", fatherId = "s_juan", motherId = "s_maria")
+        val pedro = p("s_pedro", "Pedro", "Male", "1977", fatherId = "s_juan", motherId = "s_maria")
+        val tomas = p("s_tomas", "Tomas", "Male", "1979", fatherId = "s_juan", motherId = "s_maria")
+        val lorna = p("s_lorna", "Lorna", "Female", "1980")
+        val luna = p("s_luna", "Luna", "Female", "1981", fatherId = "s_juan", motherId = "s_maria")
+        val carlo = p("s_carlo", "Carlo", "Male", "2000", fatherId = "s_tomas", motherId = "s_lorna", spouseId = "s_grace")
+        val renzo = p("s_renzo", "Renzo", "Male", "2002", fatherId = "s_tomas", motherId = "s_lorna")
+        val paolo = p("s_paolo", "Paolo", "Male", "2004", fatherId = "s_tomas", motherId = "s_lorna")
+        val darius = p("s_darius", "Darius", "Male", "2005", fatherId = "s_tomas", motherId = "s_luna", consang = true)
+        val grace = p("s_grace", "Grace", "Female", "1998", spouseId = "s_carlo")
+        val nozel = p("s_nozel", "Nozel", "Male", "2024", fatherId = "s_juan", motherId = "s_grace", consang = true)
+        val louiss = p("b_louiss", "Louiss", "Male", "2006", fatherId = "c_leon", motherId = "s_carmella")
+
+        val persons = listOf(
+            ramon, lilia, leon,
+            juan, maria, carmella, roberto, pedro, tomas, lorna, luna,
+            carlo, renzo, paolo, darius, grace, nozel, louiss
+        )
+        val bridgeIds = setOf("c_leon", "s_carmella")
+
+        // 1. Folded Santos (only Cremen visible; focal = ramon so Cremen is Primary and Santos is the Connected In-Law Clan!)
+        val foldedLayout = TreeGridLayoutEngine.computeLayout(
+            persons = persons,
+            unfoldedClanKeys = emptySet(),
+            foldedUnionIds = emptySet(),
+            autoCollapseUnclaimedInLaws = true,
+            paginateUnfoldedClans = true,
+            focalPersonId = ramon.id,
+            foldedHomeClanKeys = emptySet(),
+            enableMergedClanFolding = true,
+            mergedBridgePersonIds = bridgeIds,
+            showHomeClanBoxWhenOpen = true
+        )
+        assertFalse("Grace must NOT leak out while Santos is folded", foldedLayout.nodeByPersonId.containsKey("s_grace"))
+        val santosClanKey = foldedLayout.nodeByPersonId["s_carmella"]?.clanPill?.clanKey
+            ?: error("Carmella must carry the Santos clan unfold pill")
+
+        // 2. Full-Expanded Santos inside Merged Space ->
+        //    (a) Grace is promoted cleanly beside Juan (unmarriedCoParentUnion with single solid red line, NOT Pedigree Collapse!)
+        //    (b) ZERO same-row duplicate Linked Reference card of Grace beside Juan; ONLY 1 Linked Ref of Grace beside Carlo!
+        //    (c) Free-Outer-Wing orientation: [Maria ♥ Juan] --red-- [Grace] puts Nozel strictly RIGHT of Luna (0 crossings with Juan ♥ Maria!)
+        //    (d) Grace and Nozel stay strictly inside the Santos rectangular clan box!
+        val fullOpen = TreeGridLayoutEngine.computeLayout(
+            persons = persons,
+            unfoldedClanKeys = setOf(santosClanKey),
+            foldedUnionIds = emptySet(),
+            autoCollapseUnclaimedInLaws = true,
+            paginateUnfoldedClans = true,
+            focalPersonId = ramon.id,
+            foldedHomeClanKeys = emptySet(),
+            fullExpandedClanKeys = setOf(santosClanKey),
+            enableMergedClanFolding = true,
+            mergedBridgePersonIds = bridgeIds,
+            showHomeClanBoxWhenOpen = true
+        )
+
+        val juanGraceUnion = fullOpen.unmarriedCoParentUnions.firstOrNull {
+            setOf(it.fatherId, it.motherId) == setOf("s_juan", "s_grace")
+        }
+        assertNotNull("Grace MUST be promoted directly beside Juan inside the Santos in-law clan", juanGraceUnion)
+        assertTrue("Juan + Grace -> Nozel must be flagged prohibited Art. 38", juanGraceUnion!!.isProhibitedConsanguineous)
+        assertFalse("0%-blood Juan + Grace -> Nozel must NOT be Pedigree Collapse (single red line!)", juanGraceUnion.isPedigreeCollapse)
+
+        val graceRefs = fullOpen.linkedReferenceNodes.filter { it.originPersonId == "s_grace" }
+        assertEquals("Grace must have EXACTLY 1 Linked Reference card (beside Carlo in Gen 3 — zero same-row clone beside Juan!)", 1, graceRefs.size)
+        assertEquals("s_carlo", graceRefs.single().anchorParentId)
+
+        val mariaCol = fullOpen.nodeByPersonId["s_maria"]!!.colSlot
+        val juanCol = fullOpen.nodeByPersonId["s_juan"]!!.colSlot
+        val graceCol = fullOpen.nodeByPersonId["s_grace"]!!.colSlot
+        val lunaCol = fullOpen.nodeByPersonId["s_luna"]!!.colSlot
+        val nozelCol = fullOpen.nodeByPersonId["s_nozel"]!!.colSlot
+
+        assertTrue(
+            "Free-outer-wing flip must orient [Maria ($mariaCol) ♥ Juan ($juanCol) —red— Grace ($graceCol)] away from Carmella's left bridge!",
+            mariaCol < juanCol && juanCol < graceCol
+        )
+        assertTrue(
+            "Nozel ($nozelCol) must sit strictly RIGHT of Luna ($lunaCol) — outside Juan ♥ Maria's biological sibling bar (zero crossing!)",
+            nozelCol > lunaCol + 0.9f
+        )
+
+        val santosBox = fullOpen.clanBoxes.first { it.attachSide == TreeGridLayoutEngine.WingSide.RIGHT }
+        assertTrue("Grace ($graceCol) must stay inside Santos box [${santosBox.minColSlot}..${santosBox.maxColSlot}]", graceCol in santosBox.minColSlot..santosBox.maxColSlot)
+        assertTrue("Nozel ($nozelCol) must stay inside Santos box [${santosBox.minColSlot}..${santosBox.maxColSlot}]", nozelCol in santosBox.minColSlot..santosBox.maxColSlot)
+
+        // Verify Luna ══ Tomas -> Darius stays true Pedigree Collapse (double red lines!)
+        val tomasLunaRef = fullOpen.linkedReferenceNodes.firstOrNull {
+            setOf(it.originPersonId, it.anchorParentId) == setOf("s_tomas", "s_luna")
+        }
+        val dariusConsang = fullOpen.consanguineousUnions.firstOrNull { it.childId == "s_darius" }
+        assertTrue(
+            "Blood siblings Luna ══ Tomas -> Darius MUST keep isPedigreeCollapse = true (double red lines!)",
+            (tomasLunaRef != null && tomasLunaRef.isPedigreeCollapse) || (dariusConsang != null && dariusConsang.isPedigreeCollapse)
+        )
+
+        assertZeroCardOverlaps(fullOpen)
+        assertRouterZeroOverlapInvariants(fullOpen, persons)
+    }
 }
