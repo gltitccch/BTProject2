@@ -368,7 +368,7 @@ object TreeLegendBottomSheetHelper {
             ),
             LegendItem(
                 SwatchKind.AFFINITY_SINGLE_RED_ALERT,
-                "Single Red Line (─) + [ ! ] · Non-Marital (Art. 38)",
+                "Single Red Line (─) + [ ! ] · Non-Marital",
                 "0% biological blood, born out of wedlock where marriage is barred by law (in-law, step, or adoptive ties).",
                 tone = TitleTone.RED,
                 isUpdated = true

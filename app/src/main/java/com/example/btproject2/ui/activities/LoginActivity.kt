@@ -153,6 +153,14 @@ class LoginActivity : AppCompatActivity() {
 
             authHelper.login(email, password,
                 onSuccess = { user ->
+                    if (!email.equals("admin@kintrace.ph", ignoreCase = true)) {
+                        firestoreHelper.logUserPlatformTrail(
+                            actionType = "USER_SIGN_IN",
+                            category = "ACCOUNTS",
+                            details = "User {user} signed in to KinTrace.",
+                            actorEmail = email
+                        )
+                    }
                     HomeActivity.resetThemeSessionFlags()
                     com.example.btproject2.utils.TreePreferences.clear(this)
                     com.example.btproject2.firebase.FirestoreHelper.clearCache()

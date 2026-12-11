@@ -993,7 +993,7 @@ object FamilyLinkValidator {
         val fName = "${father.firstName} ${father.lastName}".trim().ifEmpty { "Selected Father" }
         val mName = "${mother.firstName} ${mother.lastName}".trim().ifEmpty { "Selected Mother" }
         val cleanSummary = relationshipSummary.trim().ifEmpty { "close family relatives" }
-        val tagName = if (isBloodRelated) "PEDIGREE COLLAPSE" else "NON-MARITAL · ART. 38"
+        val tagName = if (isBloodRelated) "PEDIGREE COLLAPSE" else "NON-MARITAL"
         return "$fName and $mName are already recorded as close relatives ($cleanSummary).\n\n" +
             "Legally Unacceptable Union: Under Articles 37 & 38 of the Family Code of the Philippines, marriage between them is strictly prohibited and will NOT be created.\n\n" +
             "Real-World Family Tree Accuracy: If a real biological child was born from this union, KinTrace still allows you to record the child so ancestry and bloodline percentages remain true.\n\n" +
@@ -1165,7 +1165,7 @@ object FamilyLinkValidator {
             return "PEDIGREE COLLAPSE"
         }
         return if (isActivelyProhibitedBirth(child, personMap, snapshot)) {
-            "NON-MARITAL · ART. 38"
+            "NON-MARITAL"
         } else {
             null
         }

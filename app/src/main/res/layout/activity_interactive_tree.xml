@@ -297,6 +297,16 @@
             android:textColor="@color/mint_text" />
     </LinearLayout>
 
+    <!-- Always-Visible Legend Bar (Direction A + B Hybrid: zero click needed, collapsible via "−") -->
+    <com.example.btproject2.ui.views.AlwaysVisibleLegendBarView
+        android:id="@+id/alwaysVisibleTreeLegendBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="2dp" />
+
     <!-- Full-Height Tree Canvas with Floating Zero-Redundancy Controls -->
     <FrameLayout
         android:layout_width="match_parent"

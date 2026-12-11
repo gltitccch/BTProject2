@@ -21,7 +21,7 @@ import org.junit.Test
  *    - Uncle + Niece (Ramon + Bea -> Mia, 62.5% — verifies zero accidental ♥ heart & true G2/G3/G4 rows!)
  *    - Aunt + Nephew (Tessa + Miguel -> Noah, 62.5%)
  *    - Full Siblings (Ken + Maya -> Eli, 75% — verifies zero ♥ heart & horizontal NSGC double bar!)
- * 2. Scientific Badge Honesty: 0%-blood Art. 38 affinity (Step-Parent + Step-Child) -> "NON-MARITAL · ART. 38" (not Pedigree Collapse).
+ * 2. Scientific Badge Honesty: 0%-blood Art. 38 affinity (Step-Parent + Step-Child) -> "NON-MARITAL" (not Pedigree Collapse).
  * 3. Broken Links Integrity: Deleted parents, self-links, duplicate Father=Mother, deleted spouse -> surfaced cleanly with zero crashes.
  */
 class PedigreeCollapseAndBrokenLinksTest {
@@ -259,7 +259,7 @@ class PedigreeCollapseAndBrokenLinksTest {
         val map = listOf(dad, bioMom, stepMom, son, baby).associateBy { it.id }
 
         assertFalse(FamilyLinkValidator.isPedigreeCollapseBirth(baby, map))
-        assertEquals("NON-MARITAL · ART. 38", FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(baby, map))
+        assertEquals("NON-MARITAL", FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(baby, map))
     }
 
     @Test
@@ -285,7 +285,7 @@ class PedigreeCollapseAndBrokenLinksTest {
         // 2. Dynamic prohibited detection -> UNMARRIED · PROHIBITED, isPedigreeCollapse = false (single solid red line, NEVER double ══ rails!)
         assertTrue(FamilyLinkValidator.isActivelyProhibitedBirth(nozel, map))
         assertFalse("0%-blood affinity union must NOT be flagged genetic Pedigree Collapse", FamilyLinkValidator.isPedigreeCollapseBirth(nozel, map))
-        assertEquals("NON-MARITAL · ART. 38", FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(nozel, map))
+        assertEquals("NON-MARITAL", FamilyLinkValidator.resolveProhibitedBirthBadgeLabel(nozel, map))
 
         val traceState = GenerationBloodlineExplorerEngine.buildState(
             persons = family,
@@ -297,7 +297,7 @@ class PedigreeCollapseAndBrokenLinksTest {
         val nozelUnion = traceState.consanguineousUnions.firstOrNull { it.childId == "nozel" }
         assertNotNull(nozelUnion)
         assertFalse("0%-blood Art. 38(3) union must render a SINGLE red line (isPedigreeCollapse = false), never double ══ rails", nozelUnion!!.isPedigreeCollapse)
-        assertEquals("NON-MARITAL · ART. 38", nozelUnion.badgeLabel)
+        assertEquals("NON-MARITAL", nozelUnion.badgeLabel)
 
         // 3. Unlinking Carlo & Grace clears the Art. 38(3) bar cleanly
         val unlinkedMap = listOf(juan, maria, tomas, carlo.copy(spouseId = null), grace.copy(spouseId = null), nozel).associateBy { it.id }

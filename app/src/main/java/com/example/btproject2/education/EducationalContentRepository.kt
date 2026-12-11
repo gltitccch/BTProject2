@@ -553,7 +553,7 @@ object EducationalContentRepository {
                             "Amber Line + [ ♥ ] Badge: Legally married couple (active marriage).",
                             "Dashed Gray Line + [ ✕ ] or [ ✦ ]: Former spouse (separated/annulled) or late spouse (widowed), tucked cleanly beside the person.",
                             "Dashed Gold Line + [ ADOPTIVE ]: Legal adoption under RA 11642. Relative adoptions show [ RELATIVE ADOPT ] and step-parent adoptions show [ STEP-ADOPTED ].",
-                            "Single Red Line + [ ! ] + [ NON-MARITAL · ART. 38 ]: Unmarried biological co-parents who are not allowed to marry under Philippine law (for example, in-laws or close relatives).",
+                            "Single Red Line + [ ! ] + [ NON-MARITAL ]: Unmarried biological co-parents who share 0% biological blood (for example, in-laws or step-relatives).",
                             "Double Red Line (══) + [ PEDIGREE COLLAPSE ]: Biological parents who share blood ancestry, meaning their child inherits shared blood through two overlapping paths.",
                             "Twin V-Fork (⋀): Twins branch from a shared V-shaped fork under their parents."
                         )
@@ -744,7 +744,7 @@ object EducationalContentRepository {
                 id = 7,
                 title = "Tree Health Check & Philippine Marriage Rules",
                 category = "Bloodline & Law",
-                tagline = "Articles 37 & 38, RA 11596 (18+), Pedigree Collapse vs. Non-Marital · Art. 38 & Safe Date Repair",
+                tagline = "Marriage Rules, RA 11596 (18+), Pedigree Collapse vs. Non-Marital & Safe Date Repair",
                 iconEmoji = "⚖️",
                 summary = "Understand every Philippine marriage rule built into KinTrace, why Red Lines appear on the tree, and how Tree Health Check helps you spot and safely repair date or link errors.",
                 detailedSections = listOf(
@@ -761,13 +761,13 @@ object EducationalContentRepository {
                         )
                     ),
                     ModuleSection(
-                        heading = "Pedigree Collapse (══) vs. Non-Marital · Art. 38 (─ !)",
+                        heading = "Pedigree Collapse (══) vs. Non-Marital (─ !)",
                         paragraphs = listOf(
                             "KinTrace draws two distinct red indicators so you never confuse shared blood with non-marital in-law relationships:"
                         ),
                         bulletPoints = listOf(
                             "Double Red Line (══) + [ PEDIGREE COLLAPSE ]: Appears ONLY when a child's biological parents share blood ancestry (for example, first cousins). Because both parents descend from the same ancestor, the child's tree collapses onto a shared root.",
-                            "Single Red Line (─) + [ ! ] + [ NON-MARITAL · ART. 38 ]: Appears when unmarried biological parents are NOT blood relatives, but are still barred from marrying under Art. 38 (for example, a father-in-law and daughter-in-law). The child is recorded honestly without falsely calling it pedigree collapse."
+                            "Single Red Line (─) + [ ! ] + [ NON-MARITAL ]: Appears when unmarried biological parents are NOT blood relatives, yet cannot legally marry (for example, a father-in-law and daughter-in-law). The child is recorded honestly without falsely calling it pedigree collapse."
                         )
                     ),
                     ModuleSection(

@@ -223,6 +223,19 @@ class FamilyRecordsActivity : AppCompatActivity() {
                 allMembers = allMembers.filter { it.id != deletedId }
                 syncCoordinator.allMembersList = allMembers
                 refreshArchiveDataAndViews()
+                val deletedName = result.data?.getStringExtra(
+                    com.example.btproject2.utils.MemberDeleteUndoHelper.EXTRA_DELETED_PERSON_NAME
+                ).orEmpty()
+                com.example.btproject2.utils.MemberDeleteUndoHelper.showUndoDeleteBar(
+                    activity = this,
+                    personId = deletedId,
+                    personName = deletedName,
+                    firestoreHelper = firestoreHelper,
+                    onRestored = {
+                        recentlyDeletedIds.remove(deletedId)
+                        loadMembers(showLoading = false)
+                    }
+                )
             } else {
                 loadMembers(showLoading = false)
             }
@@ -310,6 +323,14 @@ class FamilyRecordsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         loadTreeRoleAndPrivacy()
+        com.example.btproject2.utils.MemberDeleteUndoHelper.consumePendingUndoIfAny(
+            activity = this,
+            firestoreHelper = firestoreHelper,
+            onRestored = { restored ->
+                recentlyDeletedIds.remove(restored.id)
+                loadMembers(showLoading = false)
+            }
+        )
         KinTraceSpotlightManager.showTutorialIfNotSeen(
             this,
             KinTraceSpotlightManager.TutorialFeatureKey.FAMILY_RECORDS,
@@ -438,6 +459,26 @@ class FamilyRecordsActivity : AppCompatActivity() {
 
     private fun setupListeners() {
         findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
+        findViewById<View>(R.id.btnRecentlyDeletedMembers)?.setOnClickListener {
+            val caps = com.example.btproject2.utils.TreePrivacyPolicyEngine.capabilitiesFor(effectiveRole, treePrivacy)
+            if (!caps.canDeleteRelative) {
+                KinTraceAlert.warning(
+                    this,
+                    "Owner Permission Required",
+                    "Only Tree Owners and authorized Editors can restore deleted members."
+                )
+                return@setOnClickListener
+            }
+            com.example.btproject2.utils.MemberDeleteUndoHelper.showRecentlyDeletedMembersSheet(
+                activity = this,
+                treeId = treeId,
+                firestoreHelper = firestoreHelper,
+                onRestored = { restored ->
+                    recentlyDeletedIds.remove(restored.id)
+                    loadMembers(showLoading = false)
+                }
+            )
+        }
         findViewById<View>(R.id.btnQuickAssistRecords)?.setOnClickListener {
             KinTraceQuickAssistBottomSheet.show(this, EducationalContentRepository.QuickAssistContext.RECORDS)
         }
@@ -1387,8 +1428,8 @@ class FamilyRecordsActivity : AppCompatActivity() {
         }
         val fullName = "${person.firstName} ${person.lastName}".trim().ifEmpty { "this member" }
         KinTraceModalDialog.Builder(this)
-            .setTitle("Delete Member")
-            .setMessage("Are you sure you want to delete $fullName from the family tree? This action cannot be undone.")
+            .setTitle("⚠️ Delete Member")
+            .setMessage("Are you sure you want to delete $fullName from the family tree?\n\n⚠️ A 10-second Undo bar will appear immediately in case of an accidental delete, and you can also restore them anytime from Recently Deleted.")
             .setPositiveButton("Delete") { _, _ ->
                 val deletedId = person.id
                 recentlyDeletedIds.add(deletedId)
@@ -1429,7 +1470,16 @@ class FamilyRecordsActivity : AppCompatActivity() {
                             },
                             onFailure = {}
                         )
-                        KinTraceAlert.show(this, "$fullName deleted")
+                        com.example.btproject2.utils.MemberDeleteUndoHelper.showUndoDeleteBar(
+                            activity = this,
+                            personId = deletedId,
+                            personName = fullName,
+                            firestoreHelper = firestoreHelper,
+                            onRestored = {
+                                recentlyDeletedIds.remove(deletedId)
+                                loadMembers(showLoading = false)
+                            }
+                        )
                     },
                     onFailure = { err ->
                         KinTraceAlert.show(this, "Failed to delete: ${err.message}")

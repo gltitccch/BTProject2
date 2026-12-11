@@ -438,6 +438,9 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
         }
 
         // Canvas HUD: Camera Following toggle & Zoom controls
+        findViewById<com.example.btproject2.ui.views.AlwaysVisibleLegendBarView>(R.id.alwaysVisibleTraceLegendBar)?.onOpenFullLegend = {
+            com.example.btproject2.ui.dialogs.TreeLegendBottomSheetHelper.show(this)
+        }
         btnCamFollow.setOnClickListener {
             bloodlineCanvas.toggleCameraFollowing()
             syncCameraFollowHud(bloodlineCanvas.isCameraFollowing())

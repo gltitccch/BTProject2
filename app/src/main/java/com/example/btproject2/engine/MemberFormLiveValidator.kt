@@ -445,7 +445,7 @@ object MemberFormLiveValidator {
                     fallbackTitle = coCheck.errors.firstOrNull()?.title.orEmpty()
                 )
                 val isBloodRel = FamilyLinkValidator.areCoParentsBloodRelated(father, mother, virtualList)
-                val badgeTag = if (isBloodRel) "Pedigree Collapse" else "Non-Marital · Art. 38"
+                val badgeTag = if (isBloodRel) "Pedigree Collapse" else "Non-Marital"
                 issues[FIELD_MOTHER] = FieldValidationIssue(
                     fieldKey = FIELD_MOTHER,
                     stepIndex = 1,

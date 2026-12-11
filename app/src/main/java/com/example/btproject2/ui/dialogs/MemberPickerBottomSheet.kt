@@ -54,6 +54,10 @@ class MemberPickerBottomSheet : BottomSheetDialogFragment() {
     var eligibilityPartition: MemberLinkingEligibilityEngine.LinkEligibilityPartition? = null
     var allTreeMembers: List<Person> = emptyList()
     var draftSubjectPerson: Person? = null
+    /** When true, Quick-Create stages a local Draft Person without writing to Firestore until parent form saves. */
+    var deferPersistence: Boolean = false
+    /** Optional existing Draft Person to pre-fill when editing a staged Quick-Create parent/spouse inline. */
+    var initialDraftPerson: Person? = null
     var skipButtonLabel: String? = null
     var currentAssignedAdoptiveSummary: String? = null
     var onClearAllAdoptiveRequested: (() -> Unit)? = null
@@ -78,6 +82,8 @@ class MemberPickerBottomSheet : BottomSheetDialogFragment() {
 
     companion object {
         const val TAG = "MemberPickerBottomSheet"
+        const val DRAFT_ID_PREFIX = "draft_quick_"
+        fun isDraftPersonId(id: String?): Boolean = !id.isNullOrBlank() && id.startsWith(DRAFT_ID_PREFIX)
         private const val ARG_ROLE = "arg_role"
         private const val ARG_TREE_ID = "arg_tree_id"
         private const val ARG_SELECTED_ID = "arg_selected_id"
@@ -244,14 +250,44 @@ class MemberPickerBottomSheet : BottomSheetDialogFragment() {
             }
         }
         btnQuickCreate.text = "+ Create New $roleLabel"
-        val normalQuickSaveLabel = "Save & Link $roleLabel"
+        val normalQuickSaveLabel = if (deferPersistence) "Save Draft $roleLabel" else "Save & Link $roleLabel"
         btnQuickSave.text = normalQuickSaveLabel
         skipButtonLabel?.takeIf { it.isNotBlank() }?.let { btnSkip.text = it }
 
         flSegTrack?.visibility = if (hasPartition) View.VISIBLE else View.GONE
 
-        if (defaultLastName.isNotBlank() && roleKind == RoleKind.FATHER) {
-            etQuickLast.setText(defaultLastName)
+        // Auto-default spouse Quick-Create gender to opposite of draftSubjectPerson when known
+        if (roleKind == RoleKind.SPOUSE) {
+            val subjGender = draftSubjectPerson?.gender.orEmpty().trim()
+            if (subjGender.equals("Male", ignoreCase = true)) {
+                quickGender = "Female"
+            } else if (subjGender.equals("Female", ignoreCase = true)) {
+                quickGender = "Male"
+            }
+        }
+
+        // Pre-fill existing staged draft if user is editing a Draft inline
+        initialDraftPerson?.let { initDraft ->
+            if (initDraft.firstName.isNotBlank()) etQuickFirst.setText(initDraft.firstName)
+            if (initDraft.middleName.isNotBlank()) etQuickMiddle.setText(initDraft.middleName)
+            if (initDraft.lastName.isNotBlank()) etQuickLast.setText(initDraft.lastName)
+            if (initDraft.maidenName.isNotBlank()) etQuickMaiden.setText(initDraft.maidenName)
+            if (initDraft.birthDate.isNotBlank()) {
+                quickBirthRaw = initDraft.birthDate
+                etQuickBirth.setText(MemberFormUiHelper.formatDisplayDate(initDraft.birthDate))
+            }
+            if (initDraft.gender.isNotBlank() && roleKind == RoleKind.SPOUSE) {
+                quickGender = initDraft.gender
+            }
+            switchQuickLiving.isChecked = initDraft.isLiving
+            if (!initDraft.isLiving && initDraft.deathDate.isNotBlank()) {
+                quickDeathRaw = initDraft.deathDate
+                etQuickDeath.setText(MemberFormUiHelper.formatDisplayDate(initDraft.deathDate))
+            }
+        } ?: run {
+            if (defaultLastName.isNotBlank() && roleKind == RoleKind.FATHER) {
+                etQuickLast.setText(defaultLastName)
+            }
         }
 
         fun updateQuickGenderUi() {
@@ -421,12 +457,44 @@ class MemberPickerBottomSheet : BottomSheetDialogFragment() {
                 if (dateIssue != null) dateTargetView = etQuickDeath
             }
 
+            // Live role compatibility check (stops parent/spouse birthdate & gender conflicts immediately!)
+            var isGenderIssue = false
+            val subjectLive = draftSubjectPerson
+            if (dateIssue == null && subjectLive != null && (draftPerson.birthDate.isNotBlank() || roleKind == RoleKind.SPOUSE)) {
+                val roleResLive = when (roleKind) {
+                    RoleKind.FATHER -> FamilyLinkValidator.validateParentChild(draftPerson, subjectLive, "father", memberContext)
+                    RoleKind.MOTHER -> FamilyLinkValidator.validateParentChild(draftPerson, subjectLive, "mother", memberContext)
+                    RoleKind.ADOPTIVE_FATHER -> FamilyLinkValidator.validateAdoptiveParentSlot(draftPerson, subjectLive, "adoptive father", memberContext)
+                    RoleKind.ADOPTIVE_MOTHER -> FamilyLinkValidator.validateAdoptiveParentSlot(draftPerson, subjectLive, "adoptive mother", memberContext)
+                    RoleKind.SPOUSE -> FamilyLinkValidator.validateSpouse(subjectLive, draftPerson, memberContext)
+                }
+                if (!roleResLive.isValid) {
+                    val err = roleResLive.errors.first()
+                    val errTextLower = "${err.title} ${err.message}".lowercase()
+                    isGenderIssue = errTextLower.contains("gender") || errTextLower.contains("same-sex")
+                    dateIssue = MemberFormLiveValidator.FieldValidationIssue(
+                        fieldKey = if (isGenderIssue) "gender" else MemberFormLiveValidator.FIELD_BIRTH_DATE,
+                        stepIndex = 2,
+                        severity = MemberFormLiveValidator.GuardSeverity.BLOCKING,
+                        title = err.title,
+                        badge = "Blocked",
+                        message = err.message
+                    )
+                    dateTargetView = if (isGenderIssue) layoutQuickGender else etQuickBirth
+                }
+            }
+
             if (dateIssue != null) {
                 val isLivingFix = dateIssue.fixType == MemberFormLiveValidator.FixActionType.MARK_DECEASED
                 val isDeathClearFix = dateIssue.fixType == MemberFormLiveValidator.FixActionType.CLEAR_DEATH_DATE
+                if (isGenderIssue) {
+                    // Never flash red on the birthdate field when the error is a gender rule!
+                    LiveGuardMotionHelper.restoreFieldBackground(etQuickBirth)
+                    LiveGuardMotionHelper.restoreFieldBackground(etQuickDeath)
+                }
                 guardQuickDates?.showIssue(
                     issue = dateIssue,
-                    targetFieldView = dateTargetView,
+                    targetFieldView = if (isGenderIssue) null else dateTargetView,
                     forcePulse = enforceAll
                 ) {
                     when {
@@ -865,16 +933,22 @@ class MemberPickerBottomSheet : BottomSheetDialogFragment() {
                 }
                 if (!roleRes.isValid) {
                     val err = roleRes.errors.first()
+                    val errLower = "${err.title} ${err.message}".lowercase()
+                    val isGenderErr = errLower.contains("gender") || errLower.contains("same-sex")
+                    if (isGenderErr) {
+                        LiveGuardMotionHelper.restoreFieldBackground(etQuickBirth)
+                        LiveGuardMotionHelper.restoreFieldBackground(etQuickDeath)
+                    }
                     guardQuickDates?.showIssue(
                         issue = MemberFormLiveValidator.FieldValidationIssue(
-                            fieldKey = MemberFormLiveValidator.FIELD_BIRTH_DATE,
+                            fieldKey = if (isGenderErr) "gender" else MemberFormLiveValidator.FIELD_BIRTH_DATE,
                             stepIndex = 2,
                             severity = MemberFormLiveValidator.GuardSeverity.BLOCKING,
                             title = err.title,
                             badge = "Blocked",
                             message = err.message
                         ),
-                        targetFieldView = etQuickBirth,
+                        targetFieldView = if (isGenderErr) null else etQuickBirth,
                         forcePulse = true
                     )
                     return@setOnClickListener
@@ -882,6 +956,15 @@ class MemberPickerBottomSheet : BottomSheetDialogFragment() {
             }
 
             fun persistQuickCreatedPerson() {
+                if (deferPersistence) {
+                    val draftId = initialDraftPerson?.id?.takeIf { isDraftPersonId(it) }
+                        ?: "${DRAFT_ID_PREFIX}${java.util.UUID.randomUUID()}"
+                    val staged = newPerson.copy(id = draftId)
+                    KinTraceAlert.show(requireContext(), "${staged.standardDisplayName} staged as Draft (saves when you finish)")
+                    onQuickCreated?.invoke(staged)
+                    dismiss()
+                    return
+                }
                 isSavingQuick = true
                 btnQuickSave.isEnabled = false
                 btnQuickSave.text = "Saving..."

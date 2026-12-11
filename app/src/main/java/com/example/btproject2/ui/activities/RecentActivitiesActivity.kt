@@ -195,35 +195,28 @@ class RecentActivitiesActivity : AppCompatActivity() {
                     if (archivedRecord == null) {
                         com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
                             .setTitle("Archived Record Notice")
-                            .setMessage("${activity.description}\n\nDeleted member recovery is managed in the System Administrator Citadel.")
+                            .setMessage("${activity.description}\n\nThis archived backup is no longer available.")
                             .setPositiveButton("OK", null)
                             .show()
                     } else if (archivedRecord.isRestored) {
                         com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                            .setTitle("Member Restored")
-                            .setMessage("This family member has already been restored to the tree by the System Administrator!")
+                            .setTitle("Member Already Restored")
+                            .setMessage("This family member has already been restored back to your family tree.")
                             .setPositiveButton("Great", null)
-                            .show()
-                    } else if (archivedRecord.restorationRequested) {
-                        val requester = archivedRecord.requestedByName.ifBlank { archivedRecord.requestedBy.ifBlank { "a family member" } }
-                        com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                            .setTitle("Restoration Request Pending")
-                            .setMessage("A restoration request for this member was already submitted by $requester.\n\nThe System Administrator has been alerted and will review and restore this branch from the Citadel Command Hub.")
-                            .setPositiveButton("Understood", null)
                             .show()
                     } else {
                         val memberName = "${archivedRecord.person.firstName} ${archivedRecord.person.lastName}".trim().ifBlank { "this member" }
                         com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                            .setTitle("Request Member Restoration")
-                            .setMessage("${activity.description}\n\nWas $memberName deleted by mistake? You can ring the Citadel doorbell to ask the System Administrator to restore this member and reconnect their family lineage.")
-                            .setPositiveButton("📩 Request Restoration") { _, _ ->
-                                firestoreHelper.requestMemberRestoration(
+                            .setTitle("Restore Deleted Member")
+                            .setMessage("${activity.description}\n\nWas $memberName deleted by mistake? You can restore this member and reconnect their family links immediately.")
+                            .setPositiveButton("↩ Restore Member") { _, _ ->
+                                firestoreHelper.restoreArchivedMember(
                                     recordId = targetId,
                                     onSuccess = {
                                         runOnUiThread {
                                             com.example.btproject2.utils.KinTraceAlert.show(
                                                 this,
-                                                "Restoration request submitted! The System Administrator has been alerted."
+                                                "$memberName and their family links have been restored!"
                                             )
                                         }
                                     },
@@ -231,7 +224,7 @@ class RecentActivitiesActivity : AppCompatActivity() {
                                         runOnUiThread {
                                             com.example.btproject2.utils.KinTraceAlert.show(
                                                 this,
-                                                "Could not submit request: ${ex.message}"
+                                                "Could not restore member: ${ex.message}"
                                             )
                                         }
                                     }
@@ -245,8 +238,8 @@ class RecentActivitiesActivity : AppCompatActivity() {
             onFailure = {
                 runOnUiThread {
                     com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-                        .setTitle("Archived Record Notice")
-                        .setMessage("${activity.description}\n\nDeleted member recovery is managed in the System Administrator Citadel.")
+                        .setTitle("Restore Unavailable")
+                        .setMessage("${activity.description}\n\nCould not load the archived backup right now. Please try again.")
                         .setPositiveButton("OK", null)
                         .show()
                 }

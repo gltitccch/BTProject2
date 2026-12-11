@@ -1450,16 +1450,19 @@ class AddMemberActivity : AppCompatActivity() {
             treeId = treeId,
             selectedPersonId = selectedFather?.id,
             defaultLastName = etLastName.text?.toString()?.trim().orEmpty(),
-            startInQuickCreate = startInQuickCreate
+            startInQuickCreate = startInQuickCreate || MemberPickerBottomSheet.isDraftPersonId(selectedFather?.id)
         )
         sheet.eligibilityPartition = partition
         sheet.allTreeMembers = effectiveMembers
+        sheet.draftSubjectPerson = draftForEval
+        sheet.deferPersistence = true
+        sheet.initialDraftPerson = selectedFather?.takeIf { MemberPickerBottomSheet.isDraftPersonId(it.id) }
         sheet.candidates = maleMembers
         sheet.optionSubtitles = subs
         sheet.skipButtonLabel = if (selectedFather != null) "Clear Father" else "Skip / Add Later"
         sheet.onMemberPicked = { picked -> onFatherPicked(picked) }
         sheet.onQuickCreated = { created ->
-            allMembers = (allMembers + created).distinctBy { it.id.trim().lowercase() }
+            allMembers = (allMembers.filterNot { it.id == created.id } + created).distinctBy { it.id.trim().lowercase() }
             refreshQuotaBadge(treeId, allMembers.size)
             refreshCandidateLists()
             onFatherPicked(created)
@@ -1573,16 +1576,19 @@ class AddMemberActivity : AppCompatActivity() {
             roleKind = MemberPickerBottomSheet.RoleKind.MOTHER,
             treeId = treeId,
             selectedPersonId = selectedMother?.id,
-            startInQuickCreate = startInQuickCreate
+            startInQuickCreate = startInQuickCreate || MemberPickerBottomSheet.isDraftPersonId(selectedMother?.id)
         )
         sheet.eligibilityPartition = partition
         sheet.allTreeMembers = effectiveMembers
+        sheet.draftSubjectPerson = draftForEval
+        sheet.deferPersistence = true
+        sheet.initialDraftPerson = selectedMother?.takeIf { MemberPickerBottomSheet.isDraftPersonId(it.id) }
         sheet.candidates = femaleMembers
         sheet.optionSubtitles = subs
         sheet.skipButtonLabel = if (selectedMother != null) "Clear Mother" else "Skip / Add Later"
         sheet.onMemberPicked = { picked -> onMotherPicked(picked) }
         sheet.onQuickCreated = { created ->
-            allMembers = (allMembers + created).distinctBy { it.id.trim().lowercase() }
+            allMembers = (allMembers.filterNot { it.id == created.id } + created).distinctBy { it.id.trim().lowercase() }
             refreshQuotaBadge(treeId, allMembers.size)
             refreshCandidateLists()
             onMotherPicked(created)
@@ -1607,15 +1613,18 @@ class AddMemberActivity : AppCompatActivity() {
             treeId = treeId,
             selectedPersonId = selectedSpouse?.id,
             defaultSpouseGender = defaultOpposite,
-            startInQuickCreate = false
+            startInQuickCreate = MemberPickerBottomSheet.isDraftPersonId(selectedSpouse?.id)
         )
         sheet.eligibilityPartition = partition
         sheet.allTreeMembers = effectiveMembers
+        sheet.draftSubjectPerson = draftForEval
+        sheet.deferPersistence = true
+        sheet.initialDraftPerson = selectedSpouse?.takeIf { MemberPickerBottomSheet.isDraftPersonId(it.id) }
         sheet.candidates = eligibleSpouses
         sheet.skipButtonLabel = if (selectedSpouse != null) "Clear Spouse" else "Skip / Add Later"
         sheet.onMemberPicked = { picked -> onSpousePicked(picked) }
         sheet.onQuickCreated = { created ->
-            allMembers = (allMembers + created).distinctBy { it.id.trim().lowercase() }
+            allMembers = (allMembers.filterNot { it.id == created.id } + created).distinctBy { it.id.trim().lowercase() }
             refreshQuotaBadge(treeId, allMembers.size)
             refreshCandidateLists()
             onSpousePicked(created)
@@ -2660,8 +2669,22 @@ class AddMemberActivity : AppCompatActivity() {
             linkedChildren = confirmedChildrenForValidation,
             linkedChildSelections = selectionsToValidate
         )
+        val isBirthDateConflictText: (String) -> Boolean = { txt ->
+            val lower = txt.lowercase()
+            lower.contains("birth") || lower.contains("date") || lower.contains("age") ||
+                lower.contains("older") || lower.contains("younger") || lower.contains("year") ||
+                lower.contains("future") || lower.contains("timeline") || lower.contains("posthumous") ||
+                lower.contains("passing") || lower.contains("gap")
+        }
+        val jumpToEditBirthDate: () -> Unit = {
+            etBirthDate.requestFocus()
+            etBirthDate.parent?.requestChildFocus(etBirthDate, etBirthDate)
+            etBirthDate.post { etBirthDate.performClick() }
+        }
+
         if (!linkResult.isValid) {
             val firstError = linkResult.errors.first()
+            val fullMsg = linkResult.errors.joinToString("\n\n") { it.message }
             firestoreHelper.addNotification(
                 NotificationHelper.createValidationConflictNotification(
                     treeId = treeId,
@@ -2670,21 +2693,32 @@ class AddMemberActivity : AppCompatActivity() {
                     conflictDetails = "Genealogical Conflict: ${firstError.message}"
                 )
             )
-            KinTraceModalDialog.Builder(this)
+            val dlg = KinTraceModalDialog.Builder(this)
                 .setTitle(firstError.title)
-                .setMessage(linkResult.errors.joinToString("\n\n") { it.message })
-                .setPositiveButton("Understood", null)
-                .show()
+                .setMessage("$fullMsg\n\nAll other fields you entered are preserved—no erroneous record was added to the bloodline.")
+            if (isBirthDateConflictText("${firstError.title} $fullMsg")) {
+                dlg.setPositiveButton("✏️ Edit Birthdate") { _, _ -> jumpToEditBirthDate() }
+                    .setNegativeButton("Close", null)
+            } else {
+                dlg.setPositiveButton("Understood", null)
+            }
+            dlg.show()
             return
         }
 
         val localResult = validatePerson(tempPerson)
         if (!localResult.isValid) {
-            KinTraceModalDialog.Builder(this)
+            val fullLocalMsg = localResult.errors.joinToString("\n\n") { it.message }
+            val dlg = KinTraceModalDialog.Builder(this)
                 .setTitle("Cannot Save Member")
-                .setMessage(localResult.errors.joinToString("\n\n") { it.message })
-                .setPositiveButton("Understood", null)
-                .show()
+                .setMessage("$fullLocalMsg\n\nAll other fields you entered are preserved—no erroneous record was added to the bloodline.")
+            if (isBirthDateConflictText(fullLocalMsg)) {
+                dlg.setPositiveButton("✏️ Edit Birthdate") { _, _ -> jumpToEditBirthDate() }
+                    .setNegativeButton("Close", null)
+            } else {
+                dlg.setPositiveButton("Understood", null)
+            }
+            dlg.show()
             return
         }
 
@@ -2696,29 +2730,29 @@ class AddMemberActivity : AppCompatActivity() {
             }
 
         val combinedWarnings = (linkResult.warnings.map { it.message } + localResult.warnings.map { it.message }).distinct()
-        val hasPosthumous = linkResult.warnings.any { it.title.contains("Posthumous", ignoreCase = true) }
         val proceedWithWarningsAndSave: () -> Unit = {
             if (combinedWarnings.isNotEmpty()) {
                 val warningText = combinedWarnings.joinToString("\n") { "• $it" }
-                KinTraceModalDialog.Builder(this)
-                    .setTitle("Warnings Found")
-                    .setMessage("$warningText\n\nDo you still want to save?")
-                    .setPositiveButton("Save Anyway") { _, _ ->
-                        val conflictMsg = linkResult.warnings.firstOrNull()?.message
-                            ?: localResult.warnings.firstOrNull()?.message
-                            ?: "Biological relationship warning."
-                        firestoreHelper.addNotification(
-                            NotificationHelper.createValidationConflictNotification(
-                                treeId = treeId,
-                                userId = authHelper.getCurrentUserId().orEmpty(),
-                                memberName = tempPerson.standardDisplayName,
-                                conflictDetails = conflictMsg
-                            )
-                        )
-                        startSaveProcess(if (hasPosthumous) tempPerson.copy(hasTimelineConflict = true) else tempPerson)
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                // Hard-block erroneous birth-date / timeline / age-gap conflicts so no bad data enters the bloodline
+                val hasDateOrTimelineIssue = combinedWarnings.any { isBirthDateConflictText(it) } ||
+                    linkResult.warnings.any { isBirthDateConflictText("${it.title} ${it.message}") }
+                if (hasDateOrTimelineIssue) {
+                    KinTraceModalDialog.Builder(this)
+                        .setTitle("Birthdate / Timeline Error")
+                        .setMessage("$warningText\n\nErroneous date data cannot be created in the bloodline. All other fields you entered remain intact.")
+                        .setPositiveButton("✏️ Edit Birthdate") { _, _ -> jumpToEditBirthDate() }
+                        .setNegativeButton("Close", null)
+                        .show()
+                } else {
+                    KinTraceModalDialog.Builder(this)
+                        .setTitle("Review Notice")
+                        .setMessage("$warningText\n\nPlease fix this before saving, or confirm if this non-date notice is intentional.")
+                        .setPositiveButton("Confirm & Save") { _, _ ->
+                            startSaveProcess(tempPerson)
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
             } else {
                 startSaveProcess(tempPerson)
             }
@@ -2762,8 +2796,78 @@ class AddMemberActivity : AppCompatActivity() {
         savePerson(person, liveCount == 0)
     }
 
+    private fun commitStagedDraftRelativesThen(
+        person: Person,
+        onReady: (Person) -> Unit,
+        onError: (Exception) -> Unit
+    ) {
+        val draftIds = listOfNotNull(
+            person.fatherId,
+            person.motherId,
+            person.adoptiveFatherId,
+            person.adoptiveMotherId,
+            person.spouseId
+        ).filter { MemberPickerBottomSheet.isDraftPersonId(it) }.distinct()
+
+        if (draftIds.isEmpty()) {
+            onReady(person)
+            return
+        }
+
+        val draftQueue = draftIds.mapNotNull { dId -> allMembers.find { it.id == dId } }
+        if (draftQueue.isEmpty()) {
+            onReady(person)
+            return
+        }
+
+        val resolvedIdMap = mutableMapOf<String, String>()
+        fun persistNext(idx: Int) {
+            if (idx >= draftQueue.size) {
+                fun swapId(id: String?): String? = id?.let { resolvedIdMap[it] ?: it }
+                selectedFather = selectedFather?.let { f -> resolvedIdMap[f.id]?.let { f.copy(id = it) } ?: f }
+                selectedMother = selectedMother?.let { m -> resolvedIdMap[m.id]?.let { m.copy(id = it) } ?: m }
+                selectedAdoptiveFather = selectedAdoptiveFather?.let { af -> resolvedIdMap[af.id]?.let { af.copy(id = it) } ?: af }
+                selectedAdoptiveMother = selectedAdoptiveMother?.let { am -> resolvedIdMap[am.id]?.let { am.copy(id = it) } ?: am }
+                selectedSpouse = selectedSpouse?.let { s -> resolvedIdMap[s.id]?.let { s.copy(id = it) } ?: s }
+                val updatedPerson = person.copy(
+                    fatherId = swapId(person.fatherId),
+                    motherId = swapId(person.motherId),
+                    adoptiveFatherId = swapId(person.adoptiveFatherId),
+                    adoptiveMotherId = swapId(person.adoptiveMotherId),
+                    spouseId = swapId(person.spouseId)
+                )
+                onReady(updatedPerson)
+                return
+            }
+            val draft = draftQueue[idx]
+            firestoreHelper.addPerson(
+                draft.copy(id = ""),
+                onSuccess = { realId ->
+                    resolvedIdMap[draft.id] = realId
+                    allMembers = allMembers.map { if (it.id == draft.id) draft.copy(id = realId) else it }
+                    persistNext(idx + 1)
+                },
+                onFailure = { ex -> onError(ex) }
+            )
+        }
+        persistNext(0)
+    }
+
     private fun savePerson(person: Person, wasEmptyTree: Boolean) {
-        val cleanPerson = if (person.id == "__draft_new_member__") person.copy(id = "") else person
+        val cleanBase = if (person.id == "__draft_new_member__") person.copy(id = "") else person
+        commitStagedDraftRelativesThen(
+            person = cleanBase,
+            onReady = { resolvedPerson ->
+                savePersonInternal(resolvedPerson, wasEmptyTree)
+            },
+            onError = { err ->
+                setSavingState(false)
+                showMessage("Error", "Could not save linked relative draft: ${err.message}")
+            }
+        )
+    }
+
+    private fun savePersonInternal(cleanPerson: Person, wasEmptyTree: Boolean) {
         firestoreHelper.addPerson(
             cleanPerson,
             onSuccess = { savedId ->

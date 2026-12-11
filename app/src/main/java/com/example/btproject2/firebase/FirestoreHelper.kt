@@ -1579,6 +1579,11 @@ class FirestoreHelper {
                 }
                 touchTreeUpdatedAt(personWithId.treeId)
                 CentralTreeSynchronizer.getInstance().notifyMemberAdded(personWithId, sourceScreen = "AddMember")
+                logUserPlatformTrail(
+                    actionType = "MEMBER_ADDED",
+                    category = "NODES",
+                    details = "User {user} added 1 member record to a family tree."
+                )
                 reconcileTreeConsanguineousBirthFlags(personWithId.treeId, sourceScreen = "AddMember")
                 if (!personWithId.spouseId.isNullOrBlank()) {
                     updateSpouse(
@@ -3553,132 +3558,164 @@ class FirestoreHelper {
                 onFailure(err)
             }
         } else {
-            // Removing active spouse link cleanly while preserving OTHER real historical formerSpouseIds
+            // Removing active spouse link cleanly while preserving OTHER real historical formerSpouseIds.
+            // Query Firestore directly for any reverse-pointing spouseId so asymmetric links or cold caches
+            // can NEVER leave a dangling spouse pointer that snaps the removed spouse back on reload.
             val cachedCandidateExIds = allPersons.filter {
                 !com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, trimmedPersonId) &&
                 (com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, trimmedPersonId) ||
                  com.example.btproject2.engine.FamilyLinkValidator.isSameId(personA?.spouseId, it.id))
             }.map { it.id }.distinct()
 
-            db.runTransaction { tx ->
-                val snapA = tx.get(refA)
-                val liveA = if (snapA.exists()) documentToPerson(snapA) else null
-                if (liveA == null) {
-                    throw ConcurrentLinkConflictException("Someone else just removed this family member. Refresh your tree and try again.")
-                }
+            db.collection("persons")
+                .whereEqualTo("spouseId", trimmedPersonId)
+                .get()
+                .addOnCompleteListener { reverseTask ->
+                    val serverReverseIds = if (reverseTask.isSuccessful) {
+                        reverseTask.result?.documents.orEmpty()
+                            .map { it.id }
+                            .filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, trimmedPersonId) }
+                    } else emptyList()
+                    val allCandidateExIds = (cachedCandidateExIds + serverReverseIds).distinct()
 
-                val activeSpouseIdOfA = liveA.spouseId?.trim()?.takeIf {
-                    it.isNotEmpty() && !com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, trimmedPersonId)
-                }
-                val exIdsToFetch = linkedSetOf<String>()
-                exIdsToFetch.addAll(cachedCandidateExIds)
-                activeSpouseIdOfA?.let { exIdsToFetch.add(it) }
+                    db.runTransaction { tx ->
+                        val snapA = tx.get(refA)
+                        val liveA = if (snapA.exists()) documentToPerson(snapA) else null
+                        if (liveA == null) {
+                            throw ConcurrentLinkConflictException("Someone else just removed this family member. Refresh your tree and try again.")
+                        }
 
-                val liveExList = mutableListOf<Person>()
-                for (exId in exIdsToFetch) {
-                    val exSnap = tx.get(db.collection("persons").document(exId))
-                    if (exSnap.exists()) {
-                        documentToPerson(exSnap)?.let { liveExList.add(it) }
-                    }
-                }
+                        val activeSpouseIdOfA = liveA.spouseId?.trim()?.takeIf {
+                            it.isNotEmpty() && !com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, trimmedPersonId)
+                        }
+                        val exIdsToFetch = linkedSetOf<String>()
+                        exIdsToFetch.addAll(allCandidateExIds)
+                        activeSpouseIdOfA?.let { exIdsToFetch.add(it) }
+                        liveA.marriageRecords
+                            .filter { it.status.equals("Active", ignoreCase = true) && it.spouseId.isNotBlank() }
+                            .forEach { exIdsToFetch.add(it.spouseId.trim()) }
 
-                val maxExistingTs = maxOf(liveA.updatedAt, liveExList.maxOfOrNull { it.updatedAt } ?: 0L)
-                val now = maxOf(System.currentTimeMillis(), maxExistingTs + 1L)
+                        val liveExList = mutableListOf<Person>()
+                        for (exId in exIdsToFetch) {
+                            val exSnap = tx.get(db.collection("persons").document(exId))
+                            if (exSnap.exists()) {
+                                documentToPerson(exSnap)?.let { liveExList.add(it) }
+                            }
+                        }
 
-                // Clean ONLY the unlinked activeSpouseIdOfA from A's formerSpouseIds & marriageRecords,
-                // keeping any OTHER real historical late/former spouses 100% intact.
-                val cleanedFormerA = if (activeSpouseIdOfA != null) {
-                    liveA.formerSpouseIds.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, activeSpouseIdOfA) }
-                } else liveA.formerSpouseIds
-                val cleanedRecordsA = if (activeSpouseIdOfA != null) {
-                    liveA.marriageRecords.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, activeSpouseIdOfA) }
-                } else liveA.marriageRecords
-                val hasRemainingDeceasedFormerA = cleanedFormerA.any { fid ->
-                    allPersons.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, fid) }
-                        ?.let { !it.isLiving || it.deathDate.isNotBlank() } == true
-                }
-                val newStatusA = if (hasRemainingDeceasedFormerA) "Widowed" else "Single"
+                        val maxExistingTs = maxOf(liveA.updatedAt, liveExList.maxOfOrNull { it.updatedAt } ?: 0L)
+                        val now = maxOf(System.currentTimeMillis(), maxExistingTs + 1L)
 
-                tx.set(
-                    refA,
-                    mapOf(
-                        "spouseId" to null,
-                        "formerSpouseIds" to cleanedFormerA,
-                        "marriageRecords" to cleanedRecordsA,
-                        "maritalStatus" to newStatusA,
-                        "marriageDate" to "",
-                        "updatedAt" to now
-                    ),
-                    SetOptions.merge()
-                )
-                val updatedA = liveA.copy(
-                    spouseId = null,
-                    formerSpouseIds = cleanedFormerA,
-                    marriageRecords = cleanedRecordsA,
-                    maritalStatus = newStatusA,
-                    marriageDate = "",
-                    updatedAt = now
-                )
-                val txCacheUpdates = mutableListOf(updatedA)
+                        val unlinkedSpouseIds = linkedSetOf<String>().apply {
+                            activeSpouseIdOfA?.let { add(it) }
+                            liveExList.filter { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, trimmedPersonId) }
+                                .forEach { add(it.id) }
+                        }
 
-                for (ex in liveExList) {
-                    val isTargetActiveSpouse = activeSpouseIdOfA != null &&
-                        com.example.btproject2.engine.FamilyLinkValidator.isSameId(ex.id, activeSpouseIdOfA)
-                    val exIsDeceased = !ex.isLiving || ex.deathDate.isNotBlank()
-                    val isOtherHistoricalFormer = !isTargetActiveSpouse && (
-                        exIsDeceased ||
-                        cleanedFormerA.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, ex.id) }
-                    )
-                    val pointsToA = com.example.btproject2.engine.FamilyLinkValidator.isSameId(ex.spouseId, trimmedPersonId)
-                    if (isTargetActiveSpouse || (!isOtherHistoricalFormer && pointsToA)) {
-                        val cleanedFormerEx = ex.formerSpouseIds.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, trimmedPersonId) }
-                        val cleanedRecordsEx = ex.marriageRecords.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, trimmedPersonId) }
-                        val hasRemainingDeceasedFormerEx = cleanedFormerEx.any { fid ->
+                        // Clean unlinked active spouse(s) AND any dangling "Active" marriageRecords from A,
+                        // keeping any OTHER real historical late/former spouses 100% intact.
+                        val cleanedFormerA = liveA.formerSpouseIds.filterNot { fid ->
+                            unlinkedSpouseIds.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(fid, it) }
+                        }
+                        val cleanedRecordsA = liveA.marriageRecords.filterNot { rec ->
+                            rec.status.equals("Active", ignoreCase = true) ||
+                                unlinkedSpouseIds.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(rec.spouseId, it) }
+                        }
+                        val hasRemainingDeceasedFormerA = cleanedFormerA.any { fid ->
                             allPersons.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, fid) }
                                 ?.let { !it.isLiving || it.deathDate.isNotBlank() } == true
                         }
-                        val newStatusEx = if (hasRemainingDeceasedFormerEx) "Widowed" else "Single"
-                        val exRef = db.collection("persons").document(ex.id)
+                        val newStatusA = if (hasRemainingDeceasedFormerA) "Widowed" else "Single"
+
                         tx.set(
-                            exRef,
+                            refA,
                             mapOf(
                                 "spouseId" to null,
-                                "formerSpouseIds" to cleanedFormerEx,
-                                "marriageRecords" to cleanedRecordsEx,
-                                "maritalStatus" to newStatusEx,
+                                "formerSpouseIds" to cleanedFormerA,
+                                "marriageRecords" to cleanedRecordsA,
+                                "maritalStatus" to newStatusA,
                                 "marriageDate" to "",
                                 "updatedAt" to now
                             ),
                             SetOptions.merge()
                         )
-                        txCacheUpdates.add(
-                            ex.copy(
-                                spouseId = null,
-                                formerSpouseIds = cleanedFormerEx,
-                                marriageRecords = cleanedRecordsEx,
-                                maritalStatus = newStatusEx,
-                                marriageDate = "",
-                                updatedAt = now
-                            )
+                        val updatedA = liveA.copy(
+                            spouseId = null,
+                            formerSpouseIds = cleanedFormerA,
+                            marriageRecords = cleanedRecordsA,
+                            maritalStatus = newStatusA,
+                            marriageDate = "",
+                            updatedAt = now
                         )
+                        val txCacheUpdates = mutableListOf(updatedA)
+
+                        for (ex in liveExList) {
+                            val isTargetActiveSpouse = unlinkedSpouseIds.any {
+                                com.example.btproject2.engine.FamilyLinkValidator.isSameId(ex.id, it)
+                            }
+                            val exIsDeceased = !ex.isLiving || ex.deathDate.isNotBlank()
+                            val isOtherHistoricalFormer = !isTargetActiveSpouse && (
+                                exIsDeceased ||
+                                cleanedFormerA.any { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, ex.id) }
+                            )
+                            val pointsToA = com.example.btproject2.engine.FamilyLinkValidator.isSameId(ex.spouseId, trimmedPersonId) ||
+                                ex.marriageRecords.any {
+                                    it.status.equals("Active", ignoreCase = true) &&
+                                        com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.spouseId, trimmedPersonId)
+                                }
+                            if (isTargetActiveSpouse || (!isOtherHistoricalFormer && pointsToA)) {
+                                val cleanedFormerEx = ex.formerSpouseIds.filterNot { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it, trimmedPersonId) }
+                                val cleanedRecordsEx = ex.marriageRecords.filterNot { rec ->
+                                    com.example.btproject2.engine.FamilyLinkValidator.isSameId(rec.spouseId, trimmedPersonId) &&
+                                        (rec.status.equals("Active", ignoreCase = true) || isTargetActiveSpouse)
+                                }
+                                val hasRemainingDeceasedFormerEx = cleanedFormerEx.any { fid ->
+                                    allPersons.find { com.example.btproject2.engine.FamilyLinkValidator.isSameId(it.id, fid) }
+                                        ?.let { !it.isLiving || it.deathDate.isNotBlank() } == true
+                                }
+                                val newStatusEx = if (hasRemainingDeceasedFormerEx) "Widowed" else "Single"
+                                val exRef = db.collection("persons").document(ex.id)
+                                tx.set(
+                                    exRef,
+                                    mapOf(
+                                        "spouseId" to null,
+                                        "formerSpouseIds" to cleanedFormerEx,
+                                        "marriageRecords" to cleanedRecordsEx,
+                                        "maritalStatus" to newStatusEx,
+                                        "marriageDate" to "",
+                                        "updatedAt" to now
+                                    ),
+                                    SetOptions.merge()
+                                )
+                                txCacheUpdates.add(
+                                    ex.copy(
+                                        spouseId = null,
+                                        formerSpouseIds = cleanedFormerEx,
+                                        marriageRecords = cleanedRecordsEx,
+                                        maritalStatus = newStatusEx,
+                                        marriageDate = "",
+                                        updatedAt = now
+                                    )
+                                )
+                            }
+                        }
+                        Pair(updatedA, txCacheUpdates)
+                    }.addOnSuccessListener { (pA, liveCacheUpdates) ->
+                        liveCacheUpdates.forEach { updatePersonInCache(it, allowBlankOverwrite = true) }
+                        val exRelatives = liveCacheUpdates.filter { it.id != trimmedPersonId }.map { it.id }.toSet()
+                        CentralTreeSynchronizer.getInstance().notifySpouseChanged(
+                            personA = pA,
+                            personB = null,
+                            isRemoval = true,
+                            extraAffectedRelatives = exRelatives,
+                            sourceScreen = "updateSpouse"
+                        )
+                        reconcileTreeConsanguineousBirthFlags(pA.treeId, sourceScreen = "updateSpouse")
+                        onSuccess()
+                    }.addOnFailureListener { err ->
+                        onFailure(err)
                     }
                 }
-                Pair(updatedA, txCacheUpdates)
-            }.addOnSuccessListener { (pA, liveCacheUpdates) ->
-                liveCacheUpdates.forEach { updatePersonInCache(it, allowBlankOverwrite = true) }
-                val exRelatives = liveCacheUpdates.filter { it.id != trimmedPersonId }.map { it.id }.toSet()
-                CentralTreeSynchronizer.getInstance().notifySpouseChanged(
-                    personA = pA,
-                    personB = null,
-                    isRemoval = true,
-                    extraAffectedRelatives = exRelatives,
-                    sourceScreen = "updateSpouse"
-                )
-                reconcileTreeConsanguineousBirthFlags(pA.treeId, sourceScreen = "updateSpouse")
-                onSuccess()
-            }.addOnFailureListener { err ->
-                onFailure(err)
-            }
         }
     }
 
@@ -4537,6 +4574,11 @@ class FirestoreHelper {
                                                 treeId = targetTreeId,
                                                 affectedRelatives = affectedSet,
                                                 sourceScreen = "deletePerson"
+                                            )
+                                            logUserPlatformTrail(
+                                                actionType = "MEMBER_DELETED",
+                                                category = "NODES",
+                                                details = "User {user} deleted 1 member record (10s self-undo available)."
                                             )
                                             reconcileTreeConsanguineousBirthFlags(targetTreeId, sourceScreen = "deletePerson")
                                             onSuccess()
@@ -6465,6 +6507,11 @@ class FirestoreHelper {
             .addOnSuccessListener {
                 val notifyMergeCompleted: () -> Unit = {
                     com.example.btproject2.sync.CentralTreeSynchronizer.getInstance().notifyTreeCreated(finalTree)
+                    logUserPlatformTrail(
+                        actionType = "TREE_CREATED",
+                        category = "NODES",
+                        details = "User {user} created a new family tree workspace."
+                    )
                     if (finalTree.ownerId.isNotBlank()) {
                         val ownerNotif = com.example.btproject2.utils.NotificationHelper.createClanMergeCompletedNotification(
                             masterTreeId = finalTree.id,
@@ -8633,8 +8680,60 @@ class FirestoreHelper {
             .addOnFailureListener { onFailure(it) }
     }
 
+    /**
+     * Logs a strictly RA 10173 metadata-only user platform action to the Immutable Activity Trail.
+     * Masks user email (e.g. ren***@gmail.com), signs with SHA-256, and NEVER stores private
+     * family member names, birthdates, photos, or bloodline relationships.
+     */
+    fun logUserPlatformTrail(
+        actionType: String,
+        category: String,
+        details: String,
+        actorEmail: String? = null
+    ) {
+        val rawEmail = actorEmail?.takeIf { it.isNotBlank() }
+            ?: FirebaseAuth.getInstance().currentUser?.email
+        val masked = maskEmailForPrivacy(rawEmail)
+        val now = System.currentTimeMillis()
+        val payload = "$actionType|$category|$masked|$details|$now"
+        val hash = computeSha256Short(payload)
+        val docId = "USER_${now}_${(100..999).random()}"
+        val record = AdminAuditLog(
+            id = docId,
+            adminEmail = masked,
+            actionType = actionType,
+            targetId = "metadata_only",
+            details = details.replace("{user}", masked),
+            checkHash = hash,
+            timestamp = now,
+            actorType = "USER",
+            category = category
+        )
+        db.collection("admin_audit_logs").document(docId).set(record)
+    }
+
+    private fun maskEmailForPrivacy(email: String?): String {
+        val clean = email?.trim().orEmpty()
+        if (clean.isBlank() || !clean.contains("@")) return "user@kintrace.ph"
+        val parts = clean.split("@", limit = 2)
+        val local = parts[0]
+        val domain = parts[1]
+        val prefix = local.take(3.coerceAtMost(local.length))
+        return "$prefix***@$domain"
+    }
+
+    private fun computeSha256Short(input: String): String {
+        return try {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            val hex = md.digest(input.toByteArray()).joinToString("") { "%02x".format(it) }
+            "SHA256:${hex.take(10)}...${hex.takeLast(4)}"
+        } catch (_: Exception) {
+            "SHA256:${input.hashCode().toUInt().toString(16)}"
+        }
+    }
+
     fun fetchAdminAuditLogs(
-        limit: Int = 25,
+        limit: Int = 150,
         onSuccess: (List<AdminAuditLog>) -> Unit,
         onFailure: (Exception) -> Unit = {}
     ) {
@@ -8753,6 +8852,41 @@ class FirestoreHelper {
                             .thenByDescending { it.requestedAt }
                             .thenByDescending { it.deletedAt }
                     )
+                    onSuccess(unRestored)
+                }
+            }
+            .addOnFailureListener { onFailure(it) }
+    }
+
+    /**
+     * Fetches recently deleted (unrestored) members belonging to a specific family tree
+     * so Tree Owners and authorized Editors can self-restore accidental deletes directly
+     * without sending restoration requests to Super Admin.
+     */
+    fun getArchivedDeletedMembersForTree(
+        treeId: String,
+        onSuccess: (List<ArchivedMemberRecord>) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        val cleanTreeId = treeId.trim()
+        if (cleanTreeId.isBlank()) {
+            onSuccess(emptyList())
+            return
+        }
+        db.collection("archived_deleted_members")
+            .whereEqualTo("treeId", cleanTreeId)
+            .get()
+            .addOnSuccessListener { snapshot ->
+                if (snapshot.isEmpty) {
+                    onSuccess(emptyList())
+                } else {
+                    val unRestored = snapshot.documents.mapNotNull { doc ->
+                        val record = doc.toObject(ArchivedMemberRecord::class.java)?.copy(id = doc.id)
+                        val docRestored = doc.getBoolean("isRestored") == true ||
+                            doc.getBoolean("restored") == true ||
+                            record?.isRestored == true
+                        if (record != null && !docRestored) record else null
+                    }.sortedByDescending { it.deletedAt }
                     onSuccess(unRestored)
                 }
             }
@@ -9053,7 +9187,12 @@ class FirestoreHelper {
                             }
                             CentralTreeSynchronizer.getInstance().notifyMemberAdded(
                                 newPerson = restored,
-                                sourceScreen = "DeletedMemberRecoveryConsole"
+                                sourceScreen = "MemberSelfRestore"
+                            )
+                            logUserPlatformTrail(
+                                actionType = "MEMBER_SELF_RESTORED",
+                                category = "NODES",
+                                details = "User {user} self-restored 1 deleted member record."
                             )
                             val currentUser = FirebaseAuth.getInstance().currentUser
                             val activity = ActivityRecord(

@@ -803,11 +803,26 @@ class ExportTreeActivity : AppCompatActivity() {
 
     private fun runSelectedExport() {
         when (selectedFormat) {
-            FormatType.PDF -> exportPdfBook()
-            FormatType.PNG -> exportTreePng()
-            FormatType.FAN -> exportFanPosterPng()
-            FormatType.GEDCOM -> exportGedcomFile()
-            FormatType.CSV -> exportCsvFile()
+            FormatType.PDF -> {
+                firestoreHelper.logUserPlatformTrail("EXPORT_PDF_REPORT", "EXPORTS", "User {user} exported an official PDF bloodline report.")
+                exportPdfBook()
+            }
+            FormatType.PNG -> {
+                firestoreHelper.logUserPlatformTrail("EXPORT_PNG", "EXPORTS", "User {user} exported a family tree PNG image.")
+                exportTreePng()
+            }
+            FormatType.FAN -> {
+                firestoreHelper.logUserPlatformTrail("EXPORT_PNG", "EXPORTS", "User {user} exported a radial fan chart PNG poster.")
+                exportFanPosterPng()
+            }
+            FormatType.GEDCOM -> {
+                firestoreHelper.logUserPlatformTrail("EXPORT_GEDCOM", "EXPORTS", "User {user} exported a GEDCOM genealogy archive.")
+                exportGedcomFile()
+            }
+            FormatType.CSV -> {
+                firestoreHelper.logUserPlatformTrail("EXPORT_CSV", "EXPORTS", "User {user} exported a CSV family directory.")
+                exportCsvFile()
+            }
         }
     }
 

@@ -67,7 +67,7 @@ class KinAcademyCurriculumTest {
         assertFalse("Must not claim married partners are green highlight", allText.contains("Green Highlight: Married", ignoreCase = true))
         assertFalse("Must not contain raw Ahnentafel jargon", allText.contains("Ahnentafel", ignoreCase = true))
         assertFalse("Must not contain outdated UNMARRIED · PROHIBITED badge", allText.contains("UNMARRIED · PROHIBITED", ignoreCase = true))
-        assertTrue("Must teach NON-MARITAL · ART. 38 badge", allText.contains("NON-MARITAL · ART. 38"))
+        assertTrue("Must teach NON-MARITAL badge", allText.contains("NON-MARITAL"))
         assertTrue("Must teach RA 11642 adoption", allText.contains("RA 11642"))
         assertTrue("Must teach KinClash trivia", allText.contains("KinClash"))
     }

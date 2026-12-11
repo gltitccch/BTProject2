@@ -3406,8 +3406,8 @@ class MemberDetailActivity : AppCompatActivity() {
         }
         val name = if (p != null) "${p.firstName} ${p.lastName}".trim().ifEmpty { "this member" } else "this member"
         com.example.btproject2.utils.KinTraceModalDialog.Builder(this)
-            .setTitle("Delete Member")
-            .setMessage("Are you sure you want to delete $name from the family tree? This action cannot be undone.")
+            .setTitle("⚠️ Delete Member")
+            .setMessage("Are you sure you want to delete $name from the family tree?\n\n⚠️ A 10-second Undo bar will appear immediately in case of an accidental delete, and you can also restore them anytime from Recently Deleted.")
             .setPositiveButton("Delete") { _, _ ->
                 firestoreHelper.deletePerson(
                     targetId,
@@ -3450,9 +3450,11 @@ class MemberDetailActivity : AppCompatActivity() {
                             )
                         }
 
-                        KinTraceAlert.show(this, "$name deleted")
+                        com.example.btproject2.utils.MemberDeleteUndoHelper.recordPendingUndo(targetId, name)
                         val resultData = Intent().apply {
                             putExtra("deletedPersonId", targetId)
+                            putExtra(com.example.btproject2.utils.MemberDeleteUndoHelper.EXTRA_DELETED_PERSON_ID, targetId)
+                            putExtra(com.example.btproject2.utils.MemberDeleteUndoHelper.EXTRA_DELETED_PERSON_NAME, name)
                         }
                         setResult(RESULT_OK, resultData)
                         finish()

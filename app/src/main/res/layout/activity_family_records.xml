@@ -75,6 +75,22 @@
                 android:layout_width="8dp"
                 android:layout_height="1dp" />
 
+            <TextView
+                android:id="@+id/btnRecentlyDeletedMembers"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="↩ Deleted"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_accent"
+                android:background="@drawable/bg_pillar_btn_secondary"
+                android:clickable="true"
+                android:focusable="true"
+                android:layout_marginEnd="6dp" />
+
             <LinearLayout
                 android:id="@+id/btnQuickAssistRecords"
                 android:layout_width="wrap_content"

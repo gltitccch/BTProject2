@@ -158,8 +158,12 @@ class AdminPortalActivity : AppCompatActivity() {
     private lateinit var btnPublishVersionIncrement: Button
     private lateinit var tvPublishVersionStatus: TextView
 
-    // Audit Trail Container
+    // Audit Trail Container & Filters
     private lateinit var layoutAuditList: LinearLayout
+    private var trailScopeFilter: String = "ALL"     // "ALL", "USER", "ADMIN"
+    private var trailCategoryFilter: String = "ALL"  // "ALL", "ACCOUNTS", "NODES", "EXPORTS"
+    private var trailTimeMode: Int = 0               // 0 = All Time, 1 = Today, 2 = 7 Days
+    private var trailSearchQuery: String = ""
 
     // Internal In-Memory State
     private var selectedSeverity = SystemAnnouncement.SEVERITY_WARNING
@@ -363,8 +367,9 @@ class AdminPortalActivity : AppCompatActivity() {
         btnPublishVersionIncrement = findViewById(R.id.btnPublishVersionIncrement)
         tvPublishVersionStatus = findViewById(R.id.tvPublishVersionStatus)
 
-        // Audit Trail
+        // Audit Trail + Filter Wiring
         layoutAuditList = findViewById(R.id.layoutAuditList)
+        setupAuditTrailControls()
     }
 
     private fun setupNavigationTabs() {
@@ -1283,37 +1288,11 @@ class AdminPortalActivity : AppCompatActivity() {
     }
 
     private fun loadArchivedDeletedMembers(highlightMemberId: String? = null) {
-        currentHighlightMemberId = highlightMemberId
-        firestoreHelper.getArchivedDeletedMembers(
-            onSuccess = { pendingList ->
-                firestoreHelper.getRestoredMembersHistory(
-                    onSuccess = { historyList ->
-                        runOnUiThread {
-                            cachedPendingRecoveryList.clear()
-                            cachedPendingRecoveryList.addAll(pendingList)
-                            cachedRestoredHistoryList.clear()
-                            cachedRestoredHistoryList.addAll(historyList)
-                            renderRecoveryConsoleVault()
-                        }
-                    },
-                    onFailure = {
-                        runOnUiThread {
-                            cachedPendingRecoveryList.clear()
-                            cachedPendingRecoveryList.addAll(pendingList)
-                            renderRecoveryConsoleVault()
-                        }
-                    }
-                )
-            },
-            onFailure = {
-                runOnUiThread {
-                    scrollDeletedRecoveryVault.visibility = View.GONE
-                    tvNoDeletedMembers.visibility = View.VISIBLE
-                    tvNoDeletedMembers.text = "⚠️ Unable to load archived members: ${it.message}"
-                    tvNoDeletedMembers.setTextColor(ContextCompat.getColor(this, R.color.warning))
-                }
-            }
-        )
+        // Deleted Member Recovery Console removed from Super Admin:
+        // Tree Owners and authorized Editors restore accidental deletes directly via
+        // instant Undo bar, Recently Deleted list, and 1-tap Recent Activity self-restore.
+        cardDeletedRecovery.visibility = View.GONE
+        return
     }
 
     private fun renderRecoveryConsoleVault() {
@@ -2090,7 +2069,7 @@ class AdminPortalActivity : AppCompatActivity() {
         if (auditLogs.isEmpty()) {
             auditLogs.addAll(fallbackLogs)
         }
-        firestoreHelper.fetchAdminAuditLogs(limit = 15, onSuccess = { cloudLogs ->
+        firestoreHelper.fetchAdminAuditLogs(limit = 150, onSuccess = { cloudLogs ->
             runOnUiThread {
                 if (cloudLogs.isNotEmpty()) {
                     val existingIds = cloudLogs.map { it.id }.toSet()
@@ -2103,11 +2082,123 @@ class AdminPortalActivity : AppCompatActivity() {
         })
     }
 
+    private fun setupAuditTrailControls() {
+        val tabAll = findViewById<TextView>(R.id.tabTrailAll)
+        val tabUser = findViewById<TextView>(R.id.tabTrailUser)
+        val tabAdmin = findViewById<TextView>(R.id.tabTrailAdmin)
+        val chipAll = findViewById<TextView>(R.id.chipTrailCatAll)
+        val chipAcc = findViewById<TextView>(R.id.chipTrailCatAccounts)
+        val chipNodes = findViewById<TextView>(R.id.chipTrailCatNodes)
+        val chipExp = findViewById<TextView>(R.id.chipTrailCatExports)
+        val chipTime = findViewById<TextView>(R.id.chipTrailTimeToggle)
+        val btnExport = findViewById<TextView>(R.id.btnExportTrailCsv)
+        val etSearch = findViewById<EditText>(R.id.etSearchAuditTrail)
+
+        fun refreshFilterStyles() {
+            val activeBg = ContextCompat.getDrawable(this, R.drawable.bg_admin_tab_active)
+            val inactiveChipBg = ContextCompat.getDrawable(this, R.drawable.bg_admin_tab_inactive)
+            val white = ContextCompat.getColor(this, R.color.white)
+            val muted = ContextCompat.getColor(this, R.color.text_secondary)
+
+            listOf(tabAll to "ALL", tabUser to "USER", tabAdmin to "ADMIN").forEach { (tv, key) ->
+                val on = trailScopeFilter == key
+                tv?.background = if (on) activeBg else null
+                tv?.setTextColor(if (on) white else muted)
+            }
+            listOf(chipAll to "ALL", chipAcc to "ACCOUNTS", chipNodes to "NODES", chipExp to "EXPORTS").forEach { (tv, key) ->
+                val on = trailCategoryFilter == key
+                tv?.background = if (on) activeBg else inactiveChipBg
+                tv?.setTextColor(if (on) white else muted)
+            }
+            chipTime?.text = when (trailTimeMode) {
+                1 -> "🕒 Today"
+                2 -> "🕒 7 Days"
+                else -> "🕒 All Time"
+            }
+        }
+
+        tabAll?.setOnClickListener { trailScopeFilter = "ALL"; refreshFilterStyles(); renderAuditLogs() }
+        tabUser?.setOnClickListener { trailScopeFilter = "USER"; refreshFilterStyles(); renderAuditLogs() }
+        tabAdmin?.setOnClickListener { trailScopeFilter = "ADMIN"; refreshFilterStyles(); renderAuditLogs() }
+
+        chipAll?.setOnClickListener { trailCategoryFilter = "ALL"; refreshFilterStyles(); renderAuditLogs() }
+        chipAcc?.setOnClickListener { trailCategoryFilter = "ACCOUNTS"; refreshFilterStyles(); renderAuditLogs() }
+        chipNodes?.setOnClickListener { trailCategoryFilter = "NODES"; refreshFilterStyles(); renderAuditLogs() }
+        chipExp?.setOnClickListener { trailCategoryFilter = "EXPORTS"; refreshFilterStyles(); renderAuditLogs() }
+
+        chipTime?.setOnClickListener {
+            trailTimeMode = (trailTimeMode + 1) % 3
+            refreshFilterStyles()
+            renderAuditLogs()
+        }
+
+        etSearch?.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                trailSearchQuery = s?.toString()?.trim().orEmpty()
+                renderAuditLogs()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+
+        btnExport?.setOnClickListener {
+            val filtered = getFilteredAuditLogs()
+            val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+            val csv = buildString {
+                appendLine("Timestamp,ActorType,Category,ActionType,MaskedActor,Details,SHA256")
+                for (log in filtered) {
+                    val safeDetails = log.details.replace("\"", "'").replace("\n", " ")
+                    appendLine("\"${fmt.format(Date(log.timestamp))}\",\"${log.actorType}\",\"${log.category}\",\"${log.actionType}\",\"${log.adminEmail}\",\"$safeDetails\",\"${log.checkHash}\"")
+                }
+            }
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "text/csv"
+                putExtra(Intent.EXTRA_SUBJECT, "KinTrace RA 10173 System Activity Log (${filtered.size} entries)")
+                putExtra(Intent.EXTRA_TEXT, csv)
+            }
+            startActivity(Intent.createChooser(share, "Export RA 10173 System Activity Log"))
+        }
+
+        refreshFilterStyles()
+    }
+
+    private fun getFilteredAuditLogs(): List<AdminAuditLog> {
+        val now = System.currentTimeMillis()
+        val cutoff = when (trailTimeMode) {
+            1 -> now - 24L * 60 * 60 * 1000L
+            2 -> now - 7L * 24L * 60 * 60 * 1000L
+            else -> 0L
+        }
+        val q = trailSearchQuery.lowercase()
+        return auditLogs.filter { log ->
+            val effectiveActor = if (log.actorType.equals("USER", ignoreCase = true) || log.id.startsWith("USER_")) "USER" else "ADMIN"
+            if (trailScopeFilter != "ALL" && effectiveActor != trailScopeFilter) return@filter false
+            if (trailCategoryFilter != "ALL" && !log.category.equals(trailCategoryFilter, ignoreCase = true)) return@filter false
+            if (cutoff > 0L && log.timestamp < cutoff) return@filter false
+            if (q.isNotBlank() && !("${log.actionType} ${log.details} ${log.adminEmail}".lowercase().contains(q))) return@filter false
+            true
+        }
+    }
+
     private fun renderAuditLogs() {
         layoutAuditList.removeAllViews()
         val dateTimeFormat = SimpleDateFormat("MMM dd, yyyy · hh:mm:ss a", Locale.getDefault())
+        val filtered = getFilteredAuditLogs()
 
-        for (log in auditLogs.take(5)) {
+        if (filtered.isEmpty()) {
+            val emptyTv = TextView(this).apply {
+                text = "No matching activity log entries."
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(this@AdminPortalActivity, R.color.text_secondary))
+                setPadding(16, 24, 16, 24)
+                gravity = android.view.Gravity.CENTER
+            }
+            layoutAuditList.addView(emptyTv)
+            return
+        }
+
+        for (log in filtered.take(20)) {
+            val isUserEvent = log.actorType.equals("USER", ignoreCase = true) || log.id.startsWith("USER_")
             val itemLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = ContextCompat.getDrawable(this@AdminPortalActivity, R.drawable.bg_admin_code_box)
@@ -2116,7 +2207,7 @@ class AdminPortalActivity : AppCompatActivity() {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    setMargins(0, 0, 0, 16)
+                    setMargins(0, 0, 0, 14)
                 }
             }
 
@@ -2125,8 +2216,9 @@ class AdminPortalActivity : AppCompatActivity() {
                 gravity = android.view.Gravity.CENTER_VERTICAL
             }
 
+            val tagPrefix = if (isUserEvent) "👤 USER" else "🛡️ ADMIN"
             val tvTitle = TextView(this).apply {
-                text = "${dateTimeFormat.format(Date(log.timestamp))} • ${log.actionType}"
+                text = "$tagPrefix • ${log.actionType}"
                 textSize = 10.5f
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(this@AdminPortalActivity, R.color.text_primary))
@@ -2135,7 +2227,7 @@ class AdminPortalActivity : AppCompatActivity() {
 
             val tvHash = TextView(this).apply {
                 text = log.checkHash
-                textSize = 9f
+                textSize = 8.5f
                 setTypeface(android.graphics.Typeface.MONOSPACE)
                 setTextColor(ContextCompat.getColor(this@AdminPortalActivity, R.color.primary))
             }
@@ -2145,13 +2237,21 @@ class AdminPortalActivity : AppCompatActivity() {
 
             val tvDetails = TextView(this).apply {
                 text = log.details
-                textSize = 10f
+                textSize = 10.5f
                 setTextColor(ContextCompat.getColor(this@AdminPortalActivity, R.color.text_secondary))
-                setPadding(0, 8, 0, 0)
+                setPadding(0, 6, 0, 0)
+            }
+
+            val tvMeta = TextView(this).apply {
+                text = dateTimeFormat.format(Date(log.timestamp))
+                textSize = 9.5f
+                setTextColor(ContextCompat.getColor(this@AdminPortalActivity, R.color.text_secondary))
+                setPadding(0, 4, 0, 0)
             }
 
             itemLayout.addView(headerLayout)
             itemLayout.addView(tvDetails)
+            itemLayout.addView(tvMeta)
             layoutAuditList.addView(itemLayout)
         }
     }

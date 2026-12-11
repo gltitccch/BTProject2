@@ -283,6 +283,9 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         findViewById<TextView>(R.id.btnInteractiveLegend)?.setOnClickListener {
             showTreeLegendDialog()
         }
+        findViewById<com.example.btproject2.ui.views.AlwaysVisibleLegendBarView>(R.id.alwaysVisibleTreeLegendBar)?.onOpenFullLegend = {
+            showTreeLegendDialog()
+        }
 
         findViewById<TextView>(R.id.btnAuditTree)?.setOnClickListener {
             val intent = Intent(this, TreeAuditActivity::class.java).apply {
@@ -780,6 +783,13 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
 
     override fun onResume() {
         super.onResume()
+        com.example.btproject2.utils.MemberDeleteUndoHelper.consumePendingUndoIfAny(
+            activity = this,
+            firestoreHelper = firestoreHelper,
+            onRestored = {
+                loadTree(refreshProfile = true)
+            }
+        )
         if (::treeView.isInitialized) {
             treeView.updateThemeColors()
         }

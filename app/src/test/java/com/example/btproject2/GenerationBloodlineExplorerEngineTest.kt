@@ -358,7 +358,7 @@ class GenerationBloodlineExplorerEngineTest {
         val nozelUnion = st4.consanguineousUnions.firstOrNull { it.childId == "nozel" }
         assertNotNull("Juan + Grace -> Nozel MUST emit single-red-line Art. 38(3) union", nozelUnion)
         assertFalse("0%-blood Juan + Grace -> Nozel must NOT use double Pedigree Collapse rails", nozelUnion!!.isPedigreeCollapse)
-        assertEquals("NON-MARITAL · ART. 38", nozelUnion.badgeLabel)
+        assertEquals("NON-MARITAL", nozelUnion.badgeLabel)
         val dariusUnion = st4.consanguineousUnions.firstOrNull { it.childId == "darius" }
         assertNotNull("Blood siblings Tomas + Luna -> Darius MUST emit official double red line consanguineousUnion", dariusUnion)
         assertTrue(dariusUnion!!.isPedigreeCollapse)

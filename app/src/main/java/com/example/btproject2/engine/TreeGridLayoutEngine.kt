@@ -3490,7 +3490,7 @@ object TreeGridLayoutEngine {
                 plan.isPartnerMarriageRef && plan.partnerMarriageStatus != "UNMARRIED" -> "MARRIED · GEN ${originNode.genRow + 1}"
                 plan.isPartnerMarriageRef -> "Unmarried"
                 plan.isConsanguineous && anyCollapse -> "PEDIGREE COLLAPSE"
-                plan.isConsanguineous -> "NON-MARITAL · ART. 38"
+                plan.isConsanguineous -> "NON-MARITAL"
                 else -> "Unmarried"
             }
             val spec = LinkedReferenceNodeSpec(
@@ -3617,7 +3617,7 @@ object TreeGridLayoutEngine {
                 }
                 val matchedRef = linkedRefByDirectedKey["${canon(closeNode.person.id)}|${canon(farNode.person.id)}"]
                 val isCollapse = FamilyLinkValidator.isPedigreeCollapseBirth(child, fullPersonMap, bioSnapshot)
-                val badge = if (isCollapse) "PEDIGREE COLLAPSE" else "NON-MARITAL · ART. 38"
+                val badge = if (isCollapse) "PEDIGREE COLLAPSE" else "NON-MARITAL"
                 consanguineousUnions.add(
                     ConsanguineousUnionSpec(
                         childId = child.id,

@@ -901,6 +901,12 @@ class RegisterActivity : AppCompatActivity() {
                 onSuccess = { user ->
                     authHelper.updateDisplayName(fullName, onSuccess = {}, onFailure = {})
                     authHelper.sendEmailVerification(onSuccess = {}, onFailure = {})
+                    firestoreHelper.logUserPlatformTrail(
+                        actionType = "USER_REGISTERED",
+                        category = "ACCOUNTS",
+                        details = "New user account registered ({user}).",
+                        actorEmail = email
+                    )
 
                     HomeActivity.resetThemeSessionFlags()
                     TreePreferences.clear(this)

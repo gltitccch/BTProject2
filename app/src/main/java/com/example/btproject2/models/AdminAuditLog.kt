@@ -14,5 +14,7 @@ data class AdminAuditLog(
     val targetId: String = "",
     val details: String = "",
     val checkHash: String = "",
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val actorType: String = "ADMIN", // "ADMIN" or "USER"
+    val category: String = "ADMIN"   // "ADMIN", "ACCOUNTS", "NODES", "EXPORTS", "MERGES"
 )

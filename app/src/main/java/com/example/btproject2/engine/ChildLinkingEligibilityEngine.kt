@@ -469,7 +469,7 @@ object ChildLinkingEligibilityEngine {
                 if (FamilyLinkValidator.areCoParentsBloodRelated(fRef, mRef, effectiveList)) {
                     "PEDIGREE COLLAPSE"
                 } else {
-                    "NON-MARITAL · ART. 38"
+                    "NON-MARITAL"
                 }
             } else {
                 null

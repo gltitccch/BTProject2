@@ -875,6 +875,15 @@
                     android:ellipsize="end" />
             </LinearLayout>
 
+            <!-- Always-Visible Legend Bar (Direction A + B Hybrid) -->
+            <com.example.btproject2.ui.views.AlwaysVisibleLegendBarView
+                android:id="@+id/alwaysVisibleTraceLegendBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="10dp"
+                android:layout_marginBottom="6dp" />
+
             <!-- SPACIOUS ANIMATED GENERATION BLOODLINE CANVAS FRAME -->
             <FrameLayout
                 android:id="@+id/canvasContainer"
