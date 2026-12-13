@@ -213,7 +213,8 @@ class NotificationModuleTest {
         val recoveryNotif = NotificationHelper.createAccountRecoveryNotification("renzy@example.com")
         assertEquals(NotificationHelper.CATEGORY_SECURITY, recoveryNotif.type)
         assertEquals("renzy@example.com", recoveryNotif.userId)
-        assertTrue(recoveryNotif.message.contains("renzy@example.com"))
+        assertTrue(recoveryNotif.message.contains("r***@example.com"))
+        assertFalse(recoveryNotif.message.contains("renzy@example.com"))
     }
 
     @Test

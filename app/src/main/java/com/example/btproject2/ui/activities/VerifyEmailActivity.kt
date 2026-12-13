@@ -81,7 +81,7 @@ class VerifyEmailActivity : AppCompatActivity() {
 
         val currentUser = authHelper.getCurrentUser()
         val email = currentUser?.email.orEmpty().ifEmpty { "your email" }
-        tvUserEmail.text = email
+        tvUserEmail.text = com.example.btproject2.utils.EmailPrivacyMasker.mask(email)
 
         val displayName = intent.getStringExtra("EXTRA_DISPLAY_NAME")
             ?.trim()

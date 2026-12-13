@@ -371,15 +371,16 @@ class ClanProfileBottomSheet : BottomSheetDialogFragment() {
                 return@setOnClickListener
             }
 
+            val maskedEmail = com.example.btproject2.utils.EmailPrivacyMasker.mask(email)
             com.example.btproject2.utils.KinTraceModalDialog.Builder(requireContext())
                 .setTitle("Send Password Reset Link")
-                .setMessage("A reset link will be sent to $email.\n\n⚠️ Note: Automated emails may arrive in your Spam / Junk folder. If found in Junk, please tap 'Report not spam'.")
+                .setMessage("A reset link will be sent to $maskedEmail.\n\n⚠️ Note: Automated emails may arrive in your Spam / Junk folder. If found in Junk, please tap 'Report not spam'.")
                 .setPositiveButton("Send Email") { _, _ ->
                     authHelper.sendPasswordResetEmail(email,
                         onSuccess = {
                             com.example.btproject2.utils.KinTraceModalDialog.Builder(requireContext())
                                 .setTitle("Email Sent")
-                                .setMessage("Password reset email sent to $email.\n\nPlease check your Inbox and Spam / Junk folder.")
+                                .setMessage("Password reset email sent to $maskedEmail.\n\nPlease check your Inbox and Spam / Junk folder.")
                                 .setPositiveButton("OK", null)
                                 .show()
                         },
@@ -433,7 +434,30 @@ class ClanProfileBottomSheet : BottomSheetDialogFragment() {
                 .show()
         }
 
-        // Delete Account & Clan Stewardship
+        // Dedicated Account Security & Privacy Sub-Sheet (Houses Collapsed Danger Zone)
+        val btnOpenAccountSecurity = view.findViewById<View?>(R.id.btnOpenAccountSecurity)
+        btnOpenAccountSecurity?.setOnClickListener {
+            val securitySheet = AccountSecurityBottomSheet.newInstance(
+                rawEmail = user.email,
+                isVerified = user.isEmailVerified
+            )
+            securitySheet.onRequestChangePassword = {
+                if (onRequestChangePassword != null) {
+                    onRequestChangePassword?.invoke()
+                } else {
+                    showDirectChangePasswordDialog()
+                }
+            }
+            securitySheet.onRequestResetEmail = {
+                cardResetPassword.performClick()
+            }
+            securitySheet.onRequestDeleteAccount = {
+                showDeleteAccountConfirmationDialog(user.uid)
+            }
+            securitySheet.show(parentFragmentManager, AccountSecurityBottomSheet.TAG)
+        }
+
+        // Delete Account & Clan Stewardship (Legacy hidden view preserved for compatibility)
         btnDeleteAccount?.setOnClickListener {
             showDeleteAccountConfirmationDialog(user.uid)
         }
@@ -441,48 +465,54 @@ class ClanProfileBottomSheet : BottomSheetDialogFragment() {
 
     private fun showDeleteAccountConfirmationDialog(userId: String) {
         val dangerZoneSheet = ClanDangerZoneBottomSheet.newInstance()
-        dangerZoneSheet.onConfirmDelete = {
-            executeAccountDeletion(userId)
+        dangerZoneSheet.onConfirmDelete = { currentPassword ->
+            executeAccountDeletion(userId, currentPassword)
         }
         dangerZoneSheet.show(parentFragmentManager, ClanDangerZoneBottomSheet.TAG)
     }
 
-    private fun executeAccountDeletion(userId: String) {
+    private fun executeAccountDeletion(userId: String, currentPassword: String) {
         val context = context ?: return
         val progressDialog = com.example.btproject2.utils.KinTraceModalDialog.Builder(context)
-            .setTitle("Processing Account Deletion")
-            .setMessage("Invoking Clan Stewardship and safely removing personal credentials...")
+            .setTitle("Verifying Identity")
+            .setMessage("Checking your password before removing personal credentials...")
             .setCancelable(false)
             .show()
 
-        firestoreHelper.deleteUserAccount(
-            userId = userId,
-            context = context,
+        // Verify password FIRST so we never leave a half-deleted account if re-auth fails
+        authHelper.reauthenticateWithPassword(
+            password = currentPassword,
             onSuccess = {
-                authHelper.deleteCurrentUser(
+                firestoreHelper.deleteUserAccount(
+                    userId = userId,
+                    context = context,
                     onSuccess = {
-                        progressDialog.dismiss()
-                        KinTraceAlert.show(context, "Account deleted under Clan Stewardship.")
-                        dismiss()
-                        activity?.let { authHelper.performGlobalLogout(it) }
+                        authHelper.deleteCurrentUser(
+                            onSuccess = {
+                                progressDialog.dismiss()
+                                KinTraceAlert.show(context, "Account deleted under Clan Stewardship.")
+                                dismiss()
+                                activity?.let { authHelper.performGlobalLogout(it) }
+                            },
+                            onFailure = { err ->
+                                progressDialog.dismiss()
+                                KinTraceAlert.show(context, "Failed to finalize login deletion: ${err.message}")
+                            }
+                        )
                     },
                     onFailure = { err ->
                         progressDialog.dismiss()
-                        com.example.btproject2.utils.KinTraceModalDialog.Builder(context)
-                            .setTitle("Security Re-Authentication Required")
-                            .setMessage("Your profile and personal records have been removed under Clan Stewardship. However, for security, KinTrace requires a recent sign-in before permanently deleting your login session.\n\nPlease sign out and sign in again to complete account removal:\n${err.message}")
-                            .setPositiveButton("Sign Out") { _, _ ->
-                                dismiss()
-                                activity?.let { authHelper.performGlobalLogout(it) }
-                            }
-                            .setNegativeButton("Dismiss", null)
-                            .show()
+                        KinTraceAlert.show(context, "Failed to delete account: ${err.message}")
                     }
                 )
             },
             onFailure = { err ->
                 progressDialog.dismiss()
-                KinTraceAlert.show(context, "Failed to delete account: ${err.message}")
+                com.example.btproject2.utils.KinTraceModalDialog.Builder(context)
+                    .setTitle("Verification Failed")
+                    .setMessage(com.example.btproject2.utils.EmailPrivacyMasker.friendlyReauthError(err) + "\n\nNo account data was deleted.")
+                    .setPositiveButton("OK", null)
+                    .show()
             }
         )
     }
@@ -565,6 +595,7 @@ class ClanProfileBottomSheet : BottomSheetDialogFragment() {
     private fun showDirectChangePasswordDialog() {
         val context = requireContext()
         val view = layoutInflater.inflate(R.layout.dialog_change_password, null)
+        val etCurrentPassword = view.findViewById<EditText>(R.id.etDialogCurrentPassword)
         val etNewPassword = view.findViewById<EditText>(R.id.etDialogNewPassword)
         val etConfirmPassword = view.findViewById<EditText>(R.id.etDialogConfirmPassword)
         val tvPasswordError = view.findViewById<TextView>(R.id.tvDialogPasswordError)
@@ -580,6 +611,7 @@ class ClanProfileBottomSheet : BottomSheetDialogFragment() {
             )
         }
 
+        etCurrentPassword.doOnTextChanged { _, _, _, _ -> tvPasswordError.visibility = View.GONE }
         etNewPassword.doOnTextChanged { _, _, _, _ -> tvPasswordError.visibility = View.GONE }
         etConfirmPassword.doOnTextChanged { _, _, _, _ -> tvPasswordError.visibility = View.GONE }
 
@@ -590,39 +622,59 @@ class ClanProfileBottomSheet : BottomSheetDialogFragment() {
             .create()
 
         dialog.setOnShowListener {
-            (dialog.findViewById<View>(R.id.btnModalPositive) ?: dialog.getButton(AlertDialog.BUTTON_POSITIVE)).setOnClickListener {
+            val positiveBtn = dialog.findViewById<View>(R.id.btnModalPositive) ?: dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            positiveBtn.setOnClickListener {
+                val currentPass = etCurrentPassword.text.toString().trim()
                 val newPass = etNewPassword.text.toString().trim()
                 val confirmPass = etConfirmPassword.text.toString().trim()
 
-                val passValidation = com.example.btproject2.utils.PasswordSecurityPolicy.validate(newPass)
-                if (passValidation is com.example.btproject2.utils.RegistrationValidator.FieldResult.Invalid) {
+                val validationErr = com.example.btproject2.utils.EmailPrivacyMasker.validatePasswordChange(
+                    currentPassword = currentPass,
+                    newPassword = newPass,
+                    confirmPassword = confirmPass
+                )
+                if (validationErr != null) {
                     tvPasswordError.visibility = View.VISIBLE
-                    tvPasswordError.text = passValidation.errorMessage
-                    return@setOnClickListener
-                }
-                if (newPass != confirmPass) {
-                    tvPasswordError.visibility = View.VISIBLE
-                    tvPasswordError.text = "Passwords do not match"
+                    tvPasswordError.text = validationErr
                     return@setOnClickListener
                 }
 
                 tvPasswordError.visibility = View.GONE
-                authHelper.updatePassword(newPass,
+                positiveBtn.isEnabled = false
+
+                authHelper.reauthenticateWithPassword(
+                    password = currentPass,
                     onSuccess = {
-                        KinTraceAlert.show(context, "Password updated successfully!")
-                        val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                        if (currentUserId.isNotEmpty()) {
-                            val notif = NotificationHelper.createPasswordChangedNotification(
-                                userId = currentUserId,
-                                treeId = treeId.ifEmpty { "system" }
-                            )
-                            firestoreHelper.addNotification(notif)
-                        }
-                        dialog.dismiss()
+                        authHelper.updatePassword(
+                            newPassword = newPass,
+                            onSuccess = {
+                                KinTraceAlert.show(context, "Password updated successfully!")
+                                firestoreHelper.logUserPlatformTrail(
+                                    actionType = "PASSWORD_CHANGED",
+                                    category = "ACCOUNTS",
+                                    details = "User {user} updated their account password."
+                                )
+                                val currentUserId = authHelper.getCurrentUserId().orEmpty()
+                                if (currentUserId.isNotEmpty()) {
+                                    val notif = NotificationHelper.createPasswordChangedNotification(
+                                        userId = currentUserId,
+                                        treeId = treeId.ifEmpty { "system" }
+                                    )
+                                    firestoreHelper.addNotification(notif)
+                                }
+                                dialog.dismiss()
+                            },
+                            onFailure = { err ->
+                                positiveBtn.isEnabled = true
+                                tvPasswordError.visibility = View.VISIBLE
+                                tvPasswordError.text = err.message ?: "Failed to update password. Please try again."
+                            }
+                        )
                     },
                     onFailure = { err ->
+                        positiveBtn.isEnabled = true
                         tvPasswordError.visibility = View.VISIBLE
-                        tvPasswordError.text = err.message ?: "Failed to update password. You may need to sign in again."
+                        tvPasswordError.text = com.example.btproject2.utils.EmailPrivacyMasker.friendlyReauthError(err)
                     }
                 )
             }

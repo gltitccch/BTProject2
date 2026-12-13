@@ -291,7 +291,7 @@ object NotificationHelper {
             treeId = treeId,
             userId = email,
             title = "Password Reset Requested",
-            message = "A password recovery email was sent to $email. If you did not initiate this request, verify your account credentials immediately.",
+            message = "A password recovery email was sent to ${EmailPrivacyMasker.mask(email)}. If you did not initiate this request, verify your account credentials immediately.",
             type = CATEGORY_SECURITY,
             targetId = email,
             timestamp = System.currentTimeMillis()

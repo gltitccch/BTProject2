@@ -88,6 +88,7 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
     private var explorerState: GenerationExplorerState? = null
     private var isMapScreenOpen: Boolean = false
     private var launchedWithPreselection: Boolean = false
+    private var openedStorybookDirectly: Boolean = false
     private var hasAppliedInitialIntent: Boolean = false
 
     // User-selected explorer parameters (preserved across live Firestore syncs)
@@ -102,6 +103,7 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
         TreePrivacyPolicyEngine.EffectiveTreeRole.VIEWER
     private var treePrivacy: PrivacySettings = PrivacySettings()
     private var lastLoggedTracePairKey: String = ""
+    private val lastPlatformTraceLogMs = HashMap<String, Long>()
     private var pendingNonBioDeepLinkTrace: com.example.btproject2.models.TraceResult? = null
 
     // Playback scrubber user-drag guard & live-sync resume guard
@@ -222,6 +224,7 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
         }
         if (hasIncomingPreselection(intent) || intent.getBooleanExtra("OPEN_STORYBOOK", false)) {
             launchedWithPreselection = hasIncomingPreselection(intent)
+            openedStorybookDirectly = intent.getBooleanExtra("OPEN_STORYBOOK", false)
             btnBack.visibility = if (launchedWithPreselection) View.VISIBLE else View.GONE
             hasAppliedInitialIntent = false
             if (familyMembers.isNotEmpty()) {
@@ -299,13 +302,15 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
 
     private fun setupNavigationAndCallbacks() {
         btnBack.setOnClickListener {
-            if (isMapScreenOpen) showStartScreen() else finish()
+            if (isMapScreenOpen && !openedStorybookDirectly) showStartScreen() else finish()
         }
-        btnMapBack.setOnClickListener { showStartScreen() }
+        btnMapBack.setOnClickListener {
+            if (openedStorybookDirectly) finish() else showStartScreen()
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (isMapScreenOpen) {
+                if (isMapScreenOpen && !openedStorybookDirectly) {
                     showStartScreen()
                 } else {
                     isEnabled = false
@@ -786,6 +791,7 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
             }
         } else if (openMapDirectly) {
             intent.removeExtra("OPEN_STORYBOOK")
+            openedStorybookDirectly = true
             isMapScreenOpen = true
         }
 
@@ -870,7 +876,42 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
         isMapScreenOpen = true
         screenStart.visibility = View.GONE
         screenMap.visibility = View.VISIBLE
-        explorerState?.let { renderMapScreen(it, restartAnimation) }
+        explorerState?.let {
+            renderMapScreen(it, restartAnimation)
+            logPlatformBloodlineTrace(it)
+        }
+    }
+
+    /**
+     * RA 10173 metadata-only platform log for Super Admin System Activity Log.
+     * Runs silently in the background with a 30s per-mode dedupe so users never wait
+     * while avoiding duplicate Firestore writes on rapid Replay / direction toggles.
+     */
+    private fun logPlatformBloodlineTrace(st: GenerationExplorerState) {
+        val isPair = !st.focusedTargetId.isNullOrBlank()
+        val modeKey = if (isPair) "PAIR" else st.direction.name
+        val now = System.currentTimeMillis()
+        val last = lastPlatformTraceLogMs[modeKey] ?: 0L
+        if (now - last < 30_000L) return
+        lastPlatformTraceLogMs[modeKey] = now
+
+        val details = if (isPair) {
+            val pathCount = st.focusedTraceResult?.allBloodlineRoutes?.size?.coerceAtLeast(1) ?: 1
+            val deg = st.focusedTraceResult?.degreeOfConsanguinity ?: 0
+            val degPart = if (deg > 0) " • degree $deg" else ""
+            "User {user} ran a Pair Bloodline Trace ($pathCount path(s)$degPart)."
+        } else {
+            val dirLabel = if (st.direction == TraceDirection.DESCENDANTS) "Descendants" else "Ascendants"
+            val genCount = st.visibleTreeGens.size.coerceAtLeast(1)
+            val reached = (st.allBloodIds.size - 1).coerceAtLeast(0)
+            "User {user} ran Bloodline Tracing ($dirLabel • $genCount gen(s) • $reached relative(s) mapped)."
+        }
+
+        firestoreHelper.logUserPlatformTrail(
+            actionType = "BLOODLINE_TRACE_RUN",
+            category = "TRACING",
+            details = details
+        )
     }
 
     // ==================== RENDER SCREEN 1: GUIDED START ====================
@@ -1673,6 +1714,11 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
     }
 
     private fun openOfficialPdfReport(personAId: String, personBId: String) {
+        firestoreHelper.logUserPlatformTrail(
+            actionType = "BLOODLINE_CERT_EXPORTED",
+            category = "EXPORTS",
+            details = "User {user} opened a Bloodline Relationship Certificate report (metadata only)."
+        )
         startActivity(Intent(this, RelationshipReportActivity::class.java).apply {
             putExtra("personAId", personAId)
             putExtra("personBId", personBId)

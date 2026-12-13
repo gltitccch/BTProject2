@@ -37,7 +37,8 @@ class PasswordManagementTest {
         assertEquals("tree_123", notif.treeId)
         assertEquals(email, notif.userId)
         assertEquals("Password Reset Requested", notif.title)
-        assertTrue(notif.message.contains(email))
+        assertTrue(notif.message.contains("u***@example.com"))
+        assertFalse(notif.message.contains(email))
         assertEquals(NotificationHelper.CATEGORY_SECURITY, notif.type)
     }
 

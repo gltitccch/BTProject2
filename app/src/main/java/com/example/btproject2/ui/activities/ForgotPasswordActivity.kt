@@ -169,7 +169,8 @@ class ForgotPasswordActivity : AppCompatActivity() {
                 btnSendReset.isEnabled = true
                 btnSendReset.text = "Send Reset Link ➔"
                 cardSuccess.visibility = View.VISIBLE
-                tvSuccessMessage.text = "A password recovery link has been dispatched to $email."
+                val maskedEmail = com.example.btproject2.utils.EmailPrivacyMasker.mask(email)
+                tvSuccessMessage.text = "A password recovery link has been sent to $maskedEmail."
 
                 startResendCountdown(60)
 

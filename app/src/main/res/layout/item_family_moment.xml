@@ -11,91 +11,97 @@
     android:paddingBottom="13dp"
     android:layout_marginBottom="12dp">
 
-    <!-- Header Row: Avatar + Author + Relationship Pill + Occasion Pill -->
+    <!-- Header Row: Avatar + Author Name (Line 1), Relationship & Occasion Pills (Line 2), Meta Subtext (Line 3) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="center_vertical"
+        android:gravity="top"
         android:layout_marginBottom="9dp">
 
         <TextView
             android:id="@+id/tvMomentAuthorInitials"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:gravity="center"
             android:text="RB"
             android:textSize="12sp"
             android:textStyle="bold"
             android:textColor="@color/pillar_accent"
             android:background="@drawable/bg_moment_pill_soft"
-            android:layout_marginEnd="9dp" />
+            android:layout_marginTop="2dp"
+            android:layout_marginEnd="10dp" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical"
-            android:paddingEnd="6dp">
+            android:orientation="vertical">
 
+            <!-- Line 1: Full Author Name (primary title, never squeezed by pills) -->
+            <TextView
+                android:id="@+id/tvMomentAuthorName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Sofia D. Bugarin"
+                android:textSize="13.5sp"
+                android:textStyle="bold"
+                android:textColor="@color/pillar_ink"
+                android:maxLines="2"
+                android:ellipsize="end" />
+
+            <!-- Line 2: Relationship & Occasion Pills cleanly below the name -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:id="@+id/tvMomentAuthorName"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Sofia D. Bugarin"
-                    android:textSize="13.5sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/pillar_ink"
-                    android:maxLines="1"
-                    android:ellipsize="end" />
+                android:gravity="center_vertical"
+                android:layout_marginTop="4dp">
 
                 <TextView
                     android:id="@+id/tvMomentAuthorRelPill"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginEnd="6dp"
                     android:text="Aunt"
                     android:textSize="10sp"
                     android:textStyle="bold"
                     android:textColor="@color/pillar_accent"
                     android:background="@drawable/bg_moment_pill_soft"
-                    android:paddingStart="7dp"
-                    android:paddingEnd="7dp"
+                    android:maxLines="1"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp" />
+
+                <TextView
+                    android:id="@+id/tvMomentOccasionPill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Reunion"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/pillar_ink_2"
+                    android:background="@drawable/bg_moment_pill_idle"
+                    android:maxLines="1"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
                     android:paddingTop="2dp"
                     android:paddingBottom="2dp" />
             </LinearLayout>
 
+            <!-- Line 3: Date & Location Subtext -->
             <TextView
                 android:id="@+id/tvMomentMetaSub"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Nov 30, 2026 · Tagaytay"
                 android:textSize="11sp"
                 android:textColor="@color/pillar_ink_3"
-                android:layout_marginTop="1dp"
+                android:layout_marginTop="4dp"
                 android:maxLines="1"
                 android:ellipsize="end" />
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/tvMomentOccasionPill"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Reunion"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:textColor="@color/pillar_ink_2"
-            android:background="@drawable/bg_moment_pill_idle"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:paddingTop="3dp"
-            android:paddingBottom="3dp" />
     </LinearLayout>
 
     <!-- Caption -->

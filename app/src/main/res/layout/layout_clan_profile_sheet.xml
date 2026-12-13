@@ -714,12 +714,63 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="ACCOUNT ACTIONS"
+            android:text="ACCOUNT &amp; SECURITY"
             android:textSize="10.5sp"
             android:textStyle="bold"
-            android:textColor="@color/danger"
+            android:textColor="@color/dark_subtext"
             android:letterSpacing="0.08"
             android:layout_marginBottom="6dp" />
+
+        <!-- Account Security & Privacy Entry (Dedicated sub-sheet for sensitive controls) -->
+        <LinearLayout
+            android:id="@+id/btnOpenAccountSecurity"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/bg_quick_assist_card"
+            android:padding="13dp"
+            android:layout_marginBottom="10dp"
+            android:clickable="true"
+            android:focusable="true">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🛡️"
+                android:textSize="16sp" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_marginStart="10dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Account Security &amp; Privacy"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Password safety, verified status, &amp; account management"
+                    android:textSize="10.5sp"
+                    android:textColor="@color/dark_subtext"
+                    android:layout_marginTop="1dp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="›"
+                android:textSize="18sp"
+                android:textColor="@color/dark_subtext" />
+        </LinearLayout>
 
         <!-- Sign Out Action Tile -->
         <LinearLayout
@@ -730,7 +781,7 @@
             android:gravity="center_vertical"
             android:background="@drawable/bg_quick_assist_card"
             android:padding="13dp"
-            android:layout_marginBottom="10dp"
+            android:layout_marginBottom="16dp"
             android:clickable="true"
             android:focusable="true">
 
@@ -773,6 +824,7 @@
                 android:textColor="@color/gold_accent" />
         </LinearLayout>
 
+        <!-- Legacy Delete Account ID kept hidden to prevent accidental taps on Profile sheet -->
         <LinearLayout
             android:id="@+id/btnDeleteAccountProfile"
             android:layout_width="match_parent"
@@ -782,6 +834,7 @@
             android:background="@drawable/btn_danger_subtle"
             android:padding="13dp"
             android:layout_marginBottom="16dp"
+            android:visibility="gone"
             android:clickable="true"
             android:focusable="true">
 
@@ -809,7 +862,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Remove personal login (shared family tree nodes stay safe)"
+                    android:text="Remove personal login (shared family tree members stay safe)"
                     android:textSize="10.5sp"
                     android:textColor="@color/dark_subtext"
                     android:layout_marginTop="1dp" />

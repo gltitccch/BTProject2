@@ -256,45 +256,48 @@
                             android:visibility="gone" />
                     </LinearLayout>
                 </LinearLayout>
+            </LinearLayout>
 
-                <!-- Quick Actions: Trace & Interactive Tree (Figure 11) -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginTop="14dp">
+            <!-- Action Bar (Cleanly separated outside the ID card, equal height, verb + object) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="12dp">
 
-                    <TextView
-                        android:id="@+id/btnQuickTrace"
-                        android:layout_width="0dp"
-                        android:layout_height="38dp"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:text="🔍  Trace Bloodline With…"
-                        android:textSize="11.5sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/white"
-                        android:background="@drawable/btn_gold_primary"
-                        android:layout_marginEnd="6dp"
-                        android:clickable="true"
-                        android:focusable="true" />
+                <TextView
+                    android:id="@+id/btnQuickTrace"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="Trace Bloodline"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/white"
+                    android:background="@drawable/btn_gold_primary"
+                    android:layout_marginEnd="6dp"
+                    android:clickable="true"
+                    android:focusable="true" />
 
-                    <TextView
-                        android:id="@+id/btnQuickTreeView"
-                        android:layout_width="0dp"
-                        android:layout_height="38dp"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:text="🌿  Interactive Tree"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
-                        android:background="@drawable/btn_dark_secondary"
-                        android:layout_marginStart="6dp"
-                        android:clickable="true"
-                        android:focusable="true" />
-                </LinearLayout>
-
+                <TextView
+                    android:id="@+id/btnQuickTreeView"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="View Tree"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary"
+                    android:background="@drawable/btn_dark_secondary"
+                    android:layout_marginStart="6dp"
+                    android:clickable="true"
+                    android:focusable="true" />
             </LinearLayout>
         </LinearLayout>
 
@@ -1632,7 +1635,7 @@
                     android:orientation="vertical" />
             </LinearLayout>
 
-            <!-- Delete Member Button -->
+            <!-- Legacy Bottom Delete Member Button (Hidden: Delete already lives cleanly in top bar) -->
             <Button
                 android:id="@+id/btnDeleteMember"
                 android:layout_width="match_parent"
@@ -1643,6 +1646,7 @@
                 android:textColor="@color/white"
                 android:backgroundTint="@color/gold_accent"
                 android:textAllCaps="false"
+                android:visibility="gone"
                 android:layout_marginBottom="32dp" />
 
         </LinearLayout>

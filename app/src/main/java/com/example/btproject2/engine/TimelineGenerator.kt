@@ -78,7 +78,7 @@ class TimelineGenerator {
         if (person.maritalStatus == "Separated") {
             events.add(TimelineEvent("—", "💔", "Separated", 9998))
         }
-        if (!person.isLiving) {
+        if (!person.isLiving && (person.deathDate.isNotBlank() || person.deathPlace.isNotBlank())) {
             val dYear = extractYearString(person.deathDate).ifEmpty { "—" }
             val desc = buildString {
                 append("Passed away")

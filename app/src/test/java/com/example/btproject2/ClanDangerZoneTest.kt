@@ -24,13 +24,16 @@ class ClanDangerZoneTest {
         val sheet = ClanDangerZoneBottomSheet.newInstance()
         var deleteTriggered = false
 
-        sheet.onConfirmDelete = {
+        var capturedPassword = ""
+        sheet.onConfirmDelete = { pwd ->
             deleteTriggered = true
+            capturedPassword = pwd
         }
 
         assertFalse(deleteTriggered)
-        sheet.onConfirmDelete?.invoke()
+        sheet.onConfirmDelete?.invoke("TestPass@2026")
         assertTrue(deleteTriggered)
+        assertEquals("TestPass@2026", capturedPassword)
     }
 
     @Test

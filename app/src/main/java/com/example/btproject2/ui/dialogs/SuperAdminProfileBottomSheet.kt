@@ -261,6 +261,7 @@ class SuperAdminProfileBottomSheet : BottomSheetDialogFragment() {
         val ctx = context ?: return
         val user = authHelper.getCurrentUser() ?: return
         val dialogView = LayoutInflater.from(ctx).inflate(R.layout.dialog_change_super_admin_password, null)
+        val etCurrentPassword = dialogView.findViewById<EditText>(R.id.etCurrentMasterPassword)
         val etNewPassword = dialogView.findViewById<EditText>(R.id.etNewMasterPassword)
         val etConfirmPassword = dialogView.findViewById<EditText>(R.id.etConfirmMasterPassword)
         val btnCancel = dialogView.findViewById<TextView>(R.id.btnCancelChangePassword)
@@ -287,36 +288,57 @@ class SuperAdminProfileBottomSheet : BottomSheetDialogFragment() {
         btnCancel.setOnClickListener { dialog.dismiss() }
 
         btnSubmit.setOnClickListener {
+            val currentPassword = etCurrentPassword.text.toString().trim()
             val newPassword = etNewPassword.text.toString().trim()
             val confirmPassword = etConfirmPassword.text.toString().trim()
 
-            val passValidation = com.example.btproject2.utils.PasswordSecurityPolicy.validate(newPassword)
-            if (passValidation is com.example.btproject2.utils.RegistrationValidator.FieldResult.Invalid) {
-                etNewPassword.error = passValidation.errorMessage
-                return@setOnClickListener
-            }
-            if (newPassword != confirmPassword) {
-                etConfirmPassword.error = "Passwords do not match"
+            val validationErr = com.example.btproject2.utils.EmailPrivacyMasker.validatePasswordChange(
+                currentPassword = currentPassword,
+                newPassword = newPassword,
+                confirmPassword = confirmPassword
+            )
+            if (validationErr != null) {
+                when {
+                    currentPassword.isBlank() -> etCurrentPassword.error = validationErr
+                    newPassword != confirmPassword -> etConfirmPassword.error = validationErr
+                    else -> etNewPassword.error = validationErr
+                }
                 return@setOnClickListener
             }
 
             btnSubmit.isEnabled = false
-            btnSubmit.text = "Updating..."
+            btnSubmit.text = "Verifying..."
 
-            user.updatePassword(newPassword)
-                .addOnSuccessListener {
-                    context?.let { c ->
-                        KinTraceAlert.security(activity ?: c, "Master Password Updated", "Master Admin password updated successfully!", "SECURED")
-                    }
-                    dialog.dismiss()
-                }
-                .addOnFailureListener { err ->
+            authHelper.reauthenticateWithPassword(
+                password = currentPassword,
+                onSuccess = {
+                    btnSubmit.text = "Updating..."
+                    user.updatePassword(newPassword)
+                        .addOnSuccessListener {
+                            FirestoreHelper().logUserPlatformTrail(
+                                actionType = "PASSWORD_CHANGED",
+                                category = "ACCOUNTS",
+                                details = "User {user} updated their account password."
+                            )
+                            context?.let { c ->
+                                KinTraceAlert.security(activity ?: c, "Master Password Updated", "Master Admin password updated successfully!", "SECURED")
+                            }
+                            dialog.dismiss()
+                        }
+                        .addOnFailureListener { err ->
+                            btnSubmit.isEnabled = true
+                            btnSubmit.text = "Update Password ✓"
+                            context?.let { c ->
+                                KinTraceAlert.warning(activity ?: c, "Password Update Failed", "Failed to update password: ${err.message}")
+                            }
+                        }
+                },
+                onFailure = { err ->
                     btnSubmit.isEnabled = true
                     btnSubmit.text = "Update Password ✓"
-                    context?.let { c ->
-                        KinTraceAlert.warning(activity ?: c, "Password Update Failed", "Failed to update password: ${err.message}")
-                    }
+                    etCurrentPassword.error = com.example.btproject2.utils.EmailPrivacyMasker.friendlyReauthError(err)
                 }
+            )
         }
 
         dialog.show()

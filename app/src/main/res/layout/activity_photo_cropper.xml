@@ -77,7 +77,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="ðŸ” Zoom"
+                android:text="Zoom"
                 android:textColor="#A89F94"
                 android:textSize="12sp"
                 android:textStyle="bold"
@@ -104,7 +104,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Quick Rotate & Center Buttons -->
+        <!-- Quick Rotate, Change & Center Buttons (Clean single-line labels, zero mojibake) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -116,9 +116,12 @@
                 android:layout_width="0dp"
                 android:layout_height="40dp"
                 android:layout_weight="1"
-                android:text="ðŸ”„ Rotate 90Â°"
+                android:text="↻ Rotate"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textAllCaps="false"
                 android:textColor="#FFFFFF"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:backgroundTint="#23201D"
                 android:layout_marginEnd="6dp" />
 
@@ -127,9 +130,12 @@
                 android:layout_width="0dp"
                 android:layout_height="40dp"
                 android:layout_weight="1"
-                android:text="ðŸ“· Change"
+                android:text="Change"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textAllCaps="false"
                 android:textColor="#FFFFFF"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:backgroundTint="#23201D"
                 android:layout_marginHorizontal="3dp" />
 
@@ -138,9 +144,12 @@
                 android:layout_width="0dp"
                 android:layout_height="40dp"
                 android:layout_weight="1"
-                android:text="ðŸŽ¯ Center"
+                android:text="Center"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textAllCaps="false"
                 android:textColor="#FFFFFF"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:backgroundTint="#23201D"
                 android:layout_marginStart="6dp" />
         </LinearLayout>

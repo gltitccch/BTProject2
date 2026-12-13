@@ -161,7 +161,7 @@ class AdminPortalActivity : AppCompatActivity() {
     // Audit Trail Container & Filters
     private lateinit var layoutAuditList: LinearLayout
     private var trailScopeFilter: String = "ALL"     // "ALL", "USER", "ADMIN"
-    private var trailCategoryFilter: String = "ALL"  // "ALL", "ACCOUNTS", "NODES", "EXPORTS"
+    private var trailCategoryFilter: String = "ALL"  // "ALL", "ACCOUNTS", "MEMBERS", "EXPORTS", "TRACING"
     private var trailTimeMode: Int = 0               // 0 = All Time, 1 = Today, 2 = 7 Days
     private var trailSearchQuery: String = ""
 
@@ -2088,8 +2088,9 @@ class AdminPortalActivity : AppCompatActivity() {
         val tabAdmin = findViewById<TextView>(R.id.tabTrailAdmin)
         val chipAll = findViewById<TextView>(R.id.chipTrailCatAll)
         val chipAcc = findViewById<TextView>(R.id.chipTrailCatAccounts)
-        val chipNodes = findViewById<TextView>(R.id.chipTrailCatNodes)
+        val chipMembers = findViewById<TextView>(R.id.chipTrailCatNodes)
         val chipExp = findViewById<TextView>(R.id.chipTrailCatExports)
+        val chipTracing = findViewById<TextView>(R.id.chipTrailCatTracing)
         val chipTime = findViewById<TextView>(R.id.chipTrailTimeToggle)
         val btnExport = findViewById<TextView>(R.id.btnExportTrailCsv)
         val etSearch = findViewById<EditText>(R.id.etSearchAuditTrail)
@@ -2105,7 +2106,13 @@ class AdminPortalActivity : AppCompatActivity() {
                 tv?.background = if (on) activeBg else null
                 tv?.setTextColor(if (on) white else muted)
             }
-            listOf(chipAll to "ALL", chipAcc to "ACCOUNTS", chipNodes to "NODES", chipExp to "EXPORTS").forEach { (tv, key) ->
+            listOf(
+                chipAll to "ALL",
+                chipAcc to "ACCOUNTS",
+                chipMembers to "MEMBERS",
+                chipExp to "EXPORTS",
+                chipTracing to "TRACING"
+            ).forEach { (tv, key) ->
                 val on = trailCategoryFilter == key
                 tv?.background = if (on) activeBg else inactiveChipBg
                 tv?.setTextColor(if (on) white else muted)
@@ -2123,8 +2130,9 @@ class AdminPortalActivity : AppCompatActivity() {
 
         chipAll?.setOnClickListener { trailCategoryFilter = "ALL"; refreshFilterStyles(); renderAuditLogs() }
         chipAcc?.setOnClickListener { trailCategoryFilter = "ACCOUNTS"; refreshFilterStyles(); renderAuditLogs() }
-        chipNodes?.setOnClickListener { trailCategoryFilter = "NODES"; refreshFilterStyles(); renderAuditLogs() }
+        chipMembers?.setOnClickListener { trailCategoryFilter = "MEMBERS"; refreshFilterStyles(); renderAuditLogs() }
         chipExp?.setOnClickListener { trailCategoryFilter = "EXPORTS"; refreshFilterStyles(); renderAuditLogs() }
+        chipTracing?.setOnClickListener { trailCategoryFilter = "TRACING"; refreshFilterStyles(); renderAuditLogs() }
 
         chipTime?.setOnClickListener {
             trailTimeMode = (trailTimeMode + 1) % 3
@@ -2173,7 +2181,14 @@ class AdminPortalActivity : AppCompatActivity() {
         return auditLogs.filter { log ->
             val effectiveActor = if (log.actorType.equals("USER", ignoreCase = true) || log.id.startsWith("USER_")) "USER" else "ADMIN"
             if (trailScopeFilter != "ALL" && effectiveActor != trailScopeFilter) return@filter false
-            if (trailCategoryFilter != "ALL" && !log.category.equals(trailCategoryFilter, ignoreCase = true)) return@filter false
+            if (trailCategoryFilter != "ALL") {
+                val catMatches = if (trailCategoryFilter == "MEMBERS") {
+                    log.category.equals("MEMBERS", ignoreCase = true) || log.category.equals("NODES", ignoreCase = true)
+                } else {
+                    log.category.equals(trailCategoryFilter, ignoreCase = true)
+                }
+                if (!catMatches) return@filter false
+            }
             if (cutoff > 0L && log.timestamp < cutoff) return@filter false
             if (q.isNotBlank() && !("${log.actionType} ${log.details} ${log.adminEmail}".lowercase().contains(q))) return@filter false
             true

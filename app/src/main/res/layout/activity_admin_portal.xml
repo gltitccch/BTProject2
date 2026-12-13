@@ -202,11 +202,10 @@
                         android:focusable="true"
                         android:paddingHorizontal="14dp"
                         android:paddingVertical="8dp"
-                        android:text="🛠️ Ops &amp; Recovery"
+                        android:text="📦 App Updates"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
+                        android:textStyle="bold" />
                 </LinearLayout>
             </HorizontalScrollView>
         </LinearLayout>
@@ -1196,7 +1195,7 @@
                         android:visibility="gone" />
                 </LinearLayout>
 
-                <!-- Merge Collision Escalation Desk -->
+                <!-- Merge Collision Escalation Desk (Hidden in clean production admin) -->
                 <LinearLayout
                     android:id="@+id/cardMergeCollision"
                     android:layout_width="match_parent"
@@ -1204,7 +1203,8 @@
                     android:layout_marginTop="16dp"
                     android:background="@drawable/bg_forest_card"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="16dp"
+                    android:visibility="gone">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -1386,14 +1386,15 @@
                         android:visibility="gone" />
                 </LinearLayout>
 
-                <!-- Defense Demo Sandbox Vault -->
+                <!-- Defense Demo Sandbox Vault (Hidden in clean production admin) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:background="@drawable/bg_forest_card"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="16dp"
+                    android:visibility="gone">
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -1524,7 +1525,6 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
                     android:background="@drawable/bg_forest_card"
                     android:orientation="vertical"
                     android:padding="16dp">
@@ -1863,7 +1863,7 @@
                             android:focusable="true"
                             android:gravity="center"
                             android:paddingHorizontal="10dp"
-                            android:text="Nodes"
+                            android:text="Members"
                             android:textColor="@color/text_secondary"
                             android:textSize="10.5sp"
                             android:textStyle="bold" />
@@ -1879,6 +1879,21 @@
                             android:gravity="center"
                             android:paddingHorizontal="10dp"
                             android:text="Exports"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/chipTrailCatTracing"
+                            android:layout_width="wrap_content"
+                            android:layout_height="26dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/bg_admin_tab_inactive"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:paddingHorizontal="10dp"
+                            android:text="Tracing"
                             android:textColor="@color/text_secondary"
                             android:textSize="10.5sp"
                             android:textStyle="bold" />

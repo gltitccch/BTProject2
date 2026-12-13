@@ -1,63 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
     android:background="@drawable/bg_quick_assist_sheet"
-    android:paddingStart="20dp"
-    android:paddingEnd="20dp"
-    android:paddingTop="12dp"
-    android:paddingBottom="24dp">
+    android:fillViewport="true">
 
-    <!-- Top Drag Handle Bar -->
-    <View
-        android:layout_width="40dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="16dp"
-        android:background="@drawable/badge_pill_dark" />
-
-    <!-- Header Row -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:layout_marginBottom="12dp">
+        android:orientation="vertical"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="24dp">
 
+        <!-- Top Drag Handle Bar -->
+        <View
+            android:layout_width="40dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/badge_pill_dark" />
+
+        <!-- Calm Editorial Header -->
         <LinearLayout
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:gravity="center"
-            android:background="@drawable/bg_danger_card_erased"
-            android:layout_marginEnd="12dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="⚠️"
-                android:textSize="20sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="PERSONAL ACCOUNT • PERMANENT"
-                android:textSize="9.5sp"
-                android:textStyle="bold"
-                android:textColor="@color/danger"
-                android:background="@drawable/bg_danger_badge"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:paddingTop="2dp"
-                android:paddingBottom="2dp"
-                android:layout_marginBottom="3dp" />
+            android:orientation="vertical"
+            android:layout_marginBottom="10dp">
 
             <TextView
                 android:layout_width="wrap_content"
@@ -66,188 +36,368 @@
                 android:textSize="18sp"
                 android:textStyle="bold"
                 android:textColor="@color/text_primary" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <!-- Subtitle Notice -->
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Deleting your account only removes your personal login and profile. Everything you inputted into a shared family tree (members, names, dates, and relationships) will NOT be deleted:"
-        android:textSize="11.5sp"
-        android:textColor="@color/dark_subtext"
-        android:lineSpacingExtra="2dp"
-        android:layout_marginBottom="14dp" />
-
-    <!-- Dual Impact Breakdown Cards -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:weightSum="2"
-        android:layout_marginBottom="12dp">
-
-        <!-- Card 1: What is Erased -->
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:background="@drawable/bg_danger_card_erased"
-            android:padding="12dp"
-            android:layout_marginEnd="6dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="What Is Deleted"
-                android:textSize="11sp"
+                android:text="Permanent · Personal login only"
+                android:textSize="11.5sp"
+                android:textColor="@color/dark_subtext"
+                android:layout_marginTop="2dp" />
+        </LinearLayout>
+
+        <!-- Plain-English Lead Copy -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Deleting your account only removes your personal login and profile. Everything you added to a shared family tree will stay intact:"
+            android:textSize="12sp"
+            android:textColor="@color/dark_subtext"
+            android:lineSpacingExtra="2dp"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Direction A: Unified Editorial Impact Summary List -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_quick_assist_card"
+            android:layout_marginBottom="10dp">
+
+            <!-- Group 1: Removed Permanently -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="REMOVED PERMANENTLY"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/danger"
+                    android:letterSpacing="0.07"
+                    android:layout_marginBottom="8dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="5dp">
+
+                    <TextView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:gravity="center"
+                        android:background="@drawable/bg_impact_mark_removed"
+                        android:text="−"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/danger"
+                        android:layout_marginEnd="10dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Your email &amp; sign-in credentials"
+                        android:textSize="12sp"
+                        android:textColor="@color/text_primary" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="5dp">
+
+                    <TextView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:gravity="center"
+                        android:background="@drawable/bg_impact_mark_removed"
+                        android:text="−"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/danger"
+                        android:layout_marginEnd="10dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Your personal user profile"
+                        android:textSize="12sp"
+                        android:textColor="@color/text_primary" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:gravity="center"
+                        android:background="@drawable/bg_impact_mark_removed"
+                        android:text="−"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/danger"
+                        android:layout_marginEnd="10dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Unshared solo family trees"
+                        android:textSize="12sp"
+                        android:textColor="@color/text_primary" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Subtle Hairline Divider -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/card_border" />
+
+            <!-- Group 2: Kept in Family Tree -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="KEPT IN FAMILY TREE"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/psa_sage"
+                    android:letterSpacing="0.07"
+                    android:layout_marginBottom="8dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="5dp">
+
+                    <TextView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:gravity="center"
+                        android:background="@drawable/bg_impact_mark_kept"
+                        android:text="✓"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/psa_sage"
+                        android:layout_marginEnd="10dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="All members you added"
+                        android:textSize="12sp"
+                        android:textColor="@color/text_primary" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="5dp">
+
+                    <TextView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:gravity="center"
+                        android:background="@drawable/bg_impact_mark_kept"
+                        android:text="✓"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/psa_sage"
+                        android:layout_marginEnd="10dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Names, dates &amp; relationships"
+                        android:textSize="12sp"
+                        android:textColor="@color/text_primary" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:gravity="center"
+                        android:background="@drawable/bg_impact_mark_kept"
+                        android:text="✓"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/psa_sage"
+                        android:layout_marginEnd="10dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Shared clan history"
+                        android:textSize="12sp"
+                        android:textColor="@color/text_primary" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Quiet Editorial Terms Footnote -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Under Terms &amp; Conditions (Sec. 6), contributed family members stay preserved under 'Former Clan Contributor'."
+            android:textSize="10.5sp"
+            android:textColor="@color/text_muted"
+            android:lineSpacingExtra="2dp"
+            android:layout_marginBottom="14dp" />
+
+        <!-- Step 1: Verify Current Password -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="STEP 1 · CURRENT PASSWORD"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:textColor="@color/dark_subtext"
+            android:letterSpacing="0.06"
+            android:layout_marginBottom="4dp" />
+
+        <EditText
+            android:id="@+id/etDeleteAccountPassword"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:background="@drawable/input_bg"
+            android:hint="Enter your current password"
+            android:inputType="textPassword"
+            android:paddingHorizontal="12dp"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_hint"
+            android:textSize="13sp"
+            android:layout_marginBottom="10dp" />
+
+        <!-- Step 2: Type DELETE -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="STEP 2 · TYPE 'DELETE' TO UNLOCK"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:textColor="@color/dark_subtext"
+            android:letterSpacing="0.06"
+            android:layout_marginBottom="4dp" />
+
+        <EditText
+            android:id="@+id/etDeleteAccountConfirmWord"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:background="@drawable/input_bg"
+            android:hint="Type DELETE in capital letters"
+            android:inputType="textCapCharacters"
+            android:paddingHorizontal="12dp"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_hint"
+            android:textSize="13sp"
+            android:layout_marginBottom="6dp" />
+
+        <TextView
+            android:id="@+id/tvDeleteAccountError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/danger"
+            android:textSize="11sp"
+            android:visibility="gone"
+            android:layout_marginBottom="8dp" />
+
+        <!-- Tactile Slider Track Container -->
+        <FrameLayout
+            android:id="@+id/layoutSliderTrack"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:background="@drawable/bg_danger_slider_track"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="12dp">
+
+            <!-- Dynamic Fill -->
+            <View
+                android:id="@+id/viewSliderFill"
+                android:layout_width="50dp"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_danger_slider_fill" />
+
+            <!-- Centered Background Hint -->
+            <TextView
+                android:id="@+id/tvSliderHint"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="ENTER PASSWORD &amp; TYPE 'DELETE' FIRST"
+                android:textSize="10.5sp"
                 android:textStyle="bold"
                 android:textColor="@color/danger"
-                android:layout_marginBottom="6dp" />
+                android:letterSpacing="0.05" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="• Your email &amp; login\n• Your user profile\n• Unshared solo trees"
-                android:textSize="10.5sp"
-                android:textColor="@color/text_secondary"
-                android:lineSpacingExtra="3dp" />
-        </LinearLayout>
+            <!-- Draggable Thumb Button -->
+            <FrameLayout
+                android:id="@+id/viewSliderThumb"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_gravity="start|center_vertical"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/bg_danger_slider_thumb"
+                android:clickable="true"
+                android:focusable="true">
 
-        <!-- Card 2: What is Preserved (Clan Stewardship) -->
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:background="@drawable/bg_danger_card_preserved"
-            android:padding="12dp"
-            android:layout_marginStart="6dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Kept in Family Tree"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:textColor="@color/mint_text"
-                android:layout_marginBottom="6dp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="• All nodes you added\n• Names, dates &amp; links\n• Shared clan history"
-                android:textSize="10.5sp"
-                android:textColor="@color/text_secondary"
-                android:lineSpacingExtra="3dp" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <!-- Terms & Conditions Section 3 Guarantee Micro-Chip -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@drawable/badge_pill_dark"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
-        android:layout_marginBottom="16dp">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="§"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:textColor="@color/gold_accent"
-            android:layout_marginEnd="6dp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Terms &amp; Conditions (Sec. 6): All family tree nodes you contributed stay intact under 'Former Clan Contributor'."
-            android:textSize="10sp"
-            android:textColor="@color/dark_subtext" />
-    </LinearLayout>
-
-    <!-- Slide-To-Delete Slider Header -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:text="SLIDE THUMB ALL THE WAY TO CONFIRM"
-        android:textSize="9.5sp"
-        android:textStyle="bold"
-        android:textColor="@color/danger"
-        android:letterSpacing="0.06"
-        android:layout_marginBottom="8dp" />
-
-    <!-- Tactile Slider Track Container -->
-    <FrameLayout
-        android:id="@+id/layoutSliderTrack"
-        android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:background="@drawable/bg_danger_slider_track"
-        android:layout_marginBottom="14dp">
-
-        <!-- Dynamic Fill -->
-        <View
-            android:id="@+id/viewSliderFill"
-            android:layout_width="52dp"
-            android:layout_height="match_parent"
-            android:background="@drawable/bg_danger_slider_fill" />
-
-        <!-- Centered Background Hint -->
-        <TextView
-            android:id="@+id/tvSliderHint"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:text="SLIDE TO PERMANENTLY DELETE ❯❯"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:textColor="@color/danger"
-            android:letterSpacing="0.06" />
-
-        <!-- Draggable Thumb Button -->
-        <FrameLayout
-            android:id="@+id/viewSliderThumb"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_gravity="start|center_vertical"
-            android:layout_marginStart="4dp"
-            android:background="@drawable/bg_danger_slider_thumb"
-            android:clickable="true"
-            android:focusable="true">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:text="❯"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="@color/white" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:text="❯"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/white" />
+            </FrameLayout>
         </FrameLayout>
-    </FrameLayout>
 
-    <!-- Safe Action: Keep My Account -->
-    <TextView
-        android:id="@+id/btnCancelDangerZone"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:background="@drawable/btn_dark_secondary"
-        android:text="KEEP MY ACCOUNT &amp; CANCEL"
-        android:textSize="12.5sp"
-        android:textStyle="bold"
-        android:textColor="@color/text_primary"
-        android:letterSpacing="0.06"
-        android:gravity="center"
-        android:clickable="true"
-        android:focusable="true" />
+        <!-- Safe Action: Keep My Account -->
+        <TextView
+            android:id="@+id/btnCancelDangerZone"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:background="@drawable/btn_dark_secondary"
+            android:text="KEEP MY ACCOUNT &amp; CANCEL"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary"
+            android:letterSpacing="0.06"
+            android:gravity="center"
+            android:clickable="true"
+            android:focusable="true" />
 
-</LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

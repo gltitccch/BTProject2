@@ -12,8 +12,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.widget.doOnTextChanged
 import com.example.btproject2.R
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
@@ -28,7 +30,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
  */
 class ClanDangerZoneBottomSheet : BottomSheetDialogFragment() {
 
-    var onConfirmDelete: (() -> Unit)? = null
+    var onConfirmDelete: ((currentPassword: String) -> Unit)? = null
 
     private var isConfirmed = false
     private var startRawX = 0f
@@ -46,6 +48,11 @@ class ClanDangerZoneBottomSheet : BottomSheetDialogFragment() {
         dialog.setOnShowListener {
             val bottomSheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             bottomSheet?.background = ColorDrawable(Color.TRANSPARENT)
+            bottomSheet?.let {
+                val behavior = com.google.android.material.bottomsheet.BottomSheetBehavior.from(it)
+                behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+                behavior.skipCollapsed = true
+            }
         }
         return dialog
     }
@@ -55,18 +62,54 @@ class ClanDangerZoneBottomSheet : BottomSheetDialogFragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val btnCancel = view.findViewById<TextView>(R.id.btnCancelDangerZone)
+        val etPassword = view.findViewById<EditText>(R.id.etDeleteAccountPassword)
+        val etConfirmWord = view.findViewById<EditText>(R.id.etDeleteAccountConfirmWord)
+        val tvError = view.findViewById<TextView>(R.id.tvDeleteAccountError)
         val layoutTrack = view.findViewById<FrameLayout>(R.id.layoutSliderTrack)
         val viewFill = view.findViewById<View>(R.id.viewSliderFill)
         val tvHint = view.findViewById<TextView>(R.id.tvSliderHint)
         val viewThumb = view.findViewById<FrameLayout>(R.id.viewSliderThumb)
 
+        fun isUnlocked(): Boolean {
+            val pwdOk = etPassword.text.toString().trim().isNotEmpty()
+            val wordOk = etConfirmWord.text.toString().trim() == "DELETE"
+            return pwdOk && wordOk
+        }
+
+        fun updateSliderLockUi() {
+            val unlocked = isUnlocked()
+            layoutTrack.alpha = if (unlocked) 1.0f else 0.45f
+            tvHint.text = if (unlocked) "SLIDE TO PERMANENTLY DELETE ❯❯" else "ENTER PASSWORD & TYPE 'DELETE' FIRST"
+        }
+
+        etPassword.doOnTextChanged { _, _, _, _ ->
+            tvError.visibility = View.GONE
+            updateSliderLockUi()
+        }
+        etConfirmWord.doOnTextChanged { _, _, _, _ ->
+            tvError.visibility = View.GONE
+            updateSliderLockUi()
+        }
+        updateSliderLockUi()
+
         btnCancel.setOnClickListener {
             dismiss()
         }
 
-        // Tactile Slide-To-Delete Drag Engine
+        // Tactile Slide-To-Delete Drag Engine (locked until password + DELETE typed)
         viewThumb.setOnTouchListener { v, event ->
             if (isConfirmed) return@setOnTouchListener false
+            if (!isUnlocked()) {
+                if (event.action == MotionEvent.ACTION_DOWN) {
+                    tvError.visibility = View.VISIBLE
+                    tvError.text = if (etPassword.text.toString().trim().isEmpty()) {
+                        "Please enter your current password first."
+                    } else {
+                        "Please type DELETE in capital letters to unlock deletion."
+                    }
+                }
+                return@setOnTouchListener true
+            }
 
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -101,9 +144,10 @@ class ClanDangerZoneBottomSheet : BottomSheetDialogFragment() {
                         tvHint.text = "✓ DELETION CONFIRMED"
                         tvHint.setTextColor(Color.WHITE)
 
+                        val enteredPassword = etPassword.text.toString().trim()
                         v.postDelayed({
                             dismiss()
-                            onConfirmDelete?.invoke()
+                            onConfirmDelete?.invoke(enteredPassword)
                         }, 250)
                     }
                     true

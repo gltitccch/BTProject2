@@ -3349,11 +3349,16 @@ class MemberDetailActivity : AppCompatActivity() {
     // TIMELINE
     // ══════════════════════════════════════════════════════════════
 
+    private var timelineRequestSeq = 0
+
     private fun buildTimeline(person: Person) {
+        val requestId = ++timelineRequestSeq
         layoutTimeline.removeAllViews()
 
         firestoreHelper.getChildren(person.id, treeId,
             onSuccess = { children ->
+                if (isFinishing || isDestroyed || requestId != timelineRequestSeq) return@getChildren
+                layoutTimeline.removeAllViews()
                 val events = timelineGen.generate(person, allMembers, children)
                 if (events.isEmpty()) {
                     addTimelineRow("—", "No events yet.")
@@ -3362,6 +3367,8 @@ class MemberDetailActivity : AppCompatActivity() {
                 }
             },
             onFailure = {
+                if (isFinishing || isDestroyed || requestId != timelineRequestSeq) return@getChildren
+                layoutTimeline.removeAllViews()
                 val events = timelineGen.generate(person, allMembers)
                 events.forEach { addTimelineRow(it.year, "${it.icon} ${it.description}") }
             }
@@ -3554,7 +3561,7 @@ class MemberDetailActivity : AppCompatActivity() {
             btnEdit.visibility = View.VISIBLE
             btnAutoGenerate.visibility = View.VISIBLE
             val deleteVis = if (caps.canDeleteRelative) View.VISIBLE else View.GONE
-            btnDeleteMember.visibility = deleteVis
+            btnDeleteMember.visibility = View.GONE
             btnTopDeleteMember.visibility = deleteVis
             btnTopEditMember.visibility = View.VISIBLE
             btnAddChildDirect.visibility = View.VISIBLE

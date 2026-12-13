@@ -1581,7 +1581,7 @@ class FirestoreHelper {
                 CentralTreeSynchronizer.getInstance().notifyMemberAdded(personWithId, sourceScreen = "AddMember")
                 logUserPlatformTrail(
                     actionType = "MEMBER_ADDED",
-                    category = "NODES",
+                    category = "MEMBERS",
                     details = "User {user} added 1 member record to a family tree."
                 )
                 reconcileTreeConsanguineousBirthFlags(personWithId.treeId, sourceScreen = "AddMember")
@@ -4577,7 +4577,7 @@ class FirestoreHelper {
                                             )
                                             logUserPlatformTrail(
                                                 actionType = "MEMBER_DELETED",
-                                                category = "NODES",
+                                                category = "MEMBERS",
                                                 details = "User {user} deleted 1 member record (10s self-undo available)."
                                             )
                                             reconcileTreeConsanguineousBirthFlags(targetTreeId, sourceScreen = "deletePerson")
@@ -4908,6 +4908,11 @@ class FirestoreHelper {
                 db.collection("users").document(userId)
                     .delete()
                     .addOnSuccessListener {
+                        logUserPlatformTrail(
+                            actionType = "ACCOUNT_DELETED",
+                            category = "ACCOUNTS",
+                            details = "User {user} permanently deleted their account under Clan Stewardship."
+                        )
                         if (context != null) {
                             TreePreferences.clear(context)
                         }
@@ -4953,6 +4958,11 @@ class FirestoreHelper {
             db.collection("users").document(userId)
                 .delete()
                 .addOnSuccessListener {
+                    logUserPlatformTrail(
+                        actionType = "ACCOUNT_DELETED",
+                        category = "ACCOUNTS",
+                        details = "User {user} permanently deleted their account under Clan Stewardship."
+                    )
                     if (context != null) {
                         TreePreferences.clear(context)
                     }
@@ -6509,7 +6519,7 @@ class FirestoreHelper {
                     com.example.btproject2.sync.CentralTreeSynchronizer.getInstance().notifyTreeCreated(finalTree)
                     logUserPlatformTrail(
                         actionType = "TREE_CREATED",
-                        category = "NODES",
+                        category = "MEMBERS",
                         details = "User {user} created a new family tree workspace."
                     )
                     if (finalTree.ownerId.isNotBlank()) {
@@ -7828,6 +7838,13 @@ class FirestoreHelper {
                             }
                         )
 
+                        // RA 10173 metadata-only platform activity log
+                        logUserPlatformTrail(
+                            actionType = "TREE_DELETED",
+                            category = "MEMBERS",
+                            details = "User {user} moved 1 family tree to 30-day recovery."
+                        )
+
                         // Purge local caches immediately so deleted tree never flashes on any screen
                         inMemoryPersonsCache = inMemoryPersonsCache?.filter { it.treeId != treeId }
                         TreePreferences.removeRememberedTree(context, actorUserId, treeId)
@@ -8008,6 +8025,11 @@ class FirestoreHelper {
                             actorName = actorName.ifBlank { "Owner" }
                         )
                         addNotification(notif)
+                        logUserPlatformTrail(
+                            actionType = "TREE_RESTORED",
+                            category = "MEMBERS",
+                            details = "User {user} restored 1 deleted family tree."
+                        )
                         CentralTreeSynchronizer.getInstance().startRealtimeListener(restored.id)
                         CentralTreeSynchronizer.getInstance().notifyTreeCreated(
                             tree = restored,
@@ -9191,7 +9213,7 @@ class FirestoreHelper {
                             )
                             logUserPlatformTrail(
                                 actionType = "MEMBER_SELF_RESTORED",
-                                category = "NODES",
+                                category = "MEMBERS",
                                 details = "User {user} self-restored 1 deleted member record."
                             )
                             val currentUser = FirebaseAuth.getInstance().currentUser

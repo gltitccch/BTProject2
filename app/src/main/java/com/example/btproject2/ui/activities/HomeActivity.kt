@@ -2932,6 +2932,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun showChangePasswordDialog() {
         val view = layoutInflater.inflate(R.layout.dialog_change_password, null)
+        val etCurrentPassword = view.findViewById<EditText>(R.id.etDialogCurrentPassword)
         val etNewPassword = view.findViewById<EditText>(R.id.etDialogNewPassword)
         val etConfirmPassword = view.findViewById<EditText>(R.id.etDialogConfirmPassword)
         val tvPasswordError = view.findViewById<TextView>(R.id.tvDialogPasswordError)
@@ -2947,6 +2948,7 @@ class HomeActivity : AppCompatActivity() {
             )
         }
 
+        etCurrentPassword.doOnTextChanged { _, _, _, _ -> tvPasswordError.visibility = View.GONE }
         etNewPassword.doOnTextChanged { _, _, _, _ -> tvPasswordError.visibility = View.GONE }
         etConfirmPassword.doOnTextChanged { _, _, _, _ -> tvPasswordError.visibility = View.GONE }
 
@@ -2957,39 +2959,59 @@ class HomeActivity : AppCompatActivity() {
             .create()
 
         dialog.setOnShowListener {
-            (dialog.findViewById<View>(R.id.btnModalPositive) ?: dialog.getButton(AlertDialog.BUTTON_POSITIVE)).setOnClickListener {
+            val positiveBtn = dialog.findViewById<View>(R.id.btnModalPositive) ?: dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            positiveBtn.setOnClickListener {
+                val currentPass = etCurrentPassword.text.toString().trim()
                 val newPass = etNewPassword.text.toString().trim()
                 val confirmPass = etConfirmPassword.text.toString().trim()
 
-                val passValidation = com.example.btproject2.utils.PasswordSecurityPolicy.validate(newPass)
-                if (passValidation is com.example.btproject2.utils.RegistrationValidator.FieldResult.Invalid) {
+                val validationErr = com.example.btproject2.utils.EmailPrivacyMasker.validatePasswordChange(
+                    currentPassword = currentPass,
+                    newPassword = newPass,
+                    confirmPassword = confirmPass
+                )
+                if (validationErr != null) {
                     tvPasswordError.visibility = View.VISIBLE
-                    tvPasswordError.text = passValidation.errorMessage
-                    return@setOnClickListener
-                }
-                if (newPass != confirmPass) {
-                    tvPasswordError.visibility = View.VISIBLE
-                    tvPasswordError.text = "Passwords do not match"
+                    tvPasswordError.text = validationErr
                     return@setOnClickListener
                 }
 
                 tvPasswordError.visibility = View.GONE
-                authHelper.updatePassword(newPass,
+                positiveBtn.isEnabled = false
+
+                authHelper.reauthenticateWithPassword(
+                    password = currentPass,
                     onSuccess = {
-                        KinTraceAlert.show(this, "Password updated successfully!")
-                        val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                        if (currentUserId.isNotEmpty()) {
-                            val notif = com.example.btproject2.utils.NotificationHelper.createPasswordChangedNotification(
-                                userId = currentUserId,
-                                treeId = treeId.ifEmpty { "system" }
-                            )
-                            firestoreHelper.addNotification(notif)
-                        }
-                        dialog.dismiss()
+                        authHelper.updatePassword(
+                            newPassword = newPass,
+                            onSuccess = {
+                                KinTraceAlert.show(this, "Password updated successfully!")
+                                firestoreHelper.logUserPlatformTrail(
+                                    actionType = "PASSWORD_CHANGED",
+                                    category = "ACCOUNTS",
+                                    details = "User {user} updated their account password."
+                                )
+                                val currentUserId = authHelper.getCurrentUserId().orEmpty()
+                                if (currentUserId.isNotEmpty()) {
+                                    val notif = com.example.btproject2.utils.NotificationHelper.createPasswordChangedNotification(
+                                        userId = currentUserId,
+                                        treeId = treeId.ifEmpty { "system" }
+                                    )
+                                    firestoreHelper.addNotification(notif)
+                                }
+                                dialog.dismiss()
+                            },
+                            onFailure = { err ->
+                                positiveBtn.isEnabled = true
+                                tvPasswordError.visibility = View.VISIBLE
+                                tvPasswordError.text = err.message ?: "Failed to update password. Please try again."
+                            }
+                        )
                     },
                     onFailure = { err ->
+                        positiveBtn.isEnabled = true
                         tvPasswordError.visibility = View.VISIBLE
-                        tvPasswordError.text = err.message ?: "Failed to update password. You may need to sign in again."
+                        tvPasswordError.text = com.example.btproject2.utils.EmailPrivacyMasker.friendlyReauthError(err)
                     }
                 )
             }
