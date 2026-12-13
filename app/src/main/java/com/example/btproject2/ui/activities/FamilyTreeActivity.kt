@@ -91,6 +91,7 @@ class FamilyTreeActivity : AppCompatActivity() {
     private lateinit var btnFanActionTrace: TextView
     private lateinit var btnFanActionTree: TextView
     private lateinit var layoutFanLegend: LinearLayout
+    private var floatingMagneticTreeLegend: com.example.btproject2.ui.views.FloatingMagneticLegendRailView? = null
 
     private var allPersons: List<Person> = emptyList()
     private var latestGenMap: Map<String, Int> = emptyMap()
@@ -111,7 +112,8 @@ class FamilyTreeActivity : AppCompatActivity() {
             onTreeUpdated = { updatedList, _ ->
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    allPersons = updatedList
+                    allPersons = com.example.btproject2.engine.TreeValidationIntegrityGuard
+                        .sanitizeForTreePlotting(updatedList)
                     tvMemberCount.text = "${allPersons.size} members"
 
                     val layoutManager = rvTree.layoutManager as? LinearLayoutManager
@@ -305,6 +307,10 @@ class FamilyTreeActivity : AppCompatActivity() {
 
         val btnTreeLegend = findViewById<TextView>(R.id.btnTreeLegend)
         btnTreeLegend?.setOnClickListener { showTreeLegendDialog() }
+        floatingMagneticTreeLegend = findViewById<com.example.btproject2.ui.views.FloatingMagneticLegendRailView>(R.id.floatingMagneticTreeLegend)?.apply {
+            setSafeInsets(topDp = 8, bottomDp = 16, zoomBottomDp = 16)
+            onOpenClassicGuide = { showTreeLegendDialog() }
+        }
 
         val btnQuickAssistTree = findViewById<TextView>(R.id.btnQuickAssistTree)
         btnQuickAssistTree?.setOnClickListener {
@@ -422,6 +428,7 @@ class FamilyTreeActivity : AppCompatActivity() {
             fanChartView.updateThemeColors()
             updateFanLegend()
         }
+        floatingMagneticTreeLegend?.refreshTheme()
         loadTree()
 
         if (webViewFan.visibility == View.VISIBLE) {
@@ -477,6 +484,7 @@ class FamilyTreeActivity : AppCompatActivity() {
             styleSegment(btnInteractiveTree, false)
             rvTree.visibility = View.VISIBLE
             webViewFan.visibility = View.GONE
+            floatingMagneticTreeLegend?.visibility = View.VISIBLE
             com.example.btproject2.utils.KinTraceSpotlightManager.showTutorialIfNotSeen(
                 this,
                 com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.FAMILY_TREE_PEDIGREE,
@@ -491,6 +499,7 @@ class FamilyTreeActivity : AppCompatActivity() {
             styleSegment(btnInteractiveTree, false)
             rvTree.visibility = View.GONE
             webViewFan.visibility = View.VISIBLE
+            floatingMagneticTreeLegend?.visibility = View.GONE
             com.example.btproject2.utils.KinTraceSpotlightManager.showTutorialIfNotSeen(
                 this,
                 com.example.btproject2.utils.KinTraceSpotlightManager.TutorialFeatureKey.FAN_CHART,
@@ -532,7 +541,9 @@ class FamilyTreeActivity : AppCompatActivity() {
     private fun loadTree() {
         val cached = FirestoreHelper.getCachedPersons(treeId)
         if (!cached.isNullOrEmpty() && allPersons.isEmpty()) {
-            val activePersons = FirestoreHelper.sanitizeTreeRecords(cached).filter { it.id !in recentlyDeletedIds }
+            val activePersons = com.example.btproject2.engine.TreeValidationIntegrityGuard
+                .sanitizeForTreePlotting(FirestoreHelper.sanitizeTreeRecords(cached))
+                .filter { it.id !in recentlyDeletedIds }
             allPersons = activePersons
             syncCoordinator.allPersonsList = activePersons
             tvMemberCount.text = "${activePersons.size} members"
@@ -552,7 +563,9 @@ class FamilyTreeActivity : AppCompatActivity() {
 
         firestoreHelper.getPersonsByTree(treeId,
             onSuccess = { persons ->
-                val activePersons = FirestoreHelper.sanitizeTreeRecords(persons).filter { it.id !in recentlyDeletedIds }
+                val activePersons = com.example.btproject2.engine.TreeValidationIntegrityGuard
+                    .sanitizeForTreePlotting(FirestoreHelper.sanitizeTreeRecords(persons))
+                    .filter { it.id !in recentlyDeletedIds }
                 allPersons = activePersons
                 syncCoordinator.allPersonsList = activePersons
                 tvMemberCount.text = "${activePersons.size} members"
@@ -572,7 +585,9 @@ class FamilyTreeActivity : AppCompatActivity() {
             onFailure = {
                 val fallbackCache = FirestoreHelper.getCachedPersons(treeId)
                 if (!fallbackCache.isNullOrEmpty()) {
-                    val activePersons = FirestoreHelper.sanitizeTreeRecords(fallbackCache).filter { it.id !in recentlyDeletedIds }
+                    val activePersons = com.example.btproject2.engine.TreeValidationIntegrityGuard
+                        .sanitizeForTreePlotting(FirestoreHelper.sanitizeTreeRecords(fallbackCache))
+                        .filter { it.id !in recentlyDeletedIds }
                     allPersons = activePersons
                     syncCoordinator.allPersonsList = activePersons
                     tvMemberCount.text = "${activePersons.size} members"
@@ -797,8 +812,10 @@ class FamilyTreeActivity : AppCompatActivity() {
         persons: List<Person>,
         genMap: Map<String, Int> = computeGenerationMap(persons)
     ) {
-        latestGenMap = genMap
-        fanChartView.setTreeData(persons, genMap, preserveCamera = true)
+        val safePersons = com.example.btproject2.engine.TreeValidationIntegrityGuard.sanitizeForTreePlotting(persons)
+        val effectiveGenMap = if (safePersons == persons) genMap else computeGenerationMap(safePersons)
+        latestGenMap = effectiveGenMap
+        fanChartView.setTreeData(safePersons, effectiveGenMap, preserveCamera = true)
 
         val focusTarget = pendingFocusMemberId?.takeIf { id -> persons.any { it.id == id } }
         if (focusTarget != null) {

@@ -876,10 +876,13 @@ class EditMemberActivity : AppCompatActivity() {
             roleKind = if (isMother) MemberPickerBottomSheet.RoleKind.ADOPTIVE_MOTHER else MemberPickerBottomSheet.RoleKind.ADOPTIVE_FATHER,
             treeId = draft.treeId,
             selectedPersonId = currentSel?.id,
-            startInQuickCreate = false
+            startInQuickCreate = MemberPickerBottomSheet.isDraftPersonId(currentSel?.id)
         )
         sheet.eligibilityPartition = partition
         sheet.allTreeMembers = effectiveMembers
+        sheet.draftSubjectPerson = draft
+        sheet.deferPersistence = true
+        sheet.initialDraftPerson = currentSel?.takeIf { MemberPickerBottomSheet.isDraftPersonId(it.id) }
         sheet.candidates = candidates
         sheet.optionSubtitles = emptyMap()
         sheet.skipButtonLabel = if (currentSel != null) {
@@ -887,46 +890,46 @@ class EditMemberActivity : AppCompatActivity() {
         } else {
             "None / Skip"
         }
-        sheet.onMemberPicked = { picked ->
-            val applyPicked: (Person?) -> Unit = { chosen ->
-                if (chosen != null) {
-                    val alreadyInOtherSlot = FamilyLinkValidator.isSameId(chosen.id, selectedFather?.id) ||
-                        FamilyLinkValidator.isSameId(chosen.id, selectedMother?.id) ||
-                        (if (isMother) FamilyLinkValidator.isSameId(chosen.id, selectedAdoptiveFather?.id) else FamilyLinkValidator.isSameId(chosen.id, selectedAdoptiveMother?.id))
-                    if (alreadyInOtherSlot) {
-                        KinTraceModalDialog.Builder(this)
-                            .setTitle("Already Linked as Parent")
-                            .setMessage("${chosen.standardDisplayName} is already selected in another parent slot for this member.")
-                            .setPositiveButton("Understood", null)
-                            .show()
-                    } else {
-                        if (isMother) selectedAdoptiveMother = chosen else selectedAdoptiveFather = chosen
-                        val jointSpouse = com.example.btproject2.engine.RelativeAdoptionRuleEngine
-                            .findMandatoryJointSpouse(chosen, draft, effectiveMembers)
-                        if (jointSpouse != null &&
-                            !FamilyLinkValidator.isSameId(jointSpouse.id, selectedFather?.id) &&
-                            !FamilyLinkValidator.isSameId(jointSpouse.id, selectedMother?.id)
-                        ) {
-                            if (isMother && selectedAdoptiveFather == null && !jointSpouse.gender.equals("Female", true)) {
-                                selectedAdoptiveFather = jointSpouse
-                                KinTraceAlert.show(this, "RA 11642 Sec. 21: Auto-linked ${jointSpouse.firstName} as Joint Adoptive Father")
-                            } else if (!isMother && selectedAdoptiveMother == null && jointSpouse.gender.equals("Female", true)) {
-                                selectedAdoptiveMother = jointSpouse
-                                KinTraceAlert.show(this, "RA 11642 Sec. 21: Auto-linked ${jointSpouse.firstName} as Joint Adoptive Mother")
-                            }
-                        }
-                        isAdoptiveDrawerExpanded = true
-                        updateAdoptiveDrawerVisibilityUi()
-                        updateParentSelectorTextUi()
-                        runLiveValidation()
-                    }
+        val applyPicked: (Person?) -> Unit = { chosen ->
+            if (chosen != null) {
+                val alreadyInOtherSlot = FamilyLinkValidator.isSameId(chosen.id, selectedFather?.id) ||
+                    FamilyLinkValidator.isSameId(chosen.id, selectedMother?.id) ||
+                    (if (isMother) FamilyLinkValidator.isSameId(chosen.id, selectedAdoptiveFather?.id) else FamilyLinkValidator.isSameId(chosen.id, selectedAdoptiveMother?.id))
+                if (alreadyInOtherSlot) {
+                    KinTraceModalDialog.Builder(this)
+                        .setTitle("Already Linked as Parent")
+                        .setMessage("${chosen.standardDisplayName} is already selected in another parent slot for this member.")
+                        .setPositiveButton("Understood", null)
+                        .show()
                 } else {
-                    if (isMother) selectedAdoptiveMother = null else selectedAdoptiveFather = null
+                    if (isMother) selectedAdoptiveMother = chosen else selectedAdoptiveFather = chosen
+                    val jointSpouse = com.example.btproject2.engine.RelativeAdoptionRuleEngine
+                        .findMandatoryJointSpouse(chosen, draft, effectiveMembers)
+                    if (jointSpouse != null &&
+                        !FamilyLinkValidator.isSameId(jointSpouse.id, selectedFather?.id) &&
+                        !FamilyLinkValidator.isSameId(jointSpouse.id, selectedMother?.id)
+                    ) {
+                        if (isMother && selectedAdoptiveFather == null && !jointSpouse.gender.equals("Female", true)) {
+                            selectedAdoptiveFather = jointSpouse
+                            KinTraceAlert.show(this, "RA 11642 Sec. 21: Auto-linked ${jointSpouse.firstName} as Joint Adoptive Father")
+                        } else if (!isMother && selectedAdoptiveMother == null && jointSpouse.gender.equals("Female", true)) {
+                            selectedAdoptiveMother = jointSpouse
+                            KinTraceAlert.show(this, "RA 11642 Sec. 21: Auto-linked ${jointSpouse.firstName} as Joint Adoptive Mother")
+                        }
+                    }
+                    isAdoptiveDrawerExpanded = true
                     updateAdoptiveDrawerVisibilityUi()
                     updateParentSelectorTextUi()
                     runLiveValidation()
                 }
+            } else {
+                if (isMother) selectedAdoptiveMother = null else selectedAdoptiveFather = null
+                updateAdoptiveDrawerVisibilityUi()
+                updateParentSelectorTextUi()
+                runLiveValidation()
             }
+        }
+        sheet.onMemberPicked = { picked ->
             if (picked != null && currentSel != null && !FamilyLinkValidator.isSameId(picked.id, currentSel.id)) {
                 val roleTitle = if (isMother) "Adoptive Mother" else "Adoptive Father"
                 KinTraceModalDialog.Builder(this)
@@ -938,6 +941,11 @@ class EditMemberActivity : AppCompatActivity() {
             } else {
                 applyPicked(picked)
             }
+        }
+        sheet.onQuickCreated = { created ->
+            allMembers = (allMembers.filterNot { it.id == created.id } + created).distinctBy { it.id.trim().lowercase() }
+            refreshCandidateLists()
+            applyPicked(created)
         }
         sheet.show(supportFragmentManager, MemberPickerBottomSheet.TAG)
     }

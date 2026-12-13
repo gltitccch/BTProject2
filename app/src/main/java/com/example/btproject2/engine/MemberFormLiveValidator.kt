@@ -49,7 +49,8 @@ object MemberFormLiveValidator {
         val message: String,
         val fixLabel: String? = null,
         val fixType: FixActionType = FixActionType.NONE,
-        val fixPayload: String? = null
+        val fixPayload: String? = null,
+        val cutoffHint: String? = null
     )
 
     data class MemberFormValidationSummary(
@@ -141,6 +142,48 @@ object MemberFormLiveValidator {
     const val FIELD_MARRIAGE_DATE = "marriageDate"
 
     private val CLEANABLE_NAME_CHAR_REGEX = Regex("[^A-Za-zÀ-ÖØ-öø-ÿ.'\\- ]")
+
+    /**
+     * Style 3 Smart Valid-Year Cutoff Hint for a parent being created/edited relative to a known [child].
+     * Computes the exact latest allowed birth year so the user never has to do mental math.
+     */
+    fun buildParentBirthYearCutoffHint(child: Person, isAdoptive: Boolean): String? {
+        val childYear = FamilyLinkValidator.extractYear(child.birthDate) ?: return null
+        val minGap = if (isAdoptive) 16 else 12
+        val maxParentYear = childYear - minGap
+        val childLabel = child.firstName.trim().ifBlank { "the child" }
+        return if (isAdoptive) {
+            "Tip: Must be born in $maxParentYear or earlier (at least 16 years older than $childLabel, b. $childYear, under RA 11642)."
+        } else {
+            "Tip: Must be born in $maxParentYear or earlier (at least 12 years older than $childLabel, b. $childYear)."
+        }
+    }
+
+    /**
+     * Style 3 Smart Valid-Year Cutoff Hint for a child being created/edited relative to a known [parent].
+     */
+    fun buildChildBirthYearCutoffHint(parent: Person, isAdoptive: Boolean): String? {
+        val parentYear = FamilyLinkValidator.extractYear(parent.birthDate) ?: return null
+        val minGap = if (isAdoptive) 16 else 12
+        val minChildYear = parentYear + minGap
+        val parentLabel = parent.firstName.trim().ifBlank { "the parent" }
+        return if (isAdoptive) {
+            "Tip: Must be born in $minChildYear or later (at least 16 years younger than $parentLabel, b. $parentYear, under RA 11642)."
+        } else {
+            "Tip: Must be born in $minChildYear or later (at least 12 years younger than $parentLabel, b. $parentYear)."
+        }
+    }
+
+    /**
+     * Style 3 Smart Valid-Year Cutoff Hint when creating a standalone biological parent (e.g., second parent
+     * staged before the child form is filled).
+     */
+    fun buildMinBiologicalParentAgeCutoffHint(
+        currentYear: Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+    ): String {
+        val maxYear = currentYear - 12
+        return "Tip: Must be born in $maxYear or earlier (a biological parent must be at least 12 years old)."
+    }
 
     /**
      * Produces a safe cleaned name suggestion by stripping illegal digits/symbols and collapsing spaces.
@@ -355,6 +398,8 @@ object MemberFormLiveValidator {
                     val isDateConflict = isBirthDateTriggeredError(err.title, err.message) && draft.birthDate.isNotBlank()
                     val targetKey = if (isDateConflict) FIELD_BIRTH_DATE else FIELD_FATHER
                     val targetStep = if (isDateConflict) 2 else 1
+                    val isAdoptFather = draft.fatherRelationshipType.equals("Adoptive", ignoreCase = true)
+                    val smartCutoff = if (isDateConflict) buildChildBirthYearCutoffHint(father, isAdoptFather) else null
                     issues.putIfAbsent(
                         targetKey,
                         FieldValidationIssue(
@@ -365,7 +410,8 @@ object MemberFormLiveValidator {
                             badge = "Blocked",
                             message = err.message,
                             fixLabel = if (targetKey == FIELD_FATHER) "Clear Father" else null,
-                            fixType = if (targetKey == FIELD_FATHER) FixActionType.CLEAR_FATHER else FixActionType.NONE
+                            fixType = if (targetKey == FIELD_FATHER) FixActionType.CLEAR_FATHER else FixActionType.NONE,
+                            cutoffHint = smartCutoff
                         )
                     )
                 }
@@ -406,6 +452,8 @@ object MemberFormLiveValidator {
                     val isDateConflict = isBirthDateTriggeredError(err.title, err.message) && draft.birthDate.isNotBlank()
                     val targetKey = if (isDateConflict) FIELD_BIRTH_DATE else FIELD_MOTHER
                     val targetStep = if (isDateConflict) 2 else 1
+                    val isAdoptMother = draft.motherRelationshipType.equals("Adoptive", ignoreCase = true)
+                    val smartCutoff = if (isDateConflict) buildChildBirthYearCutoffHint(mother, isAdoptMother) else null
                     issues.putIfAbsent(
                         targetKey,
                         FieldValidationIssue(
@@ -416,7 +464,8 @@ object MemberFormLiveValidator {
                             badge = "Blocked",
                             message = err.message,
                             fixLabel = if (targetKey == FIELD_MOTHER) "Clear Mother" else null,
-                            fixType = if (targetKey == FIELD_MOTHER) FixActionType.CLEAR_MOTHER else FixActionType.NONE
+                            fixType = if (targetKey == FIELD_MOTHER) FixActionType.CLEAR_MOTHER else FixActionType.NONE,
+                            cutoffHint = smartCutoff
                         )
                     )
                 }
@@ -469,6 +518,7 @@ object MemberFormLiveValidator {
             )
             if (!afCheck.isValid) {
                 val err = afCheck.errors.first()
+                val isDateConflict = isBirthDateTriggeredError(err.title, err.message) && draft.birthDate.isNotBlank()
                 issues[FIELD_ADOPTIVE_FATHER] = FieldValidationIssue(
                     fieldKey = FIELD_ADOPTIVE_FATHER,
                     stepIndex = 1,
@@ -477,7 +527,8 @@ object MemberFormLiveValidator {
                     badge = "Blocked",
                     message = err.message,
                     fixLabel = "Clear adoptive father",
-                    fixType = FixActionType.CLEAR_ADOPTIVE_FATHER
+                    fixType = FixActionType.CLEAR_ADOPTIVE_FATHER,
+                    cutoffHint = if (isDateConflict) buildChildBirthYearCutoffHint(adoptiveFather, isAdoptive = true) else null
                 )
             }
         }
@@ -492,6 +543,7 @@ object MemberFormLiveValidator {
             )
             if (!amCheck.isValid) {
                 val err = amCheck.errors.first()
+                val isDateConflict = isBirthDateTriggeredError(err.title, err.message) && draft.birthDate.isNotBlank()
                 issues[FIELD_ADOPTIVE_MOTHER] = FieldValidationIssue(
                     fieldKey = FIELD_ADOPTIVE_MOTHER,
                     stepIndex = 1,
@@ -500,7 +552,8 @@ object MemberFormLiveValidator {
                     badge = "Blocked",
                     message = err.message,
                     fixLabel = "Clear adoptive mother",
-                    fixType = FixActionType.CLEAR_ADOPTIVE_MOTHER
+                    fixType = FixActionType.CLEAR_ADOPTIVE_MOTHER,
+                    cutoffHint = if (isDateConflict) buildChildBirthYearCutoffHint(adoptiveMother, isAdoptive = true) else null
                 )
             }
         }
@@ -717,7 +770,8 @@ object MemberFormLiveValidator {
                                 message = err.message,
                                 fixLabel = if (canSwitchAdoptive) "Mark ${child.firstName} as Adoptive" else null,
                                 fixType = if (canSwitchAdoptive) FixActionType.SWITCH_TO_ADOPTIVE else FixActionType.NONE,
-                                fixPayload = if (canSwitchAdoptive) child.id else null
+                                fixPayload = if (canSwitchAdoptive) child.id else null,
+                                cutoffHint = buildParentBirthYearCutoffHint(child, isAdoptiveLink)
                             )
                         )
                     }

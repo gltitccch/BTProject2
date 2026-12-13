@@ -30,14 +30,14 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
  */
 object TreeLegendBottomSheetHelper {
 
-    private enum class LegendCategory(val label: String) {
-        ALL("All"),
-        PEOPLE("People & Badges"),
-        LINES("Lines & Unions"),
-        CLANS("Merged Clans")
+    internal enum class LegendCategory(val label: String) {
+        ALL("All (16)"),
+        LINES("Lines (8)"),
+        PEOPLE("People (5)"),
+        CLANS("Clans (3)")
     }
 
-    private enum class SwatchKind {
+    internal enum class SwatchKind {
         MALE_FEMALE,
         DECEASED,
         FOCUS_YOU,
@@ -56,17 +56,19 @@ object TreeLegendBottomSheetHelper {
         FOLD_AND_PEDIGREE_SLOT
     }
 
-    private enum class TitleTone { NORMAL, AMBER, RED, MINT }
+    internal enum class TitleTone { NORMAL, AMBER, RED, MINT }
 
-    private data class LegendItem(
+    internal data class LegendItem(
         val swatch: SwatchKind,
+        val shortLabel: String,
         val title: String,
         val desc: String,
+        val category: LegendCategory,
         val tone: TitleTone = TitleTone.NORMAL,
         val isUpdated: Boolean = false
     )
 
-    private data class LegendPalette(
+    internal data class LegendPalette(
         val isDark: Boolean,
         val surface: Int,
         val surface2: Int,
@@ -91,7 +93,7 @@ object TreeLegendBottomSheetHelper {
         val pillActiveTxt: Int
     )
 
-    private fun resolvePalette(isDark: Boolean): LegendPalette = if (isDark) {
+    internal fun resolvePalette(isDark: Boolean): LegendPalette = if (isDark) {
         LegendPalette(
             isDark = true,
             surface = Color.parseColor("#17130F"),
@@ -305,107 +307,10 @@ object TreeLegendBottomSheetHelper {
         footer.addView(gotItBtn)
         root.addView(footer)
 
-        // Data Items (100% synchronized with live InteractiveTreeActivity & FamilyLinkValidator!)
-        val peopleItems = listOf(
-            LegendItem(
-                SwatchKind.MALE_FEMALE,
-                "Male & Female Medallions",
-                "Blue ring for male, rose-pink ring for female (frames uploaded portrait photo)."
-            ),
-            LegendItem(
-                SwatchKind.DECEASED,
-                "Deceased Member (†)",
-                "Muted memorial portrait or center with cross badge (†) and soft gender ring."
-            ),
-            LegendItem(
-                SwatchKind.FOCUS_YOU,
-                "Focus Person (\"You\") / Shared Ancestor",
-                "Warm gold outer halo framing the selected focus person or common ancestor.",
-                tone = TitleTone.AMBER
-            ),
-            LegendItem(
-                SwatchKind.ADOPTIVE_BADGE,
-                "ADOPTIVE · RELATIVE ADOPT · STEP-ADOPTED",
-                "Gold badge beneath an adopted child's card showing their RA 11642 adoption type.",
-                tone = TitleTone.AMBER,
-                isUpdated = true
-            ),
-            LegendItem(
-                SwatchKind.VERIFIED_AND_ADD,
-                "Verified Record (✓) & Quick Add (+)",
-                "Green checkmark = PSA or identity document attached; green + button adds relatives."
-            )
-        )
-
-        val lineItems = listOf(
-            LegendItem(
-                SwatchKind.BIO_SOLID_LINE,
-                if (isDark) "Solid Warm Stone Line" else "Solid Amber-Brown Line",
-                "Direct biological parent-to-child bloodline link."
-            ),
-            LegendItem(
-                SwatchKind.ADOPTIVE_DASHED_GOLD,
-                "Dashed Gold Line · Legal Adoption (RA 11642)",
-                "Non-biological legal adoption or step-adoption link with gold endpoint dots.",
-                tone = TitleTone.AMBER,
-                isUpdated = true
-            ),
-            LegendItem(
-                SwatchKind.MARRIAGE_HEART,
-                "Marriage [ ♥ ] · Late [ † ] · Ended [ × ]",
-                "Active marriage (solid amber + ♥), widowed (muted + †), or annulled/ended (dashed + ×)."
-            ),
-            LegendItem(
-                SwatchKind.UNMARRIED_CHIP,
-                "Unmarried Co-Parents Chip",
-                "Two unmarried biological parents (no heart); both drop solid bloodline lines to their child."
-            ),
-            LegendItem(
-                SwatchKind.PEDIGREE_COLLAPSE_DOUBLE_RED,
-                "Double Red Line (══) · Pedigree Collapse",
-                "Real shared biological blood between closely related parents (Family Code Arts. 37–38).",
-                tone = TitleTone.RED
-            ),
-            LegendItem(
-                SwatchKind.AFFINITY_SINGLE_RED_ALERT,
-                "Single Red Line (─) + [ ! ] · Non-Marital",
-                "0% biological blood, born out of wedlock where marriage is barred by law (in-law, step, or adoptive ties).",
-                tone = TitleTone.RED,
-                isUpdated = true
-            ),
-            LegendItem(
-                SwatchKind.LINKED_REF_CHIP,
-                "Linked Reference Card (↗ Gen N)",
-                "Same person placed beside a distant partner to prevent crossing lines. Tap to trace or jump.",
-                tone = TitleTone.AMBER
-            ),
-            LegendItem(
-                SwatchKind.TWIN_V_FORK,
-                "Twin V-Fork & Radiant Golden Trace",
-                "V-fork joins twins (horizontal bar = identical); glowing gold highlights bloodline traces."
-            )
-        )
-
-        val clanItems = listOf(
-            LegendItem(
-                SwatchKind.VENN_CLAN_BOXES,
-                "2-Box Venn Clan Frames (Orange & Green)",
-                "Each merged family has its own dashed frame. Married couples & shared children sit inside both frames; unmarried partners stay outside.",
-                tone = TitleTone.MINT,
-                isUpdated = true
-            ),
-            LegendItem(
-                SwatchKind.OPEN_CLAN_PILL,
-                "Open Clan Tree & − Fold Controls",
-                "Tap \"+ Open <Clan> Tree (N) ▸\" to unfold a connected family, or \"− Fold\" to collapse it back.",
-                isUpdated = true
-            ),
-            LegendItem(
-                SwatchKind.FOLD_AND_PEDIGREE_SLOT,
-                "Branch Fold (+N / −) & Empty Pedigree (+)",
-                "Tap − or +N under a couple to hide/show descendants. Tap dashed + in Pedigree to add parents."
-            )
-        )
+        // Data Items (100% synchronized single source of truth shared with FloatingMagneticLegendRailView!)
+        val peopleItems = getPeopleItems()
+        val lineItems = getLineItems(isDark)
+        val clanItems = getClanItems()
 
         fun buildSection(title: String, items: List<LegendItem>, addBottomGap: Boolean) {
             val secHead = LinearLayout(context).apply {
@@ -615,6 +520,146 @@ object TreeLegendBottomSheetHelper {
         dialog.show()
     }
 
+    /** Shared 16-item legend catalog ordered for quick visual scanning (Lines -> People -> Clans). */
+    internal fun getLineItems(isDark: Boolean): List<LegendItem> = listOf(
+        LegendItem(
+            SwatchKind.BIO_SOLID_LINE,
+            "Biological",
+            if (isDark) "Biological Line (Solid Warm Stone)" else "Biological Line (Solid Amber-Brown)",
+            "Direct biological parent-to-child bloodline link.",
+            LegendCategory.LINES
+        ),
+        LegendItem(
+            SwatchKind.ADOPTIVE_DASHED_GOLD,
+            "Adoptive",
+            "Dashed Gold Line · Legal Adoption (RA 11642)",
+            "Non-biological legal adoption or step-adoption link with gold endpoint dots.",
+            LegendCategory.LINES,
+            tone = TitleTone.AMBER,
+            isUpdated = true
+        ),
+        LegendItem(
+            SwatchKind.MARRIAGE_HEART,
+            "Married",
+            "Marriage [ \u2665\uFE0E ] · Late [ † ] · Ended [ × ]",
+            "Active marriage (solid amber + \u2665\uFE0E), widowed (muted + †), or annulled/ended (dashed + ×).",
+            LegendCategory.LINES
+        ),
+        LegendItem(
+            SwatchKind.AFFINITY_SINGLE_RED_ALERT,
+            "Non-Marital",
+            "Single Red Line (─) + [ ! ] · Non-Marital",
+            "0% biological blood, born out of wedlock where marriage is barred by law (in-law, step, or adoptive ties).",
+            LegendCategory.LINES,
+            tone = TitleTone.RED,
+            isUpdated = true
+        ),
+        LegendItem(
+            SwatchKind.PEDIGREE_COLLAPSE_DOUBLE_RED,
+            "Pedigree ══",
+            "Double Red Line (══) · Pedigree Collapse",
+            "Real shared biological blood between closely related parents (Family Code Arts. 37–38).",
+            LegendCategory.LINES,
+            tone = TitleTone.RED
+        ),
+        LegendItem(
+            SwatchKind.UNMARRIED_CHIP,
+            "Unmarried",
+            "Unmarried Co-Parents Chip",
+            "Two unmarried biological parents (no heart); both drop solid bloodline lines to their child.",
+            LegendCategory.LINES
+        ),
+        LegendItem(
+            SwatchKind.LINKED_REF_CHIP,
+            "↗ Gen Ref",
+            "Linked Reference Card (↗ Gen N)",
+            "Same person placed beside a distant partner to prevent crossing lines. Tap to trace or jump.",
+            LegendCategory.LINES,
+            tone = TitleTone.AMBER
+        ),
+        LegendItem(
+            SwatchKind.TWIN_V_FORK,
+            "Twin Fork",
+            "Twin V-Fork & Radiant Golden Trace",
+            "V-fork joins twins (horizontal bar = identical); glowing gold highlights bloodline traces.",
+            LegendCategory.LINES
+        )
+    )
+
+    internal fun getPeopleItems(): List<LegendItem> = listOf(
+        LegendItem(
+            SwatchKind.MALE_FEMALE,
+            "Male / Fem",
+            "Male & Female Medallions",
+            "Blue ring for male, rose-pink ring for female (frames uploaded portrait photo).",
+            LegendCategory.PEOPLE
+        ),
+        LegendItem(
+            SwatchKind.DECEASED,
+            "Deceased †",
+            "Deceased Member (†)",
+            "Muted memorial portrait or center with cross badge (†) and soft gender ring.",
+            LegendCategory.PEOPLE
+        ),
+        LegendItem(
+            SwatchKind.FOCUS_YOU,
+            "Focus You",
+            "Focus Person (\"You\") / Shared Ancestor",
+            "Warm gold outer halo framing the selected focus person or common ancestor.",
+            LegendCategory.PEOPLE,
+            tone = TitleTone.AMBER
+        ),
+        LegendItem(
+            SwatchKind.ADOPTIVE_BADGE,
+            "ADOPTIVE",
+            "ADOPTIVE · RELATIVE ADOPT · STEP-ADOPTED",
+            "Gold badge beneath an adopted child's card showing their RA 11642 adoption type.",
+            LegendCategory.PEOPLE,
+            tone = TitleTone.AMBER,
+            isUpdated = true
+        ),
+        LegendItem(
+            SwatchKind.VERIFIED_AND_ADD,
+            "Verified ✓",
+            "Verified Record (✓) & Quick Add (+)",
+            "Green checkmark = PSA or identity document attached; green + button adds relatives.",
+            LegendCategory.PEOPLE
+        )
+    )
+
+    internal fun getClanItems(): List<LegendItem> = listOf(
+        LegendItem(
+            SwatchKind.VENN_CLAN_BOXES,
+            "Venn Clans",
+            "2-Box Venn Clan Frames (Orange & Green)",
+            "Each merged family has its own dashed frame. Married couples & shared children sit inside both frames; unmarried partners stay outside.",
+            LegendCategory.CLANS,
+            tone = TitleTone.MINT,
+            isUpdated = true
+        ),
+        LegendItem(
+            SwatchKind.OPEN_CLAN_PILL,
+            "+ Open Clan",
+            "Open Clan Tree & − Fold Controls",
+            "Tap \"+ Open <Clan> Tree (N) ▸\" to unfold a connected family, or \"− Fold\" to collapse it back.",
+            LegendCategory.CLANS,
+            isUpdated = true
+        ),
+        LegendItem(
+            SwatchKind.FOLD_AND_PEDIGREE_SLOT,
+            "Fold +3/+",
+            "Branch Fold (+N / −) & Empty Pedigree (+)",
+            "Tap − or +N under a couple to hide/show descendants. Tap dashed + in Pedigree to add parents.",
+            LegendCategory.CLANS
+        )
+    )
+
+    internal fun getAllLegendItems(isDark: Boolean): List<LegendItem> =
+        getLineItems(isDark) + getPeopleItems() + getClanItems()
+
+    internal fun createSwatchView(context: Context, kind: SwatchKind, pal: LegendPalette, compact: Boolean = false): View =
+        LegendSwatchView(context, kind, pal, compact)
+
     /** Crisp vector guide-book header icon (replaces raw emoji). */
     private class LegendBookIconView(context: Context, color: Int) : View(context) {
         private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -643,10 +688,11 @@ object TreeLegendBottomSheetHelper {
     }
 
     /** High-DPI miniature vector Canvas swatches matching the live InteractiveTreeActivity paints 1-to-1. */
-    private class LegendSwatchView(
+    internal class LegendSwatchView(
         context: Context,
         private val kind: SwatchKind,
-        private val pal: LegendPalette
+        private val pal: LegendPalette,
+        private val compact: Boolean = false
     ) : View(context) {
 
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -665,9 +711,26 @@ object TreeLegendBottomSheetHelper {
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val dp = resources.displayMetrics.density
+            // Scale cleanly when rendered in compact rail/chip containers (e.g. 34x18dp vs full 62x36dp)
+            if (compact) {
+                val baseW = 62f * dp
+                val baseH = 36f * dp
+                val scale = minOf(w / baseW, h / baseH).coerceIn(0.42f, 1f)
+                canvas.save()
+                canvas.translate((w - baseW * scale) / 2f, (h - baseH * scale) / 2f)
+                canvas.scale(scale, scale)
+                drawAtCanvasSize(canvas, baseW, baseH, dp)
+                canvas.restore()
+            } else {
+                drawAtCanvasSize(canvas, w, h, dp)
+            }
+        }
+
+        private fun drawAtCanvasSize(canvas: Canvas, w: Float, h: Float, dp: Float) {
             val cx = w / 2f
             val cy = h / 2f
-            val dp = resources.displayMetrics.density
             strokePaint.pathEffect = null
 
             when (kind) {
@@ -779,7 +842,7 @@ object TreeLegendBottomSheetHelper {
                     canvas.drawCircle(cx, cy, r, strokePaint)
                     textPaint.color = pal.amber
                     textPaint.textSize = 9.5f * dp
-                    canvas.drawText("♥", cx, cy + 3.3f * dp, textPaint)
+                    canvas.drawText("\u2665\uFE0E", cx, cy + 3.3f * dp, textPaint)
                 }
 
                 SwatchKind.UNMARRIED_CHIP -> {

@@ -316,9 +316,15 @@ class MergeNotificationsAndBridgeFilteringTest {
 
         assertTrue(validator.validateSharedAncestor(noeleA, noeleB, map).isAllowed)
         assertFalse(validator.validateSharedAncestor(noeleA, differentName, map).isAllowed)
-        assertFalse(validator.validateSharedAncestor(noeleA, deceasedConflict, map).isAllowed)
+        val deceasedCheck = validator.validateSharedAncestor(noeleA, deceasedConflict, map)
+        assertFalse("Unconfirmed vital status mismatch requires review confirmation", deceasedCheck.isAllowed)
+        assertTrue("Vital status mismatch surfaces as Amber PROFILE_REVIEW", deceasedCheck.requiresProfileReviewConfirmation)
+        assertTrue(
+            "Confirmed vital status mismatch allows merge with chosen primary",
+            validator.validateSharedAncestor(noeleA, deceasedConflict, map, allowProfileReviewConfirmed = true).isAllowed
+        )
 
-        // Partition only surfaces matching relative in Tree B
+        // Partition surfaces exact match in eligible, vital-status mismatch in review (PROFILE_REVIEW), and different name in excluded
         val partB = validator.partitionBridgeCandidates(
             sideMembers = listOf(noeleB, differentName, deceasedConflict),
             oppositeMembers = listOf(noeleA),
@@ -328,7 +334,11 @@ class MergeNotificationsAndBridgeFilteringTest {
         )
         assertEquals(1, partB.eligible.size)
         assertEquals(noeleB.id, partB.eligible.first().person.id)
-        assertEquals(2, partB.excluded.size)
+        assertEquals(1, partB.review.size)
+        assertEquals(deceasedConflict.id, partB.review.first().person.id)
+        assertEquals(MergeBridgeValidator.CandidateTier.PROFILE_REVIEW, partB.review.first().tier)
+        assertEquals(1, partB.excluded.size)
+        assertEquals(differentName.id, partB.excluded.first().person.id)
     }
 
     // =========================================================================

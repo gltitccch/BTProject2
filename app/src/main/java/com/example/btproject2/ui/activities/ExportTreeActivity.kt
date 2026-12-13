@@ -467,7 +467,8 @@ class ExportTreeActivity : AppCompatActivity() {
 
         firestoreHelper.getPersonsByTree(
             treeId,
-            onSuccess = { list ->
+            onSuccess = { rawList ->
+                val list = com.example.btproject2.engine.TreeValidationIntegrityGuard.sanitizeForTreePlotting(rawList)
                 persons = list
                 if (fanFocalPersonId == null) {
                     fanFocalPersonId = GenerationHierarchyEngine.findBestPedigreeFocalMember(list)?.id

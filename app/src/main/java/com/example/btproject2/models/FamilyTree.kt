@@ -59,6 +59,8 @@ data class FamilyTree(
     val bridgeParentIsTreeB: Boolean = false,
     val bridgeParentIsAdoptive: Boolean = false,
     val bridgeAllowPedigreeCollapse: Boolean = false,
+    val bridgePreferTreeBPrimary: Boolean = false,
+    val bridgeAllowSharedRelativeReview: Boolean = false,
     val bridgeHistory: List<String> = emptyList(),
     val originalBridges: List<MasterClanBridgeRecord> = emptyList(),
     val updatedAt: Long = 0L,

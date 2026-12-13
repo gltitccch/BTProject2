@@ -1280,6 +1280,8 @@ class FirestoreHelper {
             val bridgeParentIsTreeB = data["bridgeParentIsTreeB"] as? Boolean ?: false
             val bridgeParentIsAdoptive = data["bridgeParentIsAdoptive"] as? Boolean ?: false
             val bridgeAllowPedigreeCollapse = data["bridgeAllowPedigreeCollapse"] as? Boolean ?: false
+            val bridgePreferTreeBPrimary = data["bridgePreferTreeBPrimary"] as? Boolean ?: false
+            val bridgeAllowSharedRelativeReview = data["bridgeAllowSharedRelativeReview"] as? Boolean ?: false
             val bridgeHistory = (data["bridgeHistory"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
             val originalBridges = (data["originalBridges"] as? List<*>)?.mapNotNull { raw ->
                 val map = raw as? Map<*, *> ?: return@mapNotNull null
@@ -1343,6 +1345,8 @@ class FirestoreHelper {
                 bridgeParentIsTreeB = bridgeParentIsTreeB,
                 bridgeParentIsAdoptive = bridgeParentIsAdoptive,
                 bridgeAllowPedigreeCollapse = bridgeAllowPedigreeCollapse,
+                bridgePreferTreeBPrimary = bridgePreferTreeBPrimary,
+                bridgeAllowSharedRelativeReview = bridgeAllowSharedRelativeReview,
                 bridgeHistory = bridgeHistory,
                 originalBridges = originalBridges,
                 updatedAt = updatedAt,
@@ -2665,6 +2669,15 @@ class FirestoreHelper {
                 onFailure(IllegalArgumentException(coCheck.errors.first().message))
                 return
             }
+        }
+
+        // Downward Validation Gate: ensure editing birthDate/deathDate/gender never breaks any existing child's
+        // 12-year biological minimum gap, multi-generation 12*N gap, or RA 11642 adoptive rule.
+        val downwardCheck = com.example.btproject2.engine.FamilyLinkValidator
+            .validateDownwardChildrenForPersonUpdate(personToSave, all)
+        if (!downwardCheck.isValid) {
+            onFailure(IllegalArgumentException(downwardCheck.errors.first().message))
+            return
         }
 
         // Pre-flight Central Validation Service Check for Spouse
@@ -7107,7 +7120,9 @@ class FirestoreHelper {
         onSuccess: (FamilyTree) -> Unit,
         onFailure: (Exception) -> Unit,
         isAdoptiveParent: Boolean = false,
-        allowPedigreeCollapseConfirmed: Boolean = false
+        allowPedigreeCollapseConfirmed: Boolean = false,
+        preferTreeBPrimary: Boolean = false,
+        allowSharedRelativeReviewConfirmed: Boolean = false
     ) {
         if (existingClan.id.isBlank() || newSourceTree.id.isBlank()) {
             onFailure(IllegalArgumentException("Clan ID and new source tree ID are required."))
@@ -7131,7 +7146,9 @@ class FirestoreHelper {
                     isAdoptiveParent = isAdoptiveParent,
                     allowPedigreeCollapseConfirmed = allowPedigreeCollapseConfirmed,
                     sourceTreeAId = existingClan.sourceTree1Id.ifBlank { existingClan.id },
-                    sourceTreeBId = newSourceTree.id
+                    sourceTreeBId = newSourceTree.id,
+                    preferTreeBPrimary = preferTreeBPrimary,
+                    allowSharedRelativeReviewConfirmed = allowSharedRelativeReviewConfirmed
                 )
                 Thread {
                     val simResult = engine.simulate(currentHubMembers, newSourceMembers, cfg)
@@ -7262,7 +7279,9 @@ class FirestoreHelper {
                             isAdoptiveParent = clanTree.bridgeParentIsAdoptive,
                             allowPedigreeCollapseConfirmed = clanTree.bridgeAllowPedigreeCollapse,
                             sourceTreeAId = clanTree.sourceTree1Id,
-                            sourceTreeBId = clanTree.sourceTree2Id
+                            sourceTreeBId = clanTree.sourceTree2Id,
+                            preferTreeBPrimary = clanTree.bridgePreferTreeBPrimary,
+                            allowSharedRelativeReviewConfirmed = clanTree.bridgeAllowSharedRelativeReview
                         )
                         Thread {
                             val simResult = engine.simulate(src1Members, src2Members, cfg)

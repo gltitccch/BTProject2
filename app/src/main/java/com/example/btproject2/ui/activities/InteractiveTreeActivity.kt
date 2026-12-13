@@ -135,6 +135,9 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
     private var lastConnectedClans: List<TreeGridLayoutEngine.ConnectedClanSummary> = emptyList()
     private var btnFocalPickerChip: TextView? = null
     private var layoutZoomStack: LinearLayout? = null
+    private var floatingMagneticTreeLegend: com.example.btproject2.ui.views.FloatingMagneticLegendRailView? = null
+    private var baseZoomStackBottomDp: Int = 86
+    private var activeZoomDodgeMode = com.example.btproject2.ui.views.FloatingLegendDockCalculator.ZoomDodgeMode.NONE
     private var viewSheetBackdrop: View? = null
     private var layoutDockPopoverContainer: LinearLayout? = null
     private var layoutBloodlineLensBar: LinearLayout? = null
@@ -285,6 +288,13 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         }
         findViewById<com.example.btproject2.ui.views.AlwaysVisibleLegendBarView>(R.id.alwaysVisibleTreeLegendBar)?.onOpenFullLegend = {
             showTreeLegendDialog()
+        }
+        floatingMagneticTreeLegend = findViewById<com.example.btproject2.ui.views.FloatingMagneticLegendRailView>(R.id.floatingMagneticTreeLegend)?.apply {
+            onOpenClassicGuide = { showTreeLegendDialog() }
+            onZoomDodgeChanged = { dodge ->
+                activeZoomDodgeMode = dodge
+                applyZoomStackDodge()
+            }
         }
 
         findViewById<TextView>(R.id.btnAuditTree)?.setOnClickListener {
@@ -793,6 +803,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
         if (::treeView.isInitialized) {
             treeView.updateThemeColors()
         }
+        floatingMagneticTreeLegend?.refreshTheme()
         updateDockVisuals()
         updateFocalChipUI()
         if (skipFirstResumeLoad) {
@@ -1261,14 +1272,27 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
     }
 
     private fun setZoomStackBottomMargin(dp: Int) {
+        baseZoomStackBottomDp = dp
+        applyZoomStackDodge()
+    }
+
+    private fun applyZoomStackDodge() {
         val stack = layoutZoomStack ?: return
         val lp = stack.layoutParams as? FrameLayout.LayoutParams ?: return
-        val effectiveDp = (dp - 8).coerceAtLeast(4)
-        val px = (effectiveDp * resources.displayMetrics.density).toInt()
+        val density = resources.displayMetrics.density
+        val extraBottomDp = if (activeZoomDodgeMode == com.example.btproject2.ui.views.FloatingLegendDockCalculator.ZoomDodgeMode.DODGE_UP) 68 else 0
+        val effectiveDp = (baseZoomStackBottomDp + extraBottomDp - 8).coerceAtLeast(4)
+        val px = (effectiveDp * density).toInt()
         if (lp.bottomMargin != px) {
             lp.bottomMargin = px
             stack.layoutParams = lp
         }
+        val targetTransX = if (activeZoomDodgeMode == com.example.btproject2.ui.views.FloatingLegendDockCalculator.ZoomDodgeMode.DODGE_LEFT) {
+            -76f * density
+        } else {
+            0f
+        }
+        stack.animate().translationX(targetTransX).setDuration(200).start()
     }
 
     private fun updateChromeForMode() {
@@ -1280,12 +1304,15 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             cardSearchMatches?.visibility = View.GONE
             layoutBottomIslandDock?.visibility = View.GONE
             layoutTraceBanner.visibility = View.GONE
+            floatingMagneticTreeLegend?.visibility = View.GONE
+            activeZoomDodgeMode = com.example.btproject2.ui.views.FloatingLegendDockCalculator.ZoomDodgeMode.NONE
             if (::layoutPedigreeFocalBar.isInitialized) layoutPedigreeFocalBar.visibility = View.GONE
             setZoomStackBottomMargin(20)
             return
         }
 
         layoutOrganizeModeBar.visibility = View.GONE
+        floatingMagneticTreeLegend?.visibility = View.VISIBLE
         if (currentMode == "TRACE_HIGHLIGHT") {
             layoutTraceBanner.visibility = View.VISIBLE
             layoutFloatingOmnibar?.visibility = View.GONE
@@ -1294,6 +1321,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             layoutBottomIslandDock?.visibility = View.VISIBLE
             updateTraceBannerText()
             setZoomStackBottomMargin(86)
+            floatingMagneticTreeLegend?.setSafeInsets(topDp = 64, bottomDp = 84, zoomBottomDp = 84)
         } else if (currentMode == "PEDIGREE" || currentMode == "FAN_CHART") {
             layoutTraceBanner.visibility = View.GONE
             layoutFloatingOmnibar?.visibility = View.VISIBLE
@@ -1301,6 +1329,7 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             etTreeSearch?.hint = "Find ancestor by name or year..."
             layoutBottomIslandDock?.visibility = View.GONE
             setZoomStackBottomMargin(20)
+            floatingMagneticTreeLegend?.setSafeInsets(topDp = 56, bottomDp = 16, zoomBottomDp = 16)
         } else {
             layoutTraceBanner.visibility = View.GONE
             layoutFloatingOmnibar?.visibility = View.VISIBLE
@@ -1308,6 +1337,8 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             layoutBottomIslandDock?.visibility = View.VISIBLE
             setZoomStackBottomMargin(86)
             populateConnectedClansStrip(lastConnectedClans)
+            val topInset = if (scrollConnectedClansStrip?.visibility == View.VISIBLE) 96 else 56
+            floatingMagneticTreeLegend?.setSafeInsets(topDp = topInset, bottomDp = 84, zoomBottomDp = 84)
         }
         updateFocalChipUI()
     }
@@ -3244,29 +3275,46 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
                 }
                 modalBuilder.show()
             } else {
-                firestoreHelper.updateSpouse(
-                    person.id,
-                    candidate.id,
-                    "Married",
-                    onSuccess = {
-                        val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                        val currentUserName = authHelper.getCurrentUser()?.displayName ?: "User"
-                        firestoreHelper.logActivity(
-                            treeId = treeId,
-                            userId = currentUserId,
-                            userName = currentUserName,
-                            type = "LINK",
-                            description = "Linked ${person.firstName} ${person.lastName} and ${candidate.firstName} ${candidate.lastName} as spouses",
-                            targetId = person.id,
-                            targetName = personName
-                        )
-                        KinTraceAlert.show(this, "Spouse relationship successfully saved!")
-                        loadTree(refreshProfile = true)
-                    },
-                    onFailure = { err ->
-                        KinTraceAlert.show(this, "Failed to save spouse: ${err.message}")
-                    }
-                )
+                val commitSpouseLink: (Person) -> Unit = { persisted ->
+                    firestoreHelper.updateSpouse(
+                        person.id,
+                        persisted.id,
+                        "Married",
+                        onSuccess = {
+                            val currentUserId = authHelper.getCurrentUserId().orEmpty()
+                            val currentUserName = authHelper.getCurrentUser()?.displayName ?: "User"
+                            firestoreHelper.logActivity(
+                                treeId = treeId,
+                                userId = currentUserId,
+                                userName = currentUserName,
+                                type = "LINK",
+                                description = "Linked ${person.firstName} ${person.lastName} and ${persisted.firstName} ${persisted.lastName} as spouses",
+                                targetId = person.id,
+                                targetName = personName
+                            )
+                            KinTraceAlert.show(this, "Spouse relationship successfully saved!")
+                            loadTree(refreshProfile = true)
+                        },
+                        onFailure = { err ->
+                            KinTraceAlert.show(this, "Failed to save spouse: ${err.message}")
+                        }
+                    )
+                }
+                if (com.example.btproject2.ui.dialogs.MemberPickerBottomSheet.isDraftPersonId(candidate.id)) {
+                    firestoreHelper.addPerson(
+                        candidate.copy(id = ""),
+                        onSuccess = { savedId ->
+                            val saved = candidate.copy(id = savedId)
+                            allPersonsList = (allPersonsList.filterNot { it.id == candidate.id } + saved).distinctBy { it.id }
+                            commitSpouseLink(saved)
+                        },
+                        onFailure = { err ->
+                            KinTraceAlert.show(this, "Failed to create spouse: ${err.message}")
+                        }
+                    )
+                } else {
+                    commitSpouseLink(candidate)
+                }
             }
         }
 
@@ -3280,6 +3328,8 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
             this.eligibilityPartition = partition
             this.allTreeMembers = allPersonsList
             this.draftSubjectPerson = person
+            this.deferPersistence = true
+            this.validateBeforeImmediateCommit = true
             this.candidates = partition.eligible.map { it.person }
             this.skipButtonLabel = "Cancel"
             this.onRecordBiologicalChildInstead = { otherPartner ->
@@ -3301,7 +3351,6 @@ class InteractiveTreeActivity : AppCompatActivity(), SyncEventListener {
                 }
             }
             this.onQuickCreated = { created ->
-                allPersonsList = (allPersonsList + created).distinctBy { it.id }
                 handleSpouseSelection(created)
             }
         }
@@ -6360,10 +6409,11 @@ class FamilyTreeView @JvmOverloads constructor(
     fun getAllPersons(): List<Person> = allPersons
 
     fun setPersons(list: List<Person>) {
-        if (allPersons == list && displayPersons.isNotEmpty()) return
-        allPersons = list
+        val safeList = com.example.btproject2.engine.TreeValidationIntegrityGuard.sanitizeForTreePlotting(list)
+        if (allPersons == safeList && displayPersons.isNotEmpty()) return
+        allPersons = safeList
         // Evict removed persons' bitmaps to prevent native memory leaks
-        val currentIds = list.map { it.id }.toSet()
+        val currentIds = safeList.map { it.id }.toSet()
         val it = avatarBitmapCache.entries.iterator()
         while (it.hasNext()) {
             val entry = it.next()
@@ -6374,7 +6424,7 @@ class FamilyTreeView @JvmOverloads constructor(
         }
         todayBirthdayPersonIds.clear()
         try {
-            val todayMilestones = com.example.btproject2.utils.HeritageMilestoneEngine.findMilestonesForDate(list)
+            val todayMilestones = com.example.btproject2.utils.HeritageMilestoneEngine.findMilestonesForDate(safeList)
             for (m in todayMilestones) {
                 if (m.category == com.example.btproject2.utils.HeritageMilestoneEngine.MilestoneCategory.BIRTHDAY) {
                     todayBirthdayPersonIds.add(m.personId)
@@ -6382,7 +6432,7 @@ class FamilyTreeView @JvmOverloads constructor(
             }
         } catch (_: Throwable) {
         }
-        updateAvatarBitmaps(list)
+        updateAvatarBitmaps(safeList)
         updateDisplayPersons()
     }
 

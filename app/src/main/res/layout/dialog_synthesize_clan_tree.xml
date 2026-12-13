@@ -443,6 +443,85 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
+                <!-- Same Relative Auto-Detected Shared Bridge Banner (Direction 1 — 1-to-1) -->
+                <LinearLayout
+                    android:id="@+id/cardAutoSharedRelativeBanner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_merge_card_selected"
+                    android:elevation="2dp"
+                    android:orientation="vertical"
+                    android:padding="13dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:letterSpacing="0.06"
+                            android:text="✦ AUTO-DETECTED SHARED BRIDGE"
+                            android:textColor="@color/folio_accent"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvAutoSharedBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_merge_pill_ok"
+                            android:paddingStart="8dp"
+                            android:paddingTop="2dp"
+                            android:paddingEnd="8dp"
+                            android:paddingBottom="2dp"
+                            android:text="EXACT MATCH"
+                            android:textAllCaps="true"
+                            android:textColor="@color/folio_ok_ink"
+                            android:textSize="9sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvAutoSharedTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:text="Juan Santos appears in both trees"
+                        android:textColor="@color/folio_ink"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvAutoSharedSubtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:lineSpacingMultiplier="1.28"
+                        android:text="Unites both family branches cleanly with zero duplicate ghosts."
+                        android:textColor="@color/folio_ink_secondary"
+                        android:textSize="11.5sp" />
+
+                    <TextView
+                        android:id="@+id/btnApplyAutoSharedBridge"
+                        android:layout_width="match_parent"
+                        android:layout_height="36dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_folio_button_primary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="Use as Bridge →"
+                        android:textColor="@color/folio_accent_ink"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
                 <!-- 1-Tap Smart Match Suggestions -->
                 <LinearLayout
                     android:id="@+id/layoutSmartMatchSuggestions"
@@ -838,6 +917,151 @@
                     </LinearLayout>
                 </LinearLayout>
 
+                <!-- Same Relative Only: Inline Verification, Primary Choice & Auto-Folded Relatives Card -->
+                <LinearLayout
+                    android:id="@+id/layoutSharedRelativeMatchCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:background="@drawable/bg_merge_guard_ok"
+                    android:orientation="vertical"
+                    android:paddingStart="13dp"
+                    android:paddingTop="11dp"
+                    android:paddingEnd="13dp"
+                    android:paddingBottom="11dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvSharedMatchTitle"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="✓ Profiles Match Exactly"
+                            android:textColor="@color/folio_ok_ink"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSharedMatchBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:background="@drawable/bg_merge_pill_ok"
+                            android:paddingStart="8dp"
+                            android:paddingTop="2dp"
+                            android:paddingEnd="8dp"
+                            android:paddingBottom="2dp"
+                            android:text="VERIFIED"
+                            android:textAllCaps="true"
+                            android:textColor="@color/folio_ok_ink"
+                            android:textSize="9.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvSharedMatchSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:lineSpacingMultiplier="1.28"
+                        android:text=""
+                        android:textColor="@color/folio_ink_secondary"
+                        android:textSize="11.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutSharedDiffRows"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="vertical"
+                        android:visibility="gone" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutSharedPrimaryToggle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:background="@drawable/bg_merge_segment_track"
+                        android:orientation="horizontal"
+                        android:padding="4dp"
+                        android:visibility="gone"
+                        android:weightSum="2">
+
+                        <TextView
+                            android:id="@+id/btnSharedPrimaryA"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginEnd="3dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_merge_segment_active"
+                            android:clickable="true"
+                            android:elevation="2dp"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Keep Tree A Details"
+                            android:textColor="@color/folio_accent"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnSharedPrimaryB"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginStart="3dp"
+                            android:layout_weight="1"
+                            android:background="@android:color/transparent"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Keep Tree B Details"
+                            android:textColor="@color/folio_ink_secondary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <CheckBox
+                        android:id="@+id/cbSharedReviewConfirm"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:background="@drawable/bg_folio_surface"
+                        android:buttonTint="@color/folio_accent"
+                        android:paddingStart="8dp"
+                        android:paddingTop="8dp"
+                        android:paddingEnd="10dp"
+                        android:paddingBottom="8dp"
+                        android:text="I confirm both records are the same person."
+                        android:textColor="@color/folio_ink"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tvSharedFoldHeader"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:text="Also Auto-Combining (0 ghosts):"
+                        android:textColor="@color/folio_ink"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutSharedFoldRows"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:orientation="vertical"
+                        android:visibility="gone" />
+                </LinearLayout>
+
                 <TextView
                     android:id="@+id/tvStep2GuideBanner"
                     android:layout_width="match_parent"
@@ -1197,6 +1421,55 @@
                                 android:textColor="@color/folio_ink_muted"
                                 android:textSize="10.5sp" />
                         </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Same Relative Only: Live-Simulated Combined Profile & Folded Relatives -->
+                    <LinearLayout
+                        android:id="@+id/layoutSharedPreviewResultCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_folio_tonal_chip"
+                        android:orientation="vertical"
+                        android:padding="11dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="RESULTING COMBINED PROFILE"
+                            android:letterSpacing="0.06"
+                            android:textColor="@color/folio_ink_muted"
+                            android:textSize="9.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSharedPreviewResultName"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Juan Santos"
+                            android:textColor="@color/folio_accent"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSharedPreviewResultMeta"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:lineSpacingMultiplier="1.28"
+                            android:text=""
+                            android:textColor="@color/folio_ink_secondary"
+                            android:textSize="11sp" />
+
+                        <LinearLayout
+                            android:id="@+id/layoutSharedPreviewFoldRows"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical"
+                            android:visibility="gone" />
                     </LinearLayout>
 
                     <TextView

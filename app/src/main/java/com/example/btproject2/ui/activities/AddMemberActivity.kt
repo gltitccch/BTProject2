@@ -122,6 +122,7 @@ class AddMemberActivity : AppCompatActivity() {
 
     private var presetParentId: String? = null
     private var presetOtherParentId: String? = null
+    private var stagedOtherParentDraft: Person? = null
     private var coParentChoice: String? = null
     private var hasPromptedOtherParentDialog: Boolean = false
     private var presetSpouseId: String? = null
@@ -356,6 +357,10 @@ class AddMemberActivity : AppCompatActivity() {
             ?: TreePreferences.getActiveTreeId(this)
         presetParentId = intent.getStringExtra("presetParentId") ?: intent.getStringExtra("parentId")
         presetOtherParentId = intent.getStringExtra("presetOtherParentId")
+        stagedOtherParentDraft = AddChildBiologicalParentDialogHelper.extractStagedOtherParentDraft(intent)?.also { draft ->
+            if (presetOtherParentId.isNullOrBlank()) presetOtherParentId = draft.id
+            allMembers = (allMembers.filterNot { it.id == draft.id } + draft).distinctBy { it.id.trim().lowercase() }
+        }
         coParentChoice = intent.getStringExtra("coParentChoice")
         presetIsAdoptive = intent.getBooleanExtra("presetIsAdoptive", false) ||
             coParentChoice?.startsWith("ADOPTIVE", ignoreCase = true) == true
@@ -1489,10 +1494,13 @@ class AddMemberActivity : AppCompatActivity() {
             roleKind = if (isMother) MemberPickerBottomSheet.RoleKind.ADOPTIVE_MOTHER else MemberPickerBottomSheet.RoleKind.ADOPTIVE_FATHER,
             treeId = treeId,
             selectedPersonId = currentSel?.id,
-            startInQuickCreate = false
+            startInQuickCreate = MemberPickerBottomSheet.isDraftPersonId(currentSel?.id)
         )
         sheet.eligibilityPartition = partition
         sheet.allTreeMembers = effectiveMembers
+        sheet.draftSubjectPerson = draftForEval
+        sheet.deferPersistence = true
+        sheet.initialDraftPerson = currentSel?.takeIf { MemberPickerBottomSheet.isDraftPersonId(it.id) }
         sheet.candidates = candidates
         sheet.optionSubtitles = emptyMap()
         sheet.skipButtonLabel = if (currentSel != null) {
@@ -1500,46 +1508,46 @@ class AddMemberActivity : AppCompatActivity() {
         } else {
             "None / Skip"
         }
-        sheet.onMemberPicked = { picked ->
-            val applyPicked: (Person?) -> Unit = { chosen ->
-                if (chosen != null) {
-                    val alreadyInOtherSlot = FamilyLinkValidator.isSameId(chosen.id, selectedFather?.id) ||
-                        FamilyLinkValidator.isSameId(chosen.id, selectedMother?.id) ||
-                        (if (isMother) FamilyLinkValidator.isSameId(chosen.id, selectedAdoptiveFather?.id) else FamilyLinkValidator.isSameId(chosen.id, selectedAdoptiveMother?.id))
-                    if (alreadyInOtherSlot) {
-                        KinTraceModalDialog.Builder(this)
-                            .setTitle("Already Linked as Parent")
-                            .setMessage("${chosen.standardDisplayName} is already selected in another parent slot for this member.")
-                            .setPositiveButton("Understood", null)
-                            .show()
-                    } else {
-                        if (isMother) selectedAdoptiveMother = chosen else selectedAdoptiveFather = chosen
-                        val jointSpouse = com.example.btproject2.engine.RelativeAdoptionRuleEngine
-                            .findMandatoryJointSpouse(chosen, draftForEval, effectiveMembers)
-                        if (jointSpouse != null &&
-                            !FamilyLinkValidator.isSameId(jointSpouse.id, selectedFather?.id) &&
-                            !FamilyLinkValidator.isSameId(jointSpouse.id, selectedMother?.id)
-                        ) {
-                            if (isMother && selectedAdoptiveFather == null && !jointSpouse.gender.equals("Female", true)) {
-                                selectedAdoptiveFather = jointSpouse
-                                KinTraceAlert.show(this, "RA 11642 Sec. 21: Auto-linked ${jointSpouse.firstName} as Joint Adoptive Father")
-                            } else if (!isMother && selectedAdoptiveMother == null && jointSpouse.gender.equals("Female", true)) {
-                                selectedAdoptiveMother = jointSpouse
-                                KinTraceAlert.show(this, "RA 11642 Sec. 21: Auto-linked ${jointSpouse.firstName} as Joint Adoptive Mother")
-                            }
-                        }
-                        isAdoptiveDrawerExpanded = true
-                        updateAdaptiveConnectionUi()
-                        updatePassportPreview()
-                        runLiveValidation()
-                    }
+        val applyPicked: (Person?) -> Unit = { chosen ->
+            if (chosen != null) {
+                val alreadyInOtherSlot = FamilyLinkValidator.isSameId(chosen.id, selectedFather?.id) ||
+                    FamilyLinkValidator.isSameId(chosen.id, selectedMother?.id) ||
+                    (if (isMother) FamilyLinkValidator.isSameId(chosen.id, selectedAdoptiveFather?.id) else FamilyLinkValidator.isSameId(chosen.id, selectedAdoptiveMother?.id))
+                if (alreadyInOtherSlot) {
+                    KinTraceModalDialog.Builder(this)
+                        .setTitle("Already Linked as Parent")
+                        .setMessage("${chosen.standardDisplayName} is already selected in another parent slot for this member.")
+                        .setPositiveButton("Understood", null)
+                        .show()
                 } else {
-                    if (isMother) selectedAdoptiveMother = null else selectedAdoptiveFather = null
+                    if (isMother) selectedAdoptiveMother = chosen else selectedAdoptiveFather = chosen
+                    val jointSpouse = com.example.btproject2.engine.RelativeAdoptionRuleEngine
+                        .findMandatoryJointSpouse(chosen, draftForEval, effectiveMembers)
+                    if (jointSpouse != null &&
+                        !FamilyLinkValidator.isSameId(jointSpouse.id, selectedFather?.id) &&
+                        !FamilyLinkValidator.isSameId(jointSpouse.id, selectedMother?.id)
+                    ) {
+                        if (isMother && selectedAdoptiveFather == null && !jointSpouse.gender.equals("Female", true)) {
+                            selectedAdoptiveFather = jointSpouse
+                            KinTraceAlert.show(this, "RA 11642 Sec. 21: Auto-linked ${jointSpouse.firstName} as Joint Adoptive Father")
+                        } else if (!isMother && selectedAdoptiveMother == null && jointSpouse.gender.equals("Female", true)) {
+                            selectedAdoptiveMother = jointSpouse
+                            KinTraceAlert.show(this, "RA 11642 Sec. 21: Auto-linked ${jointSpouse.firstName} as Joint Adoptive Mother")
+                        }
+                    }
+                    isAdoptiveDrawerExpanded = true
                     updateAdaptiveConnectionUi()
                     updatePassportPreview()
                     runLiveValidation()
                 }
+            } else {
+                if (isMother) selectedAdoptiveMother = null else selectedAdoptiveFather = null
+                updateAdaptiveConnectionUi()
+                updatePassportPreview()
+                runLiveValidation()
             }
+        }
+        sheet.onMemberPicked = { picked ->
             if (picked != null && currentSel != null && !FamilyLinkValidator.isSameId(picked.id, currentSel.id)) {
                 val roleTitle = if (isMother) "Adoptive Mother" else "Adoptive Father"
                 KinTraceModalDialog.Builder(this)
@@ -1551,6 +1559,11 @@ class AddMemberActivity : AppCompatActivity() {
             } else {
                 applyPicked(picked)
             }
+        }
+        sheet.onQuickCreated = { created ->
+            allMembers = (allMembers.filterNot { it.id == created.id } + created).distinctBy { it.id.trim().lowercase() }
+            refreshCandidateLists()
+            applyPicked(created)
         }
         sheet.show(supportFragmentManager, MemberPickerBottomSheet.TAG)
     }
@@ -1878,6 +1891,11 @@ class AddMemberActivity : AppCompatActivity() {
                 onResult = { result ->
                     coParentChoice = result.choice.name
                     presetOtherParentId = result.otherParent?.id
+                    result.otherParent?.takeIf { MemberPickerBottomSheet.isDraftPersonId(it.id) }?.let { draftOp ->
+                        stagedOtherParentDraft = draftOp
+                        allMembers = (allMembers.filterNot { it.id == draftOp.id } + draftOp)
+                            .distinctBy { it.id.trim().lowercase() }
+                    }
                     presetIsAdoptive = result.isAdoptive || result.choice.name.startsWith("ADOPTIVE")
                     presetChildMode = if (presetIsAdoptive) {
                         AddChildBiologicalParentDialogHelper.CHILD_MODE_ADOPTIVE
@@ -2814,7 +2832,8 @@ class AddMemberActivity : AppCompatActivity() {
             return
         }
 
-        val draftQueue = draftIds.mapNotNull { dId -> allMembers.find { it.id == dId } }
+        val draftPool = getEffectiveTreeMembers()
+        val draftQueue = draftIds.mapNotNull { dId -> draftPool.find { it.id == dId } }
         if (draftQueue.isEmpty()) {
             onReady(person)
             return
@@ -2824,6 +2843,9 @@ class AddMemberActivity : AppCompatActivity() {
         fun persistNext(idx: Int) {
             if (idx >= draftQueue.size) {
                 fun swapId(id: String?): String? = id?.let { resolvedIdMap[it] ?: it }
+                stagedOtherParentDraft = stagedOtherParentDraft?.let { st ->
+                    if (st.id in resolvedIdMap) null else st
+                }
                 selectedFather = selectedFather?.let { f -> resolvedIdMap[f.id]?.let { f.copy(id = it) } ?: f }
                 selectedMother = selectedMother?.let { m -> resolvedIdMap[m.id]?.let { m.copy(id = it) } ?: m }
                 selectedAdoptiveFather = selectedAdoptiveFather?.let { af -> resolvedIdMap[af.id]?.let { af.copy(id = it) } ?: af }
@@ -2868,6 +2890,50 @@ class AddMemberActivity : AppCompatActivity() {
     }
 
     private fun savePersonInternal(cleanPerson: Person, wasEmptyTree: Boolean) {
+        // Pre-validate every selected child against freshest tree records BEFORE writing the new member
+        // to Cloud Firestore so a failing child age-gap or legal rule never leaves an unlinked member behind.
+        val preCheckLinks = if (selectedChildLinks.isNotEmpty()) {
+            selectedChildLinks.toList()
+        } else {
+            selectedChildren.map {
+                ChildLinkingEligibilityEngine.ChildLinkSelection(it, selectedChildrenRelationshipType)
+            }
+        }
+        if (preCheckLinks.isNotEmpty()) {
+            val freshMembers = getEffectiveTreeMembers()
+            val virtualParent = cleanPerson.copy(id = cleanPerson.id.ifBlank { "__precheck_parent__" })
+            val virtualAll = freshMembers + virtualParent
+            val isFemaleParent = virtualParent.gender.equals("Female", ignoreCase = true)
+            for (sel in preCheckLinks) {
+                val freshChild = freshMembers.find { FamilyLinkValidator.isSameId(it.id, sel.child.id) } ?: sel.child
+                val isAdoptiveChild = sel.relationshipType.equals("Adoptive", ignoreCase = true)
+                val checkRes = if (isAdoptiveChild) {
+                    FamilyLinkValidator.validateAdoptiveParentSlot(
+                        adopter = virtualParent,
+                        child = freshChild,
+                        role = if (isFemaleParent) "adoptive mother" else "adoptive father",
+                        allPersons = virtualAll
+                    )
+                } else {
+                    FamilyLinkValidator.validateParentChild(
+                        parent = virtualParent,
+                        child = freshChild,
+                        role = if (isFemaleParent) "mother" else "father",
+                        allPersons = virtualAll,
+                        checkCoParents = !sel.isVerifiedConsanguineousBirth,
+                        incomingRelationshipType = sel.relationshipType,
+                        allowConsanguineousParentageReview = sel.isVerifiedConsanguineousBirth
+                    )
+                }
+                if (!checkRes.isValid) {
+                    setSavingState(false)
+                    val firstErr = checkRes.errors.first()
+                    showMessage(firstErr.title, firstErr.message)
+                    return
+                }
+            }
+        }
+
         firestoreHelper.addPerson(
             cleanPerson,
             onSuccess = { savedId ->
@@ -3031,7 +3097,8 @@ class AddMemberActivity : AppCompatActivity() {
     private fun getEffectiveTreeMembers(): List<Person> {
         val effectiveTree = treeId.ifBlank { TreePreferences.getActiveTreeId(this) }
         val cachedForTree = if (effectiveTree.isNotBlank()) FirestoreHelper.getCachedPersons(effectiveTree).orEmpty() else emptyList()
-        return (allMembers + cachedForTree)
+        val stagedList = listOfNotNull(stagedOtherParentDraft)
+        return (allMembers + cachedForTree + stagedList)
             .filter { person ->
                 if (effectiveTree.isNotBlank()) {
                     if (effectiveTree == "default_tree") person.treeId.isBlank() || person.treeId == "default_tree"

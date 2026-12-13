@@ -47,6 +47,7 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     var onNodeTapped: ((GenerationGraphNode) -> Unit)? = null
+    var onNodeDoubleTapped: ((GenerationGraphNode) -> Unit)? = null
     var onAnimationProgressChanged: ((progress: Float, currStage: Int, totalStages: Int, isPlaying: Boolean) -> Unit)? = null
     var onCameraFollowChanged: ((isFollowing: Boolean) -> Unit)? = null
 
@@ -153,6 +154,16 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
     private var tapStartX = 0f
     private var tapStartY = 0f
     private var lastTouchX = 0f
+
+    // Double-tap node-switch detection & golden ripple state (zero-alloc in onDraw)
+    private var lastTappedNodeId: String? = null
+    private var lastTapUptimeMs: Long = 0L
+    private var pendingSingleTapRunnable: Runnable? = null
+    private var switchRippleX: Float = 0f
+    private var switchRippleY: Float = 0f
+    private var switchRippleStartMs: Long = 0L
+    private val doubleTapWindowMs: Long = 230L
+    private val switchRippleDurationMs: Long = 480L
     private var lastTouchY = 0f
     private var isScaling = false
     private var hadMultiTouchInGesture = false
@@ -648,7 +659,26 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        cancelPendingSingleTap()
         stopLoop()
+    }
+
+    /** Plays a brief golden ring ripple around the newly focused anchor medallion. */
+    fun triggerSwitchRippleAtNode(personId: String) {
+        val node = state?.nodesById?.get(personId) ?: return
+        triggerSwitchRipple(node.x, node.y)
+    }
+
+    private fun triggerSwitchRipple(worldX: Float, worldY: Float) {
+        switchRippleX = worldX
+        switchRippleY = worldY
+        switchRippleStartMs = SystemClock.uptimeMillis()
+        postInvalidateOnAnimation()
+    }
+
+    private fun cancelPendingSingleTap() {
+        pendingSingleTapRunnable?.let { removeCallbacks(it) }
+        pendingSingleTapRunnable = null
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -1223,6 +1253,8 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // Second finger touched down: immediately lock out single-finger pan and tap
+                cancelPendingSingleTap()
+                lastTappedNodeId = null
                 hadMultiTouchInGesture = true
                 isDragging = false
                 didMoveBeyondSlop = true
@@ -1258,6 +1290,8 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
                 val totalDy = currY - tapStartY
                 if (!didMoveBeyondSlop && hypot(totalDx.toDouble(), totalDy.toDouble()) > touchSlopPx) {
                     didMoveBeyondSlop = true
+                    cancelPendingSingleTap()
+                    lastTappedNodeId = null
                     if (cameraFollow) {
                         cameraFollow = false
                         userDisabledFollow = true
@@ -1319,6 +1353,8 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                cancelPendingSingleTap()
+                lastTappedNodeId = null
                 activePointerId = MotionEvent.INVALID_POINTER_ID
                 isDragging = false
                 isScaling = false
@@ -1349,8 +1385,44 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
             }
         }
         if (bestNode != null) {
-            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            onNodeTapped?.invoke(bestNode)
+            val tapped = bestNode
+            val nowMs = SystemClock.uptimeMillis()
+            val canDoubleTap = onNodeDoubleTapped != null && !tapped.isAnchor
+            if (canDoubleTap &&
+                lastTappedNodeId == tapped.person.id &&
+                (nowMs - lastTapUptimeMs) <= doubleTapWindowMs
+            ) {
+                // Confirmed double-tap on the same non-anchor relative -> instant bloodline switch!
+                cancelPendingSingleTap()
+                lastTappedNodeId = null
+                lastTapUptimeMs = 0L
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                triggerSwitchRipple(tapped.x, tapped.y)
+                onNodeDoubleTapped?.invoke(tapped)
+                return
+            }
+
+            if (canDoubleTap) {
+                cancelPendingSingleTap()
+                lastTappedNodeId = tapped.person.id
+                lastTapUptimeMs = nowMs
+                val runnable = Runnable {
+                    pendingSingleTapRunnable = null
+                    lastTappedNodeId = null
+                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    onNodeTapped?.invoke(tapped)
+                }
+                pendingSingleTapRunnable = runnable
+                postDelayed(runnable, doubleTapWindowMs)
+            } else {
+                cancelPendingSingleTap()
+                lastTappedNodeId = null
+                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                onNodeTapped?.invoke(tapped)
+            }
+        } else {
+            cancelPendingSingleTap()
+            lastTappedNodeId = null
         }
     }
 
@@ -1849,6 +1921,23 @@ class GenerationBloodlineCanvasView @JvmOverloads constructor(
         // 7. Family Tree Medallions (Identical to Interactive FamilyTreeView!)
         for (n in st.nodes) {
             drawMedallionNode(canvas, n)
+        }
+
+        // 8. Expanding golden switch ripple (zero-alloc) when double-tapping a relative to switch trace
+        if (switchRippleStartMs > 0L) {
+            val elapsed = SystemClock.uptimeMillis() - switchRippleStartMs
+            if (elapsed in 0L until switchRippleDurationMs) {
+                val t = elapsed.toFloat() / switchRippleDurationMs.toFloat()
+                val eased = 1f - (1f - t) * (1f - t)
+                val radius = medR + eased * 28f
+                pStroke.color = colAccent
+                pStroke.strokeWidth = 3.2f - 2.2f * eased
+                pStroke.alpha = ((1f - eased) * 235f).toInt().coerceIn(0, 255)
+                canvas.drawCircle(switchRippleX, switchRippleY, radius, pStroke)
+                postInvalidateOnAnimation()
+            } else {
+                switchRippleStartMs = 0L
+            }
         }
 
         canvas.restore()

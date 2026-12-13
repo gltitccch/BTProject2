@@ -32,6 +32,7 @@ class MergeBridgeValidator(
     enum class CandidateTier {
         ELIGIBLE,
         PEDIGREE_REVIEW,
+        PROFILE_REVIEW,
         EXCLUDED
     }
 
@@ -80,6 +81,8 @@ class MergeBridgeValidator(
         val details: List<String> = emptyList(),
         val isWarningOnly: Boolean = false,
         val requiresPedigreeCollapseConfirmation: Boolean = false,
+        val requiresProfileReviewConfirmation: Boolean = false,
+        val reviewNotes: List<String> = emptyList(),
         val shortReason: String = ""
     ) {
         companion object {
@@ -98,8 +101,18 @@ class MergeBridgeValidator(
                     shortReason = shortReason.ifBlank { reason }
                 )
 
-            fun warning(reason: String, details: List<String> = emptyList()): ValidationResult =
-                ValidationResult(isAllowed = true, reason = reason, details = details, isWarningOnly = true)
+            fun warning(
+                reason: String,
+                details: List<String> = emptyList(),
+                reviewNotes: List<String> = emptyList()
+            ): ValidationResult =
+                ValidationResult(
+                    isAllowed = true,
+                    reason = reason,
+                    details = details,
+                    isWarningOnly = true,
+                    reviewNotes = reviewNotes
+                )
 
             fun requiresPedigreeReview(
                 reason: String,
@@ -111,6 +124,21 @@ class MergeBridgeValidator(
                     reason = reason,
                     details = details,
                     requiresPedigreeCollapseConfirmation = true,
+                    shortReason = shortReason
+                )
+
+            fun requiresProfileReview(
+                reason: String,
+                shortReason: String = "Check Details",
+                reviewNotes: List<String> = emptyList(),
+                details: List<String> = emptyList()
+            ): ValidationResult =
+                ValidationResult(
+                    isAllowed = false,
+                    reason = reason,
+                    details = details,
+                    requiresProfileReviewConfirmation = true,
+                    reviewNotes = reviewNotes,
                     shortReason = shortReason
                 )
         }
@@ -571,11 +599,22 @@ class MergeBridgeValidator(
 
     /**
      * Validates deduplicating [personA] (from Tree 1) and [personB] (from Tree 2) into a single individual.
+     *
+     * Smart 3-Tier Enforcement:
+     * - Hard-blocks true impossibilities: gender mismatch, unrelated names (no short-name false matches),
+     *   birth-year gap > 15 yrs, dual conflicting living spouses (Bigamy, maiden-aware), conflicting biological
+     *   parents (name + surname + birth year), and biological < 12-year age gaps (both upward to parents
+     *   and downward to children).
+     * - Surfaces realistic human-entry discrepancies (Living vs. Deceased, 6–15 yr guessed birth year, or
+     *   1-letter spelling variant with matching surname) as [ValidationResult.requiresProfileReview] so users
+     *   can confirm the match and choose which tree's profile details win instead of being unfairly locked out.
      */
     fun validateSharedAncestor(
         personA: Person,
         personB: Person,
-        combinedMap: Map<String, Person>
+        combinedMap: Map<String, Person>,
+        allowProfileReviewConfirmed: Boolean = false,
+        preferTreeBPrimary: Boolean = false
     ): ValidationResult {
         if (FamilyLinkValidator.isSameId(personA.id, personB.id)) {
             return ValidationResult.prohibited(
@@ -584,7 +623,9 @@ class MergeBridgeValidator(
             )
         }
 
-        // Gender Compatibility
+        val safeMap = ensureBothInMap(personA, personB, combinedMap)
+
+        // 1. Gender Compatibility (Hard Block)
         val genderA = personA.gender.trim().lowercase()
         val genderB = personB.gender.trim().lowercase()
         if (genderA.isNotBlank() && genderB.isNotBlank() && genderA != genderB) {
@@ -594,48 +635,53 @@ class MergeBridgeValidator(
             )
         }
 
-        // Living vs Deceased consistency
-        val aDeceased = !personA.isLiving || personA.deathDate.isNotBlank()
-        val bDeceased = !personB.isLiving || personB.deathDate.isNotBlank()
-        if (aDeceased != bDeceased) {
-            return ValidationResult.prohibited(
-                reason = "Vital Status Conflict: ${personA.firstName} is marked ${if (aDeceased) "Deceased" else "Living"}, while ${personB.firstName} is marked ${if (bDeceased) "Deceased" else "Living"}.",
-                shortReason = "Living vs Deceased conflict"
-            )
-        }
-
-        // Chronological Consistency (Birth Year tolerance <= 5 yrs)
+        // 2. Chronological Generation Sanity (> 15 yrs = Hard Block; 6..15 yrs = Warm Amber Review)
         val birthYearA = FamilyLinkValidator.extractYear(personA.birthDate)
         val birthYearB = FamilyLinkValidator.extractYear(personB.birthDate)
+        val reviewNotes = mutableListOf<String>()
         if (birthYearA != null && birthYearB != null) {
             val diff = abs(birthYearA - birthYearB)
-            if (diff > 5) {
+            if (diff > 15) {
                 return ValidationResult.prohibited(
                     reason = "Chronological Discrepancy: ${personA.firstName} was born in $birthYearA, while ${personB.firstName} was born in $birthYearB ($diff years difference). Individuals with divergent birth years cannot be merged as a shared ancestor.",
-                    shortReason = "Birth year $diff yrs apart (max 5)"
+                    shortReason = "Birth year $diff yrs apart (max 15)"
                 )
+            } else if (diff > 5) {
+                reviewNotes.add("Birth year differs by $diff yrs ($birthYearA vs $birthYearB)")
             }
         }
 
-        // Name Compatibility Check (exact token, maiden/married surname match, nickname prefix, or close spelling)
-        if (!areNamesCompatibleForSamePerson(personA, personB)) {
+        // 3. Strict Filipino-Normalized Name & Surname Check (blocks Ana <-> Bea; allows Ma./Maria, Dela Cruz/De La Cruz, maiden/married, Liza/Lisa w/ matching surname)
+        val nameMatch = evaluateNameMatchForSamePerson(personA, personB, safeMap)
+        if (!nameMatch.isCompatible) {
             return ValidationResult.prohibited(
                 reason = "Different Name: ${personA.firstName} ${personA.lastName} and ${personB.firstName} ${personB.lastName} do not match as the same relative.",
                 shortReason = "Different name (${personA.firstName} vs ${personB.firstName})"
             )
         }
+        if (nameMatch.needsSpellingCheck) {
+            reviewNotes.add("Spelling variant (${personA.firstName} ${personA.lastName} vs ${personB.firstName} ${personB.lastName})")
+        }
 
-        // Dual-Spouse Bigamy Trap Prevention (allows merging if one marriage dissolved/widowed into a remarriage)
-        val aHasSpouse = isCurrentlyMarried(personA, combinedMap)
-        val bHasSpouse = isCurrentlyMarried(personB, combinedMap)
+        // 4. Living vs Deceased consistency -> Warm Amber Review (selectable with explicit confirmation & primary choice)
+        val aDeceased = !personA.isLiving || personA.deathDate.isNotBlank()
+        val bDeceased = !personB.isLiving || personB.deathDate.isNotBlank()
+        if (aDeceased != bDeceased) {
+            val aLabel = if (aDeceased) "Deceased${personA.deathDate.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}" else "Living"
+            val bLabel = if (bDeceased) "Deceased${personB.deathDate.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}" else "Living"
+            reviewNotes.add("Vital status differs ($aLabel vs $bLabel)")
+        }
+
+        // 5. Dual-Spouse Bigamy Trap Prevention (Maiden-aware spouse matching so Maria Cruz == Maria Santos!)
+        val aHasSpouse = isCurrentlyMarried(personA, safeMap)
+        val bHasSpouse = isCurrentlyMarried(personB, safeMap)
         if (aHasSpouse && bHasSpouse) {
-            val spouseA = resolveSpouse(personA, combinedMap)
-            val spouseB = resolveSpouse(personB, combinedMap)
+            val spouseA = resolveSpouse(personA, safeMap)
+            val spouseB = resolveSpouse(personB, safeMap)
 
             val areSpousesSame = spouseA != null && spouseB != null && (
                 FamilyLinkValidator.isSameId(spouseA.id, spouseB.id) ||
-                    (spouseA.firstName.equals(spouseB.firstName, ignoreCase = true) &&
-                        spouseA.lastName.equals(spouseB.lastName, ignoreCase = true))
+                    evaluateNameMatchForSamePerson(spouseA, spouseB, safeMap).isCompatible
                 )
 
             val dissolved = setOf("widowed", "annulled", "divorced")
@@ -656,55 +702,181 @@ class MergeBridgeValidator(
             }
         }
 
-        // Conflicting Biological Parents Check
+        // 6. Conflicting Biological Parents Check (checks BOTH name, surname, AND birth year <= 10 yrs!)
         val faId = personA.effectiveBiologicalFatherId()
         val fbId = personB.effectiveBiologicalFatherId()
         val maId = personA.effectiveBiologicalMotherId()
         val mbId = personB.effectiveBiologicalMotherId()
+        val fa = faId?.takeIf { it.isNotBlank() }?.let { resolveById(it, safeMap) }
+        val fb = fbId?.takeIf { it.isNotBlank() }?.let { resolveById(it, safeMap) }
+        val ma = maId?.takeIf { it.isNotBlank() }?.let { resolveById(it, safeMap) }
+        val mb = mbId?.takeIf { it.isNotBlank() }?.let { resolveById(it, safeMap) }
 
-        if (!faId.isNullOrEmpty() && !fbId.isNullOrEmpty() && !FamilyLinkValidator.isSameId(faId, fbId)) {
-            val fa = resolveById(faId, combinedMap)
-            val fb = resolveById(fbId, combinedMap)
-            if (fa != null && fb != null && !areFirstNamesCompatible(fa.firstName, fb.firstName)) {
+        if (fa != null && fb != null && !FamilyLinkValidator.isSameId(fa.id, fb.id)) {
+            val faY = FamilyLinkValidator.extractYear(fa.birthDate)
+            val fbY = FamilyLinkValidator.extractYear(fb.birthDate)
+            val fatherYearConflict = faY != null && fbY != null && abs(faY - fbY) > 10
+            if (!evaluateNameMatchForSamePerson(fa, fb, safeMap).isCompatible || fatherYearConflict) {
                 return ValidationResult.prohibited(
                     reason = "Conflicting Parental Lineage: ${personA.firstName} has father ${fa.firstName} ${fa.lastName}, but ${personB.firstName} has father ${fb.firstName} ${fb.lastName}. Deduplicating these records would corrupt ancestral lineage.",
-                    shortReason = "Conflicting biological fathers"
+                    shortReason = "Conflicting fathers (${fa.firstName} ${fa.lastName} vs ${fb.firstName} ${fb.lastName})"
                 )
             }
         }
 
-        if (!maId.isNullOrEmpty() && !mbId.isNullOrEmpty() && !FamilyLinkValidator.isSameId(maId, mbId)) {
-            val ma = resolveById(maId, combinedMap)
-            val mb = resolveById(mbId, combinedMap)
-            if (ma != null && mb != null && !areFirstNamesCompatible(ma.firstName, mb.firstName)) {
+        if (ma != null && mb != null && !FamilyLinkValidator.isSameId(ma.id, mb.id)) {
+            val maY = FamilyLinkValidator.extractYear(ma.birthDate)
+            val mbY = FamilyLinkValidator.extractYear(mb.birthDate)
+            val motherYearConflict = maY != null && mbY != null && abs(maY - mbY) > 10
+            if (!evaluateNameMatchForSamePerson(ma, mb, safeMap).isCompatible || motherYearConflict) {
                 return ValidationResult.prohibited(
                     reason = "Conflicting Parental Lineage: ${personA.firstName} has mother ${ma.firstName} ${ma.lastName}, but ${personB.firstName} has mother ${mb.firstName} ${mb.lastName}. Deduplicating these records would corrupt ancestral lineage.",
-                    shortReason = "Conflicting biological mothers"
+                    shortReason = "Conflicting mothers (${ma.firstName} ${ma.lastName} vs ${mb.firstName} ${mb.lastName})"
                 )
             }
         }
 
-        // Post-merge chronological paradox check (children of one record cannot be older than the merged birth year)
-        val mergedBirthYear = birthYearA ?: birthYearB
-        if (mergedBirthYear != null) {
-            val allChildren = combinedMap.values.filter {
-                FamilyLinkValidator.isSameId(it.fatherId, personA.id) ||
-                    FamilyLinkValidator.isSameId(it.motherId, personA.id) ||
-                    FamilyLinkValidator.isSameId(it.fatherId, personB.id) ||
-                    FamilyLinkValidator.isSameId(it.motherId, personB.id)
+        // 7. Post-merge Biological 12-Year Chronological Integrity (BOTH Upward Parents AND Downward Children!)
+        val bioParents = listOfNotNull(fa, fb, ma, mb)
+        val bioChildren = safeMap.values.filter {
+            FamilyLinkValidator.isSameId(it.effectiveBiologicalFatherId(), personA.id) ||
+                FamilyLinkValidator.isSameId(it.effectiveBiologicalMotherId(), personA.id) ||
+                FamilyLinkValidator.isSameId(it.effectiveBiologicalFatherId(), personB.id) ||
+                FamilyLinkValidator.isSameId(it.effectiveBiologicalMotherId(), personB.id)
+        }
+
+        fun checkBioGapForYear(yr: Int): Pair<String, String>? {
+            for (parent in bioParents) {
+                val pYear = FamilyLinkValidator.extractYear(parent.birthDate) ?: continue
+                if (yr - pYear < 12) {
+                    return "Post-merge chronological paradox: Biological parent ${parent.firstName} (born $pYear) cannot be less than 12 years older than merged person (born $yr)." to
+                        "Parent ${parent.firstName} ($pYear) < 12 yrs older than $yr"
+                }
             }
-            for (child in allChildren) {
+            for (child in bioChildren) {
                 val cYear = FamilyLinkValidator.extractYear(child.birthDate) ?: continue
-                if (cYear - mergedBirthYear < 12) {
+                if (cYear - yr < 12) {
+                    return "Post-merge chronological paradox: Child ${child.firstName} (born $cYear) cannot be less than 12 years younger than merged parent (born $yr)." to
+                        "Child ${child.firstName} ($cYear) conflicts with birth year $yr"
+                }
+            }
+            return null
+        }
+
+        val primaryYear = if (preferTreeBPrimary) (birthYearB ?: birthYearA) else (birthYearA ?: birthYearB)
+        if (allowProfileReviewConfirmed) {
+            if (primaryYear != null) {
+                val err = checkBioGapForYear(primaryYear)
+                if (err != null) {
+                    return ValidationResult.prohibited(reason = err.first, shortReason = err.second)
+                }
+            }
+        } else {
+            val distinctYears = listOfNotNull(birthYearA, birthYearB).distinct()
+            if (distinctYears.isNotEmpty()) {
+                val errorsByYear = distinctYears.mapNotNull { checkBioGapForYear(it) }
+                if (errorsByYear.size == distinctYears.size) {
+                    // Every recorded birth year violates the 12-year biological rule -> strict Hard Block!
                     return ValidationResult.prohibited(
-                        reason = "Post-merge chronological paradox: Child ${child.firstName} (born $cYear) cannot be less than 12 years younger than merged parent (born $mergedBirthYear).",
-                        shortReason = "Child ${child.firstName} ($cYear) conflicts with birth year $mergedBirthYear"
+                        reason = errorsByYear.first().first,
+                        shortReason = errorsByYear.first().second
                     )
+                } else if (errorsByYear.isNotEmpty()) {
+                    // One tree's guessed year conflicts with a parent/child, while the other tree's year is biologically valid -> Review!
+                    reviewNotes.add(errorsByYear.first().second)
                 }
             }
         }
 
+        // 8. Return Warm Amber Review when slight discrepancies exist (or warning-only once confirmed)
+        if (reviewNotes.isNotEmpty()) {
+            val summary = reviewNotes.joinToString("; ")
+            return if (allowProfileReviewConfirmed) {
+                ValidationResult.warning(
+                    reason = "Confirmed same relative ($summary).",
+                    reviewNotes = reviewNotes
+                )
+            } else {
+                ValidationResult.requiresProfileReview(
+                    reason = "Slight Profile Differences: $summary. Confirm these records are the same person and pick which tree's details to keep.",
+                    shortReason = "Check Details (${reviewNotes.first()})",
+                    reviewNotes = reviewNotes
+                )
+            }
+        }
+
         return ValidationResult.allowed("Valid shared ancestor: Both records represent the same individual and can be safely deduplicated.")
+    }
+
+    /**
+     * Computes clean side-by-side profile differences between [personA] and [personB] for Step 2/3
+     * Same Relative verification cards so users can clearly see and pick which tree's details win.
+     */
+    fun computeSharedRelativeProfileDiffs(
+        personA: Person,
+        personB: Person,
+        combinedMap: Map<String, Person>
+    ): List<ProfileFieldMismatch> {
+        val diffs = mutableListOf<ProfileFieldMismatch>()
+        fun addIfDifferent(label: String, rawA: String, rawB: String) {
+            val a = rawA.trim().ifBlank { "—" }
+            val b = rawB.trim().ifBlank { "—" }
+            if (normalizeName(a) != normalizeName(b)) {
+                diffs.add(ProfileFieldMismatch(label, a, b))
+            }
+        }
+
+        val fullA = listOf(personA.firstName, personA.middleName, personA.lastName, personA.suffix)
+            .map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+        val fullB = listOf(personB.firstName, personB.middleName, personB.lastName, personB.suffix)
+            .map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+        addIfDifferent("Full Name", fullA, fullB)
+
+        val vitalA = if (!personA.isLiving || personA.deathDate.isNotBlank()) {
+            "Deceased${personA.deathDate.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}"
+        } else "Living"
+        val vitalB = if (!personB.isLiving || personB.deathDate.isNotBlank()) {
+            "Deceased${personB.deathDate.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}"
+        } else "Living"
+        if (vitalA != vitalB) {
+            diffs.add(ProfileFieldMismatch("Vital Status", vitalA, vitalB))
+        }
+
+        addIfDifferent("Birthdate", personA.birthDate, personB.birthDate)
+        addIfDifferent("Birthplace", personA.birthPlace, personB.birthPlace)
+        addIfDifferent("Biography", personA.biography, personB.biography)
+
+        val safeMap = ensureBothInMap(personA, personB, combinedMap)
+        val spA = resolveSpouse(personA, safeMap)
+        val spB = resolveSpouse(personB, safeMap)
+        if (spA != null && spB != null && !FamilyLinkValidator.isSameId(spA.id, spB.id)) {
+            val spNameA = "${spA.firstName} ${spA.lastName}".trim()
+            val spNameB = "${spB.firstName} ${spB.lastName}".trim()
+            if (normalizeName(spNameA) != normalizeName(spNameB)) {
+                diffs.add(ProfileFieldMismatch("Recorded Spouse", spNameA, spNameB))
+            }
+        }
+        return diffs
+    }
+
+    /**
+     * Single source of truth used by [MergeSimulationEngine] when automatically folding overlapping
+     * spouses, parents, and shared children around a Same Relative bridge.
+     */
+    fun areSamePersonForFamilyFolding(
+        personA: Person,
+        personB: Person,
+        combinedMap: Map<String, Person>
+    ): Boolean {
+        if (FamilyLinkValidator.isSameId(personA.id, personB.id)) return false
+        val gA = personA.gender.trim().lowercase()
+        val gB = personB.gender.trim().lowercase()
+        if (gA.isNotBlank() && gB.isNotBlank() && gA != gB) return false
+        val yA = FamilyLinkValidator.extractYear(personA.birthDate)
+        val yB = FamilyLinkValidator.extractYear(personB.birthDate)
+        if (yA != null && yB != null && abs(yA - yB) > 10) return false
+        val safeMap = ensureBothInMap(personA, personB, combinedMap)
+        return evaluateNameMatchForSamePerson(personA, personB, safeMap).isCompatible
     }
 
     // =========================================================================
@@ -856,7 +1028,7 @@ class MergeBridgeValidator(
             )
             when (eval.tier) {
                 CandidateTier.ELIGIBLE -> eligible.add(eval)
-                CandidateTier.PEDIGREE_REVIEW -> review.add(eval)
+                CandidateTier.PEDIGREE_REVIEW, CandidateTier.PROFILE_REVIEW -> review.add(eval)
                 CandidateTier.EXCLUDED -> excluded.add(eval)
             }
         }
@@ -1073,19 +1245,60 @@ class MergeBridgeValidator(
             BridgeMode.SHARED_ANCESTOR -> {
                 if (otherSelected != null) {
                     val res = validateSharedAncestor(candidate, otherSelected, combinedMap)
+                    if (res.requiresProfileReviewConfirmation) {
+                        return BridgeCandidateEvaluation(
+                            person = candidate,
+                            tier = CandidateTier.PROFILE_REVIEW,
+                            badge = "Check Details",
+                            reason = res.reviewNotes.firstOrNull().orEmpty().ifBlank { res.shortReason },
+                            reviewPrompt = res.reason
+                        )
+                    }
                     if (!res.isAllowed) {
                         return BridgeCandidateEvaluation(candidate, CandidateTier.EXCLUDED, "", res.shortReason.ifBlank { res.reason })
                     }
-                    return BridgeCandidateEvaluation(candidate, CandidateTier.ELIGIBLE, "Verified same person", "")
+                    return BridgeCandidateEvaluation(candidate, CandidateTier.ELIGIBLE, "Clean match", "")
                 } else {
-                    val hasMatch = oppositeMembers.any { opp ->
-                        !FamilyLinkValidator.isSameId(candidate.id, opp.id) &&
-                            validateSharedAncestor(candidate, opp, combinedMap).isAllowed
+                    val cleanMatches = mutableListOf<Person>()
+                    val reviewMatches = mutableListOf<Pair<Person, ValidationResult>>()
+                    var nearBlockReason = ""
+                    for (opp in oppositeMembers) {
+                        if (FamilyLinkValidator.isSameId(candidate.id, opp.id)) continue
+                        val res = validateSharedAncestor(candidate, opp, combinedMap)
+                        when {
+                            res.isAllowed -> cleanMatches.add(opp)
+                            res.requiresProfileReviewConfirmation -> reviewMatches.add(opp to res)
+                            nearBlockReason.isBlank() &&
+                                evaluateFirstNameMatch(candidate.firstName, opp.firstName, surnamesAlreadyMatch = true).isCompatible -> {
+                                nearBlockReason = res.shortReason.ifBlank { res.reason }
+                            }
+                        }
                     }
-                    if (!hasMatch) {
-                        return BridgeCandidateEvaluation(candidate, CandidateTier.EXCLUDED, "", "No matching person in the other tree")
+                    if (cleanMatches.isNotEmpty()) {
+                        val badge = if (cleanMatches.size == 1) {
+                            val m = cleanMatches.first()
+                            "Matches ${m.firstName} ${m.lastName}".trim()
+                        } else {
+                            "${cleanMatches.size} matches in other tree"
+                        }
+                        return BridgeCandidateEvaluation(candidate, CandidateTier.ELIGIBLE, badge, "")
                     }
-                    return BridgeCandidateEvaluation(candidate, CandidateTier.ELIGIBLE, "Match found in other tree", "")
+                    if (reviewMatches.isNotEmpty()) {
+                        val (m, res) = reviewMatches.first()
+                        return BridgeCandidateEvaluation(
+                            person = candidate,
+                            tier = CandidateTier.PROFILE_REVIEW,
+                            badge = "Check · ${m.firstName} ${m.lastName}".trim(),
+                            reason = res.reviewNotes.firstOrNull().orEmpty().ifBlank { res.shortReason },
+                            reviewPrompt = res.reason
+                        )
+                    }
+                    return BridgeCandidateEvaluation(
+                        candidate,
+                        CandidateTier.EXCLUDED,
+                        "",
+                        nearBlockReason.ifBlank { "No matching person in the other tree" }
+                    )
                 }
             }
 
@@ -1488,49 +1701,151 @@ class MergeBridgeValidator(
         return map
     }
 
-    private fun areNamesCompatibleForSamePerson(a: Person, b: Person): Boolean {
-        val firstA = normalizeName(a.firstName)
-        val firstB = normalizeName(b.firstName)
-        if (firstA.isBlank() || firstB.isBlank()) return true
+    private data class NameMatchResult(
+        val isCompatible: Boolean,
+        val needsSpellingCheck: Boolean = false
+    )
 
-        if (!areFirstNamesCompatible(a.firstName, b.firstName)) return false
-
-        val lastA = normalizeName(a.lastName)
-        val lastB = normalizeName(b.lastName)
-        val maidenA = normalizeName(a.maidenName)
-        val maidenB = normalizeName(b.maidenName)
-        if (lastA.isBlank() || lastB.isBlank()) return true
-
-        // Allow married surname differences for females if maiden matches OR first names match clearly
-        val surnamesMatch = lastA == lastB ||
-            (maidenA.isNotBlank() && (maidenA == lastB || maidenA == maidenB)) ||
-            (maidenB.isNotBlank() && maidenB == lastA) ||
-            levenshteinDistance(lastA, lastB) <= 2
-        if (surnamesMatch) return true
-
-        // Married woman may have maiden name in Tree A and husband's surname in Tree B
-        val isFemale = a.gender.equals("Female", ignoreCase = true) || b.gender.equals("Female", ignoreCase = true)
-        return isFemale && areFirstNamesCompatible(a.firstName, b.firstName)
+    private fun normalizeFilipinoFirstName(raw: String): String {
+        val base = normalizeName(raw)
+        if (base.isBlank()) return ""
+        return base.split(" ")
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { tok ->
+                when (tok) {
+                    "ma" -> "maria"
+                    "sta" -> "santa"
+                    "sto" -> "santo"
+                    else -> tok
+                }
+            }
     }
 
-    private fun areFirstNamesCompatible(rawA: String, rawB: String): Boolean {
-        val a = normalizeName(rawA)
-        val b = normalizeName(rawB)
-        if (a.isBlank() || b.isBlank()) return true
-        if (a == b) return true
+    private fun compactSurname(raw: String): String = normalizeName(raw).replace(" ", "")
+
+    private fun evaluateNameMatchForSamePerson(
+        a: Person,
+        b: Person,
+        combinedMap: Map<String, Person>
+    ): NameMatchResult {
+        val firstA = normalizeFilipinoFirstName(a.firstName)
+        val firstB = normalizeFilipinoFirstName(b.firstName)
+        if (firstA.isBlank() || firstB.isBlank()) return NameMatchResult(false)
+
+        val lastA = compactSurname(a.lastName)
+        val lastB = compactSurname(b.lastName)
+        val maidenA = compactSurname(a.maidenName)
+        val maidenB = compactSurname(b.maidenName)
+
+        // Strict surname evaluation (handles Dela Cruz == De La Cruz, maiden == married, spouse surname, or matching blank synthetic tests)
+        var surnamesMatch = false
+        var surnameTypo = false
+        if (lastA.isBlank() && lastB.isBlank()) {
+            surnamesMatch = true
+        } else if (lastA.isNotBlank() && lastB.isNotBlank()) {
+            when {
+                lastA == lastB -> surnamesMatch = true
+                maidenA.isNotBlank() && (maidenA == lastB || maidenA == maidenB) -> surnamesMatch = true
+                maidenB.isNotBlank() && maidenB == lastA -> surnamesMatch = true
+                else -> {
+                    val minLen = minOf(lastA.length, lastB.length)
+                    val maxDist = when {
+                        minLen <= 4 -> 0
+                        minLen <= 6 -> 1
+                        else -> 2
+                    }
+                    if (maxDist > 0 && levenshteinDistance(lastA, lastB) <= maxDist) {
+                        surnamesMatch = true
+                        surnameTypo = true
+                    }
+                }
+            }
+
+            if (!surnamesMatch) {
+                val isFemale = a.gender.equals("Female", ignoreCase = true) && b.gender.equals("Female", ignoreCase = true)
+                if (isFemale) {
+                    val spA = resolveSpouse(a, combinedMap)
+                    val spB = resolveSpouse(b, combinedMap)
+                    if ((spA != null && compactSurname(spA.lastName) == lastB) ||
+                        (spB != null && compactSurname(spB.lastName) == lastA)
+                    ) {
+                        surnamesMatch = true
+                    } else {
+                        // Also allow married/maiden or maternal/paternal surname difference on females
+                        // ONLY when the first name matches cleanly (exact/expanded, NOT loose 3-letter typo like Ana vs Bea!)
+                        val exactFirst = firstA == firstB ||
+                            (firstA.split(" ").size >= 2 && firstB.split(" ").size >= 2 && firstA == firstB)
+                        val yA = FamilyLinkValidator.extractYear(a.birthDate)
+                        val yB = FamilyLinkValidator.extractYear(b.birthDate)
+                        val sameOrMissingYear = yA == null || yB == null || abs(yA - yB) <= 5
+                        if (exactFirst && sameOrMissingYear) {
+                            surnamesMatch = true
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!surnamesMatch) return NameMatchResult(false)
+
+        val firstMatch = evaluateFirstNameMatch(a.firstName, b.firstName, surnamesAlreadyMatch = true)
+        if (!firstMatch.isCompatible) return NameMatchResult(false)
+
+        return NameMatchResult(
+            isCompatible = true,
+            needsSpellingCheck = surnameTypo || firstMatch.needsSpellingCheck
+        )
+    }
+
+    private fun evaluateFirstNameMatch(
+        rawA: String,
+        rawB: String,
+        surnamesAlreadyMatch: Boolean
+    ): NameMatchResult {
+        val a = normalizeFilipinoFirstName(rawA)
+        val b = normalizeFilipinoFirstName(rawB)
+        if (a.isBlank() || b.isBlank()) return NameMatchResult(false)
+        if (a == b) return NameMatchResult(isCompatible = true, needsSpellingCheck = false)
+
         val tokA = a.split(" ").filter { it.isNotBlank() }
         val tokB = b.split(" ").filter { it.isNotBlank() }
-        // Exact token overlap (e.g., "Maria Clara" vs "Maria" or "Juan Carlos" vs "Carlos")
-        if (tokA.any { ta -> tokB.any { tb -> ta == tb && ta.length >= 2 } }) return true
-        // Nickname prefix (e.g., "Joselito" vs "Jose", "Noele" vs "Noel")
-        val primaryA = tokA.firstOrNull().orEmpty()
-        val primaryB = tokB.firstOrNull().orEmpty()
-        if (primaryA.length >= 3 && primaryB.length >= 3) {
-            if (primaryA.startsWith(primaryB) || primaryB.startsWith(primaryA)) return true
-            if (levenshteinDistance(primaryA, primaryB) <= 2) return true
+
+        // Exact token overlap on a distinct non-generic token (e.g. "Maria Clara" vs "Clara", "Juan Carlos" vs "Carlos")
+        val nonGenericOverlap = tokA.any { ta ->
+            ta != "maria" && ta.length >= 2 && tokB.any { tb -> tb == ta }
         }
-        return false
+        if (nonGenericOverlap) return NameMatchResult(isCompatible = true, needsSpellingCheck = false)
+
+        // Compare core personal token (skipping leading "maria" when both have compound "Maria <Name>")
+        val coreA = if (tokA.size > 1 && tokA[0] == "maria") tokA[1] else tokA.firstOrNull().orEmpty()
+        val coreB = if (tokB.size > 1 && tokB[0] == "maria") tokB[1] else tokB.firstOrNull().orEmpty()
+        val minLen = minOf(coreA.length, coreB.length)
+
+        // Prefix nickname requires >= 4 chars (e.g., "Jose" vs "Joselito", "Noel" vs "Noele")
+        if (minLen >= 4 && (coreA.startsWith(coreB) || coreB.startsWith(coreA))) {
+            return NameMatchResult(isCompatible = true, needsSpellingCheck = false)
+        }
+        // 1-letter common spelling variant (e.g., "Liza" vs "Lisa", "Mark" vs "Marc") ONLY when surnames already match & len >= 4
+        if (surnamesAlreadyMatch && minLen >= 4 && levenshteinDistance(coreA, coreB) <= 1) {
+            return NameMatchResult(isCompatible = true, needsSpellingCheck = true)
+        }
+        // 2-letter tolerance ONLY for longer names (7+ chars)
+        if (minLen >= 7 && levenshteinDistance(coreA, coreB) <= 2) {
+            return NameMatchResult(isCompatible = true, needsSpellingCheck = true)
+        }
+        // "Maria" vs "Maria Clara" (when one side is single-word "Maria")
+        val bothHaveMaria = tokA.contains("maria") && tokB.contains("maria")
+        if (bothHaveMaria && (tokA.size == 1 || tokB.size == 1)) {
+            return NameMatchResult(isCompatible = true, needsSpellingCheck = false)
+        }
+        return NameMatchResult(false)
     }
+
+    private fun areNamesCompatibleForSamePerson(a: Person, b: Person): Boolean =
+        evaluateNameMatchForSamePerson(a, b, emptyMap()).isCompatible
+
+    private fun areFirstNamesCompatible(rawA: String, rawB: String): Boolean =
+        evaluateFirstNameMatch(rawA, rawB, surnamesAlreadyMatch = false).isCompatible
 
     private fun normalizeName(value: String): String {
         return value.trim()

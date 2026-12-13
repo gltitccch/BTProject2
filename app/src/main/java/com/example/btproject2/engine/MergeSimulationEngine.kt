@@ -27,7 +27,17 @@ class MergeSimulationEngine(
         val isAdoptiveParent: Boolean = false,
         val allowPedigreeCollapseConfirmed: Boolean = false,
         val sourceTreeAId: String = "",
-        val sourceTreeBId: String = ""
+        val sourceTreeBId: String = "",
+        val preferTreeBPrimary: Boolean = false,
+        val allowSharedRelativeReviewConfirmed: Boolean = false
+    )
+
+    data class FoldedRelativeRecord(
+        val roleLabel: String,
+        val nameA: String,
+        val nameB: String,
+        val resultName: String,
+        val keeperId: String
     )
 
     data class SimulationResult(
@@ -39,7 +49,8 @@ class MergeSimulationEngine(
         val warningConflicts: List<ConflictScanner.Conflict>,
         val createdBridgeRecord: MasterClanBridgeRecord? = null,
         val remappedTreeAIds: Map<String, String> = emptyMap(),
-        val remappedTreeBIds: Map<String, String> = emptyMap()
+        val remappedTreeBIds: Map<String, String> = emptyMap(),
+        val foldedRelatives: List<FoldedRelativeRecord> = emptyList()
     ) {
         val totalConflictsCount: Int get() = criticalConflicts.size + warningConflicts.size
 
@@ -174,7 +185,13 @@ class MergeSimulationEngine(
                 )
             }
             MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR ->
-                bridgeValidator.validateSharedAncestor(clonedAnchorA, clonedAnchorB, clonedMap)
+                bridgeValidator.validateSharedAncestor(
+                    personA = clonedAnchorA,
+                    personB = clonedAnchorB,
+                    combinedMap = clonedMap,
+                    allowProfileReviewConfirmed = config.allowSharedRelativeReviewConfirmed,
+                    preferTreeBPrimary = config.preferTreeBPrimary
+                )
             MergeBridgeValidator.BridgeMode.SIBLING_LINEAGE ->
                 bridgeValidator.validateSiblingBridge(clonedAnchorA, clonedAnchorB, clonedMap)
         }
@@ -196,6 +213,7 @@ class MergeSimulationEngine(
         var siblingSharedFatherId = ""
         var siblingSharedMotherId = ""
         val foldedSpouseCopyRemap = mutableMapOf<String, String>()
+        val foldedRelativesLog = mutableListOf<FoldedRelativeRecord>()
 
         fun foldRecordedSpouseCopyIntoRealAnchor(
             copyId: String,
@@ -406,95 +424,239 @@ class MergeSimulationEngine(
             }
 
             MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR -> {
-                // Remap all children, spouses, and detailed marriageRecords pointing to clonedB -> clonedA
-                for (i in clonedList.indices) {
-                    var item = clonedList[i]
-                    if (item.fatherId == clonedB.id) item = item.copy(fatherId = clonedA.id)
-                    if (item.motherId == clonedB.id) item = item.copy(motherId = clonedA.id)
-                    if (item.adoptiveFatherId == clonedB.id) item = item.copy(adoptiveFatherId = clonedA.id)
-                    if (item.adoptiveMotherId == clonedB.id) item = item.copy(adoptiveMotherId = clonedA.id)
-                    if (item.spouseId == clonedB.id) item = item.copy(spouseId = clonedA.id)
-                    if (item.formerSpouseIds.contains(clonedB.id)) {
-                        item = item.copy(
-                            formerSpouseIds = item.formerSpouseIds.map { if (it == clonedB.id) clonedA.id else it }.distinct()
-                        )
-                    }
-                    if (item.marriageRecords.any { it.spouseId == clonedB.id }) {
-                        item = item.copy(
-                            marriageRecords = item.marriageRecords.map { rec ->
-                                if (rec.spouseId == clonedB.id) rec.copy(spouseId = clonedA.id) else rec
-                            }.distinctBy { it.spouseId.trim().lowercase() }
-                        )
-                    }
-                    clonedList[i] = item
+                fun pickFullerDate(primaryDate: String, secondaryDate: String, strictPrimaryOnYearDiff: Boolean): String {
+                    val p = primaryDate.trim()
+                    val s = secondaryDate.trim()
+                    if (p.isEmpty()) return s
+                    if (s.isEmpty()) return p
+                    val yp = FamilyLinkValidator.extractYear(p)
+                    val ys = FamilyLinkValidator.extractYear(s)
+                    if (strictPrimaryOnYearDiff && yp != null && ys != null && yp != ys) return p
+                    return if (s.length > p.length) s else p
                 }
 
-                // Intelligent Ancestral Lineage & Profile Field Preservation
-                var mergedA = clonedList[idxA]
-                if (mergedA.middleName.isBlank() && clonedB.middleName.isNotBlank()) mergedA = mergedA.copy(middleName = clonedB.middleName)
-                if (mergedA.maidenName.isBlank() && clonedB.maidenName.isNotBlank()) mergedA = mergedA.copy(maidenName = clonedB.maidenName)
-                if (mergedA.suffix.isBlank() && clonedB.suffix.isNotBlank()) mergedA = mergedA.copy(suffix = clonedB.suffix)
-                if (mergedA.birthDate.isBlank() && clonedB.birthDate.isNotBlank()) mergedA = mergedA.copy(birthDate = clonedB.birthDate)
-                if (mergedA.birthPlace.isBlank() && clonedB.birthPlace.isNotBlank()) mergedA = mergedA.copy(birthPlace = clonedB.birthPlace)
-                if (mergedA.deathDate.isBlank() && clonedB.deathDate.isNotBlank()) mergedA = mergedA.copy(deathDate = clonedB.deathDate)
-                if (mergedA.biography.isBlank() && clonedB.biography.isNotBlank()) mergedA = mergedA.copy(biography = clonedB.biography)
-                if (mergedA.photoBase64.isBlank() && clonedB.photoBase64.isNotBlank()) {
-                    mergedA = mergedA.copy(photoBase64 = clonedB.photoBase64, photoUri = mergedA.photoUri.ifBlank { clonedB.photoUri })
-                }
-                if (clonedB.documents.isNotEmpty()) {
-                    val existingDocIds = mergedA.documents.map { it.id }.toSet()
-                    mergedA = mergedA.copy(documents = mergedA.documents + clonedB.documents.filter { it.id !in existingDocIds })
-                }
-                if (clonedB.voiceCapsules.isNotEmpty()) {
-                    val existingVcIds = mergedA.voiceCapsules.map { it.id }.toSet()
-                    mergedA = mergedA.copy(voiceCapsules = mergedA.voiceCapsules + clonedB.voiceCapsules.filter { it.id !in existingVcIds })
-                }
-                if (mergedA.fatherId.isNullOrEmpty() && !clonedB.fatherId.isNullOrEmpty()) {
-                    mergedA = mergedA.copy(fatherId = clonedB.fatherId, fatherRelationshipType = clonedB.fatherRelationshipType)
-                }
-                if (mergedA.motherId.isNullOrEmpty() && !clonedB.motherId.isNullOrEmpty()) {
-                    mergedA = mergedA.copy(motherId = clonedB.motherId, motherRelationshipType = clonedB.motherRelationshipType)
-                }
-                if (mergedA.adoptiveFatherId.isNullOrEmpty() && !clonedB.adoptiveFatherId.isNullOrEmpty()) {
-                    mergedA = mergedA.copy(adoptiveFatherId = clonedB.adoptiveFatherId)
-                }
-                if (mergedA.adoptiveMotherId.isNullOrEmpty() && !clonedB.adoptiveMotherId.isNullOrEmpty()) {
-                    mergedA = mergedA.copy(adoptiveMotherId = clonedB.adoptiveMotherId)
-                }
+                fun shortLabel(p: Person): String = "${p.firstName} ${p.lastName}".trim()
+                fun fullLabel(p: Person): String = listOf(p.firstName, p.middleName, p.lastName, p.suffix)
+                    .map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
 
-                // Merge marriageRecords cleanly
-                clonedB.marriageRecords.forEach { rec ->
-                    if (rec.spouseId != mergedA.id && mergedA.marriageRecordFor(rec.spouseId) == null) {
-                        mergedA = mergedA.withUpdatedMarriageRecord(rec)
-                    }
-                }
+                fun foldDuplicatePairIntoKeeper(
+                    keepId: String,
+                    dropId: String,
+                    roleLabel: String,
+                    isMainAnchor: Boolean
+                ) {
+                    if (keepId.isBlank() || dropId.isBlank() || FamilyLinkValidator.isSameId(keepId, dropId)) return
+                    val keepIdx = clonedList.indexOfFirst { FamilyLinkValidator.isSameId(it.id, keepId) }
+                    val dropIdx = clonedList.indexOfFirst { FamilyLinkValidator.isSameId(it.id, dropId) }
+                    if (keepIdx == -1 || dropIdx == -1) return
 
-                val combinedFormerSpouses = (mergedA.formerSpouseIds + clonedB.formerSpouseIds).distinct().toMutableList()
-                if (mergedA.spouseId.isNullOrEmpty() && !clonedB.spouseId.isNullOrEmpty()) {
-                    mergedA = mergedA.copy(spouseId = clonedB.spouseId, maritalStatus = clonedB.maritalStatus)
-                } else if (!mergedA.spouseId.isNullOrEmpty() && !clonedB.spouseId.isNullOrEmpty() && mergedA.spouseId != clonedB.spouseId) {
-                    val spouseAObj = clonedList.find { it.id == mergedA.spouseId }
-                    val spouseBObj = clonedList.find { it.id == clonedB.spouseId }
-                    val isSamePersonByName = spouseAObj != null && spouseBObj != null &&
-                        spouseAObj.firstName.equals(spouseBObj.firstName, ignoreCase = true) &&
-                        spouseAObj.lastName.equals(spouseBObj.lastName, ignoreCase = true)
-                    if (!isSamePersonByName) {
-                        if (spouseAObj != null && (!spouseAObj.isLiving || spouseAObj.deathDate.isNotBlank())) {
-                            combinedFormerSpouses.add(mergedA.spouseId!!)
-                            mergedA = mergedA.copy(spouseId = clonedB.spouseId, maritalStatus = clonedB.maritalStatus)
-                        } else if (spouseBObj != null) {
-                            combinedFormerSpouses.add(clonedB.spouseId!!)
+                    val keepP = clonedList[keepIdx]
+                    val dropP = clonedList[dropIdx]
+                    val useDropAsPrimary = isMainAnchor && config.preferTreeBPrimary
+                    val primary = if (useDropAsPrimary) dropP else keepP
+                    val secondary = if (useDropAsPrimary) keepP else dropP
+
+                    // Rewire every link across the combined clan from dropP.id -> keepP.id
+                    for (i in clonedList.indices) {
+                        if (i == dropIdx) continue
+                        var item = clonedList[i]
+                        val newFather = if (FamilyLinkValidator.isSameId(item.fatherId, dropP.id) && !FamilyLinkValidator.isSameId(item.id, keepP.id)) keepP.id else item.fatherId
+                        val newMother = if (FamilyLinkValidator.isSameId(item.motherId, dropP.id) && !FamilyLinkValidator.isSameId(item.id, keepP.id)) keepP.id else item.motherId
+                        val newAdoptFather = if (FamilyLinkValidator.isSameId(item.adoptiveFatherId, dropP.id) && !FamilyLinkValidator.isSameId(item.id, keepP.id)) keepP.id else item.adoptiveFatherId
+                        val newAdoptMother = if (FamilyLinkValidator.isSameId(item.adoptiveMotherId, dropP.id) && !FamilyLinkValidator.isSameId(item.id, keepP.id)) keepP.id else item.adoptiveMotherId
+                        val newSpouse = if (FamilyLinkValidator.isSameId(item.spouseId, dropP.id)) {
+                            if (FamilyLinkValidator.isSameId(item.id, keepP.id)) item.spouseId else keepP.id
+                        } else {
+                            item.spouseId
+                        }
+                        val newFormer = item.formerSpouseIds
+                            .map { fid -> if (FamilyLinkValidator.isSameId(fid, dropP.id)) keepP.id else fid }
+                            .filter { fid -> fid.isNotBlank() && !FamilyLinkValidator.isSameId(fid, item.id) }
+                            .distinct()
+                        val newRecords = item.marriageRecords
+                            .map { rec ->
+                                if (FamilyLinkValidator.isSameId(rec.spouseId, dropP.id)) rec.copy(spouseId = keepP.id) else rec
+                            }
+                            .filter { rec -> !FamilyLinkValidator.isSameId(rec.spouseId, item.id) }
+                            .distinctBy { it.spouseId.trim().lowercase() }
+
+                        if (newFather != item.fatherId || newMother != item.motherId ||
+                            newAdoptFather != item.adoptiveFatherId || newAdoptMother != item.adoptiveMotherId ||
+                            newSpouse != item.spouseId || newFormer != item.formerSpouseIds || newRecords != item.marriageRecords
+                        ) {
+                            item = item.copy(
+                                fatherId = newFather,
+                                motherId = newMother,
+                                adoptiveFatherId = newAdoptFather,
+                                adoptiveMotherId = newAdoptMother,
+                                spouseId = newSpouse,
+                                formerSpouseIds = newFormer,
+                                marriageRecords = newRecords
+                            )
+                            clonedList[i] = item
                         }
                     }
-                }
-                mergedA = mergedA.copy(
-                    formerSpouseIds = combinedFormerSpouses.filter { it.isNotBlank() && it != mergedA.spouseId }.distinct()
-                )
-                clonedList[idxA] = mergedA
 
-                // Remove redundant duplicate node B
-                clonedList.removeAt(idxB)
-                bridgeDesc = "👥 Shared Ancestor: ${clonedA.firstName} ${clonedA.lastName}"
+                    val liveKeep = clonedList[keepIdx]
+                    val mergedDocs = (liveKeep.documents + dropP.documents)
+                        .distinctBy { it.id.ifBlank { it.fileUri.ifBlank { it.name } } }
+                    val mergedVoice = (liveKeep.voiceCapsules + dropP.voiceCapsules)
+                        .distinctBy { it.id }
+
+                    val resolvedLiving = primary.isLiving
+                    val resolvedDeathDate = if (resolvedLiving) "" else primary.deathDate.ifBlank { secondary.deathDate }
+                    val resolvedDeathPlace = if (resolvedLiving) "" else primary.deathPlace.ifBlank { secondary.deathPlace }
+
+                    var merged = liveKeep.copy(
+                        firstName = primary.firstName.ifBlank { secondary.firstName },
+                        middleName = primary.middleName.ifBlank { secondary.middleName },
+                        lastName = primary.lastName.ifBlank { secondary.lastName },
+                        maidenName = primary.maidenName.ifBlank { secondary.maidenName },
+                        suffix = primary.suffix.ifBlank { secondary.suffix },
+                        birthDate = pickFullerDate(primary.birthDate, secondary.birthDate, strictPrimaryOnYearDiff = isMainAnchor),
+                        birthPlace = primary.birthPlace.ifBlank { secondary.birthPlace },
+                        isLiving = resolvedLiving,
+                        deathDate = resolvedDeathDate,
+                        deathPlace = resolvedDeathPlace,
+                        biography = primary.biography.ifBlank { secondary.biography },
+                        photoBase64 = primary.photoBase64.ifBlank { secondary.photoBase64 },
+                        photoUri = primary.photoUri.ifBlank { secondary.photoUri },
+                        marriageDate = primary.marriageDate.ifBlank { secondary.marriageDate },
+                        documents = mergedDocs,
+                        voiceCapsules = mergedVoice,
+                        fatherId = liveKeep.fatherId?.takeIf { it.isNotBlank() && !FamilyLinkValidator.isSameId(it, liveKeep.id) }
+                            ?: dropP.fatherId?.takeIf { it.isNotBlank() && !FamilyLinkValidator.isSameId(it, liveKeep.id) },
+                        fatherRelationshipType = if (!liveKeep.fatherId.isNullOrBlank()) liveKeep.fatherRelationshipType else dropP.fatherRelationshipType,
+                        motherId = liveKeep.motherId?.takeIf { it.isNotBlank() && !FamilyLinkValidator.isSameId(it, liveKeep.id) }
+                            ?: dropP.motherId?.takeIf { it.isNotBlank() && !FamilyLinkValidator.isSameId(it, liveKeep.id) },
+                        motherRelationshipType = if (!liveKeep.motherId.isNullOrBlank()) liveKeep.motherRelationshipType else dropP.motherRelationshipType,
+                        adoptiveFatherId = liveKeep.adoptiveFatherId?.takeIf { it.isNotBlank() && !FamilyLinkValidator.isSameId(it, liveKeep.id) }
+                            ?: dropP.adoptiveFatherId?.takeIf { it.isNotBlank() && !FamilyLinkValidator.isSameId(it, liveKeep.id) },
+                        adoptiveMotherId = liveKeep.adoptiveMotherId?.takeIf { it.isNotBlank() && !FamilyLinkValidator.isSameId(it, liveKeep.id) }
+                            ?: dropP.adoptiveMotherId?.takeIf { it.isNotBlank() && !FamilyLinkValidator.isSameId(it, liveKeep.id) }
+                    )
+
+                    // Merge marriageRecords cleanly (never pointing to self)
+                    dropP.marriageRecords.forEach { rec ->
+                        val cleanSpouseId = if (FamilyLinkValidator.isSameId(rec.spouseId, dropP.id)) merged.id else rec.spouseId
+                        if (!FamilyLinkValidator.isSameId(cleanSpouseId, merged.id) && merged.marriageRecordFor(cleanSpouseId) == null) {
+                            merged = merged.withUpdatedMarriageRecord(rec.copy(spouseId = cleanSpouseId))
+                        }
+                    }
+
+                    val combinedFormer = (merged.formerSpouseIds + dropP.formerSpouseIds)
+                        .filter { it.isNotBlank() && !FamilyLinkValidator.isSameId(it, merged.id) && !FamilyLinkValidator.isSameId(it, dropP.id) }
+                        .distinct()
+                        .toMutableList()
+
+                    val keepSp = merged.spouseId?.takeIf { it.isNotBlank() && !FamilyLinkValidator.isSameId(it, merged.id) }
+                    val dropSp = dropP.spouseId?.takeIf { it.isNotBlank() && !FamilyLinkValidator.isSameId(it, merged.id) && !FamilyLinkValidator.isSameId(it, dropP.id) }
+                    if (keepSp == null && dropSp != null) {
+                        merged = merged.copy(spouseId = dropSp, maritalStatus = dropP.maritalStatus.ifBlank { "Married" })
+                    } else if (keepSp != null && dropSp != null && !FamilyLinkValidator.isSameId(keepSp, dropSp)) {
+                        val spAObj = clonedList.find { FamilyLinkValidator.isSameId(it.id, keepSp) }
+                        val spBObj = clonedList.find { FamilyLinkValidator.isSameId(it.id, dropSp) }
+                        val currentMap = clonedList.associateBy { it.id.trim() }
+                        val areSameSpouse = spAObj != null && spBObj != null &&
+                            bridgeValidator.areSamePersonForFamilyFolding(spAObj, spBObj, currentMap)
+                        if (!areSameSpouse) {
+                            if (spAObj != null && (!spAObj.isLiving || spAObj.deathDate.isNotBlank())) {
+                                combinedFormer.add(keepSp)
+                                merged = merged.copy(spouseId = dropSp, maritalStatus = dropP.maritalStatus.ifBlank { "Married" })
+                            } else if (spBObj != null) {
+                                combinedFormer.add(dropSp)
+                            }
+                        }
+                    }
+
+                    merged = merged.copy(
+                        formerSpouseIds = combinedFormer.filter {
+                            it.isNotBlank() && !FamilyLinkValidator.isSameId(it, merged.id) && !FamilyLinkValidator.isSameId(it, merged.spouseId)
+                        }.distinct()
+                    )
+                    clonedList[keepIdx] = merged
+                    clonedList.removeAt(dropIdx)
+                    foldedSpouseCopyRemap[dropP.id] = merged.id
+                    foldedRelativesLog.add(
+                        FoldedRelativeRecord(
+                            roleLabel = roleLabel,
+                            nameA = shortLabel(keepP),
+                            nameB = shortLabel(dropP),
+                            resultName = fullLabel(merged),
+                            keeperId = merged.id
+                        )
+                    )
+                }
+
+                // 1. Discover ALL overlapping relatives around clonedA & clonedB BEFORE rewiring pointers!
+                val spA = clonedA.spouseId?.takeIf { it.isNotBlank() }?.let { clonedMap[it] }
+                val spB = clonedB.spouseId?.takeIf { it.isNotBlank() }?.let { clonedMap[it] }
+                val matchingSpousePair = if (spA != null && spB != null && !FamilyLinkValidator.isSameId(spA.id, spB.id) &&
+                    bridgeValidator.areSamePersonForFamilyFolding(spA, spB, clonedMap)
+                ) spA.id to spB.id else null
+
+                val faA = clonedA.effectiveBiologicalFatherId()?.let { clonedMap[it] }
+                val faB = clonedB.effectiveBiologicalFatherId()?.let { clonedMap[it] }
+                val matchingFatherPair = if (faA != null && faB != null && !FamilyLinkValidator.isSameId(faA.id, faB.id) &&
+                    bridgeValidator.areSamePersonForFamilyFolding(faA, faB, clonedMap)
+                ) faA.id to faB.id else null
+
+                val moA = clonedA.effectiveBiologicalMotherId()?.let { clonedMap[it] }
+                val moB = clonedB.effectiveBiologicalMotherId()?.let { clonedMap[it] }
+                val matchingMotherPair = if (moA != null && moB != null && !FamilyLinkValidator.isSameId(moA.id, moB.id) &&
+                    bridgeValidator.areSamePersonForFamilyFolding(moA, moB, clonedMap)
+                ) moA.id to moB.id else null
+
+                val afA = clonedA.adoptiveFatherId?.takeIf { it.isNotBlank() }?.let { clonedMap[it] }
+                val afB = clonedB.adoptiveFatherId?.takeIf { it.isNotBlank() }?.let { clonedMap[it] }
+                val matchingAdoptFatherPair = if (afA != null && afB != null && !FamilyLinkValidator.isSameId(afA.id, afB.id) &&
+                    bridgeValidator.areSamePersonForFamilyFolding(afA, afB, clonedMap)
+                ) afA.id to afB.id else null
+
+                val amA = clonedA.adoptiveMotherId?.takeIf { it.isNotBlank() }?.let { clonedMap[it] }
+                val amB = clonedB.adoptiveMotherId?.takeIf { it.isNotBlank() }?.let { clonedMap[it] }
+                val matchingAdoptMotherPair = if (amA != null && amB != null && !FamilyLinkValidator.isSameId(amA.id, amB.id) &&
+                    bridgeValidator.areSamePersonForFamilyFolding(amA, amB, clonedMap)
+                ) amA.id to amB.id else null
+
+                val childrenA = clonedList.filter {
+                    FamilyLinkValidator.isSameId(it.fatherId, clonedA.id) ||
+                        FamilyLinkValidator.isSameId(it.motherId, clonedA.id) ||
+                        FamilyLinkValidator.isSameId(it.adoptiveFatherId, clonedA.id) ||
+                        FamilyLinkValidator.isSameId(it.adoptiveMotherId, clonedA.id)
+                }
+                val childrenB = clonedList.filter {
+                    FamilyLinkValidator.isSameId(it.fatherId, clonedB.id) ||
+                        FamilyLinkValidator.isSameId(it.motherId, clonedB.id) ||
+                        FamilyLinkValidator.isSameId(it.adoptiveFatherId, clonedB.id) ||
+                        FamilyLinkValidator.isSameId(it.adoptiveMotherId, clonedB.id)
+                }
+                val claimedChildB = mutableSetOf<String>()
+                val matchingChildPairs = mutableListOf<Pair<String, String>>()
+                for (ca in childrenA) {
+                    val matchCb = childrenB.firstOrNull { cb ->
+                        cb.id !in claimedChildB &&
+                            !FamilyLinkValidator.isSameId(ca.id, cb.id) &&
+                            bridgeValidator.areSamePersonForFamilyFolding(ca, cb, clonedMap)
+                    }
+                    if (matchCb != null) {
+                        claimedChildB.add(matchCb.id)
+                        matchingChildPairs.add(ca.id to matchCb.id)
+                    }
+                }
+
+                // 2. Execute ghost-free family folding in clean topological order:
+                //    Main Anchor -> Matching Spouse -> Matching Parents -> Shared Children
+                foldDuplicatePairIntoKeeper(clonedA.id, clonedB.id, "Same Relative (Main)", isMainAnchor = true)
+                matchingSpousePair?.let { (k, d) -> foldDuplicatePairIntoKeeper(k, d, "Matching Spouse", isMainAnchor = false) }
+                matchingFatherPair?.let { (k, d) -> foldDuplicatePairIntoKeeper(k, d, "Matching Father", isMainAnchor = false) }
+                matchingMotherPair?.let { (k, d) -> foldDuplicatePairIntoKeeper(k, d, "Matching Mother", isMainAnchor = false) }
+                matchingAdoptFatherPair?.let { (k, d) -> foldDuplicatePairIntoKeeper(k, d, "Matching Adoptive Father", isMainAnchor = false) }
+                matchingAdoptMotherPair?.let { (k, d) -> foldDuplicatePairIntoKeeper(k, d, "Matching Adoptive Mother", isMainAnchor = false) }
+                matchingChildPairs.forEach { (k, d) -> foldDuplicatePairIntoKeeper(k, d, "Shared Child", isMainAnchor = false) }
+
+                val survivingAnchor = clonedList.firstOrNull { FamilyLinkValidator.isSameId(it.id, clonedA.id) } ?: clonedA
+                bridgeDesc = "👥 Shared Ancestor: ${survivingAnchor.firstName} ${survivingAnchor.lastName}".trim()
             }
 
             MergeBridgeValidator.BridgeMode.SIBLING_LINEAGE -> {
@@ -640,7 +802,8 @@ class MergeSimulationEngine(
             warningConflicts = warnings,
             createdBridgeRecord = createdBridgeRecord,
             remappedTreeAIds = finalMapA,
-            remappedTreeBIds = finalMapB
+            remappedTreeBIds = finalMapB,
+            foldedRelatives = foldedRelativesLog.map { it.copy(keeperId = resolvePostDedup(it.keeperId)) }
         )
     }
 

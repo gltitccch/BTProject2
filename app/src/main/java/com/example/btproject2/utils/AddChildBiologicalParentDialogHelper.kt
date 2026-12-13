@@ -45,6 +45,33 @@ object AddChildBiologicalParentDialogHelper {
     const val CHILD_MODE_BIOLOGICAL = "BIOLOGICAL"
     const val CHILD_MODE_ADOPTIVE = "ADOPTIVE"
 
+    private const val EXTRA_STAGED_OTHER_ID = "stagedOtherParentId"
+    private const val EXTRA_STAGED_OTHER_FIRST = "stagedOtherParentFirst"
+    private const val EXTRA_STAGED_OTHER_LAST = "stagedOtherParentLast"
+    private const val EXTRA_STAGED_OTHER_MAIDEN = "stagedOtherParentMaiden"
+    private const val EXTRA_STAGED_OTHER_GENDER = "stagedOtherParentGender"
+    private const val EXTRA_STAGED_OTHER_BIRTH = "stagedOtherParentBirth"
+    private const val EXTRA_STAGED_OTHER_TREE_ID = "stagedOtherParentTreeId"
+    private const val EXTRA_STAGED_OTHER_CREATED_BY = "stagedOtherParentCreatedBy"
+
+    fun extractStagedOtherParentDraft(intent: Intent?): Person? {
+        val draftId = intent?.getStringExtra(EXTRA_STAGED_OTHER_ID)?.trim().orEmpty()
+        if (!com.example.btproject2.ui.dialogs.MemberPickerBottomSheet.isDraftPersonId(draftId)) return null
+        val first = intent?.getStringExtra(EXTRA_STAGED_OTHER_FIRST)?.trim().orEmpty()
+        val last = intent?.getStringExtra(EXTRA_STAGED_OTHER_LAST)?.trim().orEmpty()
+        if (first.isBlank() || last.isBlank()) return null
+        return Person(
+            id = draftId,
+            firstName = first,
+            lastName = last,
+            maidenName = intent?.getStringExtra(EXTRA_STAGED_OTHER_MAIDEN)?.trim().orEmpty(),
+            gender = intent?.getStringExtra(EXTRA_STAGED_OTHER_GENDER)?.trim().orEmpty().ifBlank { "Female" },
+            birthDate = intent?.getStringExtra(EXTRA_STAGED_OTHER_BIRTH)?.trim().orEmpty(),
+            treeId = intent?.getStringExtra(EXTRA_STAGED_OTHER_TREE_ID)?.trim().orEmpty(),
+            createdBy = intent?.getStringExtra(EXTRA_STAGED_OTHER_CREATED_BY)?.trim().orEmpty()
+        )
+    }
+
     enum class ParentFormVisibilityMode {
         STRICT_BIOLOGICAL,
         LEGAL_ADOPTIVE,
@@ -548,7 +575,19 @@ object AddChildBiologicalParentDialogHelper {
                     )
                 } else {
                     val age = FamilyLinkValidator.calculateAgeYears(selectedBirthDate)
-                    if (age != null && age > 130) {
+                    if (age != null && age < 12) {
+                        dateIssue = MemberFormLiveValidator.FieldValidationIssue(
+                            fieldKey = MemberFormLiveValidator.FIELD_BIRTH_DATE,
+                            stepIndex = 2,
+                            severity = MemberFormLiveValidator.GuardSeverity.BLOCKING,
+                            title = "Parent Too Young ($age yrs old)",
+                            badge = "Blocked",
+                            message = "A biological parent must be at least 12 years old. Adjust the birthdate before continuing.",
+                            fixLabel = "Clear Date",
+                            fixType = MemberFormLiveValidator.FixActionType.NONE,
+                            cutoffHint = MemberFormLiveValidator.buildMinBiologicalParentAgeCutoffHint()
+                        )
+                    } else if (age != null && age > 130) {
                         dateIssue = MemberFormLiveValidator.FieldValidationIssue(
                             fieldKey = MemberFormLiveValidator.FIELD_BIRTH_DATE,
                             stepIndex = 2,
@@ -660,11 +699,12 @@ object AddChildBiologicalParentDialogHelper {
                 val lName = etLast.text.toString().trim()
                 val gender = spinnerGender.selectedItem?.toString() ?: defaultGender
 
-                val firestoreHelper = FirestoreHelper()
                 val authHelper = com.example.btproject2.firebase.AuthHelper()
                 val cleanFirst = PhilippineNameRules.toTitleCaseName(fName)
                 val cleanLast = PhilippineNameRules.toTitleCaseName(lName)
-                val newPerson = Person(
+                val draftId = "${com.example.btproject2.ui.dialogs.MemberPickerBottomSheet.DRAFT_ID_PREFIX}${java.util.UUID.randomUUID()}"
+                val stagedDraftPerson = Person(
+                    id = draftId,
                     firstName = cleanFirst,
                     lastName = cleanLast,
                     maidenName = if (gender.equals("Female", ignoreCase = true)) cleanLast else "",
@@ -674,26 +714,11 @@ object AddChildBiologicalParentDialogHelper {
                     createdBy = authHelper.getCurrentUserId() ?: ""
                 )
 
-                isCreating = true
-                posBtn.isEnabled = false
-                posBtn.text = "Creating..."
-
-                firestoreHelper.addPerson(
-                    person = newPerson,
-                    onSuccess = { savedId ->
-                        isCreating = false
-                        val savedPerson = newPerson.copy(id = savedId)
-                        dialog.dismiss()
-                        KinTraceAlert.show(context, "$cleanFirst $cleanLast created successfully")
-                        onCreated(savedPerson)
-                    },
-                    onFailure = { err ->
-                        isCreating = false
-                        posBtn.isEnabled = true
-                        validateQuickParentLive(enforceRequired = true)
-                        KinTraceAlert.warning(context, "Creation Failed", "Failed to create person: ${err.message}")
-                    }
-                )
+                // Zero-leak draft staging: do NOT persist to Cloud Firestore until the child form
+                // passes every 12-year biological and legal validation check on Save!
+                dialog.dismiss()
+                KinTraceAlert.show(context, "$cleanFirst $cleanLast staged as Draft (saves when child is saved)")
+                onCreated(stagedDraftPerson)
             }
         }
         dialog.show()
@@ -909,7 +934,19 @@ object AddChildBiologicalParentDialogHelper {
             putExtra("coParentChoice", result.choice.name)
             putExtra("presetIsAdoptive", isAdoptiveFlag)
             putExtra(EXTRA_CHILD_MODE, if (isAdoptiveFlag) CHILD_MODE_ADOPTIVE else CHILD_MODE_BIOLOGICAL)
-            result.otherParent?.id?.let { putExtra("presetOtherParentId", it) }
+            result.otherParent?.let { op ->
+                putExtra("presetOtherParentId", op.id)
+                if (com.example.btproject2.ui.dialogs.MemberPickerBottomSheet.isDraftPersonId(op.id)) {
+                    putExtra(EXTRA_STAGED_OTHER_ID, op.id)
+                    putExtra(EXTRA_STAGED_OTHER_FIRST, op.firstName)
+                    putExtra(EXTRA_STAGED_OTHER_LAST, op.lastName)
+                    putExtra(EXTRA_STAGED_OTHER_MAIDEN, op.maidenName)
+                    putExtra(EXTRA_STAGED_OTHER_GENDER, op.gender)
+                    putExtra(EXTRA_STAGED_OTHER_BIRTH, op.birthDate)
+                    putExtra(EXTRA_STAGED_OTHER_TREE_ID, op.treeId)
+                    putExtra(EXTRA_STAGED_OTHER_CREATED_BY, op.createdBy)
+                }
+            }
             putExtra("TREE_ID", treeId)
             putExtra("treeId", treeId)
         }
@@ -1078,6 +1115,8 @@ object AddChildBiologicalParentDialogHelper {
             sheet.allTreeMembers = allMembers
             sheet.candidates = partition.eligible.map { it.person }
             sheet.draftSubjectPerson = child
+            sheet.deferPersistence = true
+            sheet.validateBeforeImmediateCommit = true
             sheet.currentAssignedAdoptiveSummary = assignedSummary
             sheet.skipButtonLabel = if (currentSel != null) {
                 if (isMotherSlot) "Clear Adoptive Mother" else "Clear Adoptive Father"
@@ -1165,54 +1204,91 @@ object AddChildBiologicalParentDialogHelper {
                         return@withResolvedTree
                     }
 
-                    val mandatorySpouse = com.example.btproject2.engine.RelativeAdoptionRuleEngine
-                        .findMandatoryJointSpouse(picked, child, allMembers)
-                    val targetAfId = when {
-                        !isMotherSlot -> picked.id
-                        mandatorySpouse != null -> mandatorySpouse.id
-                        else -> null
-                    }
-                    val targetAmId = when {
-                        isMotherSlot -> picked.id
-                        mandatorySpouse != null -> mandatorySpouse.id
-                        else -> null
+                    val evalContext = (allMembers.filterNot { it.id == picked.id } + picked)
+                    val adoptPreCheck = FamilyLinkValidator.validateAdoptiveParentSlot(
+                        adopter = picked,
+                        child = child,
+                        role = if (isMotherSlot) "adoptive mother" else "adoptive father",
+                        allPersons = evalContext
+                    )
+                    if (!adoptPreCheck.isValid) {
+                        val err = adoptPreCheck.errors.first()
+                        com.example.btproject2.utils.KinTraceModalDialog.Builder(activity)
+                            .setTitle(err.title)
+                            .setMessage(err.message)
+                            .setPositiveButton("Understood", null)
+                            .show()
+                        return@withResolvedTree
                     }
 
-                    firestoreHelper.linkLegalAdoptiveParents(
-                        childId = child.id,
-                        adoptiveFatherId = targetAfId,
-                        adoptiveMotherId = targetAmId,
-                        sourceScreen = "LinkAdoptiveParentSheet",
-                        onSuccess = {
-                            firestoreHelper.logActivity(
-                                treeId = treeId,
-                                userId = currentUserId,
-                                userName = currentUserName,
-                                type = "LINK",
-                                description = if (mandatorySpouse != null) {
-                                    "Linked ${picked.standardDisplayName} & ${mandatorySpouse.standardDisplayName} jointly as Legal Adoptive Parents of ${child.standardDisplayName} (RA 11642 Sec. 21)"
-                                } else {
-                                    "Linked ${picked.standardDisplayName} as Legal Adoptive Parent of ${child.standardDisplayName} (RA 11642)"
-                                },
-                                targetId = child.id,
-                                targetName = child.standardDisplayName
-                            )
-                            val toastMsg = if (mandatorySpouse != null) {
-                                "Jointly linked ${picked.firstName} & ${mandatorySpouse.firstName} as Legal Adoptive Parents (RA 11642 Sec. 21)"
-                            } else {
-                                "Linked ${picked.firstName} as Legal Adoptive Parent (birth parents preserved)"
-                            }
-                            KinTraceAlert.show(activity, toastMsg)
-                            onUpdated()
-                        },
-                        onFailure = { err ->
-                            com.example.btproject2.utils.KinTraceModalDialog.Builder(activity)
-                                .setTitle("Cannot Link Legal Adoptive Parent")
-                                .setMessage(err.message ?: "Failed to link adoptive parent.")
-                                .setPositiveButton("Understood", null)
-                                .show()
+                    val commitAdoptiveLink: (Person) -> Unit = { persistedAdopter ->
+                        val mandatorySpouse = com.example.btproject2.engine.RelativeAdoptionRuleEngine
+                            .findMandatoryJointSpouse(persistedAdopter, child, allMembers)
+                        val targetAfId = when {
+                            !isMotherSlot -> persistedAdopter.id
+                            mandatorySpouse != null -> mandatorySpouse.id
+                            else -> null
                         }
-                    )
+                        val targetAmId = when {
+                            isMotherSlot -> persistedAdopter.id
+                            mandatorySpouse != null -> mandatorySpouse.id
+                            else -> null
+                        }
+
+                        firestoreHelper.linkLegalAdoptiveParents(
+                            childId = child.id,
+                            adoptiveFatherId = targetAfId,
+                            adoptiveMotherId = targetAmId,
+                            sourceScreen = "LinkAdoptiveParentSheet",
+                            onSuccess = {
+                                firestoreHelper.logActivity(
+                                    treeId = treeId,
+                                    userId = currentUserId,
+                                    userName = currentUserName,
+                                    type = "LINK",
+                                    description = if (mandatorySpouse != null) {
+                                        "Linked ${persistedAdopter.standardDisplayName} & ${mandatorySpouse.standardDisplayName} jointly as Legal Adoptive Parents of ${child.standardDisplayName} (RA 11642 Sec. 21)"
+                                    } else {
+                                        "Linked ${persistedAdopter.standardDisplayName} as Legal Adoptive Parent of ${child.standardDisplayName} (RA 11642)"
+                                    },
+                                    targetId = child.id,
+                                    targetName = child.standardDisplayName
+                                )
+                                val toastMsg = if (mandatorySpouse != null) {
+                                    "Jointly linked ${persistedAdopter.firstName} & ${mandatorySpouse.firstName} as Legal Adoptive Parents (RA 11642 Sec. 21)"
+                                } else {
+                                    "Linked ${persistedAdopter.firstName} as Legal Adoptive Parent (birth parents preserved)"
+                                }
+                                KinTraceAlert.show(activity, toastMsg)
+                                onUpdated()
+                            },
+                            onFailure = { err ->
+                                com.example.btproject2.utils.KinTraceModalDialog.Builder(activity)
+                                    .setTitle("Cannot Link Legal Adoptive Parent")
+                                    .setMessage(err.message ?: "Failed to link adoptive parent.")
+                                    .setPositiveButton("Understood", null)
+                                    .show()
+                            }
+                        )
+                    }
+
+                    if (com.example.btproject2.ui.dialogs.MemberPickerBottomSheet.isDraftPersonId(picked.id)) {
+                        firestoreHelper.addPerson(
+                            picked.copy(id = ""),
+                            onSuccess = { savedId ->
+                                commitAdoptiveLink(picked.copy(id = savedId))
+                            },
+                            onFailure = { err ->
+                                com.example.btproject2.utils.KinTraceModalDialog.Builder(activity)
+                                    .setTitle("Cannot Create Adoptive Parent")
+                                    .setMessage(err.message ?: "Failed to save adoptive parent.")
+                                    .setPositiveButton("Understood", null)
+                                    .show()
+                            }
+                        )
+                    } else {
+                        commitAdoptiveLink(picked)
+                    }
                 }
             }
 

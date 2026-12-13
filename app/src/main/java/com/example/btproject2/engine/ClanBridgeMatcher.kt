@@ -25,6 +25,126 @@ object ClanBridgeMatcher {
         val summaryTitle: String
     )
 
+    data class SharedRelativeBridgeRecommendation(
+        val personA: Person,
+        val personB: Person,
+        val validation: MergeBridgeValidator.ValidationResult,
+        val branchALabel: String,
+        val branchBLabel: String,
+        val estimatedExtraFoldedCount: Int,
+        val score: Int
+    ) {
+        val requiresProfileReview: Boolean get() = validation.requiresProfileReviewConfirmation
+    }
+
+    /**
+     * Scans every member in [treeAMembers] against [treeBMembers] (including parents and grandparents)
+     * to auto-detect the highest-value Same Relative bridge connecting both family branches, along
+     * with human-friendly labels describing whose branches it unites.
+     */
+    fun findBestSharedRelativeBridge(
+        treeAMembers: List<Person>,
+        treeBMembers: List<Person>,
+        validator: MergeBridgeValidator = MergeBridgeValidator()
+    ): SharedRelativeBridgeRecommendation? {
+        if (treeAMembers.isEmpty() || treeBMembers.isEmpty()) return null
+        val combinedMap = buildIsolationSafeMap(treeAMembers, treeBMembers)
+        var best: SharedRelativeBridgeRecommendation? = null
+
+        for (a in treeAMembers) {
+            for (b in treeBMembers) {
+                if (FamilyLinkValidator.isSameId(a.id, b.id)) continue
+                val res = validator.validateSharedAncestor(a, b, combinedMap)
+                if (!res.isAllowed && !res.requiresProfileReviewConfirmation) continue
+
+                val kidsA = treeAMembers.filter {
+                    FamilyLinkValidator.isSameId(it.fatherId, a.id) || FamilyLinkValidator.isSameId(it.motherId, a.id)
+                }
+                val kidsB = treeBMembers.filter {
+                    FamilyLinkValidator.isSameId(it.fatherId, b.id) || FamilyLinkValidator.isSameId(it.motherId, b.id)
+                }
+
+                // Estimate extra overlapping relatives around this anchor (matching spouse, parents, shared children)
+                var extraFolded = 0
+                val spA = a.spouseId?.takeIf { it.isNotBlank() }?.let { sid -> treeAMembers.find { FamilyLinkValidator.isSameId(it.id, sid) } }
+                val spB = b.spouseId?.takeIf { it.isNotBlank() }?.let { sid -> treeBMembers.find { FamilyLinkValidator.isSameId(it.id, sid) } }
+                if (spA != null && spB != null && validator.areSamePersonForFamilyFolding(spA, spB, combinedMap)) extraFolded++
+
+                val faA = a.effectiveBiologicalFatherId()?.let { fid -> treeAMembers.find { FamilyLinkValidator.isSameId(it.id, fid) } }
+                val faB = b.effectiveBiologicalFatherId()?.let { fid -> treeBMembers.find { FamilyLinkValidator.isSameId(it.id, fid) } }
+                if (faA != null && faB != null && validator.areSamePersonForFamilyFolding(faA, faB, combinedMap)) extraFolded++
+
+                val moA = a.effectiveBiologicalMotherId()?.let { mid -> treeAMembers.find { FamilyLinkValidator.isSameId(it.id, mid) } }
+                val moB = b.effectiveBiologicalMotherId()?.let { mid -> treeBMembers.find { FamilyLinkValidator.isSameId(it.id, mid) } }
+                if (moA != null && moB != null && validator.areSamePersonForFamilyFolding(moA, moB, combinedMap)) extraFolded++
+
+                val matchedChildBIds = mutableSetOf<String>()
+                for (ca in kidsA) {
+                    val matchCb = kidsB.firstOrNull { cb ->
+                        cb.id !in matchedChildBIds && validator.areSamePersonForFamilyFolding(ca, cb, combinedMap)
+                    }
+                    if (matchCb != null) {
+                        matchedChildBIds.add(matchCb.id)
+                        extraFolded++
+                    }
+                }
+
+                val exactYearBonus = run {
+                    val yA = FamilyLinkValidator.extractYear(a.birthDate)
+                    val yB = FamilyLinkValidator.extractYear(b.birthDate)
+                    if (yA != null && yA == yB) 12 else 0
+                }
+                val score = (if (res.isAllowed) 100 else 72) +
+                    (if (kidsA.isNotEmpty() && kidsB.isNotEmpty()) 40 else if (kidsA.isNotEmpty() || kidsB.isNotEmpty()) 15 else 0) +
+                    (extraFolded * 8) +
+                    exactYearBonus
+
+                if (best == null || score > best.score) {
+                    best = SharedRelativeBridgeRecommendation(
+                        personA = a,
+                        personB = b,
+                        validation = res,
+                        branchALabel = describeBranchDescendants(treeAMembers, a),
+                        branchBLabel = describeBranchDescendants(treeBMembers, b),
+                        estimatedExtraFoldedCount = extraFolded,
+                        score = score
+                    )
+                }
+            }
+        }
+        return best
+    }
+
+    private fun describeBranchDescendants(treeMembers: List<Person>, anchor: Person): String {
+        val visited = hashSetOf(anchor.id.trim().lowercase())
+        val queue = ArrayDeque<Person>()
+        queue.add(anchor)
+        val leafNames = mutableListOf<String>()
+
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            val kids = treeMembers.filter {
+                FamilyLinkValidator.isSameId(it.fatherId, cur.id) ||
+                    FamilyLinkValidator.isSameId(it.motherId, cur.id)
+            }
+            if (kids.isEmpty() && !FamilyLinkValidator.isSameId(cur.id, anchor.id)) {
+                val fn = cur.firstName.trim()
+                if (fn.isNotEmpty() && fn !in leafNames) leafNames.add(fn)
+            } else {
+                for (k in kids) {
+                    val key = k.id.trim().lowercase()
+                    if (visited.add(key)) queue.add(k)
+                }
+            }
+        }
+
+        return when {
+            leafNames.isEmpty() -> "${anchor.firstName.trim().ifBlank { "this" }}'s record"
+            leafNames.size == 1 -> "${leafNames[0]}'s branch"
+            else -> "${leafNames[0]} & ${leafNames[1]}'s branch"
+        }
+    }
+
     /**
      * Scans strictly between [treeAMembers] and [treeBMembers] to suggest compatible merge anchors
      * validated through [MergeBridgeValidator].

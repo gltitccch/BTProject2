@@ -2856,4 +2856,86 @@ object FamilyLinkValidator {
         }
         return false
     }
+
+    /**
+     * Downward Parent-to-Existing-Children Validation Gate.
+     *
+     * Whenever an existing member's profile (birthDate, deathDate, gender, or lineage) is updated,
+     * checks EVERY existing biological and legal adoptive child referencing [updatedParent] so no
+     * parent edit can silently create a <12-year biological age gap, younger-than-child paradox,
+     * multi-generation 12*N violation, wrong parent gender, or RA 11642 adoptive violation.
+     */
+    fun validateDownwardChildrenForPersonUpdate(
+        updatedParent: Person,
+        allPersons: List<Person>
+    ): ValidationResult {
+        if (updatedParent.id.isBlank() || allPersons.isEmpty()) {
+            return ValidationResult(emptyList())
+        }
+        val parentTree = updatedParent.treeId.trim()
+        val updatedAll = allPersons.map { existing ->
+            if (isSameId(existing.id, updatedParent.id)) updatedParent else existing
+        }.let { list ->
+            if (list.any { isSameId(it.id, updatedParent.id) }) list else list + updatedParent
+        }
+
+        val issues = mutableListOf<LinkIssue>()
+        for (child in updatedAll) {
+            if (isSameId(child.id, updatedParent.id)) continue
+            val childTree = child.treeId.trim()
+            if (parentTree.isNotEmpty() && childTree.isNotEmpty() && parentTree != childTree) continue
+
+            if (isSameId(child.fatherId, updatedParent.id)) {
+                val res = validateParentChild(
+                    parent = updatedParent,
+                    child = child,
+                    role = "father",
+                    allPersons = updatedAll,
+                    checkCoParents = !child.isVerifiedConsanguineousBirth
+                )
+                if (!res.isValid) {
+                    issues.addAll(res.errors)
+                    return ValidationResult(issues)
+                }
+            }
+            if (isSameId(child.motherId, updatedParent.id)) {
+                val res = validateParentChild(
+                    parent = updatedParent,
+                    child = child,
+                    role = "mother",
+                    allPersons = updatedAll,
+                    checkCoParents = !child.isVerifiedConsanguineousBirth
+                )
+                if (!res.isValid) {
+                    issues.addAll(res.errors)
+                    return ValidationResult(issues)
+                }
+            }
+            if (isSameId(child.adoptiveFatherId, updatedParent.id)) {
+                val res = validateAdoptiveParentSlot(
+                    adopter = updatedParent,
+                    child = child,
+                    role = "adoptive father",
+                    allPersons = updatedAll
+                )
+                if (!res.isValid) {
+                    issues.addAll(res.errors)
+                    return ValidationResult(issues)
+                }
+            }
+            if (isSameId(child.adoptiveMotherId, updatedParent.id)) {
+                val res = validateAdoptiveParentSlot(
+                    adopter = updatedParent,
+                    child = child,
+                    role = "adoptive mother",
+                    allPersons = updatedAll
+                )
+                if (!res.isValid) {
+                    issues.addAll(res.errors)
+                    return ValidationResult(issues)
+                }
+            }
+        }
+        return ValidationResult(issues)
+    }
 }

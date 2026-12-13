@@ -157,9 +157,17 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
     private lateinit var btnSkipAnim: TextView
     private lateinit var tvDockTitle: TextView
     private lateinit var tvDockSub: TextView
+    private lateinit var btnHowConnected: TextView
+    private lateinit var btnDockTraceFromTarget: TextView
     private lateinit var layoutDockBadges: LinearLayout
+    private lateinit var layoutTraceBacktrackBar: View
+    private lateinit var btnTraceBackPrev: TextView
+    private lateinit var btnTraceBackStart: TextView
     private lateinit var layoutBrokenLinkStrip: LinearLayout
     private lateinit var tvBrokenLinkStripText: TextView
+
+    // Pure in-memory navigation history for instant double-tap / dock node switching (read-only viewing QoL)
+    private val anchorHistory = com.example.btproject2.engine.TraceAnchorHistoryStack()
 
     private val networkListener: (NetworkStateMonitor.NetworkState) -> Unit = { netState ->
         FloatingNavigationCoordinator.updateNetworkState(this, netState) {
@@ -290,7 +298,12 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
         btnSkipAnim = findViewById(R.id.btnSkipAnim)
         tvDockTitle = findViewById(R.id.tvDockTitle)
         tvDockSub = findViewById(R.id.tvDockSub)
+        btnHowConnected = findViewById(R.id.btnHowConnected)
+        btnDockTraceFromTarget = findViewById(R.id.btnDockTraceFromTarget)
         layoutDockBadges = findViewById(R.id.layoutDockBadges)
+        layoutTraceBacktrackBar = findViewById(R.id.layoutTraceBacktrackBar)
+        btnTraceBackPrev = findViewById(R.id.btnTraceBackPrev)
+        btnTraceBackStart = findViewById(R.id.btnTraceBackStart)
         layoutBrokenLinkStrip = findViewById(R.id.layoutBrokenLinkStrip)
         tvBrokenLinkStripText = findViewById(R.id.tvBrokenLinkStripText)
 
@@ -387,7 +400,7 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
                         val spName = displayName(tappedNode.person)
                         KinTraceAlert.show(
                             this,
-                            "$spName is ${st.anchor.firstName}'s married spouse (0% biological blood)."
+                            "$spName is ${st.anchor.firstName}'s married spouse (0% biological blood). Double-tap to trace ${tappedNode.person.firstName}'s bloodline."
                         )
                     }
                     else -> {
@@ -395,6 +408,16 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
                         rebuildExplorerState(restartAnimation = true)
                     }
                 }
+            }
+        }
+
+        bloodlineCanvas.onNodeDoubleTapped = { tappedNode ->
+            if (!tappedNode.isAnchor) {
+                switchTraceAnchorFromCanvas(
+                    targetPerson = tappedNode.person,
+                    pushHistory = true,
+                    isSpouseCrossover = tappedNode.isCoParentSpouse
+                )
             }
         }
 
@@ -420,6 +443,24 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
         findViewById<View>(R.id.btnMapAnchorPill).setOnClickListener { openMemberPickerSheet() }
         findViewById<View>(R.id.btnFocusMenu).setOnClickListener { openFocusPickerSheet() }
         findViewById<View>(R.id.cardExplainDock).setOnClickListener { openExplainBottomSheet() }
+        btnTraceBackPrev.setOnClickListener {
+            val prevId = anchorHistory.popPrevious() ?: return@setOnClickListener
+            val prevPerson = familyMembers.firstOrNull { it.id == prevId }
+            if (prevPerson != null) {
+                switchTraceAnchorFromCanvas(prevPerson, pushHistory = false)
+            } else {
+                renderBacktrackBar()
+            }
+        }
+        btnTraceBackStart.setOnClickListener {
+            val startId = anchorHistory.jumpToStart() ?: return@setOnClickListener
+            val startPerson = familyMembers.firstOrNull { it.id == startId }
+            if (startPerson != null) {
+                switchTraceAnchorFromCanvas(startPerson, pushHistory = false)
+            } else {
+                renderBacktrackBar()
+            }
+        }
 
         btnStartDirDown.setOnClickListener { switchDirection(TraceDirection.DESCENDANTS, inMap = false) }
         btnStartDirUp.setOnClickListener { switchDirection(TraceDirection.ASCENDANTS, inMap = false) }
@@ -561,6 +602,7 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
             selectedDirection = null
             selectedGenDepth = null
             focusedTargetId = null
+            anchorHistory.clear()
             CentralTreeSynchronizer.getInstance().startRealtimeListener(treeId)
             accessGuard.detach()
             accessGuard.attach(this, treeId) { recreate() }
@@ -869,7 +911,67 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
         isMapScreenOpen = false
         screenMap.visibility = View.GONE
         screenStart.visibility = View.VISIBLE
+        anchorHistory.clear()
         explorerState?.let { renderStartScreen(it) }
+    }
+
+    /**
+     * Instant QoL anchor switch triggered by double-tapping any circle on the bloodline canvas,
+     * tapping "Trace [Name] ->" on the bottom dock, or tapping the Backtrack trail.
+     *
+     * Reuses the exact same engine rebuild pipeline as the top anchor dropdown so all biological
+     * percentages, Civil Code Art. 966 degrees, guardrails, and conditional direction visibility
+     * stay 100% untouched.
+     */
+    private fun switchTraceAnchorFromCanvas(
+        targetPerson: Person,
+        pushHistory: Boolean,
+        isSpouseCrossover: Boolean = false
+    ) {
+        if (targetPerson.id.isBlank() || targetPerson.id == selectedAnchorId) return
+        if (pushHistory && selectedAnchorId.isNotBlank()) {
+            anchorHistory.push(previousAnchorId = selectedAnchorId, nextAnchorId = targetPerson.id)
+        }
+        selectedAnchorId = targetPerson.id
+        selectedDirection = null
+        selectedGenDepth = null
+        focusedTargetId = null
+        rebuildExplorerState(restartAnimation = isMapScreenOpen)
+        bloodlineCanvas.post {
+            if (!isFinishing && !isDestroyed) {
+                bloodlineCanvas.triggerSwitchRippleAtNode(targetPerson.id)
+            }
+        }
+        val targetName = displayName(targetPerson)
+        val toastText = if (isSpouseCrossover) {
+            "Crossed over to $targetName's biological bloodline"
+        } else {
+            "Now tracing $targetName's bloodline"
+        }
+        KinTraceAlert.show(this, toastText)
+    }
+
+    private fun renderBacktrackBar() {
+        anchorHistory.pruneMissing(familyMembers.map { it.id }.toSet())
+        val prevId = anchorHistory.peekPrevious()
+        val prevPerson = prevId?.let { id -> familyMembers.firstOrNull { it.id == id } }
+        if (prevPerson == null) {
+            layoutTraceBacktrackBar.visibility = View.GONE
+            return
+        }
+        layoutTraceBacktrackBar.visibility = View.VISIBLE
+        btnTraceBackPrev.text = "↩ Back to ${firstNameProtected(prevPerson)}"
+
+        val startId = anchorHistory.peekStart()
+        val startPerson = if (anchorHistory.size >= 2 && startId != null && startId != prevId) {
+            familyMembers.firstOrNull { it.id == startId }
+        } else null
+        if (startPerson != null) {
+            btnTraceBackStart.visibility = View.VISIBLE
+            btnTraceBackStart.text = "Start: ${firstNameProtected(startPerson)}"
+        } else {
+            btnTraceBackStart.visibility = View.GONE
+        }
     }
 
     private fun showMapScreen(restartAnimation: Boolean) {
@@ -1130,7 +1232,8 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
             layoutBrokenLinkStrip.setOnClickListener(null)
         }
 
-        // Render Dock Card
+        // Render Backtrack Trail Bar & Dock Card
+        renderBacktrackBar()
         renderBottomDock(st)
 
         // Show / Hide Playback Bar
@@ -1149,22 +1252,34 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
         val focusedPerson = st.focusedTargetId?.let { st.nodesById[it]?.person }
 
         if (summary == null || focusedPerson == null) {
+            btnHowConnected.visibility = View.VISIBLE
+            btnDockTraceFromTarget.visibility = View.GONE
+            btnDockTraceFromTarget.setOnClickListener(null)
             val groups = st.focusItems.map { it.summary.roleGroup }.distinct().take(4).joinToString(", ")
             tvDockTitle.text = "${firstNameProtected(st.anchor)} · All up to $genOrd Gen (${st.allBloodIds.size})"
             tvDockSub.text = when {
                 st.allBloodIds.isEmpty() -> "Add parents or children in your tree to trace biological bloodlines."
                 st.secondGenHint != null -> st.secondGenHint
-                else -> "Showing ${st.allBloodIds.size} biological relatives: $groups. Zero 0% in-laws shown."
+                else -> "Showing ${st.allBloodIds.size} biological relatives: $groups."
             }
             addDockChip("${st.allBloodIds.size} Blood Relatives", isSage = false, isWarn = false)
             addDockChip("Civil Code Art. 966", isSage = true, isWarn = false)
+            if (st.allBloodIds.isNotEmpty()) {
+                addDockChip("Double-tap circle to switch", isSage = false, isWarn = false, isMuted = true)
+            }
         } else {
+            btnHowConnected.visibility = View.GONE
+            btnDockTraceFromTarget.visibility = View.VISIBLE
+            btnDockTraceFromTarget.text = "Trace ${firstNameProtected(focusedPerson)} →"
+            btnDockTraceFromTarget.setOnClickListener {
+                switchTraceAnchorFromCanvas(focusedPerson, pushHistory = true)
+            }
             tvDockTitle.text = "${firstNameProtected(st.anchor)} → ${firstNameProtected(focusedPerson)} (${summary.shortRoleOfTarget})"
             tvDockSub.text = summary.twoWayRole
             val focusedNodeBadge = st.nodesById[focusedPerson.id]?.prohibitedBadgeText
             val hasFourthChip = !focusedNodeBadge.isNullOrEmpty()
             addDockChip(
-                if (hasFourthChip) "${summary.percentageLabel} Blood" else "${summary.percentageLabel} Shared Blood",
+                "${summary.percentageLabel} Blood",
                 isSage = false,
                 isWarn = false
             )
@@ -1181,18 +1296,29 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
                 isSage = !summary.isMarriageProhibited,
                 isWarn = summary.isMarriageProhibited
             )
+            addDockChip("How Connected ›", isSage = false, isWarn = false) {
+                openExplainBottomSheet()
+            }
         }
     }
 
-    private fun addDockChip(text: String, isSage: Boolean, isWarn: Boolean) {
+    private fun addDockChip(
+        text: String,
+        isSage: Boolean,
+        isWarn: Boolean,
+        isMuted: Boolean = false,
+        onClick: (() -> Unit)? = null
+    ) {
         val dp = resources.displayMetrics.density
         val bgCol = when {
             isWarn -> ContextCompat.getColor(this, R.color.danger_bg)
+            isMuted -> ContextCompat.getColor(this, R.color.pillar_surface_2)
             isSage -> ContextCompat.getColor(this, R.color.pillar_sage_soft)
             else -> ContextCompat.getColor(this, R.color.pillar_accent_soft)
         }
         val fgCol = when {
             isWarn -> ContextCompat.getColor(this, R.color.danger)
+            isMuted -> ContextCompat.getColor(this, R.color.pillar_ink_2)
             isSage -> ContextCompat.getColor(this, R.color.pillar_sage)
             else -> ContextCompat.getColor(this, R.color.pillar_accent)
         }
@@ -1212,6 +1338,11 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = (5 * dp).toInt() }
+            if (onClick != null) {
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onClick() }
+            }
         }
         layoutDockBadges.addView(pill)
     }
@@ -1327,6 +1458,7 @@ class TraceActivity : AppCompatActivity(), SyncEventListener {
                     selectedDirection = null
                     selectedGenDepth = null
                     focusedTargetId = null
+                    anchorHistory.clear()
                     dialog.dismiss()
                     rebuildExplorerState(restartAnimation = isMapScreenOpen)
                     KinTraceAlert.show(this, "Selected ${displayName(picked)}")

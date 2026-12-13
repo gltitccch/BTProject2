@@ -42,6 +42,7 @@ class LiveFieldGuardView @JvmOverloads constructor(
     private val tvTitle: TextView
     private val tvBadge: TextView
     private val tvMessage: TextView
+    private val tvCutoffHint: TextView
     private val btnFix: TextView
 
     private var state: GuardState = GuardState.IDLE
@@ -58,6 +59,7 @@ class LiveFieldGuardView @JvmOverloads constructor(
         tvTitle = findViewById(R.id.tvGuardTitle)
         tvBadge = findViewById(R.id.tvGuardBadge)
         tvMessage = findViewById(R.id.tvGuardMessage)
+        tvCutoffHint = findViewById(R.id.tvGuardCutoffHint)
         btnFix = findViewById(R.id.btnGuardFix)
         visibility = View.GONE
     }
@@ -82,7 +84,7 @@ class LiveFieldGuardView @JvmOverloads constructor(
             LiveGuardMotionHelper.applyFieldHalo(targetFieldView, R.drawable.bg_input_error_halo)
         }
 
-        val signature = "${issue.fieldKey}|${issue.title}|${issue.message}"
+        val signature = "${issue.fieldKey}|${issue.title}|${issue.message}|${issue.cutoffHint.orEmpty()}"
         val wasError = state == GuardState.ERROR
 
         val isCrimsonNotice = !isSoftHint ||
@@ -122,6 +124,13 @@ class LiveFieldGuardView @JvmOverloads constructor(
 
         tvTitle.text = issue.title
         tvMessage.text = issue.message
+        if (!issue.cutoffHint.isNullOrBlank()) {
+            tvCutoffHint.visibility = View.VISIBLE
+            tvCutoffHint.text = issue.cutoffHint
+        } else {
+            tvCutoffHint.visibility = View.GONE
+            tvCutoffHint.text = ""
+        }
 
         if (!issue.fixLabel.isNullOrBlank() && onFixClick != null) {
             btnFix.visibility = View.VISIBLE
@@ -222,6 +231,8 @@ class LiveFieldGuardView @JvmOverloads constructor(
         tvTitle.text = title
         tvBadge.text = "Clear"
         tvMessage.text = message.ifBlank { "Checked live — ready to proceed." }
+        tvCutoffHint.visibility = View.GONE
+        tvCutoffHint.text = ""
         btnFix.visibility = View.GONE
         btnFix.setOnClickListener(null)
 

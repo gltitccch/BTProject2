@@ -753,6 +753,55 @@
                         android:textStyle="bold"
                         android:textColor="@color/pillar_accent" />
                 </LinearLayout>
+
+                <!-- Backtrack Trail Bar (Hidden until user jumps to another node on the map) -->
+                <HorizontalScrollView
+                    android:id="@+id/layoutTraceBacktrackBar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none"
+                    android:layout_marginBottom="4dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:id="@+id/btnTraceBackPrev"
+                            android:layout_width="wrap_content"
+                            android:layout_height="26dp"
+                            android:background="@drawable/bg_trace_v6_pill_soft"
+                            android:gravity="center"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:layout_marginEnd="6dp"
+                            android:text="↩ Back to Juan"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_accent"
+                            android:clickable="true"
+                            android:focusable="true" />
+
+                        <TextView
+                            android:id="@+id/btnTraceBackStart"
+                            android:layout_width="wrap_content"
+                            android:layout_height="26dp"
+                            android:background="@drawable/bg_trace_v6_hud_pill"
+                            android:gravity="center"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:text="Start: Juan"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/pillar_ink_2"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </HorizontalScrollView>
             </LinearLayout>
 
             <!-- Amber Broken Links Warning Strip (Auto-shown only when broken links exist — Tap to Repair!) -->
@@ -1172,6 +1221,22 @@
                         android:textSize="10.5sp"
                         android:textStyle="bold"
                         android:textColor="@color/pillar_accent" />
+
+                    <TextView
+                        android:id="@+id/btnDockTraceFromTarget"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:background="@drawable/bg_trace_v6_play_btn"
+                        android:gravity="center"
+                        android:paddingStart="11dp"
+                        android:paddingEnd="11dp"
+                        android:text="Trace →"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/pillar_accent_fg"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <HorizontalScrollView

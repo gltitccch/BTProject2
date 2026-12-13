@@ -85,6 +85,22 @@
                 android:textColor="@color/text_secondary" />
 
             <TextView
+                android:id="@+id/tvGuardCutoffHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_live_guard_cutoff_pill"
+                android:paddingStart="9dp"
+                android:paddingEnd="9dp"
+                android:paddingTop="5dp"
+                android:paddingBottom="5dp"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:lineSpacingMultiplier="1.2"
+                android:textColor="@color/pillar_accent"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/btnGuardFix"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

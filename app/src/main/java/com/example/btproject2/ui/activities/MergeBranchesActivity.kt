@@ -27,6 +27,7 @@ import android.view.animation.PathInterpolator
 import androidx.core.content.res.ResourcesCompat
 import android.widget.AdapterView
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -2163,6 +2164,11 @@ class MergeBranchesActivity : AppCompatActivity() {
         val btnSendMergeRequest = view.findViewById<TextView>(R.id.btnSendMergeRequest)
         val btnCancelMergeRequest = view.findViewById<TextView>(R.id.btnCancelMergeRequest)
 
+        val cardAutoSharedRelativeBanner = view.findViewById<View>(R.id.cardAutoSharedRelativeBanner)
+        val tvAutoSharedBadge = view.findViewById<TextView>(R.id.tvAutoSharedBadge)
+        val tvAutoSharedTitle = view.findViewById<TextView>(R.id.tvAutoSharedTitle)
+        val tvAutoSharedSubtitle = view.findViewById<TextView>(R.id.tvAutoSharedSubtitle)
+        val btnApplyAutoSharedBridge = view.findViewById<TextView>(R.id.btnApplyAutoSharedBridge)
         val layoutSmartMatchSuggestions = view.findViewById<LinearLayout>(R.id.layoutSmartMatchSuggestions)
         val rgBridgeMode = view.findViewById<RadioGroup>(R.id.rgBridgeMode)
         val rbBridgeSpouse = view.findViewById<RadioButton>(R.id.rbBridgeSpouse)
@@ -2190,6 +2196,17 @@ class MergeBranchesActivity : AppCompatActivity() {
         val layoutSpouseMatchActions = view.findViewById<LinearLayout>(R.id.layoutSpouseMatchActions)
         val btnSpouseEditCopy = view.findViewById<TextView>(R.id.btnSpouseEditCopy)
         val btnSpouseCreateAction = view.findViewById<TextView>(R.id.btnSpouseCreateAction)
+        val layoutSharedRelativeMatchCard = view.findViewById<LinearLayout>(R.id.layoutSharedRelativeMatchCard)
+        val tvSharedMatchTitle = view.findViewById<TextView>(R.id.tvSharedMatchTitle)
+        val tvSharedMatchBadge = view.findViewById<TextView>(R.id.tvSharedMatchBadge)
+        val tvSharedMatchSummary = view.findViewById<TextView>(R.id.tvSharedMatchSummary)
+        val layoutSharedDiffRows = view.findViewById<LinearLayout>(R.id.layoutSharedDiffRows)
+        val layoutSharedPrimaryToggle = view.findViewById<View>(R.id.layoutSharedPrimaryToggle)
+        val btnSharedPrimaryA = view.findViewById<TextView>(R.id.btnSharedPrimaryA)
+        val btnSharedPrimaryB = view.findViewById<TextView>(R.id.btnSharedPrimaryB)
+        val cbSharedReviewConfirm = view.findViewById<CheckBox>(R.id.cbSharedReviewConfirm)
+        val tvSharedFoldHeader = view.findViewById<TextView>(R.id.tvSharedFoldHeader)
+        val layoutSharedFoldRows = view.findViewById<LinearLayout>(R.id.layoutSharedFoldRows)
         val tvStep2GuideBanner = view.findViewById<TextView>(R.id.tvStep2GuideBanner)
         val guardClanSynthesis = view.findViewById<LiveFieldGuardView>(R.id.guardClanSynthesis)
 
@@ -2214,6 +2231,10 @@ class MergeBranchesActivity : AppCompatActivity() {
         val tvCoParentRightTree = view.findViewById<TextView>(R.id.tvCoParentRightTree)
         val tvCoParentChildName = view.findViewById<TextView>(R.id.tvCoParentChildName)
         val tvCoParentChildTree = view.findViewById<TextView>(R.id.tvCoParentChildTree)
+        val layoutSharedPreviewResultCard = view.findViewById<View>(R.id.layoutSharedPreviewResultCard)
+        val tvSharedPreviewResultName = view.findViewById<TextView>(R.id.tvSharedPreviewResultName)
+        val tvSharedPreviewResultMeta = view.findViewById<TextView>(R.id.tvSharedPreviewResultMeta)
+        val layoutSharedPreviewFoldRows = view.findViewById<LinearLayout>(R.id.layoutSharedPreviewFoldRows)
         val tvPreviewCounts = view.findViewById<TextView>(R.id.tvPreviewCounts)
         val tvPreviewExtraNote = view.findViewById<TextView>(R.id.tvPreviewExtraNote)
         val progressBarSynthesis = view.findViewById<ProgressBar>(R.id.progressBarSynthesis)
@@ -2234,6 +2255,9 @@ class MergeBranchesActivity : AppCompatActivity() {
         var latestPartGen = -1
         var latestSuggestionsKey = ""
         var cachedSuggestions: List<ClanBridgeMatcher.BridgeSuggestion> = emptyList()
+        var latestAutoSharedKey = ""
+        var cachedAutoSharedBridge: ClanBridgeMatcher.SharedRelativeBridgeRecommendation? = null
+        val step3PreviewGen = java.util.concurrent.atomic.AtomicInteger(0)
 
         var step = if (startedAtStep2FromApproval) 1 else 0
         var sourceTreeA: FamilyTree? = preloadedTreeA ?: appendTargetClan ?: allPersonalTrees.firstOrNull()
@@ -2251,6 +2275,8 @@ class MergeBranchesActivity : AppCompatActivity() {
         var parentIsTreeB = false
         var parentIsAdoptive = false
         var pedigreeCollapseConfirmed = false
+        var sharedRelativePreferTreeB = false
+        var sharedRelativeReviewConfirmed = false
         var marriagePrimaryIsSideB = false
         var activeSpouseResolution: MergeBridgeValidator.RecordedSpouseResolution? = null
         var suppressModeReset = false
@@ -2358,6 +2384,8 @@ class MergeBranchesActivity : AppCompatActivity() {
                         parentIsTreeB = parentIsTreeB,
                         isAdoptiveParent = parentIsAdoptive,
                         allowPedigreeCollapseConfirmed = pedigreeCollapseConfirmed,
+                        allowSharedRelativeReviewConfirmed = sharedRelativeReviewConfirmed,
+                        preferTreeBPrimary = sharedRelativePreferTreeB,
                         guard = guardClanSynthesis
                     )
                     btnWizardNext.alpha = if (isSafe) 1f else 0.45f
@@ -2400,12 +2428,24 @@ class MergeBranchesActivity : AppCompatActivity() {
                         allowPedigreeCollapseConfirmed = pedigreeCollapseConfirmed
                     )
                 }
-                MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR -> bridgeValidator.validateSharedAncestor(a, b, combined)
+                MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR -> bridgeValidator.validateSharedAncestor(
+                    personA = a,
+                    personB = b,
+                    combinedMap = combined,
+                    allowProfileReviewConfirmed = sharedRelativeReviewConfirmed,
+                    preferTreeBPrimary = sharedRelativePreferTreeB
+                )
                 MergeBridgeValidator.BridgeMode.SIBLING_LINEAGE -> bridgeValidator.validateSiblingBridge(a, b, combined)
             }
 
             if (!res.isAllowed) {
                 // LiveFieldGuardView handles blocking messages
+                tvStep2GuideBanner.visibility = View.GONE
+                return
+            }
+
+            if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR) {
+                // Inline Same Relative Verification Card already explains match / diffs cleanly
                 tvStep2GuideBanner.visibility = View.GONE
                 return
             }
@@ -2616,6 +2656,211 @@ class MergeBranchesActivity : AppCompatActivity() {
                 layoutSpouseMatchCard.visibility = View.GONE
             }
 
+            // SAME RELATIVE ONLY (Direction 1): Inline Verification, Primary Tree Choice, Review Confirmation & Auto-Folded Preview
+            if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && a != null && b != null) {
+                val combined = LinkedHashMap<String, Person>()
+                personsA.forEach { if (it.id.isNotBlank()) combined[it.id.trim()] = it }
+                personsB.forEach { if (it.id.isNotBlank()) combined[it.id.trim()] = it }
+
+                val rawVal = bridgeValidator.validateSharedAncestor(
+                    personA = a,
+                    personB = b,
+                    combinedMap = combined,
+                    allowProfileReviewConfirmed = false,
+                    preferTreeBPrimary = sharedRelativePreferTreeB
+                )
+                val chosenVal = bridgeValidator.validateSharedAncestor(
+                    personA = a,
+                    personB = b,
+                    combinedMap = combined,
+                    allowProfileReviewConfirmed = sharedRelativeReviewConfirmed,
+                    preferTreeBPrimary = sharedRelativePreferTreeB
+                )
+
+                if (!rawVal.isAllowed && !rawVal.requiresProfileReviewConfirmation) {
+                    layoutSharedRelativeMatchCard.visibility = View.GONE
+                } else {
+                    val needsConfirm = rawVal.requiresProfileReviewConfirmation
+                    val diffs = bridgeValidator.computeSharedRelativeProfileDiffs(a, b, combined)
+                    val isWarn = needsConfirm || diffs.isNotEmpty()
+                    layoutSharedRelativeMatchCard.visibility = View.VISIBLE
+                    layoutSharedRelativeMatchCard.setBackgroundResource(
+                        if (isWarn) R.drawable.bg_merge_card_review else R.drawable.bg_merge_guard_ok
+                    )
+                    tvSharedMatchTitle.text = when {
+                        needsConfirm -> "⚠ Slight Profile Differences — Confirm Same Person"
+                        diffs.isNotEmpty() -> "✓ Same Person Verified · Minor Differences"
+                        else -> "✓ Profiles Match Exactly"
+                    }
+                    tvSharedMatchTitle.setTextColor(
+                        ContextCompat.getColor(this, if (isWarn) R.color.folio_warn_ink else R.color.folio_ok_ink)
+                    )
+                    tvSharedMatchBadge.text = when {
+                        needsConfirm -> "CHECK & PICK"
+                        diffs.isNotEmpty() -> "${diffs.size} ${if (diffs.size == 1) "DIFF" else "DIFFS"}"
+                        else -> "VERIFIED"
+                    }
+                    tvSharedMatchBadge.setBackgroundResource(
+                        if (isWarn) R.drawable.bg_merge_pill_warn else R.drawable.bg_merge_pill_ok
+                    )
+                    tvSharedMatchBadge.setTextColor(
+                        ContextCompat.getColor(this, if (isWarn) R.color.folio_warn_ink else R.color.folio_ok_ink)
+                    )
+                    tvSharedMatchSummary.text = when {
+                        !chosenVal.isAllowed && sharedRelativeReviewConfirmed ->
+                            "Note: The currently selected primary tree's birth year conflicts with a 12-year biological parent/child rule. Switch to the other tree below."
+                        needsConfirm ->
+                            "Allowed because name, gender, and 12-year biological rules pass. Pick which tree has the accurate details below:"
+                        diffs.isNotEmpty() ->
+                            "Both records pass every check. Blank fields auto-fill from the other tree; choose which tree is primary:"
+                        else ->
+                            "Both records match cleanly and will combine into one person with zero duplicates."
+                    }
+
+                    layoutSharedDiffRows.removeAllViews()
+                    if (diffs.isNotEmpty()) {
+                        layoutSharedDiffRows.visibility = View.VISIBLE
+                        for (diff in diffs) {
+                            val row = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                setBackgroundResource(R.drawable.bg_folio_tonal_chip)
+                                setPadding(dp(10), dp(6), dp(10), dp(6))
+                                layoutParams = LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.MATCH_PARENT,
+                                    LinearLayout.LayoutParams.WRAP_CONTENT
+                                ).apply { topMargin = dp(4) }
+                            }
+                            row.addView(TextView(this).apply {
+                                text = diff.fieldLabel
+                                textSize = 11f
+                                setTypeface(typeface, Typeface.BOLD)
+                                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.85f)
+                            })
+                            row.addView(TextView(this).apply {
+                                text = "${diff.recordedValue}  vs  ${diff.oppositeValue}"
+                                textSize = 11f
+                                gravity = Gravity.END
+                                setTypeface(typeface, Typeface.BOLD)
+                                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_warn_ink))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.35f)
+                            })
+                            layoutSharedDiffRows.addView(row)
+                        }
+                    } else {
+                        layoutSharedDiffRows.visibility = View.GONE
+                    }
+
+                    if (diffs.isNotEmpty()) {
+                        layoutSharedPrimaryToggle.visibility = View.VISIBLE
+                        val actCol = ContextCompat.getColor(this, R.color.folio_accent)
+                        val idleCol = ContextCompat.getColor(this, R.color.folio_ink_secondary)
+                        btnSharedPrimaryA.text = "Keep Tree A Details"
+                        btnSharedPrimaryB.text = "Keep Tree B Details"
+                        if (!sharedRelativePreferTreeB) {
+                            btnSharedPrimaryA.setBackgroundResource(R.drawable.bg_merge_segment_active)
+                            btnSharedPrimaryA.elevation = dp(2).toFloat()
+                            btnSharedPrimaryA.setTextColor(actCol)
+                            btnSharedPrimaryB.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                            btnSharedPrimaryB.elevation = 0f
+                            btnSharedPrimaryB.setTextColor(idleCol)
+                        } else {
+                            btnSharedPrimaryB.setBackgroundResource(R.drawable.bg_merge_segment_active)
+                            btnSharedPrimaryB.elevation = dp(2).toFloat()
+                            btnSharedPrimaryB.setTextColor(actCol)
+                            btnSharedPrimaryA.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                            btnSharedPrimaryA.elevation = 0f
+                            btnSharedPrimaryA.setTextColor(idleCol)
+                        }
+                    } else {
+                        layoutSharedPrimaryToggle.visibility = View.GONE
+                    }
+
+                    if (needsConfirm) {
+                        cbSharedReviewConfirm.visibility = View.VISIBLE
+                        cbSharedReviewConfirm.setOnCheckedChangeListener(null)
+                        cbSharedReviewConfirm.isChecked = sharedRelativeReviewConfirmed
+                        val chosenLabel = if (sharedRelativePreferTreeB) "Tree B" else "Tree A"
+                        cbSharedReviewConfirm.text = "I confirm ${a.firstName} ${a.lastName} & ${b.firstName} ${b.lastName} are the same person (use $chosenLabel details)."
+                        cbSharedReviewConfirm.setOnCheckedChangeListener { _, isChecked ->
+                            sharedRelativeReviewConfirmed = isChecked
+                            syncStepFooter()
+                        }
+                    } else {
+                        cbSharedReviewConfirm.visibility = View.GONE
+                        cbSharedReviewConfirm.setOnCheckedChangeListener(null)
+                    }
+
+                    // Preview overlapping relatives that will auto-fold around this anchor (0 ghosts!)
+                    val foldItems = mutableListOf<Pair<String, String>>()
+                    val spA = a.spouseId?.takeIf { it.isNotBlank() }?.let { sid -> personsA.find { FamilyLinkValidator.isSameId(it.id, sid) } }
+                    val spB = b.spouseId?.takeIf { it.isNotBlank() }?.let { sid -> personsB.find { FamilyLinkValidator.isSameId(it.id, sid) } }
+                    if (spA != null && spB != null && bridgeValidator.areSamePersonForFamilyFolding(spA, spB, combined)) {
+                        foldItems.add("Matching Spouse" to "${spA.firstName} ${spA.lastName}".trim() + " + ${spB.firstName} ${spB.lastName}".trim() + " → 1")
+                    }
+                    val faA = a.effectiveBiologicalFatherId()?.let { fid -> personsA.find { FamilyLinkValidator.isSameId(it.id, fid) } }
+                    val faB = b.effectiveBiologicalFatherId()?.let { fid -> personsB.find { FamilyLinkValidator.isSameId(it.id, fid) } }
+                    if (faA != null && faB != null && bridgeValidator.areSamePersonForFamilyFolding(faA, faB, combined)) {
+                        foldItems.add("Matching Father" to "${faA.firstName} ${faA.lastName}".trim() + " + ${faB.firstName} ${faB.lastName}".trim() + " → 1")
+                    }
+                    val moA = a.effectiveBiologicalMotherId()?.let { mid -> personsA.find { FamilyLinkValidator.isSameId(it.id, mid) } }
+                    val moB = b.effectiveBiologicalMotherId()?.let { mid -> personsB.find { FamilyLinkValidator.isSameId(it.id, mid) } }
+                    if (moA != null && moB != null && bridgeValidator.areSamePersonForFamilyFolding(moA, moB, combined)) {
+                        foldItems.add("Matching Mother" to "${moA.firstName} ${moA.lastName}".trim() + " + ${moB.firstName} ${moB.lastName}".trim() + " → 1")
+                    }
+                    val kidsA = personsA.filter { FamilyLinkValidator.isSameId(it.fatherId, a.id) || FamilyLinkValidator.isSameId(it.motherId, a.id) }
+                    val kidsB = personsB.filter { FamilyLinkValidator.isSameId(it.fatherId, b.id) || FamilyLinkValidator.isSameId(it.motherId, b.id) }
+                    val claimedKb = mutableSetOf<String>()
+                    for (ca in kidsA) {
+                        val cb = kidsB.firstOrNull { it.id !in claimedKb && bridgeValidator.areSamePersonForFamilyFolding(ca, it, combined) }
+                        if (cb != null) {
+                            claimedKb.add(cb.id)
+                            foldItems.add("Shared Child" to "${ca.firstName} ${ca.lastName}".trim() + " + ${cb.firstName} ${cb.lastName}".trim() + " → 1")
+                        }
+                    }
+
+                    layoutSharedFoldRows.removeAllViews()
+                    if (foldItems.isNotEmpty()) {
+                        tvSharedFoldHeader.visibility = View.VISIBLE
+                        tvSharedFoldHeader.text = "Also Auto-Combining (${foldItems.size} overlapping ${if (foldItems.size == 1) "relative" else "relatives"} — 0 ghosts):"
+                        layoutSharedFoldRows.visibility = View.VISIBLE
+                        for ((roleLbl, desc) in foldItems) {
+                            val fRow = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                setBackgroundResource(R.drawable.bg_folio_surface)
+                                setPadding(dp(10), dp(6), dp(10), dp(6))
+                                layoutParams = LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.MATCH_PARENT,
+                                    LinearLayout.LayoutParams.WRAP_CONTENT
+                                ).apply { topMargin = dp(4) }
+                            }
+                            fRow.addView(TextView(this).apply {
+                                text = roleLbl
+                                textSize = 10.5f
+                                setTypeface(typeface, Typeface.BOLD)
+                                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f)
+                            })
+                            fRow.addView(TextView(this).apply {
+                                text = desc
+                                textSize = 10.5f
+                                gravity = Gravity.END
+                                setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink_secondary))
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f)
+                            })
+                            layoutSharedFoldRows.addView(fRow)
+                        }
+                    } else {
+                        tvSharedFoldHeader.visibility = View.GONE
+                        layoutSharedFoldRows.visibility = View.GONE
+                    }
+                }
+            } else {
+                layoutSharedRelativeMatchCard.visibility = View.GONE
+            }
+
             if (modeNow == MergeBridgeValidator.BridgeMode.PARENT_CHILD) {
                 layoutParentKindToggle.visibility = View.VISIBLE
                 updateParentKindToggleStyles()
@@ -2646,12 +2891,18 @@ class MergeBranchesActivity : AppCompatActivity() {
             if (snapA.isEmpty() && snapB.isEmpty()) {
                 tvAnchorAEligibleBadge.text = "0 of 0 eligible"
                 tvAnchorBEligibleBadge.text = "0 of 0 eligible"
+                cardAutoSharedRelativeBanner.visibility = View.GONE
                 layoutSmartMatchSuggestions.visibility = View.GONE
                 return
             }
 
             wizardComputeExecutor.execute {
-                val otherForPartA = if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION && !snapPrimaryIsB) null else snapSelB
+                // CRITICAL FIX: In SHARED_ANCESTOR mode, Side A always scans ALL of Tree B so tapping "Change" never traps you on an old pick!
+                val otherForPartA = when {
+                    modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION && !snapPrimaryIsB -> null
+                    modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR -> null
+                    else -> snapSelB
+                }
                 val otherForPartB = if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION && snapPrimaryIsB) null else snapSelA
                 val partA = bridgeValidator.partitionBridgeCandidates(
                     sideMembers = snapA,
@@ -2671,7 +2922,16 @@ class MergeBranchesActivity : AppCompatActivity() {
                     isAdoptiveParent = snapAdoptive,
                     otherSelected = otherForPartB
                 )
-                val suggestions = if (snapA.isNotEmpty() && snapB.isNotEmpty()) {
+                val autoSharedRec = if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && snapA.isNotEmpty() && snapB.isNotEmpty()) {
+                    if (latestAutoSharedKey == sugKey) cachedAutoSharedBridge
+                    else {
+                        val rec = ClanBridgeMatcher.findBestSharedRelativeBridge(snapA, snapB, bridgeValidator)
+                        latestAutoSharedKey = sugKey
+                        cachedAutoSharedBridge = rec
+                        rec
+                    }
+                } else null
+                val suggestions = if (modeNow != MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && snapA.isNotEmpty() && snapB.isNotEmpty()) {
                     if (latestSuggestionsKey == sugKey) cachedSuggestions
                     else {
                         val computed = ClanBridgeMatcher.findTopSuggestions(snapA, snapB, maxResults = 2)
@@ -2698,6 +2958,14 @@ class MergeBranchesActivity : AppCompatActivity() {
                         tvAnchorAEligibleBadge.text = "AUTO-LOCKED · ${partA.excluded.size} RESTRICTED"
                         tvAnchorAEligibleBadge.setBackgroundResource(R.drawable.bg_merge_pill_copper)
                         tvAnchorAEligibleBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_accent))
+                    } else if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && partA.selectableCount == 0) {
+                        tvAnchorAEligibleBadge.text = "0 of ${partA.totalCount} eligible"
+                        tvAnchorAEligibleBadge.setBackgroundResource(R.drawable.bg_merge_pill_warn)
+                        tvAnchorAEligibleBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_warn_ink))
+                    } else if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && partA.eligible.isEmpty() && partA.review.isNotEmpty()) {
+                        tvAnchorAEligibleBadge.text = "${partA.selectableCount} of ${partA.totalCount} (check)"
+                        tvAnchorAEligibleBadge.setBackgroundResource(R.drawable.bg_merge_pill_warn)
+                        tvAnchorAEligibleBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_warn_ink))
                     } else {
                         tvAnchorAEligibleBadge.text = "${partA.selectableCount} of ${partA.totalCount} eligible"
                         tvAnchorAEligibleBadge.setBackgroundResource(R.drawable.bg_merge_pill_ok)
@@ -2707,10 +2975,73 @@ class MergeBranchesActivity : AppCompatActivity() {
                         tvAnchorBEligibleBadge.text = "AUTO-LOCKED · ${partB.excluded.size} RESTRICTED"
                         tvAnchorBEligibleBadge.setBackgroundResource(R.drawable.bg_merge_pill_copper)
                         tvAnchorBEligibleBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_accent))
+                    } else if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && partB.selectableCount == 0) {
+                        tvAnchorBEligibleBadge.text = "0 of ${partB.totalCount} eligible"
+                        tvAnchorBEligibleBadge.setBackgroundResource(R.drawable.bg_merge_pill_warn)
+                        tvAnchorBEligibleBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_warn_ink))
+                    } else if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && partB.eligible.isEmpty() && partB.review.isNotEmpty()) {
+                        tvAnchorBEligibleBadge.text = "${partB.selectableCount} of ${partB.totalCount} (check)"
+                        tvAnchorBEligibleBadge.setBackgroundResource(R.drawable.bg_merge_pill_warn)
+                        tvAnchorBEligibleBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_warn_ink))
                     } else {
                         tvAnchorBEligibleBadge.text = "${partB.selectableCount} of ${partB.totalCount} eligible"
                         tvAnchorBEligibleBadge.setBackgroundResource(R.drawable.bg_merge_pill_teal)
                         tvAnchorBEligibleBadge.setTextColor(ContextCompat.getColor(this, R.color.folio_teal_ink))
+                    }
+
+                    // Render Direction 1 Auto-Detected Shared Relative Bridge Banner!
+                    if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && autoSharedRec != null) {
+                        cardAutoSharedRelativeBanner.visibility = View.VISIBLE
+                        val recName = "${autoSharedRec.personA.firstName} ${autoSharedRec.personA.lastName}".trim()
+                        val alreadyApplied = selectedAnchorA != null && selectedAnchorB != null &&
+                            FamilyLinkValidator.isSameId(selectedAnchorA!!.id, autoSharedRec.personA.id) &&
+                            FamilyLinkValidator.isSameId(selectedAnchorB!!.id, autoSharedRec.personB.id)
+                        tvAutoSharedBadge.text = if (autoSharedRec.requiresProfileReview) "CHECK DETAILS" else "EXACT MATCH"
+                        tvAutoSharedBadge.setBackgroundResource(
+                            if (autoSharedRec.requiresProfileReview) R.drawable.bg_merge_pill_warn else R.drawable.bg_merge_pill_ok
+                        )
+                        tvAutoSharedBadge.setTextColor(
+                            ContextCompat.getColor(this, if (autoSharedRec.requiresProfileReview) R.color.folio_warn_ink else R.color.folio_ok_ink)
+                        )
+                        tvAutoSharedTitle.text = "$recName appears in both trees"
+                        val foldSuffix = if (autoSharedRec.estimatedExtraFoldedCount > 0) {
+                            val n = autoSharedRec.estimatedExtraFoldedCount
+                            " — plus folds $n overlapping ${if (n == 1) "relative" else "relatives"} cleanly."
+                        } else "."
+                        tvAutoSharedSubtitle.text = "Unites ${autoSharedRec.branchALabel} (Tree A) & ${autoSharedRec.branchBLabel} (Tree B)$foldSuffix"
+                        if (alreadyApplied) {
+                            btnApplyAutoSharedBridge.text = "✓ Active Bridge: $recName"
+                            btnApplyAutoSharedBridge.setBackgroundResource(R.drawable.bg_merge_guard_ok)
+                            btnApplyAutoSharedBridge.setTextColor(ContextCompat.getColor(this, R.color.folio_ok_ink))
+                        } else {
+                            btnApplyAutoSharedBridge.text = "Use $recName as Bridge →"
+                            btnApplyAutoSharedBridge.setBackgroundResource(R.drawable.bg_folio_button_primary)
+                            btnApplyAutoSharedBridge.setTextColor(ContextCompat.getColor(this, R.color.folio_accent_ink))
+                        }
+                        btnApplyAutoSharedBridge.setOnClickListener {
+                            selectedAnchorA = autoSharedRec.personA
+                            selectedAnchorB = autoSharedRec.personB
+                            sharedRelativeReviewConfirmed = false
+                            sharedRelativePreferTreeB = false
+                            populateStep2MatchAndPickers()
+                            syncStepFooter()
+                        }
+                    } else {
+                        cardAutoSharedRelativeBanner.visibility = View.GONE
+                    }
+
+                    // When 0 matches exist in Same Relative mode, show helpful cousin/parent-child guidance in banner!
+                    if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && selectedAnchorA == null && selectedAnchorB == null) {
+                        tvStep2GuideBanner.visibility = View.VISIBLE
+                        if (partA.selectableCount == 0) {
+                            tvStep2GuideBanner.setBackgroundResource(R.drawable.bg_merge_card_review)
+                            tvStep2GuideBanner.setTextColor(ContextCompat.getColor(this, R.color.folio_warn_ink))
+                            tvStep2GuideBanner.text = "No shared relative found in both trees yet. To connect extended relatives like cousins, ensure at least one common parent or grandparent is recorded in both trees — or use Parent & Child."
+                        } else {
+                            tvStep2GuideBanner.setBackgroundResource(R.drawable.bg_folio_tonal_chip)
+                            tvStep2GuideBanner.setTextColor(ContextCompat.getColor(this, R.color.folio_ink_secondary))
+                            tvStep2GuideBanner.text = "Pick a relative from Tree A — if a unique match exists in Tree B, KinTrace auto-fills Side B. Tap 'Why were X hidden?' inside any picker to inspect rules."
+                        }
                     }
 
                     layoutSmartMatchSuggestions.removeAllViews()
@@ -2815,6 +3146,8 @@ class MergeBranchesActivity : AppCompatActivity() {
             selectedAnchorA = null
             selectedAnchorB = null
             pedigreeCollapseConfirmed = false
+            sharedRelativePreferTreeB = false
+            sharedRelativeReviewConfirmed = false
             marriagePrimaryIsSideB = false
             activeSpouseResolution = null
             populateStep2MatchAndPickers()
@@ -3150,6 +3483,9 @@ class MergeBranchesActivity : AppCompatActivity() {
             val modeNow = currentBridgeMode()
 
             tvPreviewExtraNote.visibility = View.GONE
+            layoutSharedPreviewResultCard.visibility = View.GONE
+            layoutSharedPreviewFoldRows.removeAllViews()
+            layoutSharedPreviewFoldRows.visibility = View.GONE
 
             if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION ||
                 modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR ||
@@ -3268,9 +3604,92 @@ class MergeBranchesActivity : AppCompatActivity() {
                 }
             }
 
-            val estTotal = personsA.size + personsB.size -
-                if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR) 1 else 0
-            tvPreviewCounts.text = "~$estTotal members combined · Both original personal trees stay 100% untouched."
+            if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR) {
+                val rawSum = personsA.size + personsB.size
+                tvPreviewCounts.text = "Simulating exact combined member count..."
+                val snapA = personsA
+                val snapB = personsB
+                val srcAId = sourceTreeA?.id.orEmpty()
+                val srcBId = sourceTreeB?.id.orEmpty()
+                val prefB = sharedRelativePreferTreeB
+                val allowRev = sharedRelativeReviewConfirmed
+                val pGen = step3PreviewGen.incrementAndGet()
+                wizardComputeExecutor.execute {
+                    val sim = mergeSimulationEngine.simulate(
+                        tree1Members = snapA,
+                        tree2Members = snapB,
+                        config = MergeSimulationEngine.BridgeConfig(
+                            mode = MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR,
+                            personAId = a.id,
+                            personBId = b.id,
+                            sourceTreeAId = srcAId,
+                            sourceTreeBId = srcBId,
+                            preferTreeBPrimary = prefB,
+                            allowSharedRelativeReviewConfirmed = allowRev
+                        )
+                    )
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || !wizardDialog.isShowing || pGen != step3PreviewGen.get()) return@runOnUiThread
+                        if (sim.isSafe) {
+                            val keeperId = sim.createdBridgeRecord?.mergedPersonAId.orEmpty()
+                            val mergedAnchor = sim.simulatedMembers.firstOrNull { FamilyLinkValidator.isSameId(it.id, keeperId) } ?: a
+                            val foldedCount = sim.foldedRelatives.size.coerceAtLeast(1)
+                            tvPreviewVerifiedPill.text = "✓ LIVE SIMULATION VERIFIED · 0 GHOSTS"
+                            layoutSharedPreviewResultCard.visibility = View.VISIBLE
+                            tvSharedPreviewResultName.text = listOf(mergedAnchor.firstName, mergedAnchor.middleName, mergedAnchor.lastName, mergedAnchor.suffix)
+                                .map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+                            val vitalStr = if (!mergedAnchor.isLiving || mergedAnchor.deathDate.isNotBlank()) {
+                                "Deceased${mergedAnchor.deathDate.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}"
+                            } else "Living"
+                            val metaLines = mutableListOf(
+                                "Status: $vitalStr · Born: ${mergedAnchor.birthDate.ifBlank { "—" }} · Place: ${mergedAnchor.birthPlace.ifBlank { "—" }}"
+                            )
+                            if (mergedAnchor.biography.isNotBlank()) {
+                                metaLines.add("Bio: ${mergedAnchor.biography}")
+                            }
+                            tvSharedPreviewResultMeta.text = metaLines.joinToString("\n")
+
+                            layoutSharedPreviewFoldRows.removeAllViews()
+                            if (sim.foldedRelatives.isNotEmpty()) {
+                                layoutSharedPreviewFoldRows.visibility = View.VISIBLE
+                                for (fr in sim.foldedRelatives) {
+                                    val row = LinearLayout(this).apply {
+                                        orientation = LinearLayout.HORIZONTAL
+                                        gravity = Gravity.CENTER_VERTICAL
+                                        setBackgroundResource(R.drawable.bg_folio_surface)
+                                        setPadding(dp(9), dp(5), dp(9), dp(5))
+                                        layoutParams = LinearLayout.LayoutParams(
+                                            LinearLayout.LayoutParams.MATCH_PARENT,
+                                            LinearLayout.LayoutParams.WRAP_CONTENT
+                                        ).apply { topMargin = dp(4) }
+                                    }
+                                    row.addView(TextView(this).apply {
+                                        text = fr.roleLabel
+                                        textSize = 10.5f
+                                        setTypeface(typeface, Typeface.BOLD)
+                                        setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink))
+                                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f)
+                                    })
+                                    row.addView(TextView(this).apply {
+                                        text = "${fr.nameA} + ${fr.nameB} → 1"
+                                        textSize = 10.5f
+                                        gravity = Gravity.END
+                                        setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink_secondary))
+                                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f)
+                                    })
+                                    layoutSharedPreviewFoldRows.addView(row)
+                                }
+                            }
+                            tvPreviewCounts.text = "$rawSum raw records → $foldedCount overlapping ${if (foldedCount == 1) "record" else "records"} folded cleanly → ${sim.simulatedMembers.size} unique members. Originals stay 100% untouched."
+                        } else {
+                            tvPreviewCounts.text = sim.blockReason ?: "Could not verify merge preview."
+                        }
+                    }
+                }
+            } else {
+                val estTotal = personsA.size + personsB.size
+                tvPreviewCounts.text = "~$estTotal members combined · Both original personal trees stay 100% untouched."
+            }
         }
 
         // Source Tree A Picker (when user owns 2+ personal trees and not growing an existing hub or jumping from approval)
@@ -3431,6 +3850,20 @@ class MergeBranchesActivity : AppCompatActivity() {
             parentIsTreeB = !parentIsTreeB
             clearSelectionsForRuleChange()
         }
+        btnSharedPrimaryA.setOnClickListener {
+            if (sharedRelativePreferTreeB) {
+                sharedRelativePreferTreeB = false
+                populateStep2MatchAndPickers()
+                syncStepFooter()
+            }
+        }
+        btnSharedPrimaryB.setOnClickListener {
+            if (!sharedRelativePreferTreeB) {
+                sharedRelativePreferTreeB = true
+                populateStep2MatchAndPickers()
+                syncStepFooter()
+            }
+        }
         cardPickAnchorA.setOnClickListener {
             val modeNow = currentBridgeMode()
             val isLockedSideA = modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION &&
@@ -3457,9 +3890,11 @@ class MergeBranchesActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            // In Marriage Union mode, allow picking/changing Side A freely (pass otherSelected = null when re-picking primary anchor)
-            val effectiveOtherForA = if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION) null else selectedAnchorB
-            val partA = if (effectiveOtherForA == selectedAnchorB && latestPartGen == wizardComputeGen.get() && latestPartA.totalCount == personsA.size) {
+            // In Marriage Union AND Same Relative modes, allow picking/changing Side A freely (pass otherSelected = null so Change never traps!)
+            val effectiveOtherForA = if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION || modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR) null else selectedAnchorB
+            val partA = if (effectiveOtherForA == null && modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && latestPartGen == wizardComputeGen.get() && latestPartA.totalCount == personsA.size) {
+                latestPartA
+            } else if (effectiveOtherForA == selectedAnchorB && latestPartGen == wizardComputeGen.get() && latestPartA.totalCount == personsA.size) {
                 latestPartA
             } else {
                 bridgeValidator.partitionBridgeCandidates(
@@ -3472,14 +3907,39 @@ class MergeBranchesActivity : AppCompatActivity() {
                     otherSelected = effectiveOtherForA
                 )
             }
+            val emptyTitleA = if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR) "No matching relatives found" else "No eligible relatives found"
+            val emptySubA = if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR) {
+                "No person in ${sourceTreeA?.name ?: "this tree"} matches the other tree yet. To connect extended relatives like cousins, ensure a shared parent or grandparent is recorded in both trees — or use Parent & Child."
+            } else {
+                "Try switching between Biological / Adoptive, tapping Swap direction, or choosing a different bridge type."
+            }
             showSmartFilteredMemberPicker(
                 treeName = sourceTreeA?.name ?: "Starting Tree",
                 partition = partA,
                 currentlySelectedId = selectedAnchorA?.id,
-                allMembersMap = allMembersMap
+                allMembersMap = allMembersMap,
+                autoExpandExcluded = modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && partA.selectableCount == 0,
+                emptyEligibleTitle = emptyTitleA,
+                emptyEligibleSubtitle = emptySubA
             ) { chosen, confirmedPolicy1 ->
                 if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION) {
                     applyMarriageAnchorSelection(chosen, isSideB = false, showPopupIfMissing = true)
+                } else if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR) {
+                    selectedAnchorA = chosen
+                    pedigreeCollapseConfirmed = false
+                    sharedRelativeReviewConfirmed = false
+                    sharedRelativePreferTreeB = false
+                    // Auto-fill Side B if exactly 1 clean or checkable match exists in Tree B!
+                    val comb = LinkedHashMap<String, Person>()
+                    personsA.forEach { if (it.id.isNotBlank()) comb[it.id.trim()] = it }
+                    personsB.forEach { if (it.id.isNotBlank()) comb[it.id.trim()] = it }
+                    val matchesB = personsB.filter { bCand ->
+                        val r = bridgeValidator.validateSharedAncestor(chosen, bCand, comb)
+                        r.isAllowed || r.requiresProfileReviewConfirmation
+                    }
+                    selectedAnchorB = if (matchesB.size == 1) matchesB.first() else null
+                    populateStep2MatchAndPickers()
+                    syncStepFooter()
                 } else {
                     selectedAnchorA = chosen
                     pedigreeCollapseConfirmed = confirmedPolicy1
@@ -3542,17 +4002,30 @@ class MergeBranchesActivity : AppCompatActivity() {
                     otherSelected = effectiveOtherForB
                 )
             }
+            val emptyTitleB = if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR) "No matching relatives found" else "No eligible relatives found"
+            val emptySubB = if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR) {
+                "No person in ${sourceTreeB?.name ?: "this tree"} matches the other tree yet. To connect extended relatives like cousins, ensure a shared parent or grandparent is recorded in both trees — or use Parent & Child."
+            } else {
+                "Try switching between Biological / Adoptive, tapping Swap direction, or choosing a different bridge type."
+            }
             showSmartFilteredMemberPicker(
                 treeName = sourceTreeB?.name ?: "Connecting Family",
                 partition = partB,
                 currentlySelectedId = selectedAnchorB?.id,
-                allMembersMap = allMembersMap
+                allMembersMap = allMembersMap,
+                autoExpandExcluded = modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && partB.selectableCount == 0,
+                emptyEligibleTitle = emptyTitleB,
+                emptyEligibleSubtitle = emptySubB
             ) { chosen, confirmedPolicy1 ->
                 if (modeNow == MergeBridgeValidator.BridgeMode.SPOUSAL_UNION) {
                     applyMarriageAnchorSelection(chosen, isSideB = true, showPopupIfMissing = true)
                 } else {
                     selectedAnchorB = chosen
                     pedigreeCollapseConfirmed = confirmedPolicy1
+                    if (modeNow == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR) {
+                        sharedRelativeReviewConfirmed = false
+                        sharedRelativePreferTreeB = false
+                    }
                     populateStep2MatchAndPickers()
                     syncStepFooter()
                 }
@@ -3609,6 +4082,8 @@ class MergeBranchesActivity : AppCompatActivity() {
                             parentIsNewTree = parentIsTreeB,
                             isAdoptiveParent = parentIsAdoptive,
                             allowPedigreeCollapseConfirmed = pedigreeCollapseConfirmed,
+                            preferTreeBPrimary = sharedRelativePreferTreeB,
+                            allowSharedRelativeReviewConfirmed = sharedRelativeReviewConfirmed,
                             currentUserId = uid,
                             onSuccess = { updatedClan ->
                                 activeApprovedRequestId?.let {
@@ -3646,7 +4121,9 @@ class MergeBranchesActivity : AppCompatActivity() {
                             isAdoptiveParent = parentIsAdoptive,
                             allowPedigreeCollapseConfirmed = pedigreeCollapseConfirmed,
                             sourceTreeAId = srcA.id,
-                            sourceTreeBId = srcB.id
+                            sourceTreeBId = srcB.id,
+                            preferTreeBPrimary = sharedRelativePreferTreeB,
+                            allowSharedRelativeReviewConfirmed = sharedRelativeReviewConfirmed
                         )
                         Thread {
                             val sim = mergeSimulationEngine.simulate(personsA, personsB, cfg)
@@ -3702,6 +4179,8 @@ class MergeBranchesActivity : AppCompatActivity() {
                                     bridgeParentIsTreeB = parentIsTreeB,
                                     bridgeParentIsAdoptive = parentIsAdoptive,
                                     bridgeAllowPedigreeCollapse = pedigreeCollapseConfirmed,
+                                    bridgePreferTreeBPrimary = sharedRelativePreferTreeB,
+                                    bridgeAllowSharedRelativeReview = sharedRelativeReviewConfirmed,
                                     bridgeHistory = listOfNotNull(cleanDesc.takeIf { it.isNotBlank() }),
                                     originalBridges = listOfNotNull(sim.createdBridgeRecord),
                                     updatedAt = nowTs,
@@ -3787,6 +4266,8 @@ class MergeBranchesActivity : AppCompatActivity() {
         parentIsTreeB: Boolean,
         isAdoptiveParent: Boolean = false,
         allowPedigreeCollapseConfirmed: Boolean = false,
+        allowSharedRelativeReviewConfirmed: Boolean = false,
+        preferTreeBPrimary: Boolean = false,
         guard: LiveFieldGuardView
     ): Boolean {
         if (anchorA == null || anchorB == null) {
@@ -3811,10 +4292,21 @@ class MergeBranchesActivity : AppCompatActivity() {
                     allowPedigreeCollapseConfirmed = allowPedigreeCollapseConfirmed
                 )
             }
-            MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR -> validator.validateSharedAncestor(anchorA, anchorB, combined)
+            MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR -> validator.validateSharedAncestor(
+                personA = anchorA,
+                personB = anchorB,
+                combinedMap = combined,
+                allowProfileReviewConfirmed = allowSharedRelativeReviewConfirmed,
+                preferTreeBPrimary = preferTreeBPrimary
+            )
             MergeBridgeValidator.BridgeMode.SIBLING_LINEAGE -> validator.validateSiblingBridge(anchorA, anchorB, combined)
         }
         return if (!res.isAllowed) {
+            if (mode == MergeBridgeValidator.BridgeMode.SHARED_ANCESTOR && res.requiresProfileReviewConfirmation) {
+                // Inline warm-amber Same Relative card handles confirmation cleanly without duplicate red error box
+                guard.clearQuietly(null)
+                return false
+            }
             guard.showIssue(
                 MemberFormLiveValidator.FieldValidationIssue(
                     fieldKey = "clanAnchor",
@@ -3986,14 +4478,19 @@ class MergeBranchesActivity : AppCompatActivity() {
                 listLayout.addView(row)
             }
 
-            // Tier 2: Policy 1 Pedigree Collapse Review rows (amber highlight)
+            // Tier 2: Warm Amber Review rows (either Same Relative Slight-Difference Check OR Policy 1 Pedigree Collapse)
             for (ev in rvHits) {
                 val p = ev.person
+                val isProfileCheck = ev.tier == MergeBridgeValidator.CandidateTier.PROFILE_REVIEW
+                val isSelected = !currentlySelectedId.isNullOrBlank() && FamilyLinkValidator.isSameId(currentlySelectedId, p.id)
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(12), dp(10), dp(12), dp(10))
-                    background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_merge_card_review)
+                    background = ContextCompat.getDrawable(
+                        this@MergeBranchesActivity,
+                        if (isSelected) R.drawable.bg_merge_card_selected else R.drawable.bg_merge_card_review
+                    )
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
@@ -4002,12 +4499,16 @@ class MergeBranchesActivity : AppCompatActivity() {
                     isFocusable = true
                     setOnClickListener {
                         pickerDialog.dismiss()
-                        showPedigreeCollapseConfirmDialog(
-                            promptText = ev.reviewPrompt.ifBlank {
-                                "These biological parents are closely related. Under Philippine Family Law (Articles 37 & 38), marriage is strictly prohibited and will NOT be created.\n\nIf a real biological child was born from this union, KinTrace will record the child so bloodline percentages stay accurate — tagged as PEDIGREE COLLAPSE with double solid red lines (══)."
+                        if (isProfileCheck) {
+                            onChosen(p, false)
+                        } else {
+                            showPedigreeCollapseConfirmDialog(
+                                promptText = ev.reviewPrompt.ifBlank {
+                                    "These biological parents are closely related. Under Philippine Family Law (Articles 37 & 38), marriage is strictly prohibited and will NOT be created.\n\nIf a real biological child was born from this union, KinTrace will record the child so bloodline percentages stay accurate — tagged as PEDIGREE COLLAPSE with double solid red lines (══)."
+                                }
+                            ) {
+                                onChosen(p, true)
                             }
-                        ) {
-                            onChosen(p, true)
                         }
                     }
                 }
@@ -4024,7 +4525,11 @@ class MergeBranchesActivity : AppCompatActivity() {
                     setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_ink))
                 })
                 leftCol.addView(TextView(this).apply {
-                    text = "Requires Policy 1 confirmation (No marriage)"
+                    text = if (isProfileCheck) {
+                        ev.reason.ifBlank { "Slight profile difference — check & confirm on Step 2" }
+                    } else {
+                        "Requires Policy 1 confirmation (No marriage)"
+                    }
                     textSize = 10.5f
                     setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_warn_ink))
                     layoutParams = LinearLayout.LayoutParams(
@@ -4033,11 +4538,23 @@ class MergeBranchesActivity : AppCompatActivity() {
                     ).apply { topMargin = dp(2) }
                 })
                 val warnChip = TextView(this).apply {
-                    text = ev.badge.ifBlank { "⚠ Close Relative (Pedigree Collapse)" }
+                    text = if (isProfileCheck) {
+                        ev.badge.ifBlank { "Check Details" }
+                    } else {
+                        ev.badge.ifBlank { "⚠ Close Relative (Pedigree Collapse)" }
+                    }
                     textSize = 9.5f
                     setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(this@MergeBranchesActivity, R.color.folio_danger))
-                    background = ContextCompat.getDrawable(this@MergeBranchesActivity, R.drawable.bg_merge_pill_danger)
+                    setTextColor(
+                        ContextCompat.getColor(
+                            this@MergeBranchesActivity,
+                            if (isProfileCheck) R.color.folio_warn_ink else R.color.folio_danger
+                        )
+                    )
+                    background = ContextCompat.getDrawable(
+                        this@MergeBranchesActivity,
+                        if (isProfileCheck) R.drawable.bg_merge_pill_warn else R.drawable.bg_merge_pill_danger
+                    )
                     setPadding(dp(8), dp(3), dp(8), dp(3))
                     maxLines = 2
                 }

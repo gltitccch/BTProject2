@@ -2135,6 +2135,7 @@ class MemberDetailActivity : AppCompatActivity() {
                     consanguineousParentageNote = note
                 )
                 val treeMap = allMembers.associateBy { it.id }.toMutableMap()
+                treeMap[selected.id] = selected
                 treeMap[personForCheck.id] = personForCheck
                 val serviceCheck = familyService.checkProposedRelationship(
                     type = ProposedRelationshipType.BIOLOGICAL_PARENT,
@@ -2167,33 +2168,35 @@ class MemberDetailActivity : AppCompatActivity() {
                     )
                     return
                 }
-                if (verifiedConsanguineous) {
-                    firestoreHelper.updatePerson(personForCheck,
-                        onSuccess = {
-                            KinTraceAlert.show(this, "Legally unacceptable biological link saved (double solid red lines)")
-                            reloadAndDisplay()
-                        },
-                        onFailure = { err -> handleMutationFailure(err, "Failed to link father") }
-                    )
-                } else {
-                    firestoreHelper.updateFather(person.id, selected.id,
-                        onSuccess = {
-                            val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                            val currentUserName = authHelper.getCurrentUser()?.displayName ?: "User"
-                            firestoreHelper.logActivity(
-                                treeId = treeId,
-                                userId = currentUserId,
-                                userName = currentUserName,
-                                type = "LINK",
-                                description = "Linked ${selected.firstName} ${selected.lastName} as father of ${person.firstName} ${person.lastName}",
-                                targetId = person.id,
-                                targetName = "${person.firstName} ${person.lastName}"
-                            )
-                            KinTraceAlert.show(this, "Father linked: ${selected.firstName} ${selected.lastName}")
-                            reloadAndDisplay()
-                        },
-                        onFailure = { err -> handleMutationFailure(err, "Failed to link father") }
-                    )
+                persistDraftIfNeededThen(selected, "Failed to link father") { persisted ->
+                    if (verifiedConsanguineous) {
+                        firestoreHelper.updatePerson(personForCheck.copy(fatherId = persisted.id),
+                            onSuccess = {
+                                KinTraceAlert.show(this, "Legally unacceptable biological link saved (double solid red lines)")
+                                reloadAndDisplay()
+                            },
+                            onFailure = { err -> handleMutationFailure(err, "Failed to link father") }
+                        )
+                    } else {
+                        firestoreHelper.updateFather(person.id, persisted.id,
+                            onSuccess = {
+                                val currentUserId = authHelper.getCurrentUserId().orEmpty()
+                                val currentUserName = authHelper.getCurrentUser()?.displayName ?: "User"
+                                firestoreHelper.logActivity(
+                                    treeId = treeId,
+                                    userId = currentUserId,
+                                    userName = currentUserName,
+                                    type = "LINK",
+                                    description = "Linked ${persisted.firstName} ${persisted.lastName} as father of ${person.firstName} ${person.lastName}",
+                                    targetId = person.id,
+                                    targetName = "${person.firstName} ${person.lastName}"
+                                )
+                                KinTraceAlert.show(this, "Father linked: ${persisted.firstName} ${persisted.lastName}")
+                                reloadAndDisplay()
+                            },
+                            onFailure = { err -> handleMutationFailure(err, "Failed to link father") }
+                        )
+                    }
                 }
             }
 
@@ -2245,6 +2248,9 @@ class MemberDetailActivity : AppCompatActivity() {
         )
         sheet.eligibilityPartition = partition
         sheet.allTreeMembers = allMembers
+        sheet.draftSubjectPerson = person
+        sheet.deferPersistence = true
+        sheet.validateBeforeImmediateCommit = true
         sheet.candidates = partition.eligible.map { it.person }
         sheet.skipButtonLabel = if (!person.fatherId.isNullOrBlank()) "Remove Father" else "Cancel"
         sheet.onMemberPicked = picked@{ picked ->
@@ -2290,7 +2296,6 @@ class MemberDetailActivity : AppCompatActivity() {
             }
         }
         sheet.onQuickCreated = { created ->
-            allMembers = (allMembers + created).distinctBy { it.id.trim().lowercase() }
             linkFatherCandidate(created)
         }
         sheet.show(supportFragmentManager, MemberPickerBottomSheet.TAG)
@@ -2345,6 +2350,7 @@ class MemberDetailActivity : AppCompatActivity() {
                     consanguineousParentageNote = note
                 )
                 val treeMap = allMembers.associateBy { it.id }.toMutableMap()
+                treeMap[selected.id] = selected
                 treeMap[personForCheck.id] = personForCheck
                 val serviceCheck = familyService.checkProposedRelationship(
                     type = ProposedRelationshipType.BIOLOGICAL_PARENT,
@@ -2377,33 +2383,35 @@ class MemberDetailActivity : AppCompatActivity() {
                     )
                     return
                 }
-                if (verifiedConsanguineous) {
-                    firestoreHelper.updatePerson(personForCheck,
-                        onSuccess = {
-                            KinTraceAlert.show(this, "Legally unacceptable biological link saved (double solid red lines)")
-                            reloadAndDisplay()
-                        },
-                        onFailure = { err -> handleMutationFailure(err, "Failed to link mother") }
-                    )
-                } else {
-                    firestoreHelper.updateMother(person.id, selected.id,
-                        onSuccess = {
-                            val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                            val currentUserName = authHelper.getCurrentUser()?.displayName ?: "User"
-                            firestoreHelper.logActivity(
-                                treeId = treeId,
-                                userId = currentUserId,
-                                userName = currentUserName,
-                                type = "LINK",
-                                description = "Linked ${selected.firstName} ${selected.lastName} as mother of ${person.firstName} ${person.lastName}",
-                                targetId = person.id,
-                                targetName = "${person.firstName} ${person.lastName}"
-                            )
-                            KinTraceAlert.show(this, "Mother linked: ${selected.firstName} ${selected.lastName}")
-                            reloadAndDisplay()
-                        },
-                        onFailure = { err -> handleMutationFailure(err, "Failed to link mother") }
-                    )
+                persistDraftIfNeededThen(selected, "Failed to link mother") { persisted ->
+                    if (verifiedConsanguineous) {
+                        firestoreHelper.updatePerson(personForCheck.copy(motherId = persisted.id),
+                            onSuccess = {
+                                KinTraceAlert.show(this, "Legally unacceptable biological link saved (double solid red lines)")
+                                reloadAndDisplay()
+                            },
+                            onFailure = { err -> handleMutationFailure(err, "Failed to link mother") }
+                        )
+                    } else {
+                        firestoreHelper.updateMother(person.id, persisted.id,
+                            onSuccess = {
+                                val currentUserId = authHelper.getCurrentUserId().orEmpty()
+                                val currentUserName = authHelper.getCurrentUser()?.displayName ?: "User"
+                                firestoreHelper.logActivity(
+                                    treeId = treeId,
+                                    userId = currentUserId,
+                                    userName = currentUserName,
+                                    type = "LINK",
+                                    description = "Linked ${persisted.firstName} ${persisted.lastName} as mother of ${person.firstName} ${person.lastName}",
+                                    targetId = person.id,
+                                    targetName = "${person.firstName} ${person.lastName}"
+                                )
+                                KinTraceAlert.show(this, "Mother linked: ${persisted.firstName} ${persisted.lastName}")
+                                reloadAndDisplay()
+                            },
+                            onFailure = { err -> handleMutationFailure(err, "Failed to link mother") }
+                        )
+                    }
                 }
             }
 
@@ -2454,6 +2462,9 @@ class MemberDetailActivity : AppCompatActivity() {
         )
         sheet.eligibilityPartition = partition
         sheet.allTreeMembers = allMembers
+        sheet.draftSubjectPerson = person
+        sheet.deferPersistence = true
+        sheet.validateBeforeImmediateCommit = true
         sheet.candidates = partition.eligible.map { it.person }
         sheet.skipButtonLabel = if (!person.motherId.isNullOrBlank()) "Remove Mother" else "Cancel"
         sheet.onMemberPicked = picked@{ picked ->
@@ -2499,7 +2510,6 @@ class MemberDetailActivity : AppCompatActivity() {
             }
         }
         sheet.onQuickCreated = { created ->
-            allMembers = (allMembers + created).distinctBy { it.id.trim().lowercase() }
             linkMotherCandidate(created)
         }
         sheet.show(supportFragmentManager, MemberPickerBottomSheet.TAG)
@@ -2600,25 +2610,27 @@ class MemberDetailActivity : AppCompatActivity() {
                 }
             }
 
-            firestoreHelper.updateSpouse(person.id, selected.id, "Married",
-                onSuccess = {
-                    val currentUserId = authHelper.getCurrentUserId().orEmpty()
-                    val currentUserName = authHelper.getCurrentUser()?.displayName ?: "User"
-                    firestoreHelper.logActivity(
-                        treeId = treeId,
-                        userId = currentUserId,
-                        userName = currentUserName,
-                        type = "LINK",
-                        description = "Linked ${person.firstName} ${person.lastName} and ${selected.firstName} ${selected.lastName} as spouses",
-                        targetId = person.id,
-                        targetName = "${person.firstName} ${person.lastName}"
-                    )
-                    KinTraceAlert.show(this, "Spouse set: ${selected.firstName} ${selected.lastName}")
-                    reloadAndDisplay()
-                    promptMarriageDate(person.id, selected.id)
-                },
-                onFailure = { err -> handleMutationFailure(err, "Failed to set spouse") }
-            )
+            persistDraftIfNeededThen(selected, "Failed to set spouse") { persisted ->
+                firestoreHelper.updateSpouse(person.id, persisted.id, "Married",
+                    onSuccess = {
+                        val currentUserId = authHelper.getCurrentUserId().orEmpty()
+                        val currentUserName = authHelper.getCurrentUser()?.displayName ?: "User"
+                        firestoreHelper.logActivity(
+                            treeId = treeId,
+                            userId = currentUserId,
+                            userName = currentUserName,
+                            type = "LINK",
+                            description = "Linked ${person.firstName} ${person.lastName} and ${persisted.firstName} ${persisted.lastName} as spouses",
+                            targetId = person.id,
+                            targetName = "${person.firstName} ${person.lastName}"
+                        )
+                        KinTraceAlert.show(this, "Spouse set: ${persisted.firstName} ${persisted.lastName}")
+                        reloadAndDisplay()
+                        promptMarriageDate(person.id, persisted.id)
+                    },
+                    onFailure = { err -> handleMutationFailure(err, "Failed to set spouse") }
+                )
+            }
         }
 
         val defaultOpposite = if (person.gender.equals("Male", ignoreCase = true)) "Female" else "Male"
@@ -2631,6 +2643,8 @@ class MemberDetailActivity : AppCompatActivity() {
         sheet.eligibilityPartition = partition
         sheet.allTreeMembers = allMembers
         sheet.draftSubjectPerson = person
+        sheet.deferPersistence = true
+        sheet.validateBeforeImmediateCommit = true
         sheet.candidates = partition.eligible.map { it.person }
         sheet.skipButtonLabel = if (!person.spouseId.isNullOrBlank()) "Remove Spouse" else "Cancel"
         sheet.onRecordBiologicalChildInstead = { otherPartner ->
@@ -2686,10 +2700,34 @@ class MemberDetailActivity : AppCompatActivity() {
             }
         }
         sheet.onQuickCreated = { created ->
-            allMembers = (allMembers + created).distinctBy { it.id.trim().lowercase() }
             linkSpouseCandidate(created)
         }
         sheet.show(supportFragmentManager, MemberPickerBottomSheet.TAG)
+    }
+
+    /**
+     * Zero-leak persistence gate: only writes a Quick-Create draft person to Cloud Firestore
+     * AFTER every parent-child, co-parent, marriage, and bridge validation check has passed.
+     */
+    private fun persistDraftIfNeededThen(
+        candidate: Person,
+        actionFailureLabel: String,
+        onPersisted: (Person) -> Unit
+    ) {
+        if (!MemberPickerBottomSheet.isDraftPersonId(candidate.id)) {
+            onPersisted(candidate)
+            return
+        }
+        firestoreHelper.addPerson(
+            candidate.copy(id = ""),
+            onSuccess = { savedId ->
+                val saved = candidate.copy(id = savedId)
+                allMembers = (allMembers.filterNot { it.id == candidate.id } + saved)
+                    .distinctBy { it.id.trim().lowercase() }
+                onPersisted(saved)
+            },
+            onFailure = { err -> handleMutationFailure(err, actionFailureLabel) }
+        )
     }
 
     // ══════════════════════════════════════════════════════════════

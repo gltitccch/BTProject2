@@ -39,7 +39,8 @@ class TreeViewActivity : AppCompatActivity() {
 
         // Load family data and render tree
         firestoreHelper.getPersonsByTree(treeId,
-            onSuccess = { persons ->
+            onSuccess = { rawPersons ->
+                val persons = com.example.btproject2.engine.TreeValidationIntegrityGuard.sanitizeForTreePlotting(rawPersons)
                 tvMemberCount.text = "${persons.size} members"
                 val html = buildTreeHtml(persons)
                 webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)

@@ -796,6 +796,13 @@
                     android:paddingBottom="7dp" />
             </HorizontalScrollView>
         </LinearLayout>
+
+        <!-- Global Floating Magnetic Tree Legend (Visible on Pedigree, auto-hidden on Fan Chart) -->
+        <com.example.btproject2.ui.views.FloatingMagneticLegendRailView
+            android:id="@+id/floatingMagneticTreeLegend"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:translationZ="6dp" />
     </FrameLayout>
 
     <!-- ── Floating Heritage Island Bottom Navigation ── -->
