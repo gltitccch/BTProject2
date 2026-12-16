@@ -8774,20 +8774,82 @@ class FirestoreHelper {
     }
 
     fun fetchAdminAuditLogs(
-        limit: Int = 150,
+        limit: Int? = null,
         onSuccess: (List<AdminAuditLog>) -> Unit,
         onFailure: (Exception) -> Unit = {}
     ) {
         db.collection("admin_audit_logs")
             .get()
             .addOnSuccessListener { snap ->
-                val logs = snap.documents.mapNotNull { doc ->
+                val sorted = snap.documents.mapNotNull { doc ->
                     doc.toObject(AdminAuditLog::class.java)?.copy(id = doc.id)
                 }.sortedByDescending { it.timestamp }
-                 .take(limit)
-                onSuccess(logs)
+                val result = if (limit != null && limit > 0) sorted.take(limit) else sorted
+                onSuccess(result)
             }
             .addOnFailureListener { onFailure(it) }
+    }
+
+    /**
+     * Reads real historical user registration timestamps directly from Firestore `users` documents
+     * (strictly raw `createdAt` / `tosAcceptedAt` fields — NEVER synthesizing "now" when absent).
+     * Masks emails under RA 10173 and skips the Super Admin account.
+     */
+    fun fetchHistoricalUserRegistrationTrails(
+        onSuccess: (List<AdminAuditLog>) -> Unit,
+        onFailure: (Exception) -> Unit = {}
+    ) {
+        db.collection("users")
+            .get()
+            .addOnSuccessListener { snap ->
+                val records = snap.documents.mapNotNull { doc ->
+                    val rawEmail = doc.getString("email")?.trim().orEmpty()
+                    if (rawEmail.isBlank() || rawEmail.equals("admin@kintrace.ph", ignoreCase = true)) {
+                        return@mapNotNull null
+                    }
+                    val rawCreated = doc.getLong("createdAt")?.takeIf { it > 0L }
+                    val rawTos = doc.getLong("tosAcceptedAt")?.takeIf { it > 0L }
+                    val ts = rawCreated ?: rawTos ?: 0L
+                    val masked = maskEmailForPrivacy(rawEmail)
+                    val hash = computeSha256Short("HIST|${doc.id}|$masked|$ts")
+                    AdminAuditLog(
+                        id = "HIST_USER_${doc.id}",
+                        adminEmail = masked,
+                        actionType = "USER_REGISTERED",
+                        targetId = com.example.btproject2.utils.AdminActivityLogFormatter.TARGET_PROFILE_HISTORY,
+                        details = "Verified account created ($masked) — synced from Firestore user profile.",
+                        checkHash = hash,
+                        timestamp = ts,
+                        actorType = "USER",
+                        category = "ACCOUNTS"
+                    )
+                }.sortedByDescending { it.timestamp }
+                onSuccess(records)
+            }
+            .addOnFailureListener { onFailure(it) }
+    }
+
+    /**
+     * Subscribes in real time to the complete `admin_audit_logs` collection so newly recorded
+     * user or administrator trails stream straight into Super Admin without dropping older logs.
+     * Callers must detach the returned ListenerRegistration in onDestroy().
+     */
+    fun listenAdminAuditLogs(
+        onUpdate: (List<AdminAuditLog>) -> Unit,
+        onFailure: (Exception) -> Unit = {}
+    ): ListenerRegistration {
+        return db.collection("admin_audit_logs")
+            .addSnapshotListener { snap, error ->
+                if (error != null) {
+                    onFailure(error)
+                    return@addSnapshotListener
+                }
+                if (snap == null) return@addSnapshotListener
+                val sorted = snap.documents.mapNotNull { doc ->
+                    doc.toObject(AdminAuditLog::class.java)?.copy(id = doc.id)
+                }.sortedByDescending { it.timestamp }
+                onUpdate(sorted)
+            }
     }
 
     fun measureFirestoreLatencyMs(

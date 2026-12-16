@@ -323,4 +323,24 @@
     <color name="pillar_nav_active">#26231F</color>
     <color name="pillar_mote">#78D98A4E</color>
     <color name="pillar_accent_glow">#48D98A4E</color>
+
+    <!-- Super Admin Activity Log Redesign Tokens (Warm Obsidian Dark) -->
+    <color name="admin_log_sage">#5FA882</color>
+    <color name="admin_log_sage_soft">#265FA882</color>
+    <color name="admin_log_sage_border">#475FA882</color>
+    <color name="admin_log_accent_soft">#24D98A4E</color>
+    <color name="admin_log_accent_border">#4DD98A4E</color>
+    <color name="admin_log_sky">#6C9AC4</color>
+    <color name="admin_log_sky_soft">#266C9AC4</color>
+    <color name="admin_log_purple">#A78BFA</color>
+    <color name="admin_log_purple_soft">#26A78BFA</color>
+    <color name="admin_log_amber">#E5B04D</color>
+    <color name="admin_log_amber_soft">#26E5B04D</color>
+    <color name="admin_log_amber_border">#59E5B04D</color>
+    <color name="admin_log_danger">#E06C6C</color>
+    <color name="admin_log_danger_soft">#26E06C6C</color>
+    <color name="admin_log_tab_text_active">#14100C</color>
+    <color name="admin_log_count_bg_active">#38000000</color>
+    <color name="admin_log_count_bg_inactive">#2B2723</color>
+    <color name="admin_log_rail">#2E2A25</color>
 </resources>

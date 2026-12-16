@@ -166,12 +166,12 @@ class SuperAdminProfileBottomSheet : BottomSheetDialogFragment() {
             startActivity(intent)
         }
 
-        // Action Row 3: System Admin Audit Trail Deep Link
+        // Action Row 3: System Activity Log Deep Link
         rowSystemAuditTrail.setOnClickListener {
             val ctx = context ?: return@setOnClickListener
             dismiss()
             val intent = Intent(ctx, AdminPortalActivity::class.java).apply {
-                putExtra("OPEN_TAB", 1)
+                putExtra("OPEN_TAB", 4)
             }
             startActivity(intent)
         }

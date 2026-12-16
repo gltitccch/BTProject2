@@ -137,9 +137,10 @@
 
             <!-- Tab Navigation Bar (Horizontal Scrollable) -->
             <HorizontalScrollView
+                android:id="@+id/hsvAdminTabs"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="14dp"
                 android:scrollbars="none">
 
                 <LinearLayout
@@ -151,45 +152,45 @@
                         android:id="@+id/tabTelemetryBtn"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
+                        android:layout_marginEnd="6dp"
                         android:background="@drawable/bg_admin_tab_active"
                         android:clickable="true"
                         android:focusable="true"
-                        android:paddingHorizontal="14dp"
-                        android:paddingVertical="8dp"
+                        android:paddingHorizontal="11dp"
+                        android:paddingVertical="7dp"
                         android:text="📊 Telemetry"
-                        android:textColor="@color/white"
-                        android:textSize="12sp"
+                        android:textColor="@color/admin_log_tab_text_active"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tabBroadcasterBtn"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
+                        android:layout_marginEnd="6dp"
                         android:background="@drawable/bg_admin_tab_inactive"
                         android:clickable="true"
                         android:focusable="true"
-                        android:paddingHorizontal="14dp"
-                        android:paddingVertical="8dp"
+                        android:paddingHorizontal="11dp"
+                        android:paddingVertical="7dp"
                         android:text="📢 Broadcaster"
                         android:textColor="@color/text_primary"
-                        android:textSize="12sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tabQuotaBtn"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
+                        android:layout_marginEnd="6dp"
                         android:background="@drawable/bg_admin_tab_inactive"
                         android:clickable="true"
                         android:focusable="true"
-                        android:paddingHorizontal="14dp"
-                        android:paddingVertical="8dp"
+                        android:paddingHorizontal="11dp"
+                        android:paddingVertical="7dp"
                         android:text="👑 Quota &amp; Passes"
                         android:textColor="@color/text_primary"
-                        android:textSize="12sp"
+                        android:textSize="11sp"
                         android:textStyle="bold"
                         android:visibility="gone" />
 
@@ -197,15 +198,51 @@
                         android:id="@+id/tabOpsBtn"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
                         android:background="@drawable/bg_admin_tab_inactive"
                         android:clickable="true"
                         android:focusable="true"
-                        android:paddingHorizontal="14dp"
-                        android:paddingVertical="8dp"
-                        android:text="📦 App Updates"
+                        android:paddingHorizontal="11dp"
+                        android:paddingVertical="7dp"
+                        android:text="📦 Updates"
                         android:textColor="@color/text_primary"
-                        android:textSize="12sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:id="@+id/tabActivityLogBtn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_admin_tab_inactive"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="11dp"
+                        android:paddingVertical="6.5dp">
+
+                        <TextView
+                            android:id="@+id/tvActivityLogTabLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Activity Log"
+                            android:textColor="@color/text_primary"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvActivityLogTabCount"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="5dp"
+                            android:background="@drawable/bg_admin_log_pill_btn"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="1dp"
+                            android:text="0"
+                            android:textColor="@color/gold_accent"
+                            android:textSize="9.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
                 </LinearLayout>
             </HorizontalScrollView>
         </LinearLayout>
@@ -452,6 +489,75 @@
                         android:text="Ready to prune dormant records."
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
+                </LinearLayout>
+
+                <!-- Recent System Activity Preview Card (Direction 1 Telemetry Shortcut) -->
+                <LinearLayout
+                    android:id="@+id/cardTelemetryRecentActivity"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_forest_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Recent System Activity"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvTelemetryRecentBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_admin_log_ra_badge"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="3dp"
+                            android:text="0 STORED • 0 LOST"
+                            android:textColor="@color/admin_log_sage"
+                            android:textSize="9sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="Latest 5 privacy-safe platform events. Tap any row for receipt or open the full log."
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutTelemetryRecentList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_admin_code_box"
+                        android:orientation="vertical" />
+
+                    <TextView
+                        android:id="@+id/btnOpenActivityLogTab"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_admin_log_cta"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="Open Activity Log Tab →"
+                        android:textColor="@color/admin_log_tab_text_active"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -1709,248 +1815,643 @@
             </LinearLayout>
 
             <!-- ============================================================= -->
-            <!-- IMMUTABLE ADMIN AUDIT TRAIL (ALL TABS)                        -->
+            <!-- TAB 4: DEDICATED SYSTEM ACTIVITY LOG (DIRECTION 1 + DROPDOWNS)-->
             <!-- ============================================================= -->
             <LinearLayout
+                android:id="@+id/layoutActivityLogContent"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:background="@drawable/bg_forest_card"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:visibility="gone">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:background="@drawable/bg_forest_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="📜 System Activity Log"
-                        android:textColor="@color/text_primary"
-                        android:textSize="13.5sp"
-                        android:textStyle="bold" />
-
-                    <View
-                        android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/badge_pill_dark"
-                        android:paddingHorizontal="7dp"
-                        android:paddingVertical="2dp"
-                        android:text="RA 10173 • METADATA ONLY"
-                        android:textColor="@color/mint_text"
-                        android:textSize="8.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="Signed record of admin and privacy-safe user actions (zero peeking at family trees)."
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
-
-                <!-- Scope Switcher: All | User | Admin -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="@drawable/bg_admin_code_box"
-                    android:orientation="horizontal"
-                    android:padding="4dp">
-
-                    <TextView
-                        android:id="@+id/tabTrailAll"
-                        android:layout_width="0dp"
-                        android:layout_height="30dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_admin_tab_active"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="All"
-                        android:textColor="@color/white"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tabTrailUser"
-                        android:layout_width="0dp"
-                        android:layout_height="30dp"
-                        android:layout_weight="1"
-                        android:background="@android:color/transparent"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="User Activity"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tabTrailAdmin"
-                        android:layout_width="0dp"
-                        android:layout_height="30dp"
-                        android:layout_weight="1"
-                        android:background="@android:color/transparent"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="Admin"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <!-- Category & Time Filter Row -->
-                <HorizontalScrollView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:scrollbars="none">
-
+                    <!-- Header + RA 10173 Badge -->
                     <LinearLayout
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical">
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
                         <TextView
-                            android:id="@+id/chipTrailCatAll"
-                            android:layout_width="wrap_content"
-                            android:layout_height="26dp"
-                            android:layout_marginEnd="6dp"
-                            android:background="@drawable/bg_admin_tab_active"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingHorizontal="10dp"
-                            android:text="All Types"
-                            android:textColor="@color/white"
-                            android:textSize="10.5sp"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="System Activity Log"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
                             android:textStyle="bold" />
 
                         <TextView
-                            android:id="@+id/chipTrailCatAccounts"
                             android:layout_width="wrap_content"
-                            android:layout_height="26dp"
-                            android:layout_marginEnd="6dp"
-                            android:background="@drawable/bg_admin_tab_inactive"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingHorizontal="10dp"
-                            android:text="Accounts"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/chipTrailCatNodes"
-                            android:layout_width="wrap_content"
-                            android:layout_height="26dp"
-                            android:layout_marginEnd="6dp"
-                            android:background="@drawable/bg_admin_tab_inactive"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingHorizontal="10dp"
-                            android:text="Members"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/chipTrailCatExports"
-                            android:layout_width="wrap_content"
-                            android:layout_height="26dp"
-                            android:layout_marginEnd="6dp"
-                            android:background="@drawable/bg_admin_tab_inactive"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingHorizontal="10dp"
-                            android:text="Exports"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/chipTrailCatTracing"
-                            android:layout_width="wrap_content"
-                            android:layout_height="26dp"
-                            android:layout_marginEnd="6dp"
-                            android:background="@drawable/bg_admin_tab_inactive"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingHorizontal="10dp"
-                            android:text="Tracing"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/chipTrailTimeToggle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="26dp"
-                            android:layout_marginEnd="6dp"
-                            android:background="@drawable/badge_pill_dark"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingHorizontal="10dp"
-                            android:text="🕒 All Time"
-                            android:textColor="@color/gold_accent"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnExportTrailCsv"
-                            android:layout_width="wrap_content"
-                            android:layout_height="26dp"
-                            android:background="@drawable/badge_pill_dark"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingHorizontal="10dp"
-                            android:text="⬇ Export CSV"
-                            android:textColor="@color/mint_text"
-                            android:textSize="10.5sp"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_admin_log_ra_badge"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="3dp"
+                            android:text="RA 10173 • METADATA"
+                            android:textColor="@color/admin_log_sage"
+                            android:textSize="9sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-                </HorizontalScrollView>
 
-                <!-- Search Filter -->
-                <EditText
-                    android:id="@+id/etSearchAuditTrail"
-                    android:layout_width="match_parent"
-                    android:layout_height="36dp"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/bg_admin_code_box"
-                    android:hint="🔍 Filter action code or masked email..."
-                    android:inputType="text"
-                    android:maxLines="1"
-                    android:paddingHorizontal="10dp"
-                    android:textColor="@color/text_primary"
-                    android:textColorHint="@color/text_secondary"
-                    android:textSize="11.5sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="Complete append-only history of user and admin activity. Zero private family tree peeking."
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11.5sp" />
 
-                <!-- Dynamic Audit List -->
-                <LinearLayout
-                    android:id="@+id/layoutAuditList"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:orientation="vertical" />
+                    <!-- Live Status Strip + Sync + Full CSV -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_admin_code_box"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp">
+
+                        <View
+                            android:layout_width="7dp"
+                            android:layout_height="7dp"
+                            android:background="@drawable/bg_citadel_online_dot" />
+
+                        <TextView
+                            android:id="@+id/tvAuditStatusCount"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="7dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="Syncing logs..."
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnOpenDateSummary"
+                            android:layout_width="wrap_content"
+                            android:layout_height="28dp"
+                            android:layout_marginEnd="5dp"
+                            android:background="@drawable/bg_admin_log_dropdown_filtered"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:paddingHorizontal="8dp"
+                            android:text="Dates"
+                            android:textColor="@color/gold_accent_light"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:id="@+id/btnSyncAuditLogs"
+                            android:layout_width="wrap_content"
+                            android:layout_height="28dp"
+                            android:layout_marginEnd="5dp"
+                            android:background="@drawable/bg_admin_log_pill_btn"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="7dp">
+
+                            <ImageView
+                                android:layout_width="12dp"
+                                android:layout_height="12dp"
+                                android:contentDescription="Sync activity logs"
+                                android:src="@drawable/ic_log_sync"
+                                android:tint="@color/text_primary" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="4dp"
+                                android:text="Sync"
+                                android:textColor="@color/text_primary"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/btnExportTrailCsv"
+                            android:layout_width="wrap_content"
+                            android:layout_height="28dp"
+                            android:background="@drawable/bg_admin_log_ra_badge"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="9dp">
+
+                            <ImageView
+                                android:layout_width="12dp"
+                                android:layout_height="12dp"
+                                android:contentDescription="Export CSV"
+                                android:src="@drawable/ic_log_download"
+                                android:tint="@color/admin_log_sage" />
+
+                            <TextView
+                                android:id="@+id/tvExportCsvLabel"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="4dp"
+                                android:text="CSV"
+                                android:textColor="@color/admin_log_sage"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Clean Search Input with Inline Clear -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_admin_log_dropdown"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="11dp"
+                        android:paddingEnd="6dp">
+
+                        <ImageView
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
+                            android:contentDescription="Search icon"
+                            android:src="@drawable/ic_log_search"
+                            android:tint="@color/text_muted" />
+
+                        <EditText
+                            android:id="@+id/etSearchAuditTrail"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:background="@android:color/transparent"
+                            android:hint="Search email, date (e.g. Dec 12), or action..."
+                            android:imeOptions="actionSearch"
+                            android:inputType="text"
+                            android:maxLines="1"
+                            android:textColor="@color/text_primary"
+                            android:textColorHint="@color/text_muted"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/btnClearAuditSearch"
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="×"
+                            android:textColor="@color/text_muted"
+                            android:textSize="16sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <!-- 3-Way Scope Switcher: All | User Activity | Admin Only -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:background="@drawable/bg_admin_code_box"
+                        android:orientation="horizontal"
+                        android:padding="3dp">
+
+                        <TextView
+                            android:id="@+id/tabTrailAll"
+                            android:layout_width="0dp"
+                            android:layout_height="32dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_admin_log_seg_active"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="All (0)"
+                            android:textColor="@color/admin_log_tab_text_active"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tabTrailUser"
+                            android:layout_width="0dp"
+                            android:layout_height="32dp"
+                            android:layout_weight="1"
+                            android:background="@android:color/transparent"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="User Activity"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tabTrailAdmin"
+                            android:layout_width="0dp"
+                            android:layout_height="32dp"
+                            android:layout_weight="1"
+                            android:background="@android:color/transparent"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Admin Only"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- Dual Side-by-Side Dropdown Menus (Category + Time Range, Zero Sideways Scroll) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:orientation="horizontal">
+
+                        <!-- Category Dropdown Trigger -->
+                        <LinearLayout
+                            android:id="@+id/btnFilterCategoryDropdown"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1.25"
+                            android:background="@drawable/bg_admin_log_dropdown"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="10dp">
+
+                            <View
+                                android:id="@+id/dotFilterCategory"
+                                android:layout_width="8dp"
+                                android:layout_height="8dp"
+                                android:background="@drawable/bg_admin_log_dot" />
+
+                            <TextView
+                                android:id="@+id/tvFilterCategoryLabel"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="7dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="All Types"
+                                android:textColor="@color/text_primary"
+                                android:textSize="11.5sp"
+                                android:textStyle="bold" />
+
+                            <ImageView
+                                android:id="@+id/ivFilterCategoryChevron"
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:contentDescription="Select activity category"
+                                android:src="@drawable/ic_log_chevron_down"
+                                android:tint="@color/text_muted" />
+                        </LinearLayout>
+
+                        <!-- Time Range Dropdown Trigger -->
+                        <LinearLayout
+                            android:id="@+id/btnFilterTimeDropdown"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_admin_log_dropdown"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="10dp">
+
+                            <ImageView
+                                android:id="@+id/ivFilterTimeIcon"
+                                android:layout_width="13dp"
+                                android:layout_height="13dp"
+                                android:contentDescription="Time range"
+                                android:src="@drawable/ic_log_clock"
+                                android:tint="@color/text_secondary" />
+
+                            <TextView
+                                android:id="@+id/tvFilterTimeLabel"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="All Time"
+                                android:textColor="@color/text_primary"
+                                android:textSize="11.5sp"
+                                android:textStyle="bold" />
+
+                            <ImageView
+                                android:id="@+id/ivFilterTimeChevron"
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:contentDescription="Select time range"
+                                android:src="@drawable/ic_log_chevron_down"
+                                android:tint="@color/text_muted" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Accounts Breakdown Sub-Filter Panel (Visible when Accounts category is selected) -->
+                    <LinearLayout
+                        android:id="@+id/layoutAccountsSubPanel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:background="@drawable/bg_admin_code_box"
+                        android:orientation="vertical"
+                        android:padding="10dp"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Account Events Breakdown"
+                                android:textColor="@color/admin_log_sage"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/btnAccountsViewByDate"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:paddingHorizontal="4dp"
+                                android:text="View By Date ›"
+                                android:textColor="@color/gold_accent"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:id="@+id/btnAccSubAll"
+                                android:layout_width="0dp"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_admin_log_seg_active"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingHorizontal="9dp">
+
+                                <TextView
+                                    android:id="@+id/tvAccSubAllLabel"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="All Accounts"
+                                    android:textColor="@color/admin_log_tab_text_active"
+                                    android:textSize="10.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvAccSubAllCount"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:paddingHorizontal="6dp"
+                                    android:paddingVertical="1dp"
+                                    android:text="0"
+                                    android:textColor="@color/admin_log_tab_text_active"
+                                    android:textSize="9.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/btnAccSubCreated"
+                                android:layout_width="0dp"
+                                android:layout_height="34dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_admin_log_pill_btn"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingHorizontal="9dp">
+
+                                <TextView
+                                    android:id="@+id/tvAccSubCreatedLabel"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Created"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="10.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvAccSubCreatedCount"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:paddingHorizontal="6dp"
+                                    android:paddingVertical="1dp"
+                                    android:text="0"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="9.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:id="@+id/btnAccSubSignIn"
+                                android:layout_width="0dp"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_admin_log_pill_btn"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingHorizontal="9dp">
+
+                                <TextView
+                                    android:id="@+id/tvAccSubSignInLabel"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Sign-Ins"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="10.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvAccSubSignInCount"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:paddingHorizontal="6dp"
+                                    android:paddingVertical="1dp"
+                                    android:text="0"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="9.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/btnAccSubSecurity"
+                                android:layout_width="0dp"
+                                android:layout_height="34dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_admin_log_pill_btn"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingHorizontal="9dp">
+
+                                <TextView
+                                    android:id="@+id/tvAccSubSecurityLabel"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Security"
+                                    android:textColor="@color/text_secondary"
+                                    android:textSize="10.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvAccSubSecurityCount"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:paddingHorizontal="6dp"
+                                    android:paddingVertical="1dp"
+                                    android:text="0"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="9.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Conditional Active Filter Banner -->
+                    <LinearLayout
+                        android:id="@+id/layoutActiveFilterBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:background="@drawable/bg_admin_log_dropdown_filtered"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="11dp"
+                        android:paddingVertical="7dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/tvActiveFilterSummary"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Filtered: 0 matching"
+                            android:textColor="@color/gold_accent_light"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnResetAuditFilters"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:paddingHorizontal="4dp"
+                            android:text="Reset Filters"
+                            android:textColor="@color/gold_accent"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- Chronological Date-Grouped Timeline Feed -->
+                    <LinearLayout
+                        android:id="@+id/layoutAuditList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="vertical" />
+
+                    <!-- Zero-Loss Pagination Controls -->
+                    <LinearLayout
+                        android:id="@+id/layoutAuditPagination"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/btnLoadMoreTrails"
+                            android:layout_width="match_parent"
+                            android:layout_height="42dp"
+                            android:background="@drawable/bg_admin_log_load_more"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Load 25 Older Trails"
+                            android:textColor="@color/gold_accent_light"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnShowAllTrails"
+                            android:layout_width="match_parent"
+                            android:layout_height="38dp"
+                            android:layout_marginTop="7dp"
+                            android:background="@drawable/bg_admin_log_dropdown"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Show All Trails (Jump to Oldest)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- End-of-History Confirmation Banner -->
+                    <TextView
+                        android:id="@+id/tvAuditEndBanner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_admin_log_ra_badge"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="9dp"
+                        android:text="All matching logs loaded — oldest record reached (Zero logs lost)"
+                        android:textColor="@color/admin_log_sage"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

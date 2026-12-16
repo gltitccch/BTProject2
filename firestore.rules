@@ -183,5 +183,13 @@ service cloud.firestore {
       allow read, update, delete: if isSignedIn() && (resource.data.userId == uid() || isSuperAdmin());
       allow create: if isSignedIn();
     }
+
+    // RA 10173 metadata-only System Activity Log:
+    // Signed-in accounts append immutable trails; only Super Admin can read; zero updates or deletes.
+    match /admin_audit_logs/{logId} {
+      allow read: if isSuperAdmin();
+      allow create: if isSignedIn();
+      allow update, delete: if false;
+    }
   }
 }
